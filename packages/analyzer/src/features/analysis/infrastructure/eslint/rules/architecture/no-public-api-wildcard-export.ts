@@ -1,5 +1,6 @@
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
-import { moduleRootForPublicApi } from "#src/features/repository/typescript.js";
+import { moduleRootForPublicApi, packageFacadeForPublicApi } from "#src/features/repository/typescript.js";
 import { architectureMessages } from "#src/features/rules/index.js";
 
 const rule: Rule<"wildcardExport"> = {
@@ -17,9 +18,15 @@ const rule: Rule<"wildcardExport"> = {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
-    if (!moduleRootForPublicApi(filename, ruleSettings(context))) return {};
+    const settings = ruleSettings(context);
+    const moduleEntry = moduleRootForPublicApi(filename, settings);
+    const facade = packageFacadeForPublicApi(filename, context.cwd ?? process.cwd(), settings);
+    if (!(facade?.explicitExports ?? moduleEntry)) return {};
 
+    const definition = architectureMessages.publicApiWildcardExport;
+    const observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
     return {
+      "Program:exit"() { observation.complete(); },
       ExportAllDeclaration(node) {
         if (node.exported) return;
         context.report({ node, messageId: "wildcardExport" });

@@ -4,6 +4,7 @@ import path from "node:path";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { type Node, type Rule, type Settings, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { moduleRootForPublicApi } from "#src/features/repository/typescript.js";
@@ -643,14 +644,16 @@ const rule: Rule<"passThrough"> = {
       });
     };
 
+    const definition = architectureMessages.passThrough;
+    const observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
     const traceRootBinding = (binding: ResolvedBinding | null) => {
       if (binding?.kind !== "source") return null;
       const target = resolveModule(filename, binding.source, cwd, resolverOptions, state);
+      if (!target) observation.uncertain("The exported binding could not be resolved.");
       if (!target || !isInside(moduleRoot, target)) return null;
-      return forwardResult(
-        filename,
-        tracer.traceNamed(target, binding.importedName),
-      );
+      const trace = tracer.traceNamed(target, binding.importedName);
+      if (trace.kind === "ambiguous" || trace.kind === "absent") observation.uncertain("The exported symbol has no unambiguous origin.");
+      return forwardResult(filename, trace);
     };
 
     return {
@@ -666,6 +669,7 @@ const rule: Rule<"passThrough"> = {
               resolverOptions,
               state,
             );
+            if (!target) observation.uncertain("The export target could not be resolved.");
             if (!target || !isInside(moduleRoot, target)) continue;
             const result = tracer.tracePureExportAll(target);
             if (result) report(statement.source, "*", result);
@@ -711,8 +715,10 @@ const rule: Rule<"passThrough"> = {
                 resolverOptions,
                 state,
               );
+              if (!target) observation.uncertain("The export target could not be resolved.");
               if (!target || !isInside(moduleRoot, target)) continue;
               const result = tracer.traceNamed(target, localName);
+              if (result.kind === "ambiguous" || result.kind === "absent") observation.uncertain("The re-export has no unambiguous origin.");
               if (result.kind === "forward") {
                 report(specifier, exportedName, result);
               }
@@ -724,6 +730,7 @@ const rule: Rule<"passThrough"> = {
             }
           }
         }
+        observation.complete();
       },
     };
   },

@@ -25,8 +25,9 @@ import {
   packageLayerBoundaryRules,
 } from "#src/features/analysis/infrastructure/eslint/rules/architecture/package-boundaries.js";
 import { resolveEslintModule } from "#src/features/repository/infrastructure/observation/eslint-module-resolver.js";
-import { packageForSpecifier } from "#src/features/repository/infrastructure/observation/package-context.js";
+import { packageForFile, packageForSpecifier } from "#src/features/repository/infrastructure/observation/package-context.js";
 import { scanPackageInventory } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import { moduleRootForPublicApi } from "#src/features/repository/typescript.js";
 
 import { eslintRule } from "../eslint-compat.js";
 
@@ -319,7 +320,7 @@ tester.run("BOUNDARY-002 package-layer-boundary", eslintRule(packageLayerBoundar
 });
 
 const featurePolicy = {
-  enabled: true, layout: "feature-layered", enforcePublicImports: true,
+  enabled: true, layout: "feature-layered" as const, enforcePublicImports: true,
   allowedDependencies: null, typeLocality: false, sourceEntrypoints: ["src/index.ts"],
   layers: {
     domain: "src/units/{feature}/domain", application: "src/units/{feature}/use",
@@ -334,7 +335,49 @@ const featureSettings = {
     declaredPackageInventory: [{ root: "packages/alpha", policy: featurePolicy }],
   },
 };
+const packageScopedFeatureSettings = {
+  monoatlas: {
+    ...featureSettings.monoatlas,
+    resolverCacheKey: "package-boundaries-feature-scoped-inventory",
+    packageRoot: "packages/alpha",
+    paths: { ...settings.monoatlas.paths, packages: "packages/alpha" },
+    packagePolicy: {
+      enabled: true,
+      defaultLayout: "auto",
+      packages: { "packages/alpha": {
+        ...featurePolicy,
+        features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null, publicEntries: ["extra.ts"] } },
+      } },
+    },
+    declaredPackageInventory: [{ root: "packages/alpha", policy: {
+      ...featurePolicy,
+      features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null, publicEntries: ["extra.ts"] } },
+    } }],
+  },
+};
+fs.writeFileSync(path.join(directory("alpha"), "src/index.ts"), 'export * from "./units/orders/index.js";\n');
+fs.writeFileSync(path.join(directory("alpha"), "src/public.ts"), 'export { value as publicValue } from "./units/orders/index.js";\n');
+const facadeSettings = {
+  monoatlas: {
+    ...featureSettings.monoatlas,
+    resolverCacheKey: "package-boundaries-feature-facade",
+    declaredPackageInventory: [{ root: "packages/alpha", policy: {
+      ...featurePolicy,
+      sourceEntrypoints: ["src/index.ts", "src/public.ts"],
+      facade: { explicitExports: true, stableNames: true, directEntries: false },
+    } }],
+  },
+};
 const featureFile = (name: string) => path.join(directory("alpha"), "src/units/orders", name);
+it("classifies a package-scoped additional feature entry as a module entry", () => {
+  const owner = packageForFile(featureFile("extra.ts"), packageScopedFeatureSettings.monoatlas, root);
+  expect(owner?.policy.features?.orders?.publicEntries).toEqual(["extra.ts"]);
+  expect(path.relative(owner!.root, featureFile("extra.ts")).split(path.sep).join("/")).toBe("src/units/orders/extra.ts");
+  expect(owner?.policy)
+    .toMatchObject({ layout: "feature-layered", enabled: true, features: { orders: { publicEntries: ["extra.ts"] } } });
+  expect(moduleRootForPublicApi(featureFile("extra.ts"), packageScopedFeatureSettings.monoatlas))
+    .toBe(path.join(directory("alpha"), "src/units/orders"));
+});
 for (const name of ["wire/build.ts", "domain/model.ts", "use/run.ts", "infra/db.ts", "ui/render.ts"]) {
   fs.mkdirSync(path.dirname(featureFile(name)), { recursive: true });
   fs.writeFileSync(featureFile(name), "export const value = 1;\n");
@@ -380,4 +423,91 @@ tester.run("package feature public API forwarding", eslintRule(noPassThroughPubl
   invalid: featureEntries.map((entry) => ({
     ...entry, code: 'export { value } from "./forward.js";', errors: [{ messageId: "passThrough" }],
   })),
+});
+tester.run("package-scoped feature entries include additional declared public entries", eslintRule(noPublicApiWildcardExport), {
+  valid: [],
+  invalid: [{ filename: featureFile("extra.ts"), code: 'export * from "./domain/model.js";', settings: packageScopedFeatureSettings, errors: [{ messageId: "wildcardExport" }] }],
+});
+
+tester.run("declared package distribution facade exports", eslintRule(noPublicApiWildcardExport), {
+  valid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./units/orders/index.js";', settings: featureSettings }],
+  invalid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export * from "./units/orders/index.js";', settings: facadeSettings, errors: [{ messageId: "wildcardExport" }] }],
+});
+
+tester.run("declared package distribution facade names", eslintRule(noPublicApiExportAlias), {
+  valid: [{ filename: path.join(directory("alpha"), "src/public.ts"), code: 'export { value } from "./units/orders/index.js";', settings: facadeSettings }],
+  invalid: [{ filename: path.join(directory("alpha"), "src/public.ts"), code: 'export { value as publicValue } from "./units/orders/index.js";', settings: facadeSettings, errors: [{ messageId: "exportAlias" }] }],
+});
+
+const layeredSettings = {
+  monoatlas: {
+    ...settings.monoatlas,
+    resolverCacheKey: "package-boundaries-layered-entry",
+    packagePolicy: {
+      enabled: true,
+      defaultLayout: "flat",
+      packages: { "packages/alpha": { enabled: true, layout: "layered", sourceEntrypoints: ["src/index.ts"] } },
+    },
+  },
+};
+fs.writeFileSync(path.join(directory("alpha"), "src/application.ts"), 'export { value } from "./domain/model.js";\n');
+fs.writeFileSync(path.join(directory("alpha"), "src/domain", "model.ts"), "export const value = 1;\n");
+tester.run("layered package declared module entries", eslintRule(noPassThroughPublicApi), {
+  valid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./application.js";', settings: flatSettings }],
+  invalid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./application.js";', settings: layeredSettings, errors: [{ messageId: "passThrough" }] }],
+});
+
+const sdkSettings = { monoatlas: { ...layeredSettings.monoatlas, resolverCacheKey: "layered-sdk",
+  packagePolicy: { ...layeredSettings.monoatlas.packagePolicy, packages: { "packages/alpha": {
+    ...layeredSettings.monoatlas.packagePolicy.packages["packages/alpha"],
+    facade: { stableNames: false, explicitExports: true, directEntries: true },
+  } } },
+} };
+const sdkAlias = { filename: path.join(directory("alpha"), "src/index.ts"), code: 'export type { Value as PublicValue } from "./model.js";' };
+tester.run("layered SDK facade permits its chosen external names", eslintRule(noPublicApiExportAlias), {
+  valid: [{ ...sdkAlias, settings: sdkSettings }],
+  invalid: [{ ...sdkAlias, settings: layeredSettings, errors: [{ messageId: "exportAlias" }] }],
+});
+tester.run("layered SDK facade still requires explicit exports", eslintRule(noPublicApiWildcardExport), {
+  valid: [{ ...sdkAlias, settings: sdkSettings }],
+  invalid: [{ filename: sdkAlias.filename, code: 'export * from "./model.js";', settings: sdkSettings, errors: [{ messageId: "wildcardExport" }] }],
+});
+
+const unresolvedAutoRoot = directory("gamma");
+fs.mkdirSync(path.join(unresolvedAutoRoot, "src/domain"), { recursive: true });
+fs.writeFileSync(path.join(unresolvedAutoRoot, "package.json"), JSON.stringify({
+  name: "@example/gamma", exports: { ".": "./src/index.ts" },
+}));
+fs.writeFileSync(path.join(unresolvedAutoRoot, "src/index.ts"), 'export { value } from "./application.js";\n');
+fs.writeFileSync(path.join(unresolvedAutoRoot, "src/application.ts"), 'export { value } from "./domain/model.js";\n');
+fs.writeFileSync(path.join(unresolvedAutoRoot, "src/domain/model.ts"), "export const value = 1;\n");
+const autoSettings = {
+  monoatlas: {
+    ...settings.monoatlas,
+    resolverCacheKey: "package-boundaries-auto-layering",
+    packagePolicy: {
+      enabled: true,
+      defaultLayout: "auto",
+      packages: { "packages/alpha": { enabled: true, sourceEntrypoints: ["src/index.ts"] },
+        "packages/gamma": { enabled: true, sourceEntrypoints: ["src/index.ts"] } },
+    },
+  },
+};
+tester.run("auto package module entry selection", eslintRule(noPassThroughPublicApi), {
+  valid: [{ filename: path.join(unresolvedAutoRoot, "src/index.ts"), code: 'export { value } from "./application.js";', settings: autoSettings }],
+  invalid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./application.js";', settings: autoSettings, errors: [{ messageId: "passThrough" }] }],
+});
+
+const contractEntrySettings = {
+  monoatlas: {
+    ...featureSettings.monoatlas,
+    resolverCacheKey: "package-boundaries-contract-entry",
+    packageContract: { entries: { internal: { source: "src/contract-entry.ts" } } },
+  },
+};
+const contractEntryFile = path.join(directory("alpha"), "src/contract-entry.ts");
+fs.writeFileSync(contractEntryFile, "export const contract = 1;\n");
+tester.run("package contract entry declarations", eslintRule(noInternalReexports), {
+  valid: [{ filename: contractEntryFile, code: 'export { value } from "./units/orders/domain/model.js";', settings: contractEntrySettings }],
+  invalid: [{ filename: path.join(directory("alpha"), "src/secret.ts"), code: 'export { value } from "./units/orders/domain/model.js";', settings: contractEntrySettings, errors: [{ messageId: "internalReExport" }] }],
 });

@@ -1,5 +1,7 @@
 import { seedDataFingerprint } from "#src/features/architecture/primitives.js";
-import type { RuleApplication } from "#src/features/rules/index.js";
+import type { inspectedElement, RuleApplication } from "#src/features/rules/index.js";
+
+type Element = NonNullable<ReturnType<typeof inspectedElement>>;
 
 export interface Executor {
   provider: string;
@@ -28,6 +30,14 @@ export interface Binding {
   obligationId: string;
   group: string;
   executor: Executor;
+  /** Element the executor recognizes and profile of the target owner. */
+  element: Element | null;
+  profile: string;
+  supportsOwner: boolean | null;
+  /** The command whose stage selection produced `selected`. */
+  command: string;
+  /** Explicit command flags participating in stage selection. */
+  flags: readonly string[];
   workId: string | null;
   selected: boolean | null;
   enabled: boolean;
@@ -42,6 +52,7 @@ export interface Obligation {
   workspaceId: string | null;
   kind: "project" | "paths" | "repository" | "empty";
   keys: readonly string[];
+  selector?: Readonly<Record<string, readonly string[]>>;
   selection: string | null;
   controls: RuleApplication["controls"];
 }

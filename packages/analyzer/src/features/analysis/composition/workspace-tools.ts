@@ -144,8 +144,8 @@ export async function runWorkspaceTools({
       const lintProject = discoverWorkspaceLintProject({ root: absoluteRoot, config });
       errors.push(...lintProject.errors);
       const projectDescriptors = [
-        ...discovered.projects.map(({ path: projectPath, fileNames }) => ({ id: projectPath, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) })),
-        ...(lintProject.files.length ? [{ id: tooling.typescript!.lintProject!, files: lintProject.files.map((file) => relativeWorkspacePath(absoluteRoot, file)) }] : []),
+        ...discovered.projects.map(({ path: projectPath, fileNames, workspaceId }) => ({ path: projectPath, workspaceId, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) })),
+        ...(lintProject.files.length ? [{ path: tooling.typescript!.lintProject!, aggregate: true, files: lintProject.files.map((file) => relativeWorkspacePath(absoluteRoot, file)) }] : []),
       ];
       const result = await measure("eslint", async () => {
         const { runWorkspaceEslint } = await import("#src/features/analysis/infrastructure/eslint/workspace-lint.js");
@@ -154,7 +154,7 @@ export async function runWorkspaceTools({
           projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") });
       });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
-      limitations.push("Generic lint covers repository and server owners using the core rule profile, without loading consumer .monoatlas extensions. React-client and package owners use their own rule profiles.");
+      limitations.push("Repository lint uses the core profile. Server source rules and consumer .monoatlas extensions run in each server owner context. Typed checks require an unambiguous owner project.");
     }
   }
   if (runs("packages")) {

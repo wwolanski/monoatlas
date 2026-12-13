@@ -1,7 +1,8 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
-import { moduleRootForPublicApi } from "#src/features/repository/typescript.js";
+import { moduleRootForPublicApi, packageFacadeForPublicApi } from "#src/features/repository/typescript.js";
 import { architectureMessages } from "#src/features/rules/index.js";
 
 function nodeName(node: Node | null) {
@@ -24,9 +25,15 @@ const rule: Rule<"exportAlias"> = {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
-    if (!moduleRootForPublicApi(filename, ruleSettings(context))) return {};
+    const settings = ruleSettings(context);
+    const moduleEntry = moduleRootForPublicApi(filename, settings);
+    const facade = packageFacadeForPublicApi(filename, context.cwd ?? process.cwd(), settings);
+    if (!(facade?.stableNames ?? moduleEntry)) return {};
 
+    const definition = architectureMessages.publicApiExportAlias;
+    const observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
     return {
+      "Program:exit"() { observation.complete(); },
       ExportNamedDeclaration(node) {
         for (const specifier of node.specifiers) {
           if (specifier.type !== AST_NODE_TYPES.ExportSpecifier) continue;

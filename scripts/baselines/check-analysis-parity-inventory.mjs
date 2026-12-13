@@ -84,7 +84,7 @@ async function main() {
     const observed = {
       workspaceTools: [...selection.selectWorkspaceTools(testCase.command, testCase.args)].sort(),
       repositoryNative: selection.isRepositoryNativeCheckSelected(testCase.command, testCase.args),
-      clientNative: selection.isClientNativeCheckSelected(testCase.command, testCase.args),
+      clientNative: (selection.isOwnerNativeCheckSelected ?? selection.isClientNativeCheckSelected)(testCase.command, testCase.args),
     };
     same(observed, {
       workspaceTools: [...testCase.workspaceTools].sort(),

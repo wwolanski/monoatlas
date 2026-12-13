@@ -96,6 +96,7 @@ export type WorkspaceNode = ScopeInventory["nodes"][number] & {
   root: string;
   managed: boolean;
   owner?: Owner | null;
+  manifest?: ScopeInventory["nodes"][number]["manifest"] & { peerDependencies?: Record<string, unknown> };
   manifestPath?: string | null;
   packageContract?: RepositoryModel["packages"][number]["contract"] | null;
   contract?: RepositoryModel["packages"][number]["contract"];
@@ -103,6 +104,7 @@ export type WorkspaceNode = ScopeInventory["nodes"][number] & {
 };
 
 export interface WorkspaceInventory {
+  assetFiles?: readonly string[];
   nodes: WorkspaceNode[];
   files: { path: string; workspaceId: string; owner?: Owner | null; toolingConfig?: boolean; testOnly?: boolean; host?: string }[];
   issues: Issue[];
@@ -120,10 +122,11 @@ interface ContractFacts {
 }
 
 export interface WorkspaceGraph {
+  featureFiles?: readonly { path: string; workspaceId: string; moduleEntry?: boolean; hasNamedExport?: boolean }[];
   apiVersion?: string;
   status?: string;
   nodes: WorkspaceNode[];
-  edges: (ScopeGraph["edges"][number] & { status: string; target?: string; installedManifest?: string })[];
+  edges: (ScopeGraph["edges"][number] & { status: string; target?: string; sourceTarget?: string | null; importedNames?: string[] | null; installedManifest?: string })[];
   manifests?: ScopeGraph["manifests"];
   projects?: object[];
   typecheckProjects?: object;
@@ -354,6 +357,7 @@ export interface WorkspaceOperations {
   runSystem?: WorkspaceProvider;
   readCodeGraphGitignore?: (root: string) => string | null;
   createOperationCollector?: OperationCollectorFactory;
+  runOwnerChecks?: (context: ProviderContext) => ProviderOutput;
   runPackagePorts?: (input: Pick<ProjectContext, "root" | "config" | "projects" | "inventory" | "resolverContext"> &
     { graph: WorkspaceGraph; selected: boolean; scope: WorkspaceScope }) => ProviderOutput & { graph: object; unknown: WorkspaceUnknown[] };
   runExtensionChecks?: (input: Pick<WorkspaceContext, "root" | "config" | "extension" | "command" | "eslintArgs" | "signal">) =>

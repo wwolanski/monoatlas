@@ -8,7 +8,7 @@ import { clientStageExecutors } from "#src/features/rules/index.js";
 interface StageConfig {
   tools: Record<string, { enabled: boolean }>;
   model?: {
-    applications?: readonly { profile?: { id: string } | null }[];
+    applications?: readonly { profile?: { id: string } | null; testing?: unknown }[];
     packages?: readonly { policy: Parameters<typeof packagePortsEnabled>[0] }[];
     system?: unknown;
     testingSystem?: unknown;
@@ -61,7 +61,8 @@ const definitions: AnalysisStage[] = [
     when: ({ config }) => Boolean(config.model?.system),
     executors: systemRuleIds.map((ruleId) => native("system-contract", ruleId)) },
   { id: "client-testing", commands: repositoryCommands,
-    when: ({ config }) => Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
+    when: ({ config }) => Boolean(config.testingSystem ?? config.model?.testingSystem) ||
+      config.model?.applications?.some((app) => app.testing != null) || Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
     executors: clientStageExecutors["client-testing"] },
   { id: "testing-system", commands: ["check", "repo", "lint"],
     when: ({ config }) => Boolean(config.testingSystem ?? config.model?.testingSystem),

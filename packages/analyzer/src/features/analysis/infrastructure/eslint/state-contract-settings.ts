@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { ArchitectureInput, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
+import type { ArchitectureInput, PortableScope, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import {
   architectureDecisionCatalog, createReferenceArchitecture, resolveArchitecturePath,
   resolvePolicyEffectMetadata,
@@ -15,6 +15,7 @@ export interface StateSettings {
   resolverContext?: ReturnType<typeof createResolverContext>;
   paths?: ReferenceArchitecturePaths;
   architecture?: ArchitectureInput;
+  portableScopes?: readonly PortableScope[];
 }
 type Reference = ReturnType<typeof createReferenceArchitecture>;
 type References = Map<string | undefined, Reference>;
@@ -55,6 +56,10 @@ export function resolveStateFile({ settings, cwd, filename }: { settings: StateS
     return effectMetadata.get(reference)!;
   }
   function referenceFor(file: string) {
+    if (settings.portableScopes) {
+      const relative = path.relative(root, file).split(path.sep).join("/");
+      return settings.portableScopes.find((scope) => scope.root === "." || relative.startsWith(scope.root + "/"))?.reference;
+    }
     const feature = featureForFile(file, settings, cwd);
     const name = feature?.name;
     try { if (name) assertFeatureName(name, "Invalid feature name."); }
@@ -71,7 +76,7 @@ export function resolveStateFile({ settings, cwd, filename }: { settings: StateS
     const node = resolveArchitecturePath(reference, relative, "file").node;
     // A repository reference contains a template feature for the designer.
     // Never classify a real file as that synthetic owner.
-    return node?.owner === "repository" || featureForFile(file, settings, cwd) ? node : null;
+    return settings.portableScopes || node?.owner === "repository" || featureForFile(file, settings, cwd) ? node : null;
   }
   const node = nodeFor(filename);
   const reference = referenceFor(filename);

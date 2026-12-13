@@ -5,8 +5,6 @@ import js from "@eslint/js";
 import vitestEslintPlugin from "@vitest/eslint-plugin";
 import boundaries from "eslint-plugin-boundaries";
 import { importX } from "eslint-plugin-import-x";
-import react from "eslint-plugin-react";
-import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -23,7 +21,8 @@ import { identifyImportBoundaryPolicy } from "#src/features/analysis/infrastruct
 import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/features/analysis/infrastructure/eslint/library-eslint-config.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { createMonoAtlasImportResolver } from "#src/features/analysis/infrastructure/eslint/oxlint-import-resolver.js";
-import { createReactProviderAdapter, reactProviderRecommendedRules } from "#src/features/analysis/infrastructure/eslint/react-provider-adapter.js";
+import { createReactEslintConfig } from "#src/features/analysis/infrastructure/eslint/react-eslint-config.js";
+import { createReactProviderAdapter } from "#src/features/analysis/infrastructure/eslint/react-provider-adapter.js";
 import { coreBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-boundaries.js";
 import { libraryBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import { packageLayerBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/package-boundaries.js";
@@ -36,7 +35,7 @@ import noRelativeInternalImportsRule from "#src/features/analysis/infrastructure
 import relativeImportExtensionRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { adaptTypeScriptRuleConfig } from "#src/features/analysis/infrastructure/eslint/typescript-rule-adapter.js";
 import { createVitestEslintConfigs } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
-import { extensionExecutor, featureEntryRules, moduleRules, productionTypeRules } from "#src/features/architecture/contracts.js";
+import { extensionExecutor, moduleEntryRules, moduleRules, moduleSourceRules, productionTypeRules } from "#src/features/architecture/contracts.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS, corePresentationDependencyPatterns, createReferenceArchitecture,
   domainInfrastructureDependencyPatterns, legacyPresentationDependencyPatterns, normalizeArchitecture,
@@ -140,6 +139,39 @@ export function hasBuiltinEslintExecutor(executor: Executor): boolean {
     !!rule && typeof rule === "object" && "create" in rule && typeof rule.create === "function";
 }
 
+/** Shared TypeScript setup for repository owners. Type-aware checks use only the
+ * explicitly selected project; without one, syntax rules remain available. */
+export function createCommonTypeScriptConfig({ files, root, project, ruleControls = {}, sourceLint = true }: {
+  files: string[];
+  root: string;
+  project: string | null;
+  ruleControls?: Record<string, unknown>;
+  sourceLint?: boolean;
+}): ReturnType<typeof adaptTypeScriptRuleConfig> {
+  if (files.length === 0) return adaptTypeScriptRuleConfig([], { ruleControls, root });
+  const config = !sourceLint
+    ? tseslint.config({ files, languageOptions: {
+        parser: tseslint.parser,
+        parserOptions: project ? { project, tsconfigRootDir: root } : {},
+      } })
+    : project
+    ? tseslint.config({
+        files,
+        extends: [...tseslint.configs.recommendedTypeChecked],
+        languageOptions: { parserOptions: { project, tsconfigRootDir: root } },
+        rules: {
+          "@typescript-eslint/no-explicit-any": "error",
+          "@typescript-eslint/consistent-type-imports": ["error", { prefer: "type-imports", fixStyle: "separate-type-imports" }],
+          "@typescript-eslint/consistent-type-exports": "error",
+          "@typescript-eslint/no-unnecessary-type-assertion": "error",
+          "@typescript-eslint/no-floating-promises": "error",
+          "@typescript-eslint/no-misused-promises": "error",
+        },
+      })
+    : tseslint.config({ files, extends: [...tseslint.configs.recommended] });
+  return adaptTypeScriptRuleConfig(config, { ruleControls, root });
+}
+
 export function createBaseEslintConfig({ effectiveConfig, resolverContext, clientRuntime = true, packageRuntime = null }: { effectiveConfig: EffectiveConfig; resolverContext: object; clientRuntime?: boolean; packageRuntime?: { files: string[]; capabilities: readonly string[] }[] | null }): {
   baseConfig: Linter.Config[];
   extensionContext: {
@@ -160,10 +192,6 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   const testing = effectiveConfig.testing;
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
-  const reactHooksAdapter = createReactProviderAdapter({
-    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
-    root: repositoryRoot,
-  });
   const libraryIntegrations = repositoryLibraryIntegrations({ architecture: architecture ?? undefined, paths, root: repositoryRoot });
   const configuredPublicEntrypointOptions = publicEntrypointOptions(
     effectiveConfig.rules,
@@ -189,6 +217,13 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       }
     }
   }
+  if (selectedPackage?.policy.enabled) {
+    // Let the rule classify each file against the selected package policy:
+    // layered declared entries and opted-in package facades can vary by layout.
+    featurePublicEntrypointPatterns.push(
+      nestedGlob(selectedPackage.root, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"),
+    );
+  }
   const aliasPath = (suffix: string) => `${alias}/${suffix}`;
   const packageImportGroups = packageImportPathGroups({
     repositoryRoot,
@@ -204,6 +239,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   const sourceTypeScriptFiles = nestedGlob(source, "**/*.{cts,mts,ts,tsx}");
   const packageTypeScriptFiles = nestedGlob(packages, "**/*.{cts,mts,ts,tsx}");
   const testOnlyFilePatterns = testFilePatterns(paths, testing);
+  const sourceLint = effectiveConfig.sourceLint !== false;
   const clientTesting = clientRuntime && testing.client
     ? resolveClientTesting(paths, testing.client)
     : null;
@@ -247,12 +283,14 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
             scaffolding: effectiveConfig.scaffolding,
             publicEntrypoints,
             packagePolicy: effectiveConfig.packagePolicy,
+            packageRoot: effectiveConfig.pkg?.root ?? null,
+            packageContract: effectiveConfig.pkg?.contract ?? null,
             declaredPackageInventory: effectiveConfig.declaredPackageInventory,
             testing,
           },
         },
         plugins: { local: localArchitectureRules },
-        rules: { ...featureEntryRules },
+        rules: { ...moduleEntryRules },
       }
     : null;
   const dedicatedTestBoundaryConfig = testOnlyFilePatterns.length
@@ -301,43 +339,12 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         },
       }
     : null;
-  const typeScriptConfig =
-    tsManifest.length === 0
-      ? []
-      : parserProject
-        ? tseslint.config({
-            files: tsManifest,
-            extends: [...tseslint.configs.recommendedTypeChecked],
-            languageOptions: {
-              parserOptions: {
-                // Explicitly use init's detected project set. This preserves
-                // app/e2e/scripts boundaries without nearest-config guesses.
-                project: parserProject,
-                tsconfigRootDir: repositoryRoot,
-              },
-            },
-            rules: {
-              "@typescript-eslint/no-explicit-any": "error",
-              "@typescript-eslint/consistent-type-imports": [
-                "error",
-                {
-                  prefer: "type-imports",
-                  fixStyle: "separate-type-imports",
-                },
-              ],
-              "@typescript-eslint/consistent-type-exports": "error",
-              "@typescript-eslint/no-unnecessary-type-assertion": "error",
-              "@typescript-eslint/no-floating-promises": "error",
-              "@typescript-eslint/no-misused-promises": "error",
-            },
-          })
-        : tseslint.config({
-            files: tsManifest,
-            extends: [...tseslint.configs.recommended],
-          });
-  const { config: adaptedTypeScriptConfig, plugin: adaptedTypeScriptPlugin } = adaptTypeScriptRuleConfig(typeScriptConfig, {
-    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+  const { config: adaptedTypeScriptConfig, plugin: adaptedTypeScriptPlugin } = createCommonTypeScriptConfig({
+    files: tsManifest,
     root: repositoryRoot,
+    project: parserProject,
+    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+    sourceLint,
   });
 
   const applicationAlias = effectiveConfig.owner?.kind === "application"
@@ -364,11 +371,11 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   {
     ignores: effectiveConfig.ignores,
   },
-  noRelativeInternalImportsConfig({
+  ...(sourceLint ? [noRelativeInternalImportsConfig({
     alias,
     sourceFiles: sourceModuleFiles,
     ruleControls: effectiveConfig.rules,
-  }),
+  })] : []),
   {
     files: compact([sourceModuleFiles, packageFiles]),
     settings: {
@@ -383,6 +390,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         scaffolding: effectiveConfig.scaffolding,
         publicEntrypoints,
         packagePolicy: effectiveConfig.packagePolicy,
+        packageRoot: effectiveConfig.pkg?.root ?? null,
+        packageContract: effectiveConfig.pkg?.contract ?? null,
         declaredPackageInventory: effectiveConfig.declaredPackageInventory,
         testing,
         ...(oxlintImportResolver ? { oxlintImportResolver } : {}),
@@ -401,25 +410,29 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       },
     },
     rules: {
-      "import-x/no-unresolved": "error",
+      "import-x/no-unresolved": sourceLint ? "error" : "off",
       ...moduleRules,
+      ...moduleSourceRules,
       ...Object.fromEntries(Object.keys(packageLayerBoundaryRules).map((name) => [`local/${name}`, "error"])),
-      ...Object.fromEntries(Object.keys(libraryBoundaryRules).map((name) => [`local/${name}`, "error"])),
-      ...Object.fromEntries(Object.keys(engineRules).map((name) => [`local/${name}`, "error"])),
-      "local/selector-runtime-dependencies": "error",
-      "local/selector-external-effects": "error",
-      "local/selector-input-mutation": "error",
-      ...Object.fromEntries(Object.keys(accessRules).map((name) => [`local/${name}`, "error"])),
-      "local/zustand-selected": "error",
-      "local/zustand-stable-selector": "error",
-      "local/zustand-atomic-selector": "error",
-      "local/ui-hook-placement": "error",
-      ...Object.fromEntries(Object.keys(localStateRules).map((name) => [`local/${name}`, "error"])),
-      ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
+      // Core package roles are policy checks for portable packages too.
       ...Object.fromEntries(Object.keys(coreBoundaryRules).map((name) => [`local/${name}`, "error"])),
-      "local/explicit-port-dependencies": "error",
-      ...Object.fromEntries(Object.keys(portAdapterBoundaryRules).map((name) => [`local/${name}`, "error"])),
-      "local/ui-model-placement": "error",
+      ...(clientRuntime ? {
+        ...Object.fromEntries(Object.keys(libraryBoundaryRules).map((name) => [`local/${name}`, "error"])),
+        ...Object.fromEntries(Object.keys(engineRules).map((name) => [`local/${name}`, "error"])),
+        "local/selector-runtime-dependencies": "error",
+        "local/selector-external-effects": "error",
+        "local/selector-input-mutation": "error",
+        ...Object.fromEntries(Object.keys(accessRules).map((name) => [`local/${name}`, "error"])),
+        "local/zustand-selected": "error",
+        "local/zustand-stable-selector": "error",
+        "local/zustand-atomic-selector": "error",
+        "local/ui-hook-placement": "error",
+        ...Object.fromEntries(Object.keys(localStateRules).map((name) => [`local/${name}`, "error"])),
+        ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
+        "local/explicit-port-dependencies": "error",
+        ...Object.fromEntries(Object.keys(portAdapterBoundaryRules).map((name) => [`local/${name}`, "error"])),
+        "local/ui-model-placement": "error",
+      } : {}),
 
       "local/no-self-public-entrypoint-import": [
         "error",
@@ -433,7 +446,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         "error",
         configuredPublicEntrypointOptions,
       ],
-      "import-x/order": [
+      ...(sourceLint ? { "import-x/order": [
         "error",
         {
           groups: [
@@ -480,11 +493,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
           alphabetize: { order: "asc", caseInsensitive: true },
           "newlines-between": "always",
         },
-      ],
-      [extensionExecutor]: [
-        "error",
-        explicitExtensionOptions(effectiveConfig.rules),
-      ],
+      ] } : {}),
+      ...(sourceLint ? { [extensionExecutor]: ["error", explicitExtensionOptions(effectiveConfig.rules)] } : {}),
     },
   },
   ...(featurePublicApiConfig ? [featurePublicApiConfig] : []),
@@ -653,9 +663,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       local: localArchitectureRules,
     },
     rules: {
-      "no-restricted-syntax": doubleAssertionRule,
-      "@typescript-eslint/explicit-module-boundary-types": "error",
-      ...productionTypeRules,
+      ...(sourceLint ? { "no-restricted-syntax": doubleAssertionRule,
+        "@typescript-eslint/explicit-module-boundary-types": "error", ...productionTypeRules } : {}),
     },
   },
   ...(testSupportConfig ? [testSupportConfig] : []),
@@ -670,7 +679,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       },
     },
     rules: {
-      ...coreJavaScriptRules,
+      ...(sourceLint ? coreJavaScriptRules : {}),
     },
   },
   ...(clientRuntimePatterns.length ? [{
@@ -690,31 +699,21 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       },
     },
     rules: {
-      ...coreJavaScriptRules,
+      ...(sourceLint ? coreJavaScriptRules : {}),
     },
   },
   ...(clientRuntimePatterns.length ? [{
-    files: clientRuntimePatterns,
+    ...createReactEslintConfig({
+      files: clientRuntimePatterns,
+      ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+      root: repositoryRoot,
+      jsx: false,
+    }),
     ignores: compact([packageFiles, ...nodeToolingPatterns]),
-    settings: { react: { version: "detect" } },
-    plugins: {
-      react,
-      "monoatlas-react-hooks": reactHooksAdapter,
-      "react-refresh": reactRefresh,
-    },
-    rules: {
-      ...react.configs.recommended.rules,
-      ...react.configs["jsx-runtime"].rules,
-      ...Object.fromEntries(Object.entries(reactProviderRecommendedRules)
-        .map(([name, severity]) => [`monoatlas-react-hooks/${name.slice("react-hooks/".length)}`, severity])),
-      // MonoAtlas treats stale reactive dependencies as correctness errors.
-      "monoatlas-react-hooks/exhaustive-deps": "error",
-      "react/jsx-no-target-blank": "off",
-      "react-refresh/only-export-components": [
-        "error",
-        { allowConstantExport: true },
-      ],
-    },
+  }, {
+    files: clientRuntimePatterns,
+    ignores: compact([packageFiles, ...nodeToolingPatterns, "**/*.{cjs,cts}"]),
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
   }] : []),
   ...(packageRuntime ?? (packageFiles ? [{ files: [packageFiles], capabilities: ["node"] }] : [])).map(({ files, capabilities }) => ({
     files,

@@ -101,7 +101,7 @@ export const serverEffectsRule = (effects: EffectCapture[], unknown: UnknownCapt
         });
       }
       for (const fact of facts.values()) {
-        effects.push({ node: source, fact });
+        effects.push({ node: isReExport ? parent : source, fact });
       }
     }, Object.create(context) as Parameters<typeof moduleDependencyVisitors>[1]);
     const coreContext = Object.create(context) as Parameters<typeof coreIoVisitors>[0];

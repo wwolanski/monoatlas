@@ -10,17 +10,18 @@ import {
 import type { ProviderOutput, WorkspaceProject, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
 import { packagePortReferences, providerCompatibilityIssue, type RepositoryModel, type RepositoryModelConfig } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 type Package = RepositoryModel["packages"][number];
-interface FileFact { path: string; workspaceId: string; toolingConfig?: boolean }
+interface FileFact { path: string; workspaceId: string; toolingConfig?: boolean; testOnly?: boolean }
 interface Inventory { files?: readonly FileFact[] }
 interface Tooling {
-  typescript?: { manifest?: readonly string[] };
-  tools?: { eslint?: { enabled?: boolean } };
+  typescript?: { manifest?: readonly string[]; projects?: readonly string[] };
+  tools?: { eslint?: { enabled?: boolean }; typecheck?: { projects?: readonly string[] } };
   rules?: Readonly<Record<string, unknown>>;
   typeLocality?: { ignoredPrefixes?: readonly string[] };
   ignores?: readonly string[];
@@ -60,7 +61,7 @@ interface Request {
   files: string[];
   timeoutMs: number;
   clientRuntime: false;
-  packageRuntime: { files: string[]; capabilities: readonly string[] }[];
+  packageRuntime: { files: string[]; capabilities: readonly string[]; nonProduction?: boolean }[];
 }
 interface LintOutput extends Pick<Output, "diagnostics"> {
   execution: ExecutionRecord[];
@@ -125,19 +126,10 @@ function packageAnalysisContext({ root, config, pkg }: PackageContext) {
   return { root: path.resolve(root), typescript: object(tooling.typescript), owner: ownerFor(pkg) };
 }
 
-function packageProjectIndex({ root, packageRoot, pkg, projects }: { root: string; packageRoot: string; pkg: Package; projects: readonly Project[] }) {
-  const projectByFile = new Map<string, Project>();
-  for (const project of projects) {
-    const projectRoot = path.resolve(root, project.path);
-    const belongsToPackage = project.owner?.packageId === pkg.id || project.workspaceId === pkg.workspaceId;
-    if (!belongsToPackage || !inside(packageRoot, projectRoot)) continue;
-    const projectFiles = project.fileNames ?? project.files ?? [];
-    for (const entry of projectFiles) {
-      const file = path.resolve(root, entry);
-      if (!projectByFile.has(file)) projectByFile.set(file, project);
-    }
-  }
-  return projectByFile;
+function packageProjectIndex({ root, packageRoot, pkg, projects, tooling }: { tooling: Tooling; root: string; packageRoot: string; pkg: Package; projects: readonly Project[] }) {
+  return lintProjectIndex(root, projects.filter((project) =>
+    (project.owner?.packageId === pkg.id || project.workspaceId === pkg.workspaceId) &&
+      inside(packageRoot, path.resolve(root, project.path))), tooling);
 }
 
 function packageFactsByPath(inventory: Inventory) {
@@ -165,8 +157,9 @@ function packageRuntimeScopes(root: string, pkg: Package, files: string[], { fac
     const fact = factsByPath.get(filename);
     const entries = entriesByPath.get(filename) ?? [];
     const capabilities = fact?.toolingConfig ? ["node"] : entries.length ? [...new Set(entries.flatMap((entry) => entry.capabilities))] : pkg.capabilities;
-    const key = [...capabilities].sort().join(":");
-    if (!groups.has(key)) groups.set(key, { files: [], capabilities });
+    const nonProduction = fact?.toolingConfig || fact?.testOnly;
+    const key = (nonProduction ? "support:" : "") + [...capabilities].sort().join(":");
+    if (!groups.has(key)) groups.set(key, { files: [], capabilities, ...(nonProduction ? { nonProduction: true } : {}) });
     groups.get(key)!.files.push(filename);
   }
   return [...groups.values()];
@@ -210,7 +203,15 @@ function packageTypeLocality({ root, config, pkg, owner, files, inventory, proje
   const shouldRun = selected && pkg.policy?.enabled !== false && pkg.policy?.typeLocality === true && enabledRules.length > 0 && typed.length > 0;
   if (shouldRun && eligibleFiles.length) {
     try {
-      result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig,
+      const consumerProjects = projects.flatMap((project) => {
+        if (ownerProjects.includes(project)) return [];
+        const members = new Set((project.fileNames ?? project.files ?? []).map((file) => path.resolve(root, file)));
+        const files = (inventory.files ?? []).filter((entry) => entry.workspaceId === project.workspaceId &&
+          !entry.toolingConfig && !inside(packageRoot, path.resolve(root, entry.path)) && members.has(path.resolve(root, entry.path)))
+          .map(({ path }) => path);
+        return files.length ? [{ path: project.path, files }] : [];
+      });
+      result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig, consumerProjects,
         projects: ownerProjects, eligibleFiles, requiredFiles: typed, sourceRoots: [pkg.root],
         packagePolicy: { enabled: true, typeLocality: true, packages: {} },
         portReferences: packagePortReferences(pkg), publicApiFiles });
@@ -322,9 +323,9 @@ export async function runWorkspacePackageAnalysis({
         description: `ESLint is disabled for package ${owner.packageId}.` }));
       return output;
     }
-    if (pkg.policy?.enabled === false) {
+    if (pkg.policy?.enabled === false && pkg.policy.sourceLint !== true) {
       execution.push(record({ owner, status: "disabled", paths: relativeFiles,
-        description: `Package policy is disabled for package ${owner.packageId}.` }));
+        description: `Package architecture and source lint are disabled for package ${owner.packageId}.` }));
       return output;
     }
     const compatibilityIssue = providerCompatibilityIssue(toolchain, "eslint");
@@ -367,7 +368,7 @@ export async function runWorkspacePackageAnalysis({
 
     const packageRoot = path.resolve(repositoryRoot, pkg.root);
     const manifest = packageContext.typescript.manifest ?? [];
-    let projectByFile: Map<string, Project> | undefined;
+    let projectByFile: Map<string, Project | null> | undefined;
     const eligible: string[] = [];
     const membershipErrors = [];
     for (const file of files) {
@@ -380,10 +381,10 @@ export async function runWorkspacePackageAnalysis({
         membershipErrors.push(membershipIssue({ root: repositoryRoot, file, owner, reason: "outside the declared typescript.manifest" }));
         continue;
       }
-      projectByFile ??= packageProjectIndex({ root: repositoryRoot, packageRoot, pkg, projects });
+      projectByFile ??= packageProjectIndex({ root: repositoryRoot, packageRoot, pkg, projects, tooling });
       const project = projectByFile.get(file);
       if (!project) {
-        membershipErrors.push(membershipIssue({ root: repositoryRoot, file, owner, reason: "outside every explicit package-owned TypeScript project" }));
+        membershipErrors.push(membershipIssue({ root: repositoryRoot, file, owner, reason: project === null ? "in multiple explicit package-owned TypeScript projects" : "outside every explicit package-owned TypeScript project" }));
         continue;
       }
       eligible.push(file);
@@ -476,7 +477,7 @@ export async function runWorkspacePackageAnalysis({
   }
 
   if (packages.length) {
-    limitations.push("Package ESLint executes each declared package policy in its package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");
+    limitations.push("Package ESLint checks source files in each enabled package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");
   }
   return { diagnostics: results.flatMap(({ diagnostics }) => diagnostics), errors: results.flatMap(({ errors }) => errors),
     execution: results.flatMap(({ execution }) => execution), limitations };

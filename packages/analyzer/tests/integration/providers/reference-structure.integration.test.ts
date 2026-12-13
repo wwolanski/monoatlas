@@ -264,7 +264,7 @@ describe("atomic reference structure providers", () => {
 
     const diagnostics = check(root);
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0].location?.file).toBe("src/features/billing");
+    expect(diagnostics[0].location?.file).toBe("src/features/billing/index.ts");
     expect(diagnostics[0].message).toContain("Feature \"billing\" has no public entrypoint");
   });
 

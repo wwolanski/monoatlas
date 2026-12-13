@@ -339,9 +339,11 @@ function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, m
       owner: app?.owner ?? null, value: operation });
   }
   for (const [id, consumer] of Object.entries(config.system?.consumers ?? {})) {
-    const app = model.applications.find(({ id: applicationId }) => applicationId === consumer.owner);
-    result.set(`system:consumer:${id}`, { kind: "consumer", id, workspaceId: app?.workspaceId ?? null,
-      owner: app?.owner ?? null, value: consumer });
+    const owner = consumer.ownerKind === "package"
+      ? model.packages.find(({ id: packageId }) => packageId === consumer.owner)
+      : model.applications.find(({ id: applicationId }) => applicationId === consumer.owner);
+    result.set(`system:consumer:${id}`, { kind: "consumer", id, workspaceId: owner?.workspaceId ?? null,
+      owner: owner?.owner ?? null, value: consumer });
   }
   for (const [id, artifact] of Object.entries(config.system?.artifacts ?? {})) {
     const resolved = artifact.owner.kind === "application"

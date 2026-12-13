@@ -3,13 +3,13 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
+import { FILE_LINES_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 interface CodeFile { absolute: string; relative: string }
 
-export const FILE_LINES_RULE_ID = "QUALITY-001";
 const DEFAULT_MAX_LINES = 999;
 const CODE_EXTENSIONS = new Set([
   ".cjs",
@@ -78,7 +78,13 @@ export function checkFileLines({
   root = process.cwd(),
   ignores = [],
   ruleControls = {},
-}: { root?: string; ignores?: readonly string[]; ruleControls?: object } = {}): ReturnType<typeof createDiagnostic>[] {
+  repositoryRoot = root,
+  files: selectedFiles,
+  onEvidence,
+}: {
+  root?: string; ignores?: readonly string[]; ruleControls?: object;
+  repositoryRoot?: string; files?: readonly string[]; onEvidence?: (paths: string[]) => void;
+} = {}): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, FILE_LINES_RULE_ID);
   if (!control.enabled) return [];
@@ -97,17 +103,29 @@ export function checkFileLines({
   }
   const severity = control.severity ?? "warning";
   const files: CodeFile[] = [];
-  collectCodeFiles(absoluteRoot, absoluteRoot, ignores, files);
+  const repository = path.resolve(repositoryRoot);
+  if (selectedFiles) {
+    for (const file of new Set(selectedFiles)) {
+      const absolute = path.resolve(repository, file);
+      const local = normalizePath(path.relative(absoluteRoot, absolute));
+      const relative = normalizePath(path.relative(repository, absolute));
+      if (path.isAbsolute(local) || local.startsWith("../") || local.split("/").slice(0, -1).some(shouldSkipDirectory) ||
+          !CODE_EXTENSIONS.has(path.extname(file)) || ignores.some((pattern) => minimatch(relative, pattern, { dot: true }))) continue;
+      files.push({ absolute, relative });
+    }
+  } else collectCodeFiles(repository, absoluteRoot, ignores, files);
+  const observed: string[] = [];
 
-  return files.flatMap(({ absolute, relative }) => {
+  const findings = files.flatMap(({ absolute, relative }) => {
     if (
       !isRuleEnabled(ruleControls, FILE_LINES_RULE_ID, relative, {
-        root: absoluteRoot,
+        root: repository,
       })
     ) {
       return [];
     }
     const source = fs.readFileSync(absolute, "utf8");
+    observed.push(relative);
     const lines =
       source === ""
         ? 0
@@ -130,4 +148,6 @@ export function checkFileLines({
       }),
     ];
   });
+  onEvidence?.(observed);
+  return findings;
 }

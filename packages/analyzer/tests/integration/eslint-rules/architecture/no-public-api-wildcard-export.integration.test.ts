@@ -37,6 +37,15 @@ const internalIndex = path.join(
   "types",
   "index.ts",
 );
+const customEntrypoints = {
+  monoatlas: {
+    root: fixtureRoot,
+    paths: { source: "services/api/src", features: "services/api/src/modules" },
+    publicEntrypoints: ["public.ts", "types/index.ts"],
+  },
+};
+const namedFeatureEntry = path.join(fixtureRoot, "services/api/src/modules/orders/public.ts");
+const namedFeatureInternal = path.join(fixtureRoot, "services/api/src/modules/orders/internal.ts");
 
 const ruleTester = new RuleTester({
   languageOptions: {
@@ -68,6 +77,12 @@ ruleTester.run("no-public-api-wildcard-export", eslintRule(rule), {
       code: "export * from './foo.js'\n",
       filename: internalIndex,
     },
+    {
+      name: "does not treat a non-entry under a custom module root as public",
+      code: "export * from './foo.js'\n",
+      filename: namedFeatureInternal,
+      settings: customEntrypoints,
+    },
   ],
   invalid: [
     {
@@ -80,6 +95,13 @@ ruleTester.run("no-public-api-wildcard-export", eslintRule(rule), {
       name: "rejects a type wildcard export at the module root",
       code: "export type * from './types/foo.js'\n",
       filename: featureIndex("wildcard"),
+      errors: [{ messageId: "wildcardExport" }],
+    },
+    {
+      name: "checks a configured named entry under a custom module root",
+      code: "export * from './types.js'\n",
+      filename: namedFeatureEntry,
+      settings: customEntrypoints,
       errors: [{ messageId: "wildcardExport" }],
     },
   ],

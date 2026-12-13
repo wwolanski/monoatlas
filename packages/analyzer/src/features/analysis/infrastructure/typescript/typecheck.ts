@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { TYPECHECK_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
 import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
@@ -25,7 +26,6 @@ interface ProjectInput {
   execute: Execute;
 }
 
-export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 
 export function resolveTypeScriptBin(root = process.cwd(), fromDirectory = root): string {
   return resolveConsumerTypeScript(path.resolve(root), path.resolve(fromDirectory)).binary;

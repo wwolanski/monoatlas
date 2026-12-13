@@ -151,7 +151,7 @@ describe("official Query rules through createConfig", () => {
     expect(result.messages.filter(({ ruleId }) => ruleId === "@tanstack/query/no-void-query-fn")).toEqual([]);
   });
 
-  it("does not fabricate QUERY-006 execution evidence when typed parser services are unavailable", async () => {
+  it("attests QUERY-006 only for project files with typed parser services", { timeout: 30_000 }, async () => {
     const root = createRoot();
     fs.rmSync(path.join(root, "src/features/__fixtures__"), { recursive: true, force: true });
     const filePath = path.join(root, "src/features/orders/composition/query.ts");
@@ -162,6 +162,10 @@ describe("official Query rules through createConfig", () => {
       '  useQuery({ queryKey: ["orders"], queryFn: (): void => undefined });',
       '  return null;',
       '}',
+    ].join("\n"));
+    fs.writeFileSync(path.join(root, "src/features/orders/composition/without-types.js"), [
+      'import { useQuery } from "@tanstack/react-query";',
+      'export function Orders() { return useQuery({ queryKey: ["orders"], queryFn: () => undefined }); }',
     ].join("\n"));
     const queryPackage = path.join(root, "node_modules/@tanstack/react-query");
     fs.mkdirSync(queryPackage, { recursive: true });
@@ -175,7 +179,7 @@ describe("official Query rules through createConfig", () => {
 
     const config = explicitFixtureConfig({
       paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: "tsconfig.json" },
-      typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [], lintProject: null },
+      typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [], lintProject: "tsconfig.json" },
       tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },
       architecture: {
         version: 2,
@@ -190,9 +194,12 @@ describe("official Query rules through createConfig", () => {
 
     const result = await analyzeRepository({ root, command: "lint" });
     expect(result.errors).toEqual([]);
-    const ownerCoverage = (result.coverage!.owners as { owner: { applicationId?: string }; records: { ruleId?: string }[] }[]).find(({ owner }) => owner.applicationId === "client");
+    const ownerCoverage = (result.coverage!.owners as { owner: { applicationId?: string }; records: { ruleId?: string; scope: { paths: string[] } }[] }[]).find(({ owner }) => owner.applicationId === "client");
     expect(ownerCoverage).toMatchObject({ selected: true, status: "selected" });
-    expect(ownerCoverage!.records.some(({ ruleId }) => ruleId === "QUERY-006")).toBe(false);
+    const typedRecords = ownerCoverage!.records.filter(({ ruleId }) => ruleId === "QUERY-006");
+    expect(typedRecords.flatMap(({ scope }) => scope.paths)).toEqual(["src/features/orders/composition/query.ts"]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "QUERY-006").map(({ location }) => location?.file))
+      .toEqual(["src/features/orders/composition/query.ts"]);
     expect(ownerCoverage!.records).toContainEqual(expect.objectContaining({
       executor: expect.objectContaining({ rule: "eslint" }), status: "completed",
       scope: expect.objectContaining({ coverage: "observed" }),

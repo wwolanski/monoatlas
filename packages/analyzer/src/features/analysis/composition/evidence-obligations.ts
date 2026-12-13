@@ -1,12 +1,13 @@
 import { contains, policyApplications } from "#src/features/analysis/composition/evidence-applications.js";
-import { bindExecutor } from "#src/features/analysis/composition/evidence-bindings.js";
-import type { PlanningInput } from "#src/features/analysis/composition/evidence-bindings.js";
-import { executorKey, freezeEvidencePlan, identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
-import type { EvidencePlan, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
-import { packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/index.js";
+import { bindExecutor, type PlanningInput } from "#src/features/analysis/composition/evidence-bindings.js";
+import {
+  executorKey, freezeEvidencePlan, identity, subjectKey,
+  type EvidencePlan, type Executor, type Obligation, type Workspace,
+} from "#src/features/analysis/domain/evidence-plan.js";
+import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
+import { packageBoundaryRuleIds, packageFeatureRulePaths, resolvePackageRoles } from "#src/features/architecture/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
-import { lintMessageRegistry } from "#src/features/rules/index.js";
-import type { RuleApplication } from "#src/features/rules/index.js";
+import { inspectedElement, lintMessageRegistry, type RuleApplication } from "#src/features/rules/index.js";
 
 interface Definition { code: string; executors: Executor[] }
 function isDefinition(value: unknown): value is Definition {
@@ -22,6 +23,16 @@ const definitions = entries.filter(isDefinition);
 if (entries.length !== definitions.length) throw new TypeError("Invalid rule definition in analysis registry");
 const executors = new Map(definitions.map(({ code, executors }) => [code,
   [...new Map(executors.map((executor) => [executorKey(executor), executor])).values()]]));
+
+function fileMatchesElement(ruleId: string, file: string): boolean {
+  const registrations = executors.get(ruleId) ?? [];
+  if (!registrations.length) return true;
+  return registrations.some((executor) => {
+    const element = inspectedElement(ruleId, executor);
+    return element === "importSpecifier" ? /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(file)
+      : isTypeRuleFile(element, executor.rule, file);
+  });
+}
 
 type Slice = Pick<Obligation, "kind" | "keys"> & { node?: Workspace };
 
@@ -44,20 +55,24 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   }
   const roots = application.target.paths.map(subjectKey);
   const excludes = (application.target.excludedPaths ?? []).map(subjectKey);
+  const relevant = (file: string) => fileMatchesElement(application.ruleId, file);
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
     const declared = files.get(node.id) ?? [];
-    if (packageFeatureRuleIds.includes(application.ruleId)) {
+    if (node.owner?.kind === "package" && packageBoundaryRuleIds.includes(application.ruleId)) {
       const pkg = input.config.model.packages.find(({ workspaceId }) => node.id === workspaceId);
-      const keys = pkg ? packageFeatureRulePaths({ root: pkg.root, packagePolicy: pkg.policy }, application.ruleId,
-        declared.filter(file => !nonProduction.has(file))) : [];
+      const observedRoles = pkg?.policy.layout === "auto" ? resolvePackageRoles(pkg, input.inventory.directories) : undefined;
+      const keys = pkg ? packageFeatureRulePaths({ root: pkg.root, packagePolicy: pkg.policy, packageContract: pkg.contract, observedRoles }, application.ruleId,
+        declared.filter(file => !nonProduction.has(file))).filter((file) =>
+        roots.some((root) => contains(root, file)) && !excludes.some((root) => contains(root, file)) && relevant(file)) : [];
       return { node, kind: keys.length ? "paths" : "empty", keys };
     }
     if (!excludes.length && roots.some((root) => contains(root, node.root))) {
-      return { node, kind: declared.length ? "paths" : "empty", keys: declared };
+      const keys = declared.filter(relevant);
+      return { node, kind: keys.length ? "paths" : "empty", keys };
     }
     const paths = application.ruleId === "API-015" ? roots : declared.filter((file) =>
-      roots.some((root) => contains(root, file)) && !excludes.some((root) => contains(root, file)));
+      roots.some((root) => contains(root, file)) && !excludes.some((root) => contains(root, file)) && relevant(file));
     return { node, kind: paths.length ? "paths" : "empty", keys: [...new Set(paths)].sort() };
   });
 }
@@ -105,10 +120,12 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
       if (severity !== "error" && severity !== "warning" && severity !== "info") throw new TypeError("Invalid severity");
       const controls: Obligation["controls"] = override ?
         { ...application.controls, ...override, severity } : application.controls;
-      const obligationId = identity("obligation", fingerprint, applicationId, workspaceId, kind, digests.get(keys) ?? identity("subjects", keys));
+      const selector = application.target.selector;
+      const obligationId = identity("obligation", fingerprint, applicationId, workspaceId, kind,
+        selector ?? null, digests.get(keys) ?? identity("subjects", keys));
       const selection = !controls.enabled ? "RULE_DISABLED" : application.applicability === "out-of-scope" ? "OUT_OF_SCOPE"
         : workspaceId && !scope.selectedWorkspaceIds.includes(workspaceId) ? "OWNER_OMITTED" : null;
-      const obligation = { obligationId, applicationId, ruleId, workspaceId, kind, keys, selection, controls };
+      const obligation = { obligationId, applicationId, ruleId, workspaceId, kind, keys, selector, selection, controls };
       plan.obligations.push(obligation);
       const bindings = (executors.get(ruleId) ?? []).map((executor) => bindExecutor(input, application, obligation, executor, node));
       if (bindings.length && bindings.every(({ selected }) => selected === false)) obligation.selection ??= "NOT_SELECTED";

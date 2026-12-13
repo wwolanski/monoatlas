@@ -88,6 +88,29 @@ describe("shared testing scope", () => {
     expect(byPath("engine/.pytest_cache")).toMatchObject({ role: "generated", roleOrigin: "excluded-directory" });
   });
 
+  it("keeps module ownership separate from suite assignment for tests outside the runner glob", () => {
+    const root = makeRoot();
+    const owner = managedOwner();
+    const selected = "engine/tests/src/modules/orders/save.unit.test.ts";
+    const outside = "engine/tests/src/modules/orders/restore.unit.test.ts";
+    const external = "engine/tests/integration/orders.integration.test.ts";
+    const suite = { id: "save-only", owner: owner.owner, cwd: "engine", runner: "vitest",
+      files: { include: [selected], exclude: [] } };
+    for (const file of [selected, outside, external]) write(root, file, 'import { test } from "vitest"; test("order", () => {});\n');
+    const system = { apiVersion: "monoatlas.testing-system/v1", owners: [owner], suites: [suite] };
+    const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites });
+    const row = (file: string) => inventory.files.find((item) => item.path === file);
+    expect(row(selected)).toMatchObject({ owner: owner.owner, assignedSuites: [suite.id] });
+    for (const file of [outside, external]) {
+      expect(row(file)).toMatchObject({ owner: owner.owner, role: "test" });
+      expect(row(file)?.assignedSuites).toBeUndefined();
+    }
+    const settings = { root, testingSystem: system };
+    const classify = (file: string) => classifyTestFile(file, settings as typeof settings & Parameters<typeof classifyTestFile>[1], root);
+    expect(classify(outside)).toMatchObject({ kind: "module", feature: { name: "orders" } });
+    expect(classify(external)).toMatchObject({ kind: "external" });
+  });
+
   it("uses only declared owner mirrors when testingSystem is available", () => {
     const root = makeRoot();
     const system = {

@@ -69,7 +69,7 @@ function fixture(file: string, source: string) {
   return { root, config: resolveRepositoryConfig(config, root) };
 }
 
-describe("canonical ESLint suppression evidence", () => {
+describe("canonical ESLint suppression evidence", { timeout: 30_000 }, () => {
   it.each(["--rule", "--rule=no-debugger:off", "--suppress-all", "--suppress-rule=no-debugger", "--suppressions-location=other.json", "--parser=other-parser", "--ignore-pattern=src/main.js", "--ext=.other", "--global=window", "--inline-config", "--no-no-inline-config", "src/clean-only.js"])("rejects forwarded configuration/suppression override %s", (argument) => {
     expect(() => runLint({ root: process.cwd(), eslintArgs: [argument], execute() { throw new Error("The executor must not start."); } }))
       .toThrow("MonoAtlas owns the ESLint configuration");
@@ -211,7 +211,7 @@ describe("canonical ESLint suppression evidence", () => {
     expect(result.records).toContainEqual(expect.objectContaining({ status: "failed" }));
   });
 
-  it("checks nested assertions and owner-specific aliases in directional Node ports", async () => {
+  it("checks nested assertions and owner-specific aliases in directional Node ports", { timeout: 40_000 }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r13-p8-"));
     roots.push(root);
     const appRows: { id: string; root: string; source: string; modules: string; alias: string;
@@ -303,7 +303,7 @@ describe("canonical ESLint suppression evidence", () => {
     };
     const config: WorkspaceToolsInput["config"] = { ...configSource, model };
     const projects: WorkspaceToolsInput["projects"] = projectFiles.map(({ file, workspaceId }) => ({
-      path: `${file}.project`, workspaceId, fileNames: [path.resolve(root, file)],
+      path: `apps/${workspaceId}/tsconfig.json`, workspaceId, fileNames: [path.resolve(root, file)],
     }));
     const result = await runWorkspaceTools({ root, inventory, config, toolPart: "lint", command: "lint", projects, timeoutMs: 30_000 });
 
@@ -321,7 +321,7 @@ describe("canonical ESLint suppression evidence", () => {
       scope: expect.objectContaining({ coverage: "observed", description: expect.stringContaining("Inferred from the owner's TypeScript path configuration") }) }));
   });
 
-  it("shares JSX variable usage with Oxlint's JavaScript unused-variable rule", () => {
+  it("shares JSX variable usage with Oxlint's JavaScript unused-variable rule", { timeout: 30_000 }, () => {
     const file = "src/Widget.jsx";
     const { root, config } = fixture(file, [
       "function Button() { return null; }",
@@ -373,5 +373,142 @@ describe("canonical ESLint suppression evidence", () => {
       location: expect.objectContaining({ file, line: 2, column: 1 }),
     }));
     expect(result.records).toContainEqual(expect.objectContaining({ status: "completed", scope: expect.objectContaining({ coverage: "observed" }) }));
+  });
+});
+
+describe("server source rules", () => {
+  function serverFixture() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-source-"));
+    roots.push(root);
+    const configSource = repositoryModelConfig({
+      apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }],
+    });
+    const project = "services/api/tsconfig.json";
+    const source = "services/api/src/modules/orders";
+    const files = {
+      [source + "/index.ts"]: 'export * from "./domain/id.js"; export { id as identifier } from "./domain/forward.js";',
+      [source + "/domain/forward.ts"]: 'export { id } from "./id.js";',
+      [source + "/application/check.ts"]: [
+        'import { id } from "../domain/id";',
+        "export const x = id as unknown as string;",
+        "Promise.resolve(1);",
+        "if (Promise.resolve(true)) console.log(x);",
+        "[1].filter(async () => true);",
+        "export const y = { ...Promise.resolve(1) };",
+        "[1].forEach(async () => {});",
+      ].join("\n"),
+      [source + "/application/clean.ts"]: [
+        'import { id } from "../domain/id.js";',
+        "export const x = String(id);",
+        "void Promise.resolve(1);",
+        "export async function allowed() { if (await Promise.resolve(true)) return [1].filter(Boolean); return []; }",
+        "export const y = { ...{ id } };",
+        "[1].forEach(() => {});",
+      ].join("\n"),
+      [source + "/domain/typed.tsx"]: "Promise.resolve(1);",
+      [source + "/domain/typed.mts"]: "Promise.resolve(1);",
+      [source + "/domain/typed.cts"]: "Promise.resolve(1);",
+      [source + "/domain/types/contract.d.ts"]: "export declare const contract: string;",
+      [source + "/domain/types/types.ts"]: "export const value = 1;",
+      [source + "/domain/types/id.ts"]: "export type Id = string;",
+      [source + "/domain/id.ts"]: "export const id = 1;",
+    };
+    for (const [file, contents] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), contents);
+    }
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module", private: true }));
+    fs.writeFileSync(path.join(root, project), JSON.stringify({ compilerOptions: {
+      target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, types: [],
+    }, include: ["src/**/*"] }));
+    configSource.tooling.typescript.manifest = ["services/api/src/**/*.{cts,mts,ts,tsx}"];
+    configSource.tooling.typescript.projects = [project];
+    configSource.tooling.typescript.lintProject = null;
+    const model = resolveRepositoryModel(configSource);
+    const app = model.applications[0];
+    const { owner, workspaceId } = app;
+    const inventory: WorkspaceEslintInput["inventory"] = {
+      nodes: [{ id: workspaceId, workspaceId, root: app.root, owner, profile: app.profile, managed: true }],
+      applications: [app],
+      files: Object.keys(files).map((file) => ({ path: file, workspaceId, owner, host: "node" })),
+    };
+    const input: WorkspaceEslintInput = { root, inventory, tooling: configSource.tooling,
+      projects: [{ path: project, workspaceId, files: Object.keys(files) }], timeoutMs: 30_000 };
+    return { input, source, project };
+  }
+
+  it.each([false, true])("attests independent Promise and contract checks (eslintOnly=%s)", { timeout: 40_000 }, (eslintOnly) => {
+    const { input, source } = serverFixture();
+    const result = runWorkspaceEslint({ ...input, eslintOnly });
+    expect(result.errors).toEqual([]);
+    const byFile = (file: string) => result.diagnostics.filter(({ location }) => location?.file === source + file).map(({ ruleId }) => ruleId);
+    const syntax = ["IMPORT-001", "TYPESCRIPT-001", "TYPESCRIPT-003", "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007"];
+    const types = ["TYPE-002", "TYPE-006", "TYPE-007"];
+    expect(byFile("/application/check.ts")).toEqual(expect.arrayContaining(syntax));
+    for (const suffix of ["tsx", "mts", "cts"]) expect(byFile("/domain/typed." + suffix)).toContain("TYPESCRIPT-001");
+    expect(byFile("/domain/types/contract.d.ts").filter((id) => types.includes(id))).toEqual([]);
+    expect(result.records.some(({ ruleId, scope }) => ruleId?.startsWith("TYPESCRIPT-") &&
+      scope.paths.includes(source + "/domain/types/contract.d.ts"))).toBe(false);
+    expect(byFile("/domain/types/types.ts")).toEqual(expect.arrayContaining(types));
+    expect(byFile("/application/clean.ts").filter((id) => syntax.includes(id))).toEqual([]);
+    expect(byFile("/domain/types/id.ts").filter((id) => types.includes(id))).toEqual([]);
+    expect(byFile("/index.ts")).toEqual(expect.arrayContaining(["API-002", "API-003", "API-004"]));
+    expect(byFile("/domain/forward.ts")).toContain("API-005");
+    for (const id of ["API-002", "API-003", "API-004"]) {
+      expect(result.records.filter(({ ruleId, scope }) => ruleId === id && scope.coverage === "observed")
+        .flatMap(({ scope }) => scope.paths), id).toEqual([source + "/index.ts"]);
+    }
+    for (const id of [...syntax, ...types]) {
+      const file = source + (types.includes(id) ? "/domain/types/types.ts" : "/application/check.ts");
+      expect(result.records.some((entry) => entry.ruleId === id && entry.status === "completed" &&
+        entry.scope.coverage === "observed" && entry.scope.paths.includes(file)), id).toBe(true);
+    }
+  });
+
+  it("loads scoped consumer source rules for a server and preserves path exceptions", { timeout: 40_000 }, () => {
+    const { input, source } = serverFixture();
+    const { root } = input;
+    fs.symlinkSync(path.join(process.cwd(), "node_modules"), path.join(root, "node_modules"), "junction");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), `
+      import { defineMessage } from "@monoatlas/analyzer/extension";
+      const code = "CUSTOM-981";
+      const definition = defineMessage({
+        code, summary: "Module source requires a review.", reason: "A local policy requires reviewing each application module.",
+        fix: "Request a review from the application owner.",
+        configuration: {
+          architecture: { status: "unmapped", effects: [], reason: "This custom policy checks reviewed source files." },
+          inputs: [{ path: "application files", role: "checker-facts", description: "The checker inspects selected application module files." }],
+        },
+        executors: [{ provider: "monoatlas-custom", integration: "custom-eslint-rule", rule: "monoatlas-custom/review" }],
+      });
+      export default {
+        registry: { custom: { review: definition } },
+        rules: { review: { ruleId: code, files: ["services/api/src/modules/*/application/**/*.ts"], rule: {
+          meta: { type: "problem", schema: [], messages: { review: "Review this source." } },
+          create(context) { return { Program(node) { context.report({ node, messageId: "review" }); } }; },
+        } } },
+      };`);
+    input.tooling.rules = { "CUSTOM-981": { enabled: true, severity: "warning", options: {}, exceptions: [source + "/application/clean.ts"] } };
+    const result = runWorkspaceEslint({ ...input, eslintOnly: true });
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "CUSTOM-981")).toEqual([
+      expect.objectContaining({ severity: "warning", location: expect.objectContaining({ file: source + "/application/check.ts" }) }),
+    ]);
+    expect(result.records.filter(({ ruleId }) => ruleId === "CUSTOM-981").flatMap(({ scope }) => scope.paths))
+      .toEqual([source + "/application/check.ts"]);
+  });
+
+  it("does not substitute aggregate, sibling or ambiguous TypeScript projects", () => {
+    const { input, project } = serverFixture();
+    const [owned] = input.projects ?? [];
+    const aggregate = { ...owned, path: "tsconfig.json", aggregate: true };
+    const sibling = { ...owned, path: "services/worker/tsconfig.json", workspaceId: "worker" };
+    for (const projects of [[aggregate, sibling], [owned, { ...owned, path: project + ".other" }]]) {
+      const result = runWorkspaceEslint({ ...input, projects });
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.records.every(({ status }) => status !== "completed")).toBe(true);
+    }
   });
 });

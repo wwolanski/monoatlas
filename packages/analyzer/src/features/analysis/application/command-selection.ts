@@ -28,7 +28,7 @@ export function isRepositoryNativeCheckSelected(command: string, eslintArgs: rea
   return ["check", "repo", "lint"].includes(command) && !workspaceCommandFlags(eslintArgs).eslintOnly && !eslintArgs.includes("--fix");
 }
 
-export function isClientNativeCheckSelected(command: string, eslintArgs: readonly string[] = []): boolean {
+export function isOwnerNativeCheckSelected(command: string, eslintArgs: readonly string[] = []): boolean {
   return ["check", "repo"].includes(command) && !workspaceCommandFlags(eslintArgs).eslintOnly;
 }
 

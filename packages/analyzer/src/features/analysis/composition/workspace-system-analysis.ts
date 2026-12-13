@@ -22,16 +22,12 @@ function executionRecord(application: Application, status: ExecutionRecord["stat
       executor: { provider: "monoatlas", integration: "native", rule: "system-contract" },
       ruleId: application.ruleId,
       status,
-      scope: { kind: "paths", paths, coverage: ["passed", "violations"].includes(status) ? "observed" : "unknown", description },
+      scope: { kind: "paths", paths, coverage: status === "completed" && paths.length ? "observed" : "unknown", description },
       ...(error ? { error: { message: error } } : {}),
     }),
     owner: application.repositoryOwner,
     ruleApplicationId: application.id,
   };
-}
-
-function within(root: string, filename: string) {
-  return filename === root || filename.startsWith(`${root}/`);
 }
 
 function diagnosticFor(finding: Finding, application: Application) {
@@ -69,7 +65,7 @@ interface SystemAnalysis {
 
 /** Execute explicit system declarations over static facts; this never runs repository code.
  */
-export function runWorkspaceSystemAnalysis({ root, config, inventory, command = "check", eslintArgs = [] }: Pick<ProviderContext, "root" | "config" | "inventory" | "command" | "eslintArgs">): SystemAnalysis {
+export function runWorkspaceSystemAnalysis({ root, config, inventory, graph, command = "check", eslintArgs = [] }: Pick<ProviderContext, "root" | "config" | "inventory" | "command" | "eslintArgs"> & { graph?: Pick<ProviderContext["graph"], "edges"> }): SystemAnalysis {
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("System contract analysis requires a repository root and resolved inventory files.");
   }
@@ -105,7 +101,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
     authenticationOperations: idsFor("AUTH-002"),
     consumers: idsFor("API-009"),
     artifacts: idsFor("ARTIFACT-001"),
-    environmentApplications,
+    environmentApplications, browserEdges: graph?.edges,
     shouldReadPath: (ruleId: string, id: string, _owner: unknown, filename: string) => {
       const application = applicationForFact(ruleId, id) ?? (ruleId === "ENV-002"
         ? activeApplications.find((entry) => entry.ruleId === ruleId && entry.target.owner === id) : null);
@@ -126,17 +122,19 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
     errors.push(...globalErrors);
   }
 
-  const evaluation = selected && facts
-    ? evaluateSystemContracts({ model, applications: activeApplications, facts })
-    : { findings: [], unknown: [], errors: [] };
-  const scopedErrors = evaluation.errors.map((error) => ({ stage: "system-contract-analysis", ...error }));
-  errors.push(...scopedErrors);
+  // Multiple declarations can share both the rule and the source path.
+  // Keep the application identity when evaluating the shared facts.
+  const active = new Set(activeApplications);
   const executionStates = new Map<string, ApplicationStatus>();
   for (const application of applications) {
     const targetPaths = application.target.paths ?? [];
     const eligiblePaths = eligiblePathsFor(application);
     const fullyExcepted = targetPaths.length > 0 && eligiblePaths.length === 0;
-    const appErrors = scopedErrors.filter((error) => error.ruleApplicationId === application.id);
+    const evaluation = facts && active.has(application)
+      ? evaluateSystemContracts({ model, applications: [application], facts })
+      : { findings: [], unknown: [], errors: [] };
+    const appErrors = evaluation.errors.map((error) => ({ stage: "system-contract-analysis", ...error }));
+    errors.push(...appErrors);
     let status: ExecutionRecord["status"] | "violations" | "passed";
     if (!selected) status = "command-excluded";
     else if (!application.controls.enabled) status = "disabled";
@@ -144,10 +142,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
     else if (globalErrors.length || appErrors.length) status = "failed";
     else {
       let suppressed = false;
-      const appFindings = evaluation.findings.filter((entry) => entry.ruleId === application.ruleId &&
-        within(targetPaths[0] ?? "", entry.path ?? ""));
-      const appUnknown = evaluation.unknown.filter((entry) => entry.ruleId === application.ruleId &&
-        (!entry.path || targetPaths.some((target) => within(target, entry.path!) || within(entry.path!, target))));
+      const { findings: appFindings, unknown: appUnknown } = evaluation;
       for (const finding of appFindings) {
         if (!isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, finding.path ?? undefined, { root })) { suppressed = true; continue; }
         diagnostics.push(diagnosticFor(finding, application));
@@ -160,8 +155,11 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
         ? "violations" : unknown.some((item) => item.ruleApplicationId === application.id) ? "unknown" : suppressed ? "excepted" : "passed";
     }
     executionStates.set(application.id, status);
-    const executionStatus = status === "passed" || status === "violations" ? "completed" : status;
-    execution.push(executionRecord(application, executionStatus, selected ? eligiblePaths : targetPaths,
+    const partial = unknown.some((item) => item.ruleApplicationId === application.id);
+    const executionStatus = partial ? "unknown" : status === "passed" || status === "violations" ? "completed" : status;
+    const environment = application.ruleId === "ENV-002" ? facts?.environment[application.target.owner] : undefined;
+    const paths = environment && "paths" in environment ? environment.paths : selected ? eligiblePaths : targetPaths;
+    execution.push(executionRecord(application, executionStatus, paths,
       `Static system contract rule ${application.ruleId} for ${application.target.id}.`,
       appErrors[0]?.message ?? globalErrors[0]?.message));
     if (selected && application.ruleId === "AUTH-001" && application.controls.enabled && status !== "excepted") {

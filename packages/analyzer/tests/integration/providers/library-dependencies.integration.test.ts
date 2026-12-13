@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkLibraryDependencies } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
-import type { ArchitectureInput } from "#src/features/architecture/index.js";
+import { checkLibraryDependencies, checkLibraryDependencyRequirements } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
+import type { ArchitectureInput, LibraryIntegrationPackage } from "#src/features/architecture/index.js";
 
 const roots: string[] = [];
 const packageNames = ["@tanstack/query-core", "@tanstack/react-query"];
@@ -67,6 +67,33 @@ afterEach(() => {
 });
 
 describe("atomic library dependency providers", () => {
+  it.each(["peerDependencies", "optionalDependencies"] as const)("accepts an allowed %s declaration and a hoisted install for an owner plan", (field) => {
+    const root = createRoot();
+    const packageRoot = path.join(root, "packages/ui");
+    fs.mkdirSync(packageRoot, { recursive: true });
+    fs.writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({
+      name: "@example/ui", [field]: { "@example/runtime": "^5.0.0" },
+    }));
+    const installedRoot = path.join(root, "node_modules/@example/runtime");
+    fs.mkdirSync(installedRoot, { recursive: true });
+    fs.writeFileSync(path.join(installedRoot, "package.json"), JSON.stringify({ name: "@example/runtime", version: "5.2.1" }));
+    const packageDefinition = {
+      name: "@example/runtime", version: "5.1.0", supportedMajor: 5, manifestFields: [field],
+      featureRoles: [], repositoryRoles: [], repositoryNodes: [],
+    } as LibraryIntegrationPackage;
+
+    expect(checkLibraryDependencyRequirements({ root, scopes: [{
+      manifestPath: path.join(packageRoot, "package.json"), label: "Package ui",
+      integrations: [{ id: "example-runtime", label: "Example runtime", packages: [packageDefinition] }],
+    }] })).toEqual([]);
+
+    fs.writeFileSync(path.join(installedRoot, "package.json"), JSON.stringify({ name: "@example/runtime", version: "6.0.0" }));
+    expect(checkLibraryDependencyRequirements({ root, scopes: [{
+      manifestPath: path.join(packageRoot, "package.json"), label: "Package ui",
+      integrations: [{ id: "example-runtime", label: "Example runtime", packages: [packageDefinition] }],
+    }] }).map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-009", "DEPS-011"]);
+  });
+
   it("passes when both declared runtime ranges and installed versions support v5", () => {
     const root = createRoot({
       packageVersions: {

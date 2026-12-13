@@ -3,7 +3,7 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 
 import {
-  isClientNativeCheckSelected,
+  isOwnerNativeCheckSelected,
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/features/analysis/application/command-selection.js";
@@ -13,14 +13,12 @@ import { compositionBindingEntries, evaluateCompositionEntries, portBindingRuleI
 import { runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.js";
 import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import { checkClientTesting } from "#src/features/analysis/infrastructure/checks/client-testing.js";
-import { checkFileLines } from "#src/features/analysis/infrastructure/checks/file-lines.js";
 import { checkLibraryDependencies } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
 import { checkReactPlatform } from "#src/features/analysis/infrastructure/checks/react-platform.js";
 import { checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
 import { checkSourceDirectory } from "#src/features/analysis/infrastructure/checks/source-directory.js";
 import { checkStyles } from "#src/features/analysis/infrastructure/checks/styles.js";
-import { checkTestOnlyPublicExports } from "#src/features/analysis/infrastructure/checks/test-only-public-exports.js";
+import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
 import {
   evaluatePortAdapterOperationContracts, featurePublicEntryPaths, portAdapterOperationBoundaries,
@@ -58,9 +56,9 @@ interface Tooling {
   alias: string;
   ignores?: string[];
   testing: Testing;
-  typescript: { manifest: string[] };
+  typescript: { manifest: string[]; projects?: readonly string[] };
   typeLocality?: { ignoredPrefixes?: string[] };
-  tools: { eslint: { enabled: boolean } };
+  tools: { eslint: { enabled: boolean }; typecheck?: { projects?: readonly string[] } };
   rules: Record<string, unknown>;
 }
 interface ProjectedClientConfig extends Pick<Tooling, "alias" | "typescript" | "testing" | "tools" | "rules"> {
@@ -237,10 +235,8 @@ function typeLocalityDiagnostics(config: ScopedConfig, projects: WorkspaceProjec
 }
 
 function providerForStage(stageId: string, context: StageContext, evidence: Evidence) {
-  const { root, repositoryRoot, config, resolverContext } = context;
+  const { root, repositoryRoot, config } = context;
   switch (stageId) {
-    case "client-testing":
-      return checkClientTesting(config, { onEvidence: (name: string, detail: StageEvidence) => { evidence[name] = detail; } });
     case "react-platform":
       return checkReactPlatform({ root, repositoryRoot, paths: config.paths, ruleControls: config.rules });
     case "reference-structure":
@@ -253,11 +249,6 @@ function providerForStage(stageId: string, context: StageContext, evidence: Evid
       return checkStyles(config, { onEvidence: ({ ruleId, paths, coverage }) => { evidence[ruleId] = { paths, coverage }; } });
     case "source-directory":
       return checkSourceDirectory({ root, defaultDirectory: config.paths.source, ruleControls: config.rules });
-    case "file-lines":
-      return checkFileLines({ root, ignores: config.ignores, ruleControls: config.rules });
-    case "test-public-api":
-      return checkTestOnlyPublicExports({ root, resolverContext, paths: config.paths, testing: config.testing,
-        alias: config.alias, ignores: config.ignores, ruleControls: config.rules });
     case "library-dependencies":
       return checkLibraryDependencies(config);
     default:
@@ -329,11 +320,6 @@ function stageScope(stageId: string, executor: CheckExecutor, evidence: Evidence
   if (ruleEvidence && Array.isArray(ruleEvidence.paths) && ["observed", "unknown"].includes(ruleEvidence.coverage)) {
     return { paths: ruleEvidence.paths, coverage: ruleEvidence.coverage, status: ruleEvidence.status };
   }
-  if (stageId === "client-testing") {
-    const category = executor.ruleId?.startsWith("TEST-") || executor.ruleId === "STRUCTURE-003" ? "layout" : "tooling";
-    const observed = evidence[category];
-    if (observed && Array.isArray(observed.paths)) return { paths: observed.paths, coverage: observed.coverage };
-  }
   if (stageId === "reference-structure" && evidence.reference) {
     return { paths: evidence.reference.paths, coverage: evidence.reference.coverage };
   }
@@ -346,7 +332,13 @@ function rebaseDiagnostic(diagnostic: Diagnostic, ownerRoot: string, ownerRootRe
     ? relative(ownerRoot, diagnostic.location.file)
     : diagnostic.location.file.split(path.sep).join("/");
   const prefix = ownerRootRelative === "." ? "" : `${ownerRootRelative}/`;
-  return { ...diagnostic, location: { ...diagnostic.location, file: `${prefix}${file}` } };
+  const repositoryFile = `${prefix}${file}`;
+  const rebased = { ...diagnostic, location: { ...diagnostic.location, file: repositoryFile } };
+  const evidence = diagnostic.evidence;
+  if (!evidence || typeof evidence !== "object") return rebased;
+  if (diagnostic.ruleId === "STRUCTURE-003") return { ...rebased, evidence: { ...evidence, path: repositoryFile } };
+  if (diagnostic.ruleId === "STRUCTURE-005") return { ...rebased, evidence: { ...evidence, expectedPath: repositoryFile } };
+  return rebased;
 }
 
 function unsupportedEslintArgs(eslintArgs: string[]) {
@@ -424,7 +416,7 @@ export async function runWorkspaceClientAnalysis({
       TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
     const eligibleTypeFiles = [...new Set(appProjects.flatMap(projectFileNames)
       .map((file) => path.resolve(repositoryRoot, file)).filter((file) => clientFileSet.has(file)))];
-    const nativeSelected = runsNative && isClientNativeCheckSelected(command, eslintArgs);
+    const nativeSelected = runsNative && isOwnerNativeCheckSelected(command, eslintArgs);
     const typeLocalitySelected = runsNative && isRepositoryNativeCheckSelected(command, eslintArgs);
     const eslintSelected = runsLint && selectWorkspaceTools(command, eslintArgs).has("eslint");
     const stages = analysisStages.filter((stage) => stage.executors.some((executor) =>
@@ -434,7 +426,6 @@ export async function runWorkspaceClientAnalysis({
       for (const stage of stages) {
         if (!nativeSelected && !["type-locality", "port-adapter-bindings"].includes(stage.id)) continue;
         if (["type-locality", "port-adapter-bindings"].includes(stage.id) && !typeLocalitySelected) continue;
-        if (stage.id === "client-testing" && !Object.hasOwn(scopedConfig.testing, "client")) continue;
         if (["reference-structure", "style-policy", "library-dependencies"].includes(stage.id) && !scopedConfig.architecture) {
           for (const executor of stage.executors) execution.push(record({ executor, ruleId: executor.ruleId,
             application: { ...application, owner }, status: "not-applicable", description: "This client has no architecture profile to evaluate." }));
@@ -500,13 +491,7 @@ export async function runWorkspaceClientAnalysis({
       const eslintExecutor = analysisStages.find((stage) => stage.id === "lint")!.executors
         .find(({ provider, integration, rule }) => provider === "eslint" && integration === "command" && rule === "eslint")!;
       const rejected = unsupportedEslintArgs(eslintArgs);
-      const projectForFile = new Map<string, WorkspaceProject>();
-      for (const project of appProjects) {
-        for (const file of projectFileNames(project)) {
-          const absolute = path.resolve(repositoryRoot, file);
-          if (inside(ownerRoot, absolute) && !projectForFile.has(absolute)) projectForFile.set(absolute, project);
-        }
-      }
+      const projectForFile = lintProjectIndex(repositoryRoot, appProjects, clientConfig);
       const manifest = clientConfig.typescript.manifest;
       const eligibleFiles = [];
       const unverifiedTypescript = [];
@@ -517,6 +502,10 @@ export async function runWorkspaceClientAnalysis({
         }
         if (!matchesManifest(repositoryRoot, file, manifest)) {
           unverifiedTypescript.push({ file, reason: "outside the declared typescript.manifest" });
+          continue;
+        }
+        if (projectForFile.get(file) === null) {
+          unverifiedTypescript.push({ file, reason: "in multiple explicit application-owned TypeScript projects" });
           continue;
         }
         if (!projectForFile.has(file)) {

@@ -40,6 +40,9 @@ explain(["DISABLED", "RULE_DISABLED", "TOOL_DISABLED"], "excluded", "Review enab
 explain(["EXCEPTED"], "excluded", "Inspect the applicable exception and its scope.");
 explain(["UNAVAILABLE", "UNAVAILABLE_PROVIDER", "MISSING_PRODUCER", "UNKNOWN_EXECUTOR"], "gap",
   "Check the executor binding and installed toolchain.");
+explain(["WORK_SKIPPED", "WORK_BLOCKED"], "gap", "Review why the selected execution was skipped or blocked.");
+explain(["UNKNOWN_ELEMENT", "UNSUPPORTED_PROFILE"], "gap",
+  "Check the executor's recognized element and the target owner's declared profile.");
 explain(["PREREQUISITE_MISSING"], "gap", "Inspect the first failed prerequisite.");
 explain(["INVALID_REPLY"], "gap", "Check the provider version and its result contract.");
 explain(["LATE_REPLY"], "unchanged", "Inspect the accepted attempt and its deadline.");

@@ -1,6 +1,6 @@
 import { identity, subjectKey, workspaceFor } from "#src/features/analysis/domain/evidence-plan.js";
 import type { Owner, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
-import { matchPackageLayer, packageFeaturePolicy } from "#src/features/architecture/index.js";
+import { matchPackageLayer, packageFeaturePolicy, resolvePackageRoles } from "#src/features/architecture/index.js";
 import type { RepositoryModel, RepositoryModelReference } from "#src/features/architecture/index.js";
 import { projectModelReference } from "#src/features/architecture/inspection.js";
 import { resolveRuleApplications } from "#src/features/rules/applications.js";
@@ -12,6 +12,7 @@ export interface EvidenceConfig {
   tooling: { rules: Record<string, unknown>; tools: Record<string, { enabled: boolean }> };
 }
 export interface Inventory {
+  directories?: readonly string[];
   nodes: Workspace[];
   files: { workspaceId: string; path: string; testOnly?: boolean; toolingConfig?: boolean }[];
 }
@@ -22,7 +23,7 @@ export function contains(root: string, file: string): boolean {
 
 function packageRoleInputs(model: RepositoryModel, inventory: Inventory) {
   return model.packages.flatMap((pkg) => {
-    if (!pkg.policy.enabled || pkg.policy.layout === "flat") return [];
+    if (!pkg.policy.enabled || pkg.policy.layout === "flat" || pkg.policy.layout === "auto" && !Object.keys(pkg.observedRoles ?? {}).length) return [];
     const roles = pkg.policy.layout === "feature-layered"
       ? Object.keys(pkg.policy.features ?? {}).flatMap((name) => Object.entries(packageFeaturePolicy(pkg.policy, name).layers))
       : Object.entries(pkg.policy.layers);
@@ -37,7 +38,7 @@ function packageRoleInputs(model: RepositoryModel, inventory: Inventory) {
         owner: pkg.name, excludedPaths: inventory.nodes.filter((other) =>
           other.id !== pkg.workspaceId && contains(path, other.root)).map(({ root }) => root) });
     }
-    return pkg.policy.layout === "auto" && entries.size < 2 ? [] : [...entries.values()];
+    return [...entries.values()];
   });
 }
 
@@ -67,7 +68,9 @@ export function policyApplications(config: EvidenceConfig, inventory: Inventory)
   applications: RuleApplication[];
   owners: Map<string, string | null>;
 } {
-  const { model, tooling } = config;
+  const { tooling } = config;
+  const model = { ...config.model, packages: config.model.packages.map(pkg => pkg.policy.layout === "auto" && inventory.directories
+    ? { ...pkg, observedRoles: resolvePackageRoles(pkg, inventory.directories) } : pkg) };
   const reference = projectModelReference(config, model, config.ownerConfigurationVersion);
   if (!isProjection(reference)) throw new TypeError("Expected complete rule applications in the repository projection.");
   const projected: PolicyProjection = reference;

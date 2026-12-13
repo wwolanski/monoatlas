@@ -436,28 +436,19 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
       }
     }
 
-    if (file.executable || file.candidate) {
-      const matchingSuites = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
-      if (matchingSuites.length !== 1) {
-        const ruleId = matchingSuites.length > 1 ? "TEST-027" : "TEST-026";
-        const result = diagnostic(ruleId, file.path, root, controls,
-          matchingSuites.length > 1
-            ? `Test file "${file.path}" matches more than one primary suite: ${matchingSuites.map(({ id }) => id).join(", ")}.`
-            : `Test file "${file.path}" must be assigned to exactly one primary test suite.`,
-          { path: file.path, matchingSuites: matchingSuites.map(({ id }) => id) });
-        if (result) diagnostics.push(result);
-      }
+    const matchingSuites = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
+    if (matchingSuites.length !== 1) {
+      const ruleId = matchingSuites.length > 1 ? "TEST-027" : "TEST-026";
+      const result = diagnostic(ruleId, file.path, root, controls,
+        matchingSuites.length > 1
+          ? `Test file "${file.path}" matches more than one primary suite: ${matchingSuites.map(({ id }) => id).join(", ")}.`
+          : `Test file "${file.path}" must be assigned to exactly one primary test suite.`,
+        { path: file.path, matchingSuites: matchingSuites.map(({ id }) => id) });
+      if (result) diagnostics.push(result);
     }
 
     if (["javascript", "typescript"].includes(file.language ?? "") && file.executable && file.runner && file.runner !== "vitest") {
-      const matchingSuites = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
       const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
-      if (!suite) {
-        const result = diagnostic("TEST-026", file.path, root, controls,
-          `Test file "${file.path}" must be assigned to exactly one primary test suite.`,
-          { path: file.path, matchingSuites: matchingSuites.map(({ id }) => id) });
-        if (result) diagnostics.push(result);
-      }
       if (!suite || testingSuiteRunner(suite) !== file.runner) {
         limitations.push({ capability: "test-quality", path: file.path,
           reason: "A unique declared suite does not resolve this recognized test API to a matching runner; runner-specific quality remains unavailable." });

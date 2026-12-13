@@ -7,7 +7,7 @@ import type { Node } from "#src/features/analysis/infrastructure/eslint/rules/ru
 import type { TSESTree } from "@typescript-eslint/utils";
 
 export function isTypeScriptImplementationFile(filename: string): boolean {
-  return /\.(?:ts|tsx)$/.test(filename) && !filename.endsWith(".d.ts");
+  return /\.(?:ts|tsx|mts|cts)$/.test(filename) && !/\.d\.(?:ts|mts|cts)$/.test(filename);
 }
 
 export function isInsideTypesDirectory(filename: string): boolean {
@@ -28,6 +28,15 @@ export function isDedicatedTypeFile(filename: string): boolean {
     /\.types(?:\.example)?\.ts$/.test(path.basename(filename)) ||
     isInsideTypesDirectory(filename)
   );
+}
+
+/** Keep typed file selection identical in obligation planning and completed-file evidence. */
+export function isTypeRuleFile(element: string | undefined, executorRule: string, file: string): boolean {
+  if (element === "typeScriptSource" || element === "typedExpression") return isTypeScriptImplementationFile(file);
+  if (element !== "typeContract") return true;
+  return executorRule === "local/no-types-types-file"
+    ? isTypeScriptImplementationFile(file) && isInsideTypesDirectory(file)
+    : isDedicatedTypeFile(file);
 }
 
 export function isTypeDeclaration(node: Node | null): node is TSESTree.TSInterfaceDeclaration | TSESTree.TSTypeAliasDeclaration {

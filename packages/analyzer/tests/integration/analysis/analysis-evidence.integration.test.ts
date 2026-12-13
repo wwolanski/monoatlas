@@ -15,6 +15,7 @@ import { explainAnalysisRun } from "#src/features/analysis/domain/explain-run.js
 import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
 import type { RunEvent } from "#src/features/analysis/domain/run-types.js";
 import { analyzeRepository } from "#src/features/analysis/index.js";
+import { getControlCoverage } from "#src/features/inspection/index.js";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
@@ -37,6 +38,7 @@ it("links each real TypeScript verdict to its project invocation", async () => {
     }
     Object.assign(tooling.typescript, { projects });
     Object.assign(tooling.tools.typecheck, { enabled: true, projects });
+    config.tooling.rules["TYPECHECK-001"] = { enabled: true, severity: "error", options: {}, exceptions: ["packages/excepted/**"] };
     write(".monoatlas/config.yaml", config);
     write("package.json", { name: "evidence-fixture", private: true, workspaces: ["packages/*"] });
     for (const owner of ["contracts", "domain"]) {
@@ -51,6 +53,19 @@ it("links each real TypeScript verdict to its project invocation", async () => {
       onRunRecord: (record: AnalysisRunRecord) => records.push(record), onRunEvent: (event: RunEvent) => events.push(event) });
     expect(report.errors).toEqual([]);
     expect(report.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["TYPECHECK-001"]);
+    const coverage = getControlCoverage({ rules: ["TYPECHECK-001"], assessmentEvidence: records[0] });
+    expect(coverage.assessmentRun).toMatchObject({ runId: records[0].runId, planDigest: records[0].planDigest, freshness: "current" });
+    expect(coverage.rules[0].status).toBe("violations");
+    expect(coverage.rules[0].applications).toHaveLength(1);
+    const applicationCoverage = coverage.rules[0].applications?.[0];
+    expect(applicationCoverage?.assessmentStatus).toBe("recorded");
+    expect(applicationCoverage?.target.paths).toContain(".");
+    expect(applicationCoverage?.obligations?.map(({ workspaceId, assessment }) => [workspaceId, assessment?.verdict]))
+      .toEqual(expect.arrayContaining([["contracts", "passed"], ["domain", "violated"]]));
+    expect(applicationCoverage?.obligations?.map(({ controls }) => controls.exceptions))
+      .toEqual([["packages/excepted/**"], ["packages/excepted/**"]]);
+    const domainObligation = applicationCoverage?.obligations?.find(({ workspaceId }) => workspaceId === "domain");
+    expect(domainObligation?.paths).toContain("packages/domain/tsconfig.json");
     const explanations = explainAnalysisRun(records[0], { ruleId: "TYPECHECK-001" }).explanations;
     expect(explanations.map(({ obligation, assessment }) => [obligation?.workspaceId, assessment.verdict]))
       .toEqual([["contracts", "passed"], ["domain", "violated"]]);

@@ -13,6 +13,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { checkStyles } from "#src/features/analysis/infrastructure/checks/styles.js";
+import { createPortableArchitecture, packageLayerDefaults, portableScopes, resolveRepositoryModel } from "#src/features/architecture/index.js";
+
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots: string[] = [];
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
@@ -69,6 +72,40 @@ describe("native style policy provider", () => {
     expect(violations(run(root).diagnostics, "STYLE-001")).toMatchObject([
       { location: { file: "src/unowned.css" } },
     ]);
+  });
+
+  it("checks component styles in a portable UI package without activating application global-style rules", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-portable-styles-"));
+    roots.push(root);
+    const portable = createPortableArchitecture({ ui: true });
+    const repository = repositoryModelConfig();
+    const off = { portsAndAdapters: false, portsAndAdaptersLayout: null };
+    Object.assign(repository.packages.domain.policy, {
+      layout: "feature-layered", layers: packageLayerDefaults(true),
+      features: { orders: { ...off, portable } },
+    });
+    repository.packages.domain.capabilities = ["browser"];
+    repository.packages.domain.contract = { kind: "browser", distribution: "source", entries: {
+      "./styles.css": { source: "src/features/orders/ui/styles.css", capabilities: ["browser"], kind: "asset" },
+    } };
+    const pkg = resolveRepositoryModel(repository).packages.find((entry) => entry.id === "domain");
+    expect(pkg).toBeDefined();
+    const scopes = portableScopes({ pkg }).filter((scope) => scope.name === "orders");
+    const styleFile = `${scopes[0].layers.ui}/components/Button/Button.css`;
+    const moduleFile = `${scopes[0].layers.ui}/components/Button/Button.module.css`;
+    const publicStyle = "packages/domain/src/features/orders/ui/styles.css";
+    put(root, styleFile, ".button { color: blue; }\n");
+    put(root, moduleFile, ".button { color: blue; }\n");
+    put(root, publicStyle, ":root { --theme: light; }\n");
+    const observations = new Map<string, { paths: string[]; coverage: string }>();
+    const diagnostics = checkStyles({ root, portableScopes: scopes }, { onEvidence: (record) => observations.set(record.ruleId, record) });
+
+    expect(violations(diagnostics, "STYLE-002")).toMatchObject([{ location: { file: styleFile } }]);
+    expect(violations(diagnostics, "STYLE-002").some(({ location }) => location?.file === moduleFile)).toBe(false);
+    expect(violations(diagnostics, "STYLE-001").some(({ location }) => location?.file === publicStyle)).toBe(false);
+    expect(violations(diagnostics, "STYLE-005")).toEqual([]);
+    expect(violations(diagnostics, "STYLE-006")).toEqual([]);
+    expect(observations.get("STYLE-002")).toMatchObject({ coverage: "observed" });
   });
 
   it("STYLE-002 requires CSS Modules for feature, shared and app component styles", () => {

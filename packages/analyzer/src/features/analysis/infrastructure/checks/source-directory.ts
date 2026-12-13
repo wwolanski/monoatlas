@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { SOURCE_DIRECTORY_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
-export const SOURCE_DIRECTORY_RULE_ID = "STRUCTURE-001";
 const DEFAULT_DIRECTORY = "src";
 
 function normalizeDirectory(value: unknown) {
@@ -83,6 +83,7 @@ export function checkSourceDirectory({
       provider: { id: "monoatlas", rule: "source-directory", version: "1" },
       severity: control.severity ?? "error",
       certainty: "deterministic",
+      location: { file: directory },
       message:
         `Required source directory "${directory}" does not exist as a directory. ` +
         `Create it or set rules.${SOURCE_DIRECTORY_RULE_ID}.options.directory to the repository's source root.`,

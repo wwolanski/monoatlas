@@ -1,8 +1,8 @@
 import { configurationFailure, loadRepository } from "#src/features/analysis/application/analyze-repository.js";
 import type { ConfigurationFailure } from "#src/features/analysis/application/analyze-repository.js";
 import type { WorkspaceContext, WorkspacePlan } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import { runAnalysisLifecycle } from "#src/features/analysis/application/run-machine.js";
 import { createRunEmitter } from "#src/features/analysis/composition/run-emitter.js";
+import { runAnalysisLifecycle } from "#src/features/analysis/composition/workflow-state/run-runtime.js";
 import { prepareRepositoryWorkspace } from "#src/features/analysis/composition/workspace-analysis.js";
 import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.js";

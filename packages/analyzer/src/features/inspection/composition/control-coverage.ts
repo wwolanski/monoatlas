@@ -13,7 +13,7 @@ import { testingOperationExecutors } from "#src/features/testing/operations.js";
 type DomainOptions = NonNullable<Parameters<typeof getControlCoverage>[0]>;
 type StageOptions = Parameters<typeof stageExecutorState>[1];
 type Application = NonNullable<DomainOptions["ruleApplications"]>["applications"][number];
-interface CoverageOptions extends Pick<DomainOptions, "rules" | "reviews" | "path" | "execution" | "diagnostics"> {
+interface CoverageOptions extends Pick<DomainOptions, "rules" | "reviews" | "path" | "execution" | "diagnostics" | "assessmentEvidence"> {
   config: StageOptions["config"] & {
     root?: string;
     ignores?: readonly string[];
@@ -44,7 +44,7 @@ function builtinAvailable(executor: ControlExecutor, builtinExecutors: ReadonlyS
 
 /** Runtime facts for the pure coverage projection; never execute repository code. */
 export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
-  registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
+  registry = lintMessageRegistry, execution = null, diagnostics = [], assessmentEvidence = null, command = null,
   extension = null, stages = analysisStages, ruleApplications = null, eslintArgs = [] }: CoverageOptions): ControlCoverage {
   const builtinExecutors = new Set([...availableStageExecutors(stages), ...testingOperationExecutors].map(executorKey));
   // React owner contexts cannot select the server executor. Keep its not-run
@@ -88,5 +88,5 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   const ignored = path !== null && isIgnoredPath(path, config.ignores);
   const ignoredRules = ignored ? ignoredPathRuleIds(definitions) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
-    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications });
+    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications, assessmentEvidence });
 }

@@ -5,15 +5,16 @@ import type { ProviderHandle, ProviderLaunch, ProviderReply, ProviderTask } from
 import type { PreparedProviders, ProviderContext, ProviderOutput, Stage, WorkspaceContext, WorkspaceOperations, WorkspacePlan, WorkspaceReply, WorkspaceReport, WorkspaceScope, WorkspaceTask } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import { createRunProvider } from "#src/features/analysis/application/run-provider.js";
 import type { WorkOptions } from "#src/features/analysis/application/work-attempt.js";
-import { scheduleProviderWork } from "#src/features/analysis/application/work-scheduler.js";
 import { explainAnalysisEvidence } from "#src/features/analysis/composition/analysis-evidence.js";
 import { describeAnalysisToolchain } from "#src/features/analysis/composition/analysis-toolchain.js";
 import type { WorkspaceRuntime } from "#src/features/analysis/composition/analysis.js";
 import { compileAnalysisEvidence } from "#src/features/analysis/composition/evidence-obligations.js";
 import { runCachedProviders, type CachedOutput, type ScheduledTask } from "#src/features/analysis/composition/provider-cache.js";
+import { scheduleProviderWork } from "#src/features/analysis/composition/workflow-state/work-scheduler.js";
 import { workspaceCache } from "#src/features/analysis/composition/workspace-cache.js";
 import { runWorkspaceClientAnalysis } from "#src/features/analysis/composition/workspace-client-analysis.js";
 import { runWorkspaceExtensionChecks } from "#src/features/analysis/composition/workspace-extension-checks.js";
+import { runWorkspaceOwnerChecks } from "#src/features/analysis/composition/workspace-owner-checks.js";
 import { runWorkspacePackagePorts } from "#src/features/analysis/composition/workspace-package-ports.js";
 import { runWorkspaceServerAnalysis } from "#src/features/analysis/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
@@ -245,7 +246,8 @@ function prepareProviders(input: Preparation, cache: AnalysisCache, context: Wor
       return [...failures, ...collect(responses as Response[])] as WorkspaceReply[];
     },
     record(report, rawDiagnostics) {
-      const record = reduceAnalysisEvidence(plan, report, provenance, rawDiagnostics);
+      const dispositions = new Map(attempts.map(({ workId, disposition }) => [workId, disposition]));
+      const record = reduceAnalysisEvidence(plan, report, provenance, rawDiagnostics, dispositions);
       if (runtime.observed) {
         for (const event of explainAnalysisEvidence(plan, record)) {
           const eventId = emit(event);
@@ -370,7 +372,7 @@ export function prepareRepositoryWorkspace(context: WorkspaceContext, onCheckRes
   }
   return planWorkspace({ discover, createResolverContext, finish, providerIdentity, cleanupFailures: runtime.cleanupFailures,
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config),
-    discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph,
+    discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph, runOwnerChecks: runWorkspaceOwnerChecks,
     readCodeGraphGitignore, createOperationCollector,
     ...providerOperations,
     prepareProviders: (request) => prepareProviders(request, cache, context, plan?.resources, runtime),
@@ -391,7 +393,7 @@ export function prepareRepositoryWorkspace(context: WorkspaceContext, onCheckRes
       if (plan?.resources.capacity) report.performance.resources = { ...plan.resources, capacity: plan.resources.capacity };
       const choices = projectOwnerArchitectureChoices({ applications: context.config.model.applications,
         packages: context.config.model.packages, config: context.config,
-        authored: context.config.ownerConfigurationVersion === 2 });
+        authored: context.config.ownerConfigurationVersion === 2 || context.config.ownerConfigurationVersion === 3 });
       return { ...report, ownerChoices: { apiVersion: "monoatlas.owner-architecture-choices-report/v1",
         applications: choices.applications, packages: choices.packages } };
     };

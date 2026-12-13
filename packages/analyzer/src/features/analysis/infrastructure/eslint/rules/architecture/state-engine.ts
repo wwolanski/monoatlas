@@ -1,3 +1,4 @@
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import { type Origin, stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
@@ -28,7 +29,8 @@ function rule(ruleId: string): Rule {
         state.reference.decisionRecord.some((entry) => entry.id === "workflow-engine" && entry.active && entry.value === "xstate");
       if (!activeRole) return {};
       const imports = stateImports(context, state);
-      return sharedRulePass(context, "state-engine", (dispatch) => imports.visitors((origins, node) => dispatch(origins, node)), (origins: Origin[], node: Node) => {
+      const observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
+      const listeners = sharedRulePass(context, "state-engine", (dispatch) => imports.visitors((origins, node) => dispatch(origins, node)), (origins: Origin[], node: Node) => {
         const apis = origins.flatMap((origin) => stateApiDefinitions(origin, state.apis).map((api) => ({ origin, api })));
         const emitted = new Set();
         const emit = (id: string, data: Record<string, string> = {}) => {
@@ -69,7 +71,7 @@ function rule(ruleId: string): Rule {
           const importedApi = `${origin.package}:${origin.name}${origin.trail?.length ? `.${origin.trail.join(".")}` : ""}`;
           const detail = { responsibility: responsibility || "unassigned", engine: state.policy?.engine ?? api.engine, api: importedApi };
           const engineConflict = state.policy ? stateEngineApiConflicts(state.policy, api) : false;
-          if (api.kind === "remote" && ["store", "action", "binding"].includes(responsibility)) emit("boundary-027");
+          if (api.kind === "remote" && ["store", "action", "binding", "workflow"].includes(responsibility)) emit("boundary-027");
           if (["store", "action", "workflow"].includes(responsibility) && ["definition", "lifecycle"].includes(api.kind) &&
               state.policy?.engine !== "custom" && api.engine !== state.policy?.engine) emit("state-001", detail);
           if (api.kind === "binding" && responsibility === "binding" && engineConflict) emit("state-002", detail);
@@ -80,6 +82,7 @@ function rule(ruleId: string): Rule {
               (responsibility && responsibility !== "runtime" && engineConflict || !responsibility && api.engine === "xstate")) emit("state-005", detail);
         }
       });
+      return { ...listeners, "Program:exit": () => observation.complete() };
     },
   };
 }

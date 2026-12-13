@@ -14,6 +14,7 @@ interface LocalityOptions {
   config?: { rules?: Readonly<Record<string, unknown>>; typeLocality?: { ignoredPrefixes?: readonly string[] }; packagePolicy?: object };
   projects?: readonly (string | { path: string; fileNames?: string[]; files?: string[] })[];
   eligibleFiles?: readonly string[];
+  consumerProjects?: readonly { path: string; files: readonly string[] }[];
   requiredFiles?: readonly string[];
   sourceRoots?: string[];
   featuresRoot?: string | null;
@@ -32,6 +33,7 @@ export function runWorkspaceTypeLocality({
   config,
   projects = [],
   eligibleFiles = [],
+  consumerProjects,
   requiredFiles = eligibleFiles,
   sourceRoots = [],
   featuresRoot = null,
@@ -78,6 +80,7 @@ export function runWorkspaceTypeLocality({
     tsconfigPath: null,
     tsconfigPaths: projectPaths,
     eligibleFiles: ownerFiles,
+    consumerProjects,
     sourceRoots,
     ignoredPrefixes,
     ruleControls: config?.rules ?? {},

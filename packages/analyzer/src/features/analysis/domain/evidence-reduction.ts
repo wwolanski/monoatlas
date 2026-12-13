@@ -42,6 +42,11 @@ interface Evidence {
     location?: Diagnostic["location"]; severity: string; effective: boolean }[];
 }
 
+function isExecutor(value: unknown): value is Executor {
+  return value !== null && typeof value === "object" && "provider" in value && typeof value.provider === "string" &&
+    "integration" in value && typeof value.integration === "string" && "rule" in value && typeof value.rule === "string";
+}
+
 function exceptionFor(obligation: Obligation, path: string): string | null {
   const { ruleId, controls } = obligation;
   return controls.exceptions.find((pattern) =>
@@ -123,15 +128,20 @@ function indexFindings(diagnostics: Diagnostic[], raw: Diagnostic[]) {
 function matchingFindings(diagnostics: SourceFinding[], obligation: Obligation, executor: Executor,
   covered: Set<string>, bound: Set<number>) {
   return diagnostics.flatMap(({ diagnostic, sourceIndex, diagnosticIndex }) => {
-    if (diagnostic.ruleId !== obligation.ruleId || diagnostic.provider?.id !== executor.provider) return [];
     const evidence = diagnostic.evidence;
+    if (diagnostic.ruleId !== obligation.ruleId) return [];
+    const logicalExecutor = evidence && typeof evidence === "object" && "logicalExecutor" in evidence
+      ? evidence.logicalExecutor : undefined;
+    if (isExecutor(logicalExecutor)
+      ? executorKey(logicalExecutor) !== executorKey(executor)
+      : diagnostic.provider?.id !== executor.provider) return [];
     if (evidence && typeof evidence === "object" && "ruleApplicationId" in evidence &&
         evidence.ruleApplicationId && evidence.ruleApplicationId !== obligation.applicationId) return [];
     const file = diagnostic.location?.file;
     if (obligation.kind === "project") {
       if (!evidence || typeof evidence !== "object" || !("project" in evidence) || evidence.project !== obligation.keys[0]) return [];
     } else {
-      if (diagnostic.provider.rule !== executor.rule) return [];
+      if (!isExecutor(logicalExecutor) && diagnostic.provider?.rule !== executor.rule) return [];
       if (obligation.kind === "paths" && (!file || !covered.has(file))) return [];
       if (obligation.kind === "empty") return [];
     }
@@ -155,9 +165,25 @@ function gap(status: string) {
     case "timed-out": return "PROVIDER_TIMEOUT";
     case "cancelled": return "PROVIDER_CANCELLED";
     case "excepted": return "EXCEPTED";
+    case "command-excluded": case "not-selected": return "NOT_SELECTED";
+    case "disabled": return "TOOL_DISABLED";
+    case "not-applicable": return "OUT_OF_SCOPE";
+    case "unavailable": return "UNAVAILABLE_PROVIDER";
     case "prerequisite-missing": return "PREREQUISITE_MISSING";
     case "failed": return "PROVIDER_FAILED";
     default: return "UNKNOWN_COVERAGE";
+  }
+}
+
+function workGap(disposition?: string) {
+  switch (disposition) {
+    case "skipped": return "WORK_SKIPPED";
+    case "blocked": return "WORK_BLOCKED";
+    case "unavailable": return "UNAVAILABLE_PROVIDER";
+    case "cancelled": return "PROVIDER_CANCELLED";
+    case "timed-out": return "PROVIDER_TIMEOUT";
+    case "failed": return "PROVIDER_FAILED";
+    default: return "MISSING_EVIDENCE";
   }
 }
 
@@ -177,7 +203,7 @@ interface Reduction {
 
 /** Match a producer by declared executor, rule, owner and scope. Tool-only replies stay unbound. */
 export function reduceAnalysisEvidence(plan: EvidencePlan, report: Report, provenance: ReadonlyMap<string, Provenance>,
-  rawDiagnostics: Diagnostic[] = report.diagnostics): Reduction {
+  rawDiagnostics: Diagnostic[] = report.diagnostics, workDispositions: ReadonlyMap<string, string> = new Map()): Reduction {
   const findingsByRule = indexFindings(report.diagnostics, rawDiagnostics);
   const freshness = report.freshness.status;
   const evidence: Evidence[] = [];
@@ -222,6 +248,10 @@ export function reduceAnalysisEvidence(plan: EvidencePlan, report: Report, prove
       const key = JSON.stringify([ruleId, executorKey(executor)]);
       const candidates = (records.get(key) ?? []).filter((index) =>
         matchesSubject(plan, obligation, report.execution.records[index]));
+      if (!candidates.length) {
+        contribution.reason = workGap(workDispositions.get(workId));
+        continue;
+      }
       // A project is one invocation. Reject competing project outcomes before a
       // complete record can mask an error from another copy of the same job.
       if (obligation.kind === "project" && candidates.length > 1) {
@@ -246,7 +276,11 @@ export function reduceAnalysisEvidence(plan: EvidencePlan, report: Report, prove
           ? expected : new Set([...paths].filter((path) => expected.has(path)).sort());
         const findings = completed ? matchingFindings(findingsByRule.get(ruleId) ?? [], obligation,
           executor, covered, boundDiagnostics) : [];
-        const filtered = controls.exceptions.length > 0;
+        // A path exception in one project does not suppress observations in a
+        // sibling project. Retain the gap when the provider supplied no members.
+        const filtered = controls.exceptions.length > 0 && (obligation.kind !== "project" || !paths.size ||
+          [...paths, ...covered].some((path) => exceptionFor(obligation, path)) ||
+          findings.some(({ exception }) => exception !== null));
         const current = freshness === "current";
         const observed = current && completed && scope.coverage === "observed" &&
           (status !== "violations" || findings.length > 0);

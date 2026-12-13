@@ -1,10 +1,11 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 import { type State, type Input, bindingName, propertyName, stateContext, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import { type Origin, stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
 import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
-import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse } from "#src/features/architecture/index.js";
+import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse, workflowBindingConflict } from "#src/features/architecture/index.js";
 import { stateAccessRules as definitions } from "#src/features/rules/index.js";
 
 const messages: Record<string, string> = {
@@ -16,7 +17,7 @@ const messages: Record<string, string> = {
   selector: 'This "{{module}}" binding has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore instead of defining the projection here or importing it from the store. Context, store types and named actions keep their own roles; action-only hooks do not need a dummy selector import.',
 };
 
-function accessRule(requirement: string, definition: { summary: string }): Rule {
+function accessRule(requirement: string, definition: (typeof definitions)[keyof typeof definitions]): Rule {
   return {
     meta: {
       type: "problem", schema: [],
@@ -26,10 +27,12 @@ function accessRule(requirement: string, definition: { summary: string }): Rule 
     create(context) {
       const state = stateContext(context);
       if (!state) return {};
-      return sharedRulePass(context, "state-access", (dispatch) => accessPass(context, state, dispatch),
+      const observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
+      const listeners = sharedRulePass(context, "state-access", (dispatch) => accessPass(context, state, dispatch),
         (kind: string, node: Node, data: Record<string, string>) => {
           if (kind === requirement) context.report({ node, messageId: kind, data });
         });
+      return { ...listeners, "Program:exit": () => observation.complete() };
     },
   };
 }
@@ -81,6 +84,10 @@ function accessPass(context: Context, state: State, report: (kind: string, node:
     }
   }
   const dependencies = imports.visitors((origins, node) => {
+    if (state.settings.portableScopes && policy && origins.some((origin) => workflowBindingConflict(policy, origin, state.apis))) {
+      report("reverse", node, { module: policy.module });
+      return;
+    }
     for (const origin of origins) {
       if (!origin.file) continue;
       const target = state.nodeFor(origin.file);

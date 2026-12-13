@@ -41,7 +41,7 @@ describe("analysis evidence", () => {
         const eligible = rule.executors.some((executor) => bindExecutor(input, application, {
           obligationId: code, applicationId: code, ruleId: code, workspaceId, kind: "paths", keys: [root],
           controls: application.controls, selection: null,
-        }, executor, { id: workspaceId, root, owner }).reason !== "OUT_OF_SCOPE");
+        }, executor, { id: workspaceId, root, owner }).supportsOwner === true);
         expect(eligible, code + " in " + profile).toBe(possibleWorkspaces.includes(profile));
       }
     }
@@ -203,12 +203,42 @@ describe("analysis evidence", () => {
     expect(() => explainAnalysisRun(run, { runId: "foreign" })).toThrow();
     expect(find(reduceAnalysisEvidence(plan, report, new Map()))?.gaps).toContain("INVALID_REPLY");
     expect(find(reduceAnalysisEvidence(plan, report, new Map([["W1", { producerId: "a".repeat(64) }]])))?.verdict).toBe("passed");
+    for (const [disposition, reason] of [["skipped", "WORK_SKIPPED"], ["blocked", "WORK_BLOCKED"],
+      ["unavailable", "UNAVAILABLE_PROVIDER"], ["cancelled", "PROVIDER_CANCELLED"],
+      ["timed-out", "PROVIDER_TIMEOUT"], ["failed", "PROVIDER_FAILED"]] as const) {
+      const missing = reduceAnalysisEvidence(plan, { ...report, execution: { records: [] } }, producer, report.diagnostics,
+        new Map([["W1", disposition]]));
+      expect(find(missing)?.gaps, disposition).toContain(reason);
+    }
     const diagnostic = { ruleId, provider: { id: "typescript", rule: "TS100" }, evidence: { project }, severity: "error" };
     expect(find(reduceAnalysisEvidence(plan, { ...report, diagnostics: [diagnostic] }, producer))?.verdict).toBe("violated");
     expect(find(reduceAnalysisEvidence(plan, { ...report, diagnostics: [diagnostic], freshness: { status: "stale" } }, producer))?.verdict)
       .toBe("inconclusive");
     expect(find(reduceAnalysisEvidence(plan, { ...report, execution: { records: [{ ...record, ruleId: undefined }] } }, producer))?.verdict)
       .toBe("inconclusive");
+    for (const [status, reason] of [["not-selected", "NOT_SELECTED"], ["command-excluded", "NOT_SELECTED"],
+      ["disabled", "TOOL_DISABLED"], ["unavailable", "UNAVAILABLE_PROVIDER"], ["not-applicable", "OUT_OF_SCOPE"],
+      ["unknown", "UNKNOWN_COVERAGE"]] as const) {
+      const partial = reduceAnalysisEvidence(plan, { ...report, execution: { records: [{ ...record, status }] } }, producer);
+      expect(find(partial)?.gaps, status).toContain(reason);
+    }
+    const lintRuleId = "TYPE-006";
+    const lintExecutor = { provider: "eslint", integration: "custom-eslint-rule", rule: "@typescript-eslint/no-floating-promises" };
+    const lintPlan = {
+      ...plan,
+      applications: [{ ...plan.applications[0], id: "A-LINT", ruleId: lintRuleId }],
+      obligations: [{ ...plan.obligations[0], obligationId: "O-LINT", applicationId: "A-LINT", ruleId: lintRuleId,
+        kind: "paths" as const, keys: ["src/index.ts"], selection: null }],
+      bindings: [{ ...plan.bindings[0], bindingId: "B-LINT", applicationId: "A-LINT", obligationId: "O-LINT",
+        group: "eslint-lint", executor: lintExecutor, workId: "W1", selected: true, enabled: true, available: true, reason: null }],
+    };
+    const lintRecord = { ...record, ruleId: lintRuleId, executor: lintExecutor, owner,
+      scope: { kind: "paths", paths: ["src/index.ts"], coverage: "observed" } };
+    const lintFinding = { ruleId: lintRuleId, provider: { id: "oxlint", rule: "typescript/no-floating-promises" },
+      evidence: { logicalExecutor: lintExecutor }, location: { file: "src/index.ts", line: 4 }, severity: "error" };
+    const lintAssessment = reduceAnalysisEvidence(lintPlan,
+      { ...report, execution: { records: [lintRecord] }, diagnostics: [lintFinding] }, producer).assessments[0];
+    expect(lintAssessment).toMatchObject({ verdict: "violated", reason: "CURRENT_VIOLATION" });
     expect(find(reduceAnalysisEvidence(plan, { ...report, execution: { records: [record, structuredClone(record)] } },
       producer))?.verdict).toBe("passed");
     expect(find(reduceAnalysisEvidence(plan, { ...report, execution: { records: [record, { ...record, status: "failed" }] } },
@@ -222,6 +252,10 @@ describe("analysis evidence", () => {
     const target = suppressed.obligations.find((entry) => entry.ruleId === ruleId);
     if (!target) throw new Error("Missing project obligation");
     target.controls = { ...target.controls, exceptions: ["src/**"] };
+    const sibling = reduceAnalysisEvidence(suppressed, { ...report, execution: { records: [
+      { ...record, scope: { ...record.scope, paths: ["other/src/observed.ts"] } },
+    ] } }, producer);
+    expect(find(sibling)?.verdict).toBe("passed");
     const filtered = reduceAnalysisEvidence(suppressed, { ...report,
       diagnostics: [{ ...diagnostic, location: { file: "src/excepted.ts" } }] }, producer);
     expect(find(filtered)?.verdict).toBe("inconclusive");

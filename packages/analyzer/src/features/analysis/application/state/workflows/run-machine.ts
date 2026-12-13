@@ -1,10 +1,10 @@
-import { createActor, fromPromise, setup, toPromise } from "xstate";
+import { fromPromise, setup } from "xstate";
 
 type Phase = "loading" | "planning" | "executing" | "draining" | "finalizing";
 type Outcome = "completed" | "failed" | "cancelled";
 type Failure = "INVALID_CONFIGURATION" | "PLANNING_FAILED" | "EXECUTION_FAILED" | "CLEANUP_FAILED" | "COMMIT_FAILED";
 
-type Terminal = { failures: readonly unknown[] } & (
+export type Terminal = { failures: readonly unknown[] } & (
   | { outcome: "completed"; reason: "COMPLETED" }
   | { outcome: "cancelled"; reason: "CANCELLED" }
   | { outcome: "failed"; reason: Failure }
@@ -27,7 +27,7 @@ export interface RunLifecycle {
  * Each invocation has its own effect handles. Stopping an invoked promise
  * detaches its reply, so draining independently joins the outstanding effect.
  */
-function createRunMachine(ports: RunLifecycle) {
+function buildRunMachine(ports: RunLifecycle) {
   let pending: Promise<unknown> = Promise.resolve();
   let cancellation = false;
   const failures: unknown[] = [];
@@ -119,25 +119,13 @@ function createRunMachine(ports: RunLifecycle) {
   return { machine, result };
 }
 
-export async function runAnalysisLifecycle(ports: RunLifecycle): Promise<Terminal> {
-  const { machine, result } = createRunMachine(ports);
-  const actor = createActor(machine);
-  const abort = () => actor.send({ type: "CANCEL" });
-  const subscription = actor.subscribe(({ value }) => {
-    if (typeof value === "string") ports.transition?.(value);
-  });
-  const timer = ports.deadlineMs === undefined ? undefined : setTimeout(abort, Math.max(0, ports.deadlineMs - ports.now()));
-  ports.signal?.addEventListener("abort", abort, { once: true });
-  try {
-    const done = toPromise(actor);
-    actor.start();
-    if (ports.signal?.aborted || (ports.deadlineMs !== undefined && ports.deadlineMs <= ports.now())) abort();
-    await done;
-    return result();
-  } finally {
-    clearTimeout(timer);
-    ports.signal?.removeEventListener("abort", abort);
-    subscription.unsubscribe();
-    actor.stop();
+export class AnalysisWorkflow {
+  readonly machine;
+  readonly result: () => Terminal;
+
+  constructor(ports: RunLifecycle) {
+    const workflow = buildRunMachine(ports);
+    this.machine = workflow.machine;
+    this.result = workflow.result;
   }
 }

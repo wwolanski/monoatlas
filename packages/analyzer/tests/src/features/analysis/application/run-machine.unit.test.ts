@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { runAnalysisLifecycle } from "#src/features/analysis/application/run-machine.js";
+import { runAnalysisLifecycle } from "#src/features/analysis/composition/workflow-state/run-runtime.js";
 
 function fixture(overrides: { deadlineMs?: number } = {}) {
   const controller = new AbortController();

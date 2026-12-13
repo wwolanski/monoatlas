@@ -2,7 +2,7 @@ import type {
   ArchitectureNodeInspection, ControlExecutor, ExecutionEvidence, ControlCoverage,
 } from "#src/features/architecture/index.js";
 import {
-  getControlCoverage as implementGetControlCoverage,
+  type CoverageAssessmentEvidence, getControlCoverage as implementGetControlCoverage,
 } from "#src/features/inspection/domain/control-coverage.js";
 import type {
   RuleApplicationModel,
@@ -17,4 +17,5 @@ export const getControlCoverage: (options?: {
   providerStates?: Readonly<Record<string, { readonly enabled?: boolean; readonly selected?: boolean }>>;
   execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
   ruleApplications?: RuleApplicationModel | null;
+  assessmentEvidence?: CoverageAssessmentEvidence | null;
 }) => ControlCoverage = implementGetControlCoverage;

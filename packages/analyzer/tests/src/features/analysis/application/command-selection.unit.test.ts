@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  isClientNativeCheckSelected,
+  isOwnerNativeCheckSelected,
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/features/analysis/application/command-selection.js";
@@ -63,7 +63,7 @@ describe("analysis command selection", () => {
   ] as const)("selects consistent providers for %s %j", (command, args, expectedTools, repositoryChecks, clientChecks) => {
     expect([...selectWorkspaceTools(command, args)].sort()).toEqual(expectedTools);
     expect(isRepositoryNativeCheckSelected(command, args)).toBe(repositoryChecks);
-    expect(isClientNativeCheckSelected(command, args)).toBe(clientChecks);
+    expect(isOwnerNativeCheckSelected(command, args)).toBe(clientChecks);
   });
 
   it.each(["--checks-only", "--eslint-only"])("excludes typecheck for check %s", (flag) => {

@@ -132,3 +132,17 @@ describe("QUALITY-001 file-lines provider", () => {
     ).toEqual([]);
   });
 });
+
+it("limits workspace measurements and exceptions to the declared owner inventory", () => {
+  const repositoryRoot = createRoot();
+  const files = ["api/src/a.ts", "api/src/b.ts", "api/src/fixtures/f.ts", "api/src/ignored.ts", "lib/src/a.ts"];
+  for (const file of files) writeLines(repositoryRoot, file, 3);
+  const observed: string[] = [];
+  const diagnostics = checkFileLines({
+    root: path.join(repositoryRoot, "api"), repositoryRoot, files, ignores: ["api/src/ignored.ts"],
+    ruleControls: { "QUALITY-001": { options: { maxLines: 2 }, exceptions: ["api/src/b.ts"] } },
+    onEvidence(paths) { observed.push(...paths); },
+  });
+  expect(diagnostics.map(({ location }) => location?.file)).toEqual(["api/src/a.ts"]);
+  expect(observed).toEqual(["api/src/a.ts"]);
+});

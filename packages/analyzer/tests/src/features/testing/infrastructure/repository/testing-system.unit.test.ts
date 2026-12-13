@@ -127,7 +127,21 @@ describe("checkTestingSystem", () => {
       ignoredByConfiguration: true, suiteSelectionReason: "no-declared-suite-selector-matches" });
     expect(result.diagnostics.filter(({ location }) => location?.file === unassigned).map(({ ruleId }) => ruleId))
       .toEqual(expect.arrayContaining(["TEST-009", "TEST-026"]));
+    expect(result.diagnostics.filter(({ ruleId, location }) => ruleId === "TEST-026" && location?.file === unassigned)).toHaveLength(1);
     expect(result.diagnostics.some(({ ruleId, location }) => ruleId === "TEST-026" && location?.file === fixture)).toBe(false);
+  });
+
+  it("reports overlapping primary suites without also reporting a missing assignment for a native test", () => {
+    const root = repository();
+    const file = "apps/client/tests/src/features/orders/duplicate.unit.test.ts";
+    write(root, file, 'import test from "node:test"; test("observed", () => {});\n');
+    const input = config();
+    const suite = { ...input.testingSystem.suites[0], runner: "node-test", runnerVersion: process.version.slice(1) };
+    input.testingSystem.suites = [suite, { ...suite, id: "another-suite", files: { include: [file], exclude: [] } }];
+    const result = checkTestingSystem({ root, config: input });
+    const assignments = result.diagnostics.filter(({ ruleId, location }) =>
+      location?.file === file && ["TEST-026", "TEST-027"].includes(ruleId));
+    expect(assignments.map(({ ruleId }) => ruleId)).toEqual(["TEST-027"]);
   });
 
   it("checks source-root presence and expected kind at the resolved owner path for its active variant", () => {

@@ -1,6 +1,8 @@
 import { createBaseEslintConfig } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
 import { createExtensionRuleConfig } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
+import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
+import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
 import type { RepositoryModel, RepositoryModelConfig, PackageTestingOptions } from "#src/features/architecture/index.js";
 import {
   architectureDecisionCatalog, resolvePackageTesting, resolveRepositoryModel, resolveTestingSystem,
@@ -23,7 +25,7 @@ interface OwnerOptions {
   packageId?: string;
   typescriptProject?: string | null;
   clientRuntime?: boolean;
-  packageRuntime?: { files: string[]; capabilities: readonly string[] }[] | null;
+  packageRuntime?: { files: string[]; capabilities: readonly string[]; nonProduction?: boolean }[] | null;
 }
 interface ConfigOptions extends OwnerOptions {
   config?: object;
@@ -113,7 +115,7 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
       .filter((plan) => plan.path === pkg.root);
     paths.packages = pkg.root;
     declaredPackageInventory = packages.map((entry) => ({ root: entry.root, policy: entry.policy }));
-    packagePolicy = normalizePackagePolicy({ enabled: true,
+    packagePolicy = normalizePackagePolicy({ enabled: pkg.policy.enabled,
       ...(pkg.policy.layout === "feature-layered" ? {} : { defaultLayout: pkg.policy.layout }),
       typeLocality: pkg.policy.typeLocality,
       packages: { [pkg.root]: {
@@ -121,6 +123,7 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
         features: pkg.policy.features,
         portsAndAdapters: pkg.policy.portsAndAdapters,
         portsAndAdaptersLayout: pkg.policy.portsAndAdaptersLayout,
+        facade: pkg.policy.facade,
         layers: pkg.policy.layers,
         sourceEntrypoints: pkg.policy.sourceEntrypoints,
         allowedDependencies: pkg.policy.allowedDependencies,
@@ -146,6 +149,9 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
     typeLocality: asRecord(tooling.typeLocality),
     tools: asRecord(tooling.tools),
     owner: app?.owner ?? pkg?.owner ?? null,
+    pkg,
+    toolingEntries: pkg ? model.workspaces[pkg.workspaceId]?.toolingEntries : undefined,
+    sourceLint: pkg ? pkg.policy.sourceLint ?? pkg.policy.enabled : true,
   };
 }
 
@@ -172,11 +178,34 @@ function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime
   const { baseConfig, extensionContext } = createBaseEslintConfig({
     effectiveConfig,
     resolverContext,
-    clientRuntime,
+    clientRuntime: effectiveConfig.pkg ? false : clientRuntime,
     packageRuntime,
   });
+  const portableConfig = effectiveConfig.pkg
+    ? createPortableEslintConfigs({
+        root: effectiveConfig.root,
+        pkg: effectiveConfig.pkg,
+        ruleControls: effectiveConfig.rules,
+        manifest: effectiveConfig.typescript.manifest,
+        toolingEntries: effectiveConfig.toolingEntries,
+        ignores: [...effectiveConfig.ignores, ...extensionContext.testOnlyFilePatterns,
+          ...(packageRuntime ?? []).flatMap((scope) => scope.nonProduction ? scope.files : [])],
+      }).map((entry) => ({
+        ...entry,
+        plugins: { ...entry.plugins, local: localArchitectureRules },
+        settings: { ...entry.settings, monoatlas: { ...(entry.settings?.monoatlas ?? {}),
+          root: effectiveConfig.root, repositoryRoot: effectiveConfig.root,
+          alias: effectiveConfig.alias, resolverContext,
+          paths: { ...effectiveConfig.paths, packages: effectiveConfig.paths.packages },
+          packageRoot: effectiveConfig.pkg?.root,
+          packagePolicy: effectiveConfig.packagePolicy,
+          packageContract: effectiveConfig.pkg?.contract,
+          declaredPackageInventory: effectiveConfig.declaredPackageInventory,
+        } },
+      }))
+    : [];
   const extensionRuleConfig = createExtensionRuleConfig(extension?.rules ?? {});
-  const configBeforeExtension = [...baseConfig, ...extensionRuleConfig.config];
+  const configBeforeExtension = [...baseConfig, ...portableConfig, ...extensionRuleConfig.config] as Linter.Config[];
   const registry = mergeRuleRegistries(lintMessageRegistry, extension?.registry ?? {});
   validateRuleConfiguration(registry, effectiveConfig.rules ?? {});
   const ruleControls = normalizeRuleControls(effectiveConfig.rules ?? {});

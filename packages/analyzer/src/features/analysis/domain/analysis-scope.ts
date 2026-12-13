@@ -45,7 +45,7 @@ interface ScopeModel {
   system?: {
     contracts?: Record<string, { owner: string; publicEntry: string; schemas?: Record<string, { source?: string }> }>;
     operations?: Record<string, { owner: string; contract?: { id: string } }>;
-    consumers?: Record<string, { owner: string; contract: string; publicEntry: string }>;
+    consumers?: Record<string, { owner: string; ownerKind?: "package"; contract: string; publicEntry: string }>;
   };
 }
 
@@ -422,7 +422,9 @@ function systemRelationshipEdges(model: ScopeModel | undefined, nodes: Root[]) {
       if (operation.contract?.id === contractId) family.push(byApplication.get(operation.owner));
     }
     for (const consumer of Object.values(model?.system?.consumers ?? {})) {
-      if (consumer.contract === contractId && consumer.publicEntry === contract.publicEntry) family.push(byApplication.get(consumer.owner));
+      if (consumer.contract === contractId && consumer.publicEntry === contract.publicEntry) {
+        family.push(consumer.ownerKind === "package" ? byPackage.get(consumer.owner) : byApplication.get(consumer.owner));
+      }
     }
     addFamily(family);
   }

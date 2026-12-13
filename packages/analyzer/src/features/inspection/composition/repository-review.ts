@@ -74,8 +74,11 @@ function projectDesignGraphs(model: ReturnType<typeof getRepositoryModelReferenc
     }
     for (const [id, consumer] of Object.entries(system.consumers)) {
       const nodeId = `consumer:${id}`;
+      const owner = consumer.ownerKind === "package"
+        ? model.packages.find(({ id: packageId }) => packageId === consumer.owner)
+        : model.applications.find(({ id: applicationId }) => applicationId === consumer.owner);
       apiNodes.push({ kind: "consumer", id: nodeId, consumerId: id,
-        owner: model.applications.find(({ id: applicationId }) => applicationId === consumer.owner)?.owner ?? null,
+        owner: owner?.owner ?? null,
         contract: consumer.contract, publicEntry: consumer.publicEntry, version: consumer.version,
         provenance: `config.system.consumers.${id}` });
       apiEdges.push({ kind: "consumer-contract", source: nodeId, target: `contract:${consumer.contract}`,

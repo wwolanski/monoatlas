@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, it } from "vitest";
 
-import { scheduleProviderWork } from "../../../src/features/analysis/application/work-scheduler.js";
+import { scheduleProviderWork } from "../../../src/features/analysis/composition/workflow-state/work-scheduler.js";
 import { admittedWorkerCount, executionSettings, workspaceProviderCapacity } from "../../../src/features/analysis/domain/provider-capacity.js";
 import { isProviderOutput, isProviderReply, isProviderRequest } from "../../../src/features/analysis/domain/provider-protocol.js";
 import { startWorker } from "../../../src/features/analysis/infrastructure/adapters/out/repository/provider-pool-adapter.js";

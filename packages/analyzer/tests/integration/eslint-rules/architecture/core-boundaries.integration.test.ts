@@ -51,6 +51,8 @@ const ruleIds: Record<string, string> = {
   "application-transport-boundary": "BOUNDARY-036",
   "core-direct-io": "BOUNDARY-037",
   "application-direct-io": "BOUNDARY-038",
+  "domain-process-environment": "BOUNDARY-049",
+  "application-process-environment": "BOUNDARY-050",
 };
 
 function lint(code: string, location = "client/modules/orders/application/use-cases/action.ts", changes: { architecture?: object | null; paths?: object; packagePolicy?: object; disabledRules?: string[] } = {}) {
@@ -234,6 +236,8 @@ describe("core boundaries use resolved roles and shared dependency facts", () =>
 
   it("enforces the fixed core boundary IDs in resolved package domain and application roles", () => {
     const packagePolicy = { defaultLayout: "layered" };
+    expect(lint('process.env.API_URL;', "packages/core/src/domain/value.ts", { packagePolicy })).toEqual(["BOUNDARY-049"]);
+    expect(lint('process.env.API_URL;', "packages/core/src/application/action.ts", { packagePolicy })).toEqual(["BOUNDARY-050"]);
     expect(lint('import React from "react";', "packages/core/src/domain/value.ts", { packagePolicy })).toEqual(["BOUNDARY-011"]);
     expect(lint('import React from "react"; fetch("/orders");', "packages/core/src/domain/value.ts", {
       architecture: null, packagePolicy,

@@ -163,6 +163,25 @@ describe("React package dependency requirements", () => {
     expect(diagnostics[0]).toMatchObject({ ruleId: "DEPS-013", evidence: { reactVersion: "19.3.1", reactDomVersion: "19.2.0" } });
   });
 
+  it("uses peer declarations for React package owners and checks the pair only when both packages are planned", () => {
+    const root = createRoot({ versions: { react: "19.3.1", "react-dom": "19.2.0" } });
+    const source = path.join(root, "packages/ui/src");
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(root, "packages/ui/package.json"), JSON.stringify({
+      name: "@example/ui",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+      devDependencies: { react: "19.3.1" },
+    }));
+
+    const paired = checkReactPlatform({ root, paths: { source: "packages/ui/src" },
+      manifestFields: ["peerDependencies"], requiredPackages: ["react", "react-dom"] });
+    expect(paired.map(({ ruleId }) => ruleId)).toEqual(["DEPS-013"]);
+    expect(paired[0]).toMatchObject({ location: { file: "packages/ui/package.json" } });
+
+    expect(checkReactPlatform({ root, paths: { source: "packages/ui/src" },
+      manifestFields: ["peerDependencies"], requiredPackages: ["react"] })).toEqual([]);
+  });
+
   it("reports misplaced or duplicate React declarations in other dependency fields", () => {
     const root = createRoot({
       appDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
@@ -173,7 +192,7 @@ describe("React package dependency requirements", () => {
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0].ruleId).toBe("DEPS-008");
-    expect(diagnostics[0].message).toContain("react is also declared in devDependencies");
+    expect(diagnostics[0].message).toContain("react is declared in dependencies and devDependencies");
   });
 
   it("honors the established rule control behavior", () => {

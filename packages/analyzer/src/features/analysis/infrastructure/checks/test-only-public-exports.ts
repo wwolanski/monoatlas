@@ -4,6 +4,8 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
+import { TEST_ONLY_PUBLIC_EXPORT_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
+import { testOnlyConsumers, type ConsumerRole, type ExportConsumers } from "#src/features/analysis/domain/test-only-public-export.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
@@ -22,7 +24,6 @@ interface Settings {
   resolverContext?: ReturnType<typeof createResolverContext>;
 }
 
-export const TEST_ONLY_PUBLIC_EXPORT_RULE_ID = "TEST-002";
 const SOURCE_EXTENSION = /\.(?:cjs|cts|js|jsx|mjs|mts|ts|tsx)$/i;
 const ALWAYS_IGNORED_DIRECTORIES = new Set([
   ".git",
@@ -259,9 +260,14 @@ function consumerKind(filename: string, settings: Settings, root: string) {
   return classification.kind === "module" ? "module-test" : "external-test";
 }
 
-function collectConsumers(files: string[], entrypointsByPath: Map<string, { exports: Exports }>, settings: Settings, root: string) {
-  const consumers = new Map<string, Record<ReturnType<typeof consumerKind>, Set<string>>>();
-  const record = (entrypoint: string, names: string[], kind: ReturnType<typeof consumerKind>, filename: string) => {
+interface ObservedConsumers {
+  entries: readonly { filename: string; feature: string }[];
+  edges: readonly { path: string; target: string; names?: readonly string[] | null; role: ConsumerRole }[];
+}
+
+function collectConsumers(files: string[], entrypointsByPath: Map<string, { exports: Exports }>, settings: Settings, root: string, graph?: ObservedConsumers) {
+  const consumers = new Map<string, ExportConsumers>();
+  const record = (entrypoint: string, names: readonly string[], kind: ConsumerRole, filename: string) => {
     const available = entrypointsByPath.get(entrypoint)?.exports;
     if (!available) return;
     const selected = names.includes("*") ? available.keys() : names;
@@ -279,6 +285,15 @@ function collectConsumers(files: string[], entrypointsByPath: Map<string, { expo
     }
   };
 
+  if (graph) {
+    for (const edge of graph.edges) {
+      // Namespace, side-effect and dynamic imports do not establish which
+      // particular symbol a test used. They may still hide legitimate users.
+      if (!edge.names && edge.role === "module-test") continue;
+      record(path.resolve(root, edge.target), edge.names ?? ["*"], edge.role, path.resolve(root, edge.path));
+    }
+    return consumers;
+  }
   for (const filename of files) {
     const sourceFile = parseSource(filename);
     const kind = consumerKind(filename, settings, root);
@@ -310,10 +325,11 @@ export function checkTestOnlyPublicExports({
   ignores = [],
   ruleControls = {},
   resolverContext = createResolverContext(),
-}: Settings & { ignores?: readonly string[]; ruleControls?: object } = {}): ReturnType<typeof createDiagnostic>[] {
+  graph,
+}: Settings & { ignores?: readonly string[]; ruleControls?: object; graph?: ObservedConsumers } = {}): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, TEST_ONLY_PUBLIC_EXPORT_RULE_ID);
-  if (!control.enabled || !paths.features) return [];
+  if (!control.enabled || (!graph && !paths.features)) return [];
   if (Object.keys(control.options).length > 0) {
     throw new TypeError(
       `rules.${TEST_ONLY_PUBLIC_EXPORT_RULE_ID}.options does not accept options`,
@@ -321,7 +337,7 @@ export function checkTestOnlyPublicExports({
   }
 
   const settings = { root: absoluteRoot, paths, testing, alias, resolverContext };
-  const entrypoints = discoverFeatureEntrypoints(
+  const entrypoints = graph?.entries.map((entry) => ({ ...entry, filename: path.resolve(absoluteRoot, entry.filename) })) ?? discoverFeatureEntrypoints(
     absoluteRoot,
     paths,
     configuredEntrypoints(ruleControls),
@@ -342,10 +358,11 @@ export function checkTestOnlyPublicExports({
   if (entrypointsByPath.size === 0) return [];
 
   const consumers = collectConsumers(
-    collectSourceFiles(absoluteRoot, ignores),
+    graph ? [] : collectSourceFiles(absoluteRoot, ignores),
     entrypointsByPath,
     settings,
     absoluteRoot,
+    graph,
   );
   const diagnostics = [];
   for (const [entrypointPath, entrypoint] of entrypointsByPath) {
@@ -361,15 +378,8 @@ export function checkTestOnlyPublicExports({
       continue;
     }
     for (const [name, location] of entrypoint.exports) {
-      const usage = consumers.get(`${entrypointPath}\0${name}`);
-      if (
-        !usage ||
-        usage["module-test"].size === 0 ||
-        usage.production.size > 0 ||
-        usage["external-test"].size > 0
-      ) {
-        continue;
-      }
+      const moduleTests = testOnlyConsumers(consumers.get(`${entrypointPath}\0${name}`));
+      if (!moduleTests) continue;
       diagnostics.push(
         createDiagnostic({
           ruleId: TEST_ONLY_PUBLIC_EXPORT_RULE_ID,
@@ -388,7 +398,7 @@ export function checkTestOnlyPublicExports({
           evidence: {
             symbol: name,
             feature: entrypoint.feature,
-            moduleTests: [...usage["module-test"]].sort(),
+            moduleTests,
             productionConsumers: [],
             externalTestConsumers: [],
           },

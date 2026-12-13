@@ -53,6 +53,9 @@ export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRe
           throw new TypeError(`Unknown ESLint provider rule ${message.ruleId ?? "<missing ruleId>"}`);
         }
         const definition = candidates[0];
+        const registered = definition?.executors.find((executor) => executor.rule === executorRule &&
+          (!executor.messageIds || executor.messageIds.includes(message.messageId ?? "")));
+        const logicalExecutor = registered && { provider: registered.provider, integration: registered.integration, rule: registered.rule };
         const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
         const providerMessageId = message.messageId?.startsWith(`${ruleId}::`)
           ? message.messageId.slice(ruleId.length + 2) : undefined;
@@ -67,7 +70,7 @@ export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRe
           certainty: (definition?.certainty ?? "deterministic") as Certainty,
           location: location(root, file.filePath, message),
           message: message.message,
-          evidence: { fatal, ...(message.engine ? { engine: message.engine } : {}),
+          evidence: { fatal, ...(logicalExecutor ? { logicalExecutor } : {}), ...(message.engine ? { engine: message.engine } : {}),
             ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}),
             ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
           fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },

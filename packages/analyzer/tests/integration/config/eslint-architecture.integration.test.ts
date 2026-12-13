@@ -58,7 +58,7 @@ describe("ESLint feature boundaries", () => {
       architectureMessages(messages).map((message) => message.message),
     ).toContainEqual(
       expect.stringContaining(
-        'API-005: Non-public-API file re-exports "Button" from another module.',
+        'API-005: Non-public-API file re-exports "Button" from another source file.',
       ),
     );
   });

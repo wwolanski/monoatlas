@@ -4,7 +4,7 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
-import { coreIoVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
+import { coreIoVisitors, processEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
 import { type State, stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import { type Context, type Listeners, type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
 import {
@@ -63,7 +63,7 @@ function dependencyVisitors(
   };
 }
 
-function rule(ruleId: string, kind: "dependency" | "io", { packageOnly = false, packageExecutorRule = null }: { packageOnly?: boolean; packageExecutorRule?: string | null } = {}): Rule {
+function rule(ruleId: string, kind: "dependency" | "io" | "environment", { packageOnly = false, packageExecutorRule = null }: { packageOnly?: boolean; packageExecutorRule?: string | null } = {}): Rule {
   const definition = Object.values(lintMessageRegistry.architecture).find((entry) => entry.code === ruleId)!;
   return {
     meta: {
@@ -87,16 +87,23 @@ function rule(ruleId: string, kind: "dependency" | "io", { packageOnly = false, 
       const input = state?.node ? { reference: state.reference, node: state.node } : null;
       const active = input ? effects.filter((effect) => !["out-of-scope", "unknown", "unsupported"]
         .includes(evaluateCorePolicyEffect(effect, input).permission)) : [];
-      if (!packageApplies && !active.length) return {};
+      const processEnvironmentDefinition = ruleId === "BOUNDARY-049" ? "domain-process-environment"
+        : ruleId === "BOUNDARY-050" ? "application-process-environment" : null;
+      const processEnvironmentApplies = Boolean(processEnvironmentDefinition && state?.node &&
+        (ruleId === "BOUNDARY-049" ? state.node.role === "domain" : state.node.role === "application" || state.node.role === "state"));
+      if (!packageApplies && !active.length && !processEnvironmentApplies) return {};
       const executor = packageOnly
         ? definition.executors.find(({ rule }) => rule === packageExecutorRule)
         : definition.executors[0];
       const observation = beginRuleObservation(context, { ruleId, executor });
-      const report = (node: Node, facts: DependencyFact | { directIo: true; api: string; kind: string }) => {
+      const report = (node: Node, facts: DependencyFact | { directIo: true; api: string; kind: string } | { processEnvironment: true }) => {
         const packageViolation = packageApplies &&
           evaluatePackageCoreBoundary(ruleId, packageRole, facts).permission === "forbidden";
         const featureViolation = active.some((effect) =>
-          evaluateCorePolicyEffect(effect, { ...input, facts }).permission === "forbidden");
+          evaluateCorePolicyEffect(effect, { ...input, facts }).permission === "forbidden") ||
+          processEnvironmentApplies && Boolean(processEnvironmentDefinition) && evaluateCorePolicyEffect({
+            definitionId: processEnvironmentDefinition!, owner: state!.node!.owner, applicability: "applicable",
+          }, { ...input, facts }).permission === "forbidden";
         if (!packageViolation && !featureViolation) return false;
         context.report({ node, messageId: "violation" });
         return true;
@@ -107,7 +114,9 @@ function rule(ruleId: string, kind: "dependency" | "io", { packageOnly = false, 
           cwd,
           filename: path.resolve(cwd, filename),
         }, report, (reason) => observation.uncertain(reason))
-        : coreIoVisitors(context, (node, facts) => report(node, { ...facts, directIo: true }),
+        : kind === "environment"
+          ? processEnvironmentVisitors(context, (node, facts) => report(node, { ...facts }))
+          : coreIoVisitors(context, (node, facts) => report(node, { ...facts, directIo: true }),
           (_node, reason) => observation.uncertain(reason));
       return { ...visitors, "Program:exit": () => observation.complete() };
     },
@@ -127,4 +136,10 @@ export const coreBoundaryRules = Object.freeze({
   "application-transport-boundary": rule("BOUNDARY-036", "dependency"),
   "core-direct-io": rule("BOUNDARY-037", "io"),
   "application-direct-io": rule("BOUNDARY-038", "io"),
+  "domain-process-environment": rule("BOUNDARY-049", "environment", {
+    packageExecutorRule: "local/domain-process-environment",
+  }),
+  "application-process-environment": rule("BOUNDARY-050", "environment", {
+    packageExecutorRule: "local/application-process-environment",
+  }),
 });

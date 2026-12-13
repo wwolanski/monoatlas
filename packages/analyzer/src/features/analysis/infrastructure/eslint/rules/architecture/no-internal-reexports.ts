@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
 import { isDesignatedPublicApi } from "#src/features/repository/typescript.js";
 import { architectureMessages } from "#src/features/rules/index.js";
@@ -61,7 +62,10 @@ const rule: Rule<"internalReExport"> = {
       });
     };
 
+    const definition = architectureMessages.internalReExport;
+    const observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
     return {
+      "Program:exit"() { observation.complete(); },
       Program(node) {
         bindings = importedBindings(node);
       },

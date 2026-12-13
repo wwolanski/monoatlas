@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
 import { createStylePolicyModel, evaluateStyleFile, evaluateStyleImports, STYLE_RULE_IDS, STYLE_BOUNDARY_RULE_IDS } from "#src/features/architecture/index.js";
-import type { ArchitectureInput, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
+import type { ArchitectureInput, PortableScope, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
@@ -16,6 +16,7 @@ interface StyleConfig {
   alias?: string;
   root?: string;
   architecture?: ArchitectureInput | null;
+  portableScopes?: readonly PortableScope[];
   paths?: ReferenceArchitecturePaths;
   ignores?: string[];
   rules?: object;
@@ -26,10 +27,11 @@ const definitions = new Map(Object.values(architectureMessages).map((definition)
 
 /** Native style adapter: syntax/resolution facts are evaluated by the domain style contract. */
 export function checkStyles(config: StyleConfig = {}, { onEvidence }: { onEvidence?: (evidence: { ruleId: string; paths: string[]; coverage: string }) => void } = {}): ReturnType<typeof createDiagnostic>[] {
-  if (!config.architecture) return [];
+  const portableScopes = (config.portableScopes ?? []).filter((scope) => scope.portable?.extensions.ui && scope.reference);
+  if (!config.architecture && portableScopes.length === 0) return [];
   const controls = Object.fromEntries(ruleIds.map((id) => [id, getRuleControl(config.rules, id)]));
   if (ruleIds.every((id) => !controls[id].enabled)) return [];
-  const inventory = observeStyleInventory({ ...config, architecture: config.architecture });
+  const inventory = observeStyleInventory({ ...config, architecture: config.architecture ?? undefined, portableScopes });
   const stylesheetFacts = new Map<string, ReturnType<typeof parseStyleFacts>>();
   const edges = [];
   const unknown = [...inventory.unknown];
@@ -47,7 +49,8 @@ export function checkStyles(config: StyleConfig = {}, { onEvidence }: { onEviden
     }
   }
   const allPaths = [...new Set([...inventory.files.keys(), ...edges.map((edge) => edge.target).filter((target): target is string => !!target && !target.startsWith("../"))])];
-  const model = createStylePolicyModel(inventory.references, allPaths);
+  const publicStyles = [...new Set(portableScopes.flatMap((scope) => scope.publicStyles ?? []))];
+  const model = createStylePolicyModel(inventory.references, allPaths, publicStyles);
   const findings = [...stylesheetFacts].flatMap(([file, facts]) => evaluateStyleFile(model, file, facts));
   findings.push(...evaluateStyleImports(model, edges, inventory.bootstraps));
   const enabled = (id: string, file: string) => !isIgnoredPath(file, config.ignores ?? []) && isRuleEnabled(config.rules, id, file, { root: inventory.root });

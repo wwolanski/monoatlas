@@ -1,22 +1,15 @@
 import path from "node:path";
 
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
-import { type Context, type Node, type Rule, type Settings, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { type Context, type Listeners, type Node, type Rule, type Settings, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
 import { libraryImportChecks } from "#src/features/architecture/contracts.js";
-import { type ResolvedLibraryIntegration, resolveLibraryIntegrationNode } from "#src/features/architecture/index.js";
+import { evaluateLibraryImport, type IntegrationSelection } from "#src/features/architecture/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
 import { featureForFile, staticModuleSpecifier } from "#src/features/repository/typescript.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
-type Boundaries = Parameters<typeof resolveLibraryIntegrationNode>[0];
-type Definition = ResolvedLibraryIntegration["packages"][number];
-interface Integration {
-  integration: Omit<ResolvedLibraryIntegration, "owner">;
-  repositoryNodes: Boundaries;
-  repositoryActive: boolean;
-  features: Record<string, { nodes: Boundaries; active: boolean; value: string }>;
-  activeFeatures: readonly string[];
-}
 type Dispatch = (id: string, node: Node, data: Record<string, string>) => void;
 
 function inside(parent: string, candidate: string) {
@@ -24,66 +17,44 @@ function inside(parent: string, candidate: string) {
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
-function allowedFor(definition: Definition, feature: ReturnType<typeof featureForFile>, node: ReturnType<typeof resolveLibraryIntegrationNode>, integrationSettings: Integration) {
-  if (!node) return false;
-  if (feature) return definition.featureRoles.some((role) => role === node.role) &&
-    (!definition.featureModuleRoles?.[node.role] || definition.featureModuleRoles[node.role].some((module) => module === node.module));
-  return definition.repositoryRoles.some((role) => role === node.role) && integrationSettings.repositoryNodes.some((boundary) =>
-    definition.repositoryNodes.includes(boundary.nodeId) && (node.path === boundary.path || node.path.startsWith(`${boundary.path}/`)));
-}
-
-function allowedLocations(definition: Definition, state: Integration) {
-  const feature = definition.featureRoles.map((role) => {
-    const modules = definition.featureModuleRoles?.[role];
-    return modules ? `feature ${role} in module ${modules.join(" or ")}` : `feature ${role}`;
-  });
-  const repository = state.repositoryNodes.filter((node) => definition.repositoryNodes.includes(node.nodeId))
-    .map((node) => `${node.role} at ${node.path}`);
-  return [...feature, ...repository].join("; ");
-}
-
-function createListeners(context: Context, dispatch: Dispatch) {
-  const settings = ruleSettings(context) as Settings & { libraryIntegrations?: Integration[] };
+function createListeners(context: Context, dispatch: Dispatch): Listeners {
+  const settings = ruleSettings(context) as Settings & { libraryIntegrations?: IntegrationSelection[] };
   const integrations = settings.libraryIntegrations;
-  if (!integrations?.length || !settings.paths?.features) return {};
+  if (!integrations?.length || (!settings.paths?.features && !settings.portableScopes)) return {};
   const cwd = context.cwd ?? process.cwd();
   const raw = context.physicalFilename ?? context.filename;
   if (typeof raw !== "string" || raw === "<input>" || raw === "<text>") return {};
   const filename = path.resolve(cwd, raw);
   if (classifyTestFile(filename, settings, cwd)) return {};
   const root = path.resolve(settings.root ?? cwd);
-  const feature = featureForFile(filename, settings, cwd);
-  if (!feature && !inside(path.resolve(root, settings.paths.source ?? "src"), filename) &&
-      !(settings.paths.packages && inside(path.resolve(root, settings.paths.packages), filename))) return {};
   const relative = path.relative(root, filename).split(path.sep).join("/");
-  return moduleDependencyVisitors((source) => {
+  const scope = settings.portableScopes?.find((entry) => entry.root === "." || relative.startsWith(entry.root + "/"));
+  const feature = settings.portableScopes ? scope?.root ?? null : featureForFile(filename, settings, cwd)?.name ?? null;
+  if (!settings.portableScopes && !feature && !inside(path.resolve(root, settings.paths?.source ?? "src"), filename) &&
+      !(settings.paths?.packages && inside(path.resolve(root, settings.paths.packages), filename))) return {};
+  const visitors = moduleDependencyVisitors((source) => {
     const specifier = staticModuleSpecifier(source);
-    if (specifier === null) return;
-    const matches = integrations.flatMap((state) => {
-      const integration = state.integration;
-      const definition = integration.packages.find(({ name }) => specifier === name || specifier.startsWith(`${name}/`));
-      if (!definition) return [];
-      const featureState = feature ? state.features[feature.name] : null;
-      const node = resolveLibraryIntegrationNode(feature ? featureState?.nodes ?? [] : state.repositoryNodes, relative);
-      const active = feature ? featureState?.active : state.repositoryActive || state.activeFeatures.length > 0;
-      return [{ state, integration, definition, featureState, node, active }];
+    if (specifier === null) {
+      dispatch("unknown", source, {});
+      return;
+    }
+    const result = evaluateLibraryImport(integrations, specifier, relative, feature, {
+      layers: scope?.layers, portable: Boolean(settings.portableScopes), sourceOnly: Boolean(scope?.portable?.sourceRoots.length),
+      react: !settings.portableScopes || scope?.portable?.extensions.react === true,
     });
-    if (!matches.length) return;
-    const activeMatches = matches.filter((entry) => entry.active);
-    // Shared packages can serve several selected integrations. A valid active
-    // owner is sufficient; otherwise report the precise failed requirement.
-    if (activeMatches.some(({ definition, node, state }) => allowedFor(definition, feature, node, state))) return;
-    const { integration, featureState, node } = activeMatches[0] ?? matches[0];
-    const locations = (activeMatches.length ? activeMatches : matches)
-      .map((entry) => allowedLocations(entry.definition, entry.state)).filter(Boolean);
-    const data = {
-      featureName: feature?.name ?? "", packageName: specifier, file: relative,
-      role: node?.role ?? "unrecognized", decision: integration.decision,
-      value: featureState?.value ?? "none", option: integration.value,
-      allowed: [...new Set(locations)].join("; "),
-    };
-    dispatch(activeMatches.length ? "BOUNDARY-025" : "BOUNDARY-024", source, data);
+    if (result) dispatch(result.ruleId, source, result.data);
   }, context);
+  return {
+    ...visitors,
+    Program(node) { dispatch("start", node, {}); },
+    ImportExpression(node) {
+      if (staticModuleSpecifier(node.source) === null) dispatch("unknown", node.source, {});
+      else visitors.ImportExpression(node);
+    },
+    "Program:exit"(node) {
+      dispatch("complete", node, { sourceOnly: scope?.portable?.sourceRoots.length ? "yes" : "no" });
+    },
+  };
 }
 
 function rule(ruleId: string | null = null): Rule {
@@ -102,9 +73,22 @@ function rule(ruleId: string | null = null): Rule {
       },
     },
     create(context) {
+      const definition = Object.values(lintMessageRegistry.architecture).find(({ code }) => code === ruleId);
+      let observation: ReturnType<typeof beginRuleObservation> | undefined;
       return sharedRulePass(context, "library-integration-imports", (dispatch) => createListeners(context, dispatch),
         (id: string, node: Node, data: Record<string, string>) => {
-          if (ruleId === null || id === ruleId) context.report({ node, messageId: id, data });
+          if (id === "start") {
+            if (definition) observation = beginRuleObservation(context, { ruleId: definition.code, executor: definition.executors[0] });
+          } else if (id === "complete") {
+            if (ruleId === "BOUNDARY-025" && data.sourceOnly === "yes") observation?.uncertain("The source root has no declared import role.");
+            observation?.complete();
+          } else if (id === "unknown") {
+            observation?.uncertain("The dependency address is computed.");
+          } else if (ruleId === null || id === ruleId) {
+            if (id === "BOUNDARY-025" && data.role === "unrecognized" && ruleSettings(context).portableScopes) {
+              observation?.uncertain("No declared import role matches the source file.");
+            } else context.report({ node, messageId: id, data });
+          }
         });
     },
   };

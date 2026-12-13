@@ -1,9 +1,26 @@
+import path from "node:path";
+
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
+import type { Context, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
 import { importedApi, machineCall, setupCall, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.js";
 import { type Report, initialState, transitionTarget, uniqueStateId, validStateConfig, synchronousGuard, implementationGuards, v5Config, noEventlessLoop } from "#src/features/analysis/infrastructure/eslint/rules/xstate/checks.js";
 import { machineTree } from "#src/features/analysis/infrastructure/eslint/rules/xstate/machine.js";
+import { isRuleEnabled } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+
+function observe(context: Context, name: string, controls: object, root: string) {
+  const relative = path.relative(root, context.physicalFilename ?? context.filename).split(path.sep).join("/");
+  const observations = Object.values(lintMessageRegistry.xstate).flatMap(({ code, executors }) => {
+    const executor = executors.find((entry) => entry.rule === "monoatlas-xstate/" + name);
+    return executor && isRuleEnabled(controls, code, relative) ? [beginRuleObservation(context, { ruleId: code, executor })] : [];
+  });
+  return {
+    complete: () => observations.forEach((entry) => entry.complete()),
+    uncertain: (reason: string) => observations.forEach((entry) => entry.uncertain(reason)),
+  };
+}
 
 const definitions: Record<string, [typeof initialState, Record<string, string>]> = {
   "initial-state": [initialState, {
@@ -32,10 +49,11 @@ const definitions: Record<string, [typeof initialState, Record<string, string>]>
   }],
 };
 
-function machineRule(name: string, check: typeof initialState, messages: Record<string, string>): Rule {
+function machineRule(controls: object, root: string, name: string, check: typeof initialState, messages: Record<string, string>): Rule {
   return {
     meta: { type: "problem", schema: [], docs: { description: `Check XState v5 ${name}.` }, messages },
     create(context) {
+      const observation = observe(context, name, controls, root);
       const reported = new WeakSet();
       const report: Report = (node, messageId, data) => {
         if (reported.has(node)) return;
@@ -43,11 +61,18 @@ function machineRule(name: string, check: typeof initialState, messages: Record<
         context.report({ node, messageId, data });
       };
       return {
+        "Program:exit": observation.complete,
         CallExpression(node) {
           if (name === "synchronous-guard" && importedApi(context, node.callee) === "setup") implementationGuards(context, node.arguments[0], report);
           if (!machineCall(context, node)) return;
           const config = unwrap(node.arguments[0]);
-          if (config?.type !== AST_NODE_TYPES.ObjectExpression) return;
+          if (config?.type !== AST_NODE_TYPES.ObjectExpression) {
+            observation.uncertain("The XState machine configuration is not an inline object.");
+            return;
+          }
+          if (config.properties.some((entry) => entry.type === AST_NODE_TYPES.SpreadElement)) {
+            observation.uncertain("Spread properties can supply additional XState machine configuration.");
+          }
           check(context, machineTree(config), report);
           if (name === "synchronous-guard") {
             implementationGuards(context, node.arguments[1], report);
@@ -61,15 +86,14 @@ function machineRule(name: string, check: typeof initialState, messages: Record<
 
 const ACTION_CREATORS = new Set(["assign", "raise", "sendTo", "sendParent", "forwardTo", "cancel", "stopChild", "spawnChild", "enqueueActions", "emit", "log"]);
 
-export const xstateRules = Object.fromEntries(Object.entries(definitions).map(([name, [check, messages]]) => [name, machineRule(name, check, messages)]));
-
-xstateRules["no-discarded-action"] = {
+const discardedAction: Rule = {
   meta: {
     type: "problem", schema: [], docs: { description: "Execute XState action descriptions through the actor runtime." },
     messages: { discarded: "XState {{action}} creates an action description; discarding it does not execute the action. Put it directly in entry, exit or transition actions, or use enqueueActions with enqueue.{{action}} where supported." },
   },
   create(context) {
-    return { ExpressionStatement(node) {
+    const observation = observe(context, "no-discarded-action", {}, context.cwd);
+    return { "Program:exit": observation.complete, ExpressionStatement(node) {
       const call = unwrap(node.expression);
       if (call?.type !== AST_NODE_TYPES.CallExpression) return;
       const action = importedApi(context, call.callee);
@@ -77,3 +101,11 @@ xstateRules["no-discarded-action"] = {
     } };
   },
 };
+
+export function createXstateRules(controls: object = {}, root = process.cwd()): Record<string, Rule> {
+  const rules = Object.entries(definitions).map(([name, [check, messages]]) =>
+    [name, machineRule(controls, root, name, check, messages)] as const);
+  return { ...Object.fromEntries(rules), "no-discarded-action": discardedAction };
+}
+
+export const xstateRules = createXstateRules();

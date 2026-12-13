@@ -12,6 +12,7 @@ import {
   packageLayerBoundaryRules,
 } from "#src/features/analysis/infrastructure/eslint/rules/architecture/package-boundaries.js";
 import { portAdapterBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
+import { portableDomainBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/portable-domain-boundaries.js";
 import publicEntrypointOnly from "#src/features/analysis/infrastructure/eslint/rules/architecture/public-entrypoint-only.js";
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
@@ -51,6 +52,7 @@ export const localArchitectureRules = {
     ...localStateRules,
     ...uiModelPurityRules,
     ...coreBoundaryRules,
+    ...portableDomainBoundaryRules,
     ...explicitPortDependencyRules,
     ...portAdapterBoundaryRules,
     "ui-model-placement": uiModelPlacement,

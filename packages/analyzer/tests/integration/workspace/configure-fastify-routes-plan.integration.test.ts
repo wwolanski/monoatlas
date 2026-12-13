@@ -306,7 +306,7 @@ describe("configure-fastify-routes plan", () => {
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
     const authored = serverFixture(fs.readFileSync(configPath, "utf8"));
-    expect(authored.architectureVersion).toBe(2);
+    expect(authored.architectureVersion).toBe(3);
     const api = authored.applications.api;
     const otherApplications = Object.fromEntries(Object.entries(authored.applications).filter(([id]) => id !== "api"));
     const authoredWithInclude = { ...authored, applications: { ...otherApplications, api: "__API_INCLUDE__" } };

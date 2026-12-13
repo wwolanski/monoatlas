@@ -21,7 +21,7 @@ function hasReference(state: ResolvedState): state is State {
 
 export function stateContext(context: Context): State | null {
   const settings = ruleSettings(context);
-  if (!settings?.architecture || !settings.paths?.features) return null;
+  if (!settings.portableScopes && (!settings.architecture || !settings.paths?.features)) return null;
   const cwd = context.cwd ?? process.cwd();
   const raw = context.physicalFilename ?? context.filename;
   if (!raw || raw.startsWith("<")) return null;

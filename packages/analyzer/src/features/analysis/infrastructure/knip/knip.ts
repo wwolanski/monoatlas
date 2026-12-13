@@ -6,6 +6,7 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
+import { KNIP_ISSUE_RULES } from "#src/features/analysis/domain/provider-rules.js";
 import { isJsonObject, parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
 import type { ArchitectureInput, NormalizedArchitecture, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
@@ -71,58 +72,6 @@ const ISSUE_GUIDANCE = Object.freeze({
   cycles: "Break the dependency cycle by separating responsibilities or extracting a shared contract while preserving layer import directions.",
 } as const);
 
-export const KNIP_ISSUE_RULES = Object.freeze({
-  files: {
-    ruleId: "DEAD-001",
-    capability: "project.dead-code.files",
-    severity: "warning",
-  },
-  exports: {
-    ruleId: "DEAD-002",
-    capability: "project.dead-code.exports",
-    severity: "warning",
-  },
-  types: {
-    ruleId: "DEAD-003",
-    capability: "project.dead-code.types",
-    severity: "warning",
-  },
-  enumMembers: {
-    ruleId: "DEAD-004",
-    capability: "project.dead-code.enum-members",
-    severity: "warning",
-  },
-  duplicates: {
-    ruleId: "DEAD-005",
-    capability: "project.exports.duplicates",
-    severity: "warning",
-  },
-  dependencies: {
-    ruleId: "DEPS-001",
-    capability: "project.dependencies.unused",
-    severity: "warning",
-  },
-  devDependencies: {
-    ruleId: "DEPS-002",
-    capability: "project.dependencies.dev-unused",
-    severity: "warning",
-  },
-  unlisted: {
-    ruleId: "DEPS-003",
-    capability: "project.dependencies.unlisted",
-    severity: "error",
-  },
-  unresolved: {
-    ruleId: "DEPS-004",
-    capability: "project.dependencies.unresolved",
-    severity: "error",
-  },
-  cycles: {
-    ruleId: "DEPS-005",
-    capability: "project.dependencies.cycles",
-    severity: "warning",
-  },
-} as const);
 
 export const KNIP_UNMAPPED_ISSUE_TYPES = Object.freeze([
   "optionalPeerDependencies", "binaries", "nsExports", "nsTypes", "namespaceMembers", "catalog", "catalogReferences",

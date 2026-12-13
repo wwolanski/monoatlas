@@ -27,6 +27,7 @@ type SystemFixture = ReturnType<typeof fixture>;
 type ManifestEntries = Record<string, { source: string }>;
 interface FixturePackage {
   id: string; workspaceId: string; name: string; root: string;
+  capabilities?: ("browser" | "node" | "tooling")[];
   owner?: { kind: string; packageId: string; workspaceId: string };
   contract: { kind: string; entries: ManifestEntries };
 }
@@ -40,6 +41,7 @@ function composeSystemRuleApplications(model: SystemFixture["model"]) {
 }
 function runWorkspaceSystemAnalysis(input: {
   root: string; config: SystemFixture["model"] | { model: SystemFixture["model"] };
+  graph?: Pick<NonNullable<Parameters<typeof runAnalysis>[0]["graph"]>, "edges">;
   inventory: { files: (SystemFixture["inventory"]["files"][number] | null)[] }; command?: "check";
 }) {
   return runAnalysis(input as typeof input & Parameters<typeof runAnalysis>[0]);
@@ -383,6 +385,51 @@ describe("optional system contract declaration", () => {
     expect(applications.find(({ ruleId, owner }) => ruleId === "API-009" && owner === "api")?.controls.severity).toBe("warning");
   });
 
+  it("checks package consumers through their Node manifest and public contract entry", () => {
+    const { root, model, inventory, authored } = fixture();
+    const sourcePath = "packages/sdk/src/client.ts";
+    write(root, "packages/sdk/package.json", JSON.stringify({
+      name: "@example/sdk", dependencies: { "@example/contracts": "^2.6.0" },
+    }));
+    write(root, sourcePath, 'import { notesResponseSchema } from "@example/contracts/v1"; void notesResponseSchema;\n');
+    model.packages.push({ id: "sdk", name: "@example/sdk", root: "packages/sdk", workspaceId: "sdk-workspace", capabilities: ["node"],
+      contract: { kind: "pure", entries: {} } });
+    inventory.files.push({ path: sourcePath, owner: { packageId: "sdk" } });
+    authored.workspaces.sdk = { root: "packages/sdk" };
+    authored.packages.sdk = { workspaceId: "sdk", contract: { kind: "pure", entries: {} } };
+    const declaration = { ownerKind: "package" as const, owner: "sdk", contract: "notes-v1", publicEntry: "./v1", version: "1.0.0" };
+    model.system.consumers.sdk = declaration;
+    authored.system.consumers.sdk = declaration;
+
+    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk).toMatchObject({
+      status: "passed", expectedSpecifier: "@example/contracts/v1",
+    });
+    write(root, "packages/contracts/package.json", JSON.stringify({
+      name: "@example/contracts", version: "2.6.0",
+      exports: { "./v1": { types: "./src/v1.ts", node: "./src/v1.ts", browser: null } },
+    }));
+    model.packages.find(({ id }) => id === "sdk")!.capabilities = ["browser"];
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk).toMatchObject({
+      status: "violation", reasons: [expect.stringContaining("usable browser and types target")],
+    });
+    model.packages.find(({ id }) => id === "sdk")!.capabilities = ["node"];
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk.status).toBe("passed");
+    const application = composeSystemRuleApplications(model).find(({ ruleId, repositoryScope }) =>
+      ruleId === "API-009" && repositoryScope.kind === "package" && repositoryScope.packageId === "sdk");
+    expect(application).toBeDefined();
+
+    model.system.consumers.sdk.version = "2.0.0";
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk).toMatchObject({
+      status: "violation", reasons: [expect.stringContaining("supported version is 1.0.0")],
+    });
+    model.system.consumers.sdk.version = "1.0.0";
+    write(root, sourcePath, 'import { notesResponseSchema } from "@example/contracts/private"; void notesResponseSchema;\n');
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk).toMatchObject({
+      status: "violation", reasons: [expect.stringContaining("non-canonical contract package path")],
+    });
+  });
+
   it("qualifies system rule applications when an application and package share an ID", () => {
     const { root, model, inventory } = fixture();
     model.packages.push({ id: "api", name: "@example/api-contracts", root: "packages/api", workspaceId: "api-package",
@@ -599,6 +646,38 @@ describe("optional system contract declaration", () => {
       expect.objectContaining({ code: "read-error", field: routePath }),
     ]));
     expect(readResult.execution.some(({ status }) => status === "failed")).toBe(true);
+  });
+
+  it("checks a transitive package read separately for each browser host and skips erased or Node edges", () => {
+    const { root, model, inventory } = fixture();
+    const other = "apps/other/src/main.ts";
+    model.applications.push({ id: "other", profile: { id: "react-client" }, workspaceId: "other", root: "apps/other", rules: {} });
+    write(root, other, "export {};");
+    inventory.files.push({ path: other, owner: { applicationId: "other" } });
+    const read = "packages/contracts/src/read.ts";
+    const ignored = "packages/contracts/src/node.ts";
+    write(root, read, "export const key = import.meta.env.VITE_API_URL;");
+    write(root, ignored, "export const hidden = import.meta.env.VITE_HIDDEN;");
+    for (const file of [schemaPath, read, ignored]) inventory.files.push({ path: file, owner: { packageId: "contracts" } });
+    const edge = (path: string, sourceTarget: string, runtime = "value", host = "browser") =>
+      ({ path, sourceTarget, runtime, host, status: "resolved" });
+    const graph = { edges: [edge(clientPath, schemaPath), edge(other, schemaPath), edge(schemaPath, read),
+      edge(read, schemaPath), edge(schemaPath, ignored, "erased"), edge(read, ignored, "value", "node")] };
+    const run = () => runWorkspaceSystemAnalysis({ root, config: { model }, inventory, graph });
+    const result = run();
+    expect(result.diagnostics.filter(({ ruleId, location }) => ruleId === "ENV-002" && location?.file === read))
+      .toMatchObject([{ message: expect.stringContaining("other"), location: { line: 1 } }]);
+    expect(result.observedPaths).not.toContain(ignored);
+    expect(result.execution.filter(({ ruleId, scope }) => ruleId === "ENV-002" && scope.paths.includes(read))).toHaveLength(2);
+    model.applications.find(({ id }) => id === "other")!.rules = { "ENV-002": { exceptions: [read] } };
+    expect(run().diagnostics.filter(({ location }) => location?.file === read)).toEqual([]);
+  });
+
+  it("keeps separate declarations at the same path from multiplying each other's findings", () => {
+    const { root, model, inventory } = fixture();
+    model.system.environment.keys.ANOTHER = { classification: "secret", browserExports: ["client"], browserUses: [] };
+    const result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory });
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "ENV-001")).toHaveLength(2);
   });
 
   it("preserves unknown evidence for dynamic browser environment keys and honors per-rule controls", () => {

@@ -16,6 +16,7 @@ import { oxlintFilePattern, oxlintInputBatches } from "#src/features/analysis/in
 import { planOwnerLint } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.js";
 import type { OxlintFallbackPlan, OxlintFileScope, OxlintPlan, OxlintRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.js";
 import { lintSourceError } from "#src/features/analysis/infrastructure/eslint/oxlint-source.js";
+import { sourceRuleEvidence } from "#src/features/analysis/infrastructure/eslint/source-rule-evidence.js";
 import type { RuleRegistry } from "#src/features/rules/index.js";
 
 import type { Linter } from "eslint";
@@ -365,8 +366,9 @@ async function runEslintFallback({ root, planned, completed, verified, eslint, c
 }
 
 type OxlintLauncher = (input: Parameters<typeof runOxlint>[0]) => Promise<OxlintInvocationResult>;
-async function lintPass({ root, eslint, config, extensionModules, deadline, signal }: LintInput,
+async function lintPass(input: LintInput,
   plan: OxlintPlan, launch: OxlintLauncher = runOxlint): Promise<LintPassResult> {
+  const { root, eslint, config, extensionModules, deadline, signal } = input;
   const { oxlint, eslintFallback } = plan;
   const invalidFiles: FileResult[] = [...plan.invalidFiles];
   const completed = new Map<string, OxlintFileScope>();
@@ -418,6 +420,7 @@ async function lintPass({ root, eslint, config, extensionModules, deadline, sign
     result.messages.sort((left, right) => (left.line ?? 0) - (right.line ?? 0) || (left.column ?? 0) - (right.column ?? 0) ||
       String(left.ruleId).localeCompare(String(right.ruleId), "en"));
   }
+  execution.push(...await sourceRuleEvidence(input, results, completed, verified));
   return { results, execution, errors };
 }
 
@@ -511,7 +514,7 @@ export async function lintOwnerFiles({ root, files: inputFiles, config, registry
   if (eslintOnly) {
     const results = await eslint.lintFiles(files);
     if (fix) await ESLint.outputFixes(results);
-    return { results, execution: [], errors: [] };
+    return { results, execution: await sourceRuleEvidence(input, results), errors: [] };
   }
   input.deadline = Date.now() + timeoutMs;
   const lint = async () => lintPass(input, await planOwnerLint(input));

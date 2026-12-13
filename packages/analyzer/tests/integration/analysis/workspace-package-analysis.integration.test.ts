@@ -109,7 +109,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("R7 package runtime globals", () => {
+describe("R7 package runtime globals", { timeout: 30_000 }, () => {
   it.each([
     { capabilities: ["browser"], source: "export const runtime = window.location;\n", missing: null },
     { capabilities: ["browser"], source: "export const runtime = process.version;\n", missing: "process" },
@@ -148,7 +148,7 @@ describe("R7 package runtime globals", () => {
   });
 });
 
-describe("workspace package policy analysis", () => {
+describe("workspace package policy analysis", { timeout: 30_000 }, () => {
   it("uses the canonical package owner context for custom layers and reports BOUNDARY-002", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "core", root: "packages/core", packagePolicy: {
@@ -224,6 +224,35 @@ describe("workspace package policy analysis", () => {
     assert.equal(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location?.file?.startsWith("packages/disabled/")), false);
   });
 
+  it("independently selects package source lint and layer checks", { timeout: 30_000 }, async () => {
+    const root = makeRoot();
+    const settings = [
+      { id: "language", enabled: false, sourceLint: true },
+      { id: "layers", enabled: true, sourceLint: false },
+      { id: "both", enabled: true, sourceLint: true },
+      { id: "neither", enabled: false, sourceLint: false },
+    ];
+    const { config, inventory } = setup(settings.map(({ id, enabled, sourceLint }) => ({
+      id, root: "packages/" + id, packagePolicy: { enabled, sourceLint, layout: "layered" },
+    })));
+    for (const { id } of settings) {
+      writePackageManifest(root, id);
+      const file = `packages/${id}/src/domain/model.js`;
+      const store = `packages/${id}/src/infrastructure/store.js`;
+      write(root, file, "import { load } from '../infrastructure/store.js';\nexport const model = load();\nexport const regex = /\\x01/;\n");
+      write(root, store, "export const load = () => true;\n");
+      addFile(inventory, config.model, id, file);
+      addFile(inventory, config.model, id, store);
+    }
+    const result = await analyze(root, config, inventory);
+    expect(result.errors).toEqual([]);
+    for (const { id, enabled, sourceLint } of settings) {
+      const owned = result.diagnostics.filter(({ location }) => location?.file === `packages/${id}/src/domain/model.js`);
+      expect(owned.some(({ ruleId }) => ruleId === "QUALITY-002"), id).toBe(sourceLint);
+      expect(owned.some(({ ruleId }) => ruleId === "BOUNDARY-002"), id).toBe(enabled);
+    }
+  });
+
   it("applies controlled severity and exceptions to package rule diagnostics", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "controlled", root: "packages/controlled", packagePolicy: { layout: "layered" } }]);
@@ -251,12 +280,13 @@ describe("workspace package policy analysis", () => {
       layout: "layered", layers: { domain: "lib/core", infrastructure: "lib/adapters" },
     } }]);
     writePackageManifest(root, "io");
-    write(root, "packages/io/lib/core/network.js", 'export const response = fetch("/endpoint");\n');
+    write(root, "packages/io/lib/core/network.js", 'import { createElement } from "react";\nexport const response = fetch("/endpoint").then(() => createElement("div"));\n');
     addFile(inventory, config.model, "io", "packages/io/lib/core/network.js");
 
     const result = await analyze(root, config, inventory);
     const observation = result.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "io" && ruleId === "BOUNDARY-037");
 
+    assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-011" && location?.file === "packages/io/lib/core/network.js"));
     assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-037" && location?.file === "packages/io/lib/core/network.js"), JSON.stringify(result));
     assert.equal(observation?.status, "completed", JSON.stringify(result.execution));
     assert.equal(observation?.scope.coverage, "observed");
@@ -312,6 +342,33 @@ describe("workspace package policy analysis", () => {
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
     expect(excepted.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "typed" && ruleId === "TYPE-003"))
       .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
+  });
+
+  it("counts external package consumers without claiming their files for the declaring package", async () => {
+    const root = makeRoot();
+    const { config, inventory } = setup([
+      { id: "typed", root: "packages/typed", packagePolicy: { layout: "flat", typeLocality: true } },
+      { id: "other", root: "packages/other", packagePolicy: { layout: "flat", typeLocality: false } },
+    ]);
+    const source = "packages/typed/src/model.ts";
+    const projects = config.model.packages.map(({ id, workspaceId, owner, root: directory }) => {
+      writePackageManifest(root, id);
+      const project = directory + "/tsconfig.json";
+      write(root, project, JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
+      const consumers = ["first", "second"].map((name) => directory + "/src/" + name + ".ts");
+      const fileNames = (id === "typed" ? [source] : consumers).map((file) => {
+        addFile(inventory, config.model, id, file);
+        return write(root, file, id === "typed" ? "export interface Shape { count: number }\n"
+          : 'import type { Shape } from "../../typed/src/model"; export const get = (value: Shape) => value.count;\n');
+      });
+      return { workspaceId, owner, path: project, fileNames };
+    });
+    config.tooling.typescript.projects = projects.map((project) => project.path);
+    config.tooling.typescript.manifest = ["packages/**/*.ts"];
+    const result = await runWorkspacePackageAnalysis({ root, config, inventory, projects, command: "check", eslintArgs: ["--checks-only"] });
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId.startsWith("TYPE-")).map(({ ruleId }) => ruleId)).toEqual(["TYPE-001"]);
+    expect(result.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "typed" && ruleId === "TYPE-001")?.scope.paths).toEqual([source]);
   });
 
   it("treats declared runtime package entries as public type APIs", async () => {

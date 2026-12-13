@@ -116,7 +116,9 @@ describe("collectServerEffectFacts", () => {
     write(root, "src/application/parse.ts", "export function parse(value: string) { return value; }");
     write(root, "src/application/barrel.ts", `
       export { parse } from "./parse.js";
-      export { fastify } from "fastify";
+      export {
+        fastify,
+      } from "fastify";
     `);
     write(root, "src/application/handler.ts", `
       import { parse } from "./barrel.js";
@@ -145,7 +147,7 @@ describe("collectServerEffectFacts", () => {
       expect.objectContaining({
         dependencyPackage: "fastify",
         dependencySpecifier: "fastify",
-        dependencyForm: "re-export",
+        dependencyForm: "re-export", line: 3, column: 7,
       }),
     ]);
   });

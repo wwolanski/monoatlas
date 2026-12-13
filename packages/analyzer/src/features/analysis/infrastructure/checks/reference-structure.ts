@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import {
-  DEFAULT_PUBLIC_ENTRYPOINTS, architectureDecisionCatalog, createReferenceArchitecture,
+  DEFAULT_PUBLIC_ENTRYPOINTS, architectureDecisionCatalog, createReferenceArchitecture, portableScopeNodes,
   extensionRequirements,
 } from "#src/features/architecture/index.js";
 import type { ArchitectureInput, ExplicitArchitecture, ArchitectureReferenceNode, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
@@ -34,6 +34,121 @@ interface Context {
   report: (finding: Finding) => void;
   reportSymlink: (relative: string) => void;
   isEnabled: (ruleId: string, relative: string) => boolean;
+}
+
+interface PortableScopeInput {
+  name: string;
+  root: string;
+  layers: Readonly<Record<string, string>>;
+  portable?: { extensions: Readonly<Record<string, boolean>> } | null;
+  reference: { nodes: readonly ModelNode[] } | null;
+  publicEntry?: string;
+}
+
+/** Evaluate portable server/package structure nodes against their declared owner paths. */
+export function checkPortableStructure({
+  root = process.cwd(), scope, rules = {}, ignores = [], files = [], featureRoot, onEvidence,
+}: { root?: string; scope: PortableScopeInput; rules?: object; ignores?: readonly string[];
+  files?: readonly { path: string; testOnly?: boolean }[]; featureRoot?: string;
+  onEvidence?: (evidence: { paths: string[]; coverage: "observed" | "unknown" }) => void }): ReturnType<typeof createDiagnostic>[] {
+  const absoluteRoot = path.resolve(root);
+  const diagnostics: ReturnType<typeof createDiagnostic>[] = [];
+  const reported = new Set<string>();
+  const enabled = (ruleId: string, relative: string) => isRuleEnabled(rules, ruleId, relative, { root: absoluteRoot });
+  const report = ({ ruleId, relative, message, evidence }: Finding) => {
+    const key = `${ruleId}\0${relative}`;
+    if (reported.has(key) || ignored(relative, ignores) || !enabled(ruleId, relative)) return;
+    reported.add(key);
+    const control = getRuleControl(rules, ruleId);
+    diagnostics.push(createDiagnostic({
+      ruleId,
+      capability: ruleId === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
+      provider: { id: "monoatlas", rule: "reference-structure", version: "2" },
+      severity: control.severity ?? "error",
+      certainty: "deterministic",
+      location: { file: relative },
+      message,
+      evidence,
+      fix: { available: false, automatic: false },
+    }));
+  };
+  const testPaths = new Set(files.filter((file) => file.testOnly).map((file) => file.path));
+  const internalIgnores = [...ignores, "**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/coverage/**"];
+  const reportSymlink = (relative: string) => report({ ruleId: "STRUCTURE-003", relative,
+    message: `Inspected path "${relative}" is a symbolic link. Replace it with a real repository entry so the declared architecture stays inside the inspected workspace.`,
+    evidence: { path: relative, kind: "symbolic-link" } });
+  const snapshot = scanScope({ root: absoluteRoot, scope: scope.root, ignores: internalIgnores, reportSymlink });
+  const visited = snapshot.entries;
+  if (featureRoot && featureRoot !== scope.root) {
+    const featureSnapshot = scanScope({ root: absoluteRoot, scope: featureRoot, ignores: internalIgnores, reportSymlink });
+    for (const [relative, current] of featureSnapshot.entries) visited.set(relative, current);
+  }
+  const symlinks = new Set([...visited].filter(([, current]) => current.kind === "symlink").map(([relative]) => relative));
+  const observedPaths = new Set(visited.keys());
+  const portableNodes = portableScopeNodes(scope);
+
+  for (const node of portableNodes) {
+    if (!requiredNode(node) || ignored(node.path, ignores) || !(scope.root === "." || node.path === scope.root || node.path.startsWith(scope.root + "/"))) continue;
+    if (!enabled("STRUCTURE-004", node.path) && !enabled("STRUCTURE-003", node.path)) continue;
+    const parent = path.posix.dirname(node.path);
+    if (node.path !== scope.root && (ignored(parent, ignores) || !hasRealDirectory(absoluteRoot, parent, visited))) continue;
+    observedPaths.add(node.path);
+    const current = visited.get(node.path) ?? inspectEntry(absoluteRoot, node.path);
+    if (current?.kind === "symlink") continue; // STRUCTURE-003 already reports this path.
+    if (current?.kind === node.kind) continue;
+    report({ ruleId: "STRUCTURE-004", relative: node.path,
+      message: current
+        ? `Required architecture ${node.kind} "${node.path}" exists as a ${current.kind}. Replace it with the declared ${node.kind} so this responsibility occupies its configured path.`
+        : `Required architecture ${node.kind} "${node.path}" is missing. Create the declared ${node.kind} under its existing owner.`,
+      evidence: { path: node.path, expected: node.kind, ...(current ? { actual: current.kind } : {}), role: node.role, owner: scope.name } });
+  }
+
+  if (scope.publicEntry && visited.get(scope.root)?.kind === "directory" && visited.get(scope.publicEntry)?.kind !== "file") {
+    observedPaths.add(scope.publicEntry);
+    report({ ruleId: "STRUCTURE-005", relative: scope.publicEntry,
+      message: `Server module "${scope.name}" is missing its declared public entrypoint "${scope.publicEntry}". Create that file and export the module API there.`,
+      evidence: { path: scope.publicEntry, expected: "file", owner: scope.name } });
+  }
+
+  const nodes = portableNodes;
+  for (const node of nodes) {
+    if (node.open !== false || node.kind !== "directory" || symlinks.has(node.path) || ignored(node.path, ignores)) continue;
+    if (visited.get(node.path)?.kind !== "directory") continue;
+    const expected = new Set(expectedChildren(node, new Map(nodes.map((child) => [child.path, child]))).map((child) => path.posix.basename(child.path)));
+    for (const child of directChildren(visited, node.path)) {
+      if (child.kind === "symlink" || expected.has(path.posix.basename(child.relative)) || testPaths.has(child.relative)) continue;
+      if (child.kind !== "file" || !isCodeFile(child.relative)) continue;
+      if (node.allowFiles) continue;
+      report({ ruleId: "STRUCTURE-006", relative: child.relative,
+        message: `Executable source "${child.relative}" is not a declared child of closed architecture directory "${node.path}". Move it into a declared responsibility or declare that child.`,
+        evidence: { path: child.relative, owner: node.path, declaredChildren: [...expected].sort() } });
+    }
+  }
+
+  if (featureRoot && !ignored(featureRoot, ignores) && visited.get(featureRoot)?.kind === "directory") {
+    observedPaths.add(featureRoot);
+    for (const child of directChildren(visited, featureRoot)) {
+      if (child.kind !== "directory") continue;
+      const name = path.posix.basename(child.relative);
+      if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && !["__proto__", "constructor", "prototype"].includes(name)) continue;
+      report({ ruleId: "STRUCTURE-007", relative: child.relative,
+        message: `Feature directory "${name}" cannot be represented by the configured architecture profile. Rename it to one clear name beginning with a letter, then update references to that feature.`,
+        evidence: { path: child.relative, featureName: name, owner: scope.name } });
+    }
+  }
+
+  const assets = scope.layers.assets ?? nodes.find((node) => node.role === "assets")?.path;
+  if (assets && visited.get(assets)?.kind === "directory") {
+    observedPaths.add(assets);
+    for (const [relative, current] of visited) {
+      if (!relative.startsWith(`${assets}/`) || current.kind !== "file" || !EXECUTABLE_EXTENSIONS.has(path.extname(relative).toLowerCase()) || testPaths.has(relative)) continue;
+      report({ ruleId: "PLACEMENT-003", relative,
+        message: `Executable source "${relative}" is inside the static assets tree. Keep assets limited to media and presentation resources; place behavior in the module layer that owns it.`,
+        evidence: { path: relative, owner: assets } });
+    }
+  }
+  onEvidence?.({ paths: [...observedPaths].sort(), coverage: snapshot.exists ? "observed" : "unknown" });
+  return diagnostics;
 }
 
 const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];
@@ -513,12 +628,12 @@ export function checkReferenceStructure(config: Settings = {}, { onEvidence }: {
       observe(featureRoot.relative);
     }
     if (foundEntrypoints.length === 0) {
-      report({
+      const expectedEntrypoint = entrypointPaths.find((name) => !ignored(name, ignores) && isEnabled("STRUCTURE-005", name));
+      if (expectedEntrypoint) report({
         ruleId: "STRUCTURE-005",
-        relative: featureRoot.relative,
-        message: 'Feature "' + featureName + '" has no public entrypoint. Add one of the configured BOUNDARY-007 entrypoints (' +
-          entrypoints.join(", ") + ") so other modules can depend on this feature through an intentional API.",
-        evidence: { feature: featureName, expectedEntrypoints: entrypoints },
+        relative: expectedEntrypoint,
+        message: `Feature "${featureName}" has no public entrypoint. Create the configured entry file "${expectedEntrypoint}" so other modules can depend on this feature through an intentional API.`,
+        evidence: { feature: featureName, expectedPath: expectedEntrypoint, expectedEntrypoints: entrypoints },
       });
     }
 
