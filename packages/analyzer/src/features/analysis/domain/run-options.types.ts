@@ -1,5 +1,5 @@
-import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
-import type { RunEvent, RunFinal } from "#src/features/analysis/domain/run-types.js";
+import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
+import type { RunEvent, RunFinal } from "#src/features/analysis/domain/run-types.types.js";
 import type { createDiagnostic } from "#src/features/diagnostics/index.js";
 
 type AnalysisCommand = "check" | "lint" | "repo" | "typecheck" | "dead-code";

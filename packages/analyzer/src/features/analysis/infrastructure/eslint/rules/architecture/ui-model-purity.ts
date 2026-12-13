@@ -1,7 +1,9 @@
 import { presentationPurityVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/presentation-purity-visitors.js";
-import { type State, stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import { type ImportCheck, stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
-import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
+import type { ImportCheck } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
+import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import {
   evaluateUiPolicyEffect, formatterMapperDependencyForbidden, isPresentationModel,
   modelRuntimeDependencyForbidden,

@@ -1,6 +1,7 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import { type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import {
   isDedicatedTypeFile,
   isTypeDeclaration,

@@ -60,7 +60,6 @@ function fixture({ packages = {}, rules = {}, applications }: {
         sourceEntrypoints: [],
         allowedDependencies: declaration.allowedDependencies ?? null,
         enforcePublicImports: true,
-        typeLocality: false,
       },
     };
   }

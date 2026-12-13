@@ -1,14 +1,14 @@
 import path from "node:path";
 
 import { isOwnerNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderContext, ProviderOutput } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, ProviderOutput } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { checkFileLines } from "#src/features/analysis/composition/operations/file-lines.js";
 import { checkWorkspaceDependencies } from "#src/features/analysis/composition/workspace-dependencies.js";
 import { checkWorkspaceStyles } from "#src/features/analysis/composition/workspace-owner-styles.js";
 import { checkWorkspaceStructure } from "#src/features/analysis/composition/workspace-structure.js";
 import { checkWorkspaceTests } from "#src/features/analysis/composition/workspace-tests.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { FILE_LINES_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
-import { checkFileLines } from "#src/features/analysis/infrastructure/checks/file-lines.js";
 import { resolveRepositoryOwner } from "#src/features/architecture/index.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 

@@ -11,7 +11,7 @@ export {
 } from "#src/features/rules/domain/registry/define-message.js";
 export { executorProducer, inspectedElement } from "#src/features/rules/domain/registry/executor-routing.js";
 export { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-export type { RuleExecutor, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
+export type { RuleExecutor, RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 export {
   architectureOperations, suppressionJustification, yamlAnchorNames,
 } from "#src/features/rules/domain/registry/operation-contracts.js";
@@ -31,7 +31,7 @@ export { misusedPromiseMessages } from "#src/features/rules/domain/registry/type
 export { vitestMessages } from "#src/features/rules/domain/registry/vitest/index.js";
 export { zustandMessages } from "#src/features/rules/domain/registry/zustand/index.js";
 export { compareRuleApplications, composeRuleApplications } from "#src/features/rules/domain/rule-applications.js";
-export type { RuleApplication, RuleApplicationComparison, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.js";
+export type { RuleApplication, RuleApplicationComparison, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.types.js";
 export { evaluateTypeLocality, sharedTypeSignatureMembers } from "#src/features/rules/domain/type-locality.js";
 export {
   publicGetRuleInspection, getRuleGuide,

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ProviderContext, WorkspaceInventory, WorkspaceNode } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, WorkspaceInventory, WorkspaceNode } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { checkWorkspaceDependencies } from "#src/features/analysis/composition/workspace-dependencies.js";
 import { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";
 import { createPortableArchitecture, resolveRepositoryModel } from "#src/features/architecture/index.js";

@@ -1,8 +1,9 @@
 import { createActor } from "xstate";
 
-import type { ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
+import type { ProviderTask } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
 import { workMachine } from "#src/features/analysis/application/state/workflows/work-machine.js";
-import { createWorkEffects, type WorkOptions, type WorkResult } from "#src/features/analysis/application/work-attempt.js";
+import { createWorkEffects } from "#src/features/analysis/application/work-attempt.js";
+import type { WorkOptions, WorkResult } from "#src/features/analysis/application/work-attempt.types.js";
 
 interface SchedulerOptions extends WorkOptions {
   tasks: readonly ProviderTask[];

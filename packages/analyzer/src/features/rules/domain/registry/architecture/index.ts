@@ -69,7 +69,7 @@ import { uiToInfrastructure } from "#src/features/rules/domain/registry/architec
 import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/features/rules/domain/registry/architecture/workspace-graph-boundaries.js";
 import { workflowIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 import { architectureOperations, packageExportCatalog } from "#src/features/rules/domain/registry/operation-contracts.js";
 
 const architectureInputs = [
@@ -374,7 +374,6 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
     { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/checks/workspace-graph.js" }] },
   [...definition.configuration.inputs,
     { path: "packages.<id>.architecture.decisions.layers", role: "layout", description: "Explicit package layers distinguish private infrastructure from operations assembled in composition." },
-    { path: "packages.<id>.architecture.decisions.public-products", role: "public-api", description: "Only exact defining paths and symbols of declared library products are public." },
     { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Follow resolved local static re-exports per host. Computed expressions, cycles and ambiguous wildcard chains cannot prove a private origin." },
   ]);
 }

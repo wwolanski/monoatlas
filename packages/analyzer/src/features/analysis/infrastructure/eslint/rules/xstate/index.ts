@@ -3,9 +3,10 @@ import path from "node:path";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
-import type { Context, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { importedApi, machineCall, setupCall, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.js";
-import { type Report, initialState, transitionTarget, uniqueStateId, validStateConfig, synchronousGuard, implementationGuards, v5Config, noEventlessLoop } from "#src/features/analysis/infrastructure/eslint/rules/xstate/checks.js";
+import { initialState, transitionTarget, uniqueStateId, validStateConfig, synchronousGuard, implementationGuards, v5Config, noEventlessLoop } from "#src/features/analysis/infrastructure/eslint/rules/xstate/checks.js";
+import type { Report } from "#src/features/analysis/infrastructure/eslint/rules/xstate/checks.types.js";
 import { machineTree } from "#src/features/analysis/infrastructure/eslint/rules/xstate/machine.js";
 import { isRuleEnabled } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { createRunEmitter } from "#src/features/analysis/composition/run-emitter.js";
-import type { RunEvent, RunFinal } from "#src/features/analysis/domain/run-types.js";
-import { createRunSequence, filterRunEvents, parseRunEvent, parseRunFinal, parseRunIpc,
-  parseRunTrace, runEventSchema, runReasons } from "#src/public/run-events.js";
+import type { RunEvent, RunFinal } from "#src/features/analysis/domain/run-types.types.js";
+import {
+  createRunSequence, filterRunEvents, parseRunEvent, parseRunFinal, parseRunIpc,
+  parseRunTrace, runEventSchema, runReasons
+} from "#src/public/run-events.js";
 
 const runId = "b5a56ed4-1306-45f0-98ac-a9f704d3670d";
 const open: RunEvent = { apiVersion: "monoatlas.run-event/v1", runId, eventId: "e1", seq: 1, elapsedMs: 0,

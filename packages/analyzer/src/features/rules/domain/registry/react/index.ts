@@ -1,6 +1,6 @@
 import { packageIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinitionInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinitionInput } from "#src/features/rules/domain/registry/model.types.js";
 
 const sharedExecutor = "monoatlas-react-hooks";
 const subjects: Partial<Record<string, string>> = {

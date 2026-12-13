@@ -8,8 +8,8 @@ import { importX } from "eslint-plugin-import-x";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
-import type { EffectiveConfig } from "#src/features/analysis/infrastructure/eslint/create-config.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
+import type { ownerContext } from "#src/features/analysis/infrastructure/eslint/create-config.js";
 import { doubleAssertionRule } from "#src/features/analysis/infrastructure/eslint/double-assertion-config.js";
 import {
   explicitExtensionOptions,
@@ -46,6 +46,8 @@ import { normalizeRuleControls } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 import type { Linter } from "eslint";
+
+type EffectiveConfig = ReturnType<typeof ownerContext>;
 
 const { architecture: architectureMessages } = lintMessageRegistry;
 

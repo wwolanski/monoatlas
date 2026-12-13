@@ -1,4 +1,4 @@
-import type { RuleSchema } from "#src/features/rules/domain/registry/model.js";
+import type { RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 
 /** Build a closed object schema for resolved rule application parameters. */
 export function closedParametersSchema(properties: Record<string, RuleSchema> = {}, required: readonly string[] = Object.keys(properties)): RuleSchema {

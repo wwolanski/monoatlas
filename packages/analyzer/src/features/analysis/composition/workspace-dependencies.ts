@@ -1,9 +1,10 @@
 import path from "node:path";
 
-import type { ProviderContext, ProviderOutput, WorkspaceNode } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, ProviderOutput, WorkspaceNode } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { checkReactPlatform } from "#src/features/analysis/composition/operations/react-platform.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import { checkLibraryDependencyRequirements, type LibraryDependencyRequirementScope } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
-import { checkReactPlatform } from "#src/features/analysis/infrastructure/checks/react-platform.js";
+import { checkLibraryDependencyRequirements } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
+import type { LibraryDependencyRequirementScope } from "#src/features/analysis/infrastructure/checks/library-dependencies.types.js";
 import { portableScopes, resolvePortableIntegrations } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { isRuleEnabled, getRuleControl } from "#src/features/rules/controls.js";

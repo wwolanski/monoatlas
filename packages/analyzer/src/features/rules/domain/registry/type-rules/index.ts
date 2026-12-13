@@ -1,6 +1,6 @@
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 import { exportedTypeOutsideTypeFile } from "#src/features/rules/domain/registry/type-rules/exported-type-outside-type-file.js";
 import { genericTypesFileName } from "#src/features/rules/domain/registry/type-rules/generic-types-file-name.js";
 import { missingTypeExport } from "#src/features/rules/domain/registry/type-rules/missing-type-export.js";
@@ -36,12 +36,17 @@ const typeLocalityInputs = [
   {
     path: "typescript.projects",
     role: "analysis-projects",
-    description: "Package TypeScript projects used when package type-locality is enabled.",
+    description: "Explicit TypeScript projects used to resolve exported declarations and their consumers.",
   },
   {
-    path: "packages.<id>.architecture.extensions.type-locality",
-    role: "package-toggle",
-    description: "Enables or disables type-locality diagnostics in one package.",
+    path: "packages.<id>.architecture.decisions.source-entrypoints",
+    role: "public-api",
+    description: "Package source entrypoints whose exported type declarations form public contracts.",
+  },
+  {
+    path: "packages.<id>.architecture.decisions.contract",
+    role: "public-api",
+    description: "Runtime and type entries contribute public exports from their owned TypeScript sources.",
   },
   {
     path: "typeLocality.ignoredPrefixes",

@@ -2,8 +2,9 @@ import path from "node:path";
 
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import { type Callable, bindingName, childNodes, isCallable, propertyName, stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { bindingName, childNodes, isCallable, propertyName, stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Callable } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateUiPolicyEffect } from "#src/features/architecture/index.js";
 
 const hookName = (name: unknown) => typeof name === "string" && /^use[A-Z0-9]/.test(name);

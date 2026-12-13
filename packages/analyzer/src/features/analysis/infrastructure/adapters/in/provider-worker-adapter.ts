@@ -1,7 +1,7 @@
 import { performance as clock } from "node:perf_hooks";
 import process from "node:process";
 
-import type { RunProviderPort } from "#src/features/analysis/application/ports/in/run-provider-port.js";
+import type { RunProviderPort } from "#src/features/analysis/application/ports/in/types/run-provider-port.js";
 import { identity, isProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
 
 /** A worker cannot dispatch before registration or survive a lost parent while idle. */

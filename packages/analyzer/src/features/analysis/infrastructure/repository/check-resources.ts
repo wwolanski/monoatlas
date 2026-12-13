@@ -1,7 +1,7 @@
 import os from "node:os";
 import process from "node:process";
 
-import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.js";
+import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 
 const MiB = 1024 * 1024;
 

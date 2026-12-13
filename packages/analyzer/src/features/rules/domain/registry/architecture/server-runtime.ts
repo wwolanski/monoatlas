@@ -1,5 +1,5 @@
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition, RuleSchema } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 import { closedParametersSchema } from "#src/features/rules/domain/registry/parameter-schemas.js";
 
 const text = { type: "string", minLength: 1 };

@@ -1,10 +1,11 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
-import { type Input, complete, initializer, key, properties, property, string, targets, transitions, unwrap, value } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.js";
-import { type Machine, resolveTarget } from "#src/features/analysis/infrastructure/eslint/rules/xstate/machine.js";
-
-export type Report = (node: Node, messageId: string, data?: Record<string, string>) => void;
+import type { Context } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
+import { complete, initializer, key, properties, property, string, targets, transitions, unwrap, value } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.types.js";
+import type { Report } from "#src/features/analysis/infrastructure/eslint/rules/xstate/checks.types.js";
+import { resolveTarget } from "#src/features/analysis/infrastructure/eslint/rules/xstate/machine.js";
+import type { Machine } from "#src/features/analysis/infrastructure/eslint/rules/xstate/machine.types.js";
 
 export function initialState(context: Context, tree: Machine, report: Report): void {
   for (const state of tree.nodes) {

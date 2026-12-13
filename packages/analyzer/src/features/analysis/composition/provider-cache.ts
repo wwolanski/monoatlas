@@ -1,35 +1,13 @@
-import type { ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
-import type { WorkspaceContext, WorkspaceOperations, WorkspaceRecord, WorkspaceScope } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderReply } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
+import type { WorkspaceContext, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import type { CachedOutput, ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
 import { isProviderOutput } from "#src/features/analysis/domain/provider-protocol.js";
 import { cacheDigest } from "#src/features/repository/cache.js";
-
-export interface ScheduledTask extends ProviderTask {
-  context: Record<string, unknown> & {
-    config?: WorkspaceContext["config"];
-    command?: string;
-    analysisScope?: WorkspaceScope;
-    expectedRecordIds?: string[];
-    ownerWorkspaceIds?: string[];
-    clientPart?: string;
-    toolPart?: string;
-    job?: { projectId: string };
-    inputDigest?: string;
-  };
-  weight?: number;
-}
 interface Cache {
   dynamicInputs?: string | null;
   get(kind: string, key: string): unknown;
   put(kind: string, key: string, value: object): void;
   stats: { bypassed: Record<string, string> };
-}
-export interface CachedOutput {
-  errors?: unknown[];
-  execution?: WorkspaceRecord[];
-  records?: WorkspaceRecord[];
-  record?: WorkspaceRecord;
-  performance?: { stages: unknown[] };
-  syntaxCache?: unknown;
 }
 type Response = ProviderReply & { workId?: string; inputDigest?: string };
 type Validate = (task: ScheduledTask, output: CachedOutput) => boolean;

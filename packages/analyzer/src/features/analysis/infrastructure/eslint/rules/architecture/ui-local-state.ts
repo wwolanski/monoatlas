@@ -3,9 +3,11 @@ import path from "node:path";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
-import { type Callable, type Input, type State, bindingName, childNodes, isCallable, stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import { type Imports, type Origin, stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
-import type { Context, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { bindingName, childNodes, isCallable, stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Callable, Input, State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
+import type { Imports, Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
+import type { Context, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateUiPolicyEffect } from "#src/features/architecture/index.js";
 
 import type { TSESTree } from "@typescript-eslint/utils";

@@ -1,4 +1,4 @@
-import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.js";
+import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 
 type Settings = Required<NonNullable<AnalysisOptions["execution"]>>;
 const DEFAULT_EXECUTION = Object.freeze({

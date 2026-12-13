@@ -1,6 +1,7 @@
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
-import { type Context, type Listeners, type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { packageLayerBoundaries, packageLayerRuleIds } from "#src/features/architecture/contracts.js";
 import {
   packageExportAllows, packageForFile, packageForSpecifier,

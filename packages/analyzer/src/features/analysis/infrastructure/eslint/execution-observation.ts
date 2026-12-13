@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 
 export const ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE = "MONOATLAS_RECORD_ESLINT_EVIDENCE";
 

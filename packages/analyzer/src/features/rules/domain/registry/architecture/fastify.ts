@@ -1,6 +1,6 @@
 import { responseContentTypeSchema } from "#src/features/architecture/contracts.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition } from "#src/features/rules/domain/registry/model.types.js";
 
 const responseContext = { type: "object", properties: { status: { type: "integer" }, contentType: responseContentTypeSchema }, required: ["status", "contentType"], additionalProperties: false };
 const routeContext = { type: "object", properties: {

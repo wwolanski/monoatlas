@@ -1,26 +1,9 @@
 import { workspaceToolForExecutor } from "#src/features/analysis/application/command-selection.js";
 import { stageExecutorState } from "#src/features/analysis/application/stages.js";
-import type { EvidenceConfig, Inventory } from "#src/features/analysis/composition/evidence-applications.js";
+import type { PlanningInput } from "#src/features/analysis/composition/evidence-bindings.types.js";
 import { executorKey, identity } from "#src/features/analysis/domain/evidence-plan.js";
-import type { Binding, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Binding, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { executorProducer, inspectedElement, type RuleApplication } from "#src/features/rules/index.js";
-
-interface Work {
-  workId: string;
-  id: string;
-  context?: { ownerWorkspaceIds?: string[]; clientPart?: string; toolPart?: string; job?: { projectId: string } };
-}
-export interface PlanningInput {
-  config: EvidenceConfig;
-  command: string;
-  eslintArgs: string[];
-  inventory: Inventory;
-  projects: { path: string; workspaceId: string }[];
-  scope: { full: boolean; selectedWorkspaceIds: string[] };
-  toolchain?: { providers: { name: string; project?: string; compatible?: boolean | null; status?: string }[] };
-  projectRecords?: readonly { executor: { provider?: string; project?: string }; status: string }[];
-  work: Work[];
-}
 
 function producer(input: PlanningInput, executor: Executor, obligation: Obligation, node: Workspace | undefined,
   profile: string) {
@@ -66,9 +49,6 @@ export function bindExecutor(input: PlanningInput, application: RuleApplication,
     .includes(element ?? "");
   if (packagePolicy && workspaceToolForExecutor(executor) && sourceLintElement) {
     state.enabled = state.enabled && (packagePolicy.sourceLint ?? packagePolicy.enabled);
-  }
-  if (node?.owner?.kind === "package" && rule === "type-locality") {
-    state.enabled = state.enabled && packagePolicy?.enabled === true && packagePolicy.typeLocality;
   }
   const selected = state.selected ?? null;
   const profile = ownerProfile(input, node);

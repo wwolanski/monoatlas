@@ -3,8 +3,8 @@ import ts from "typescript";
 import {
   callName, functionValue, identifier, location, namedDeclaration, returnedExpressions, sourcePath, staticName, unwrap, visitWithin,
 } from "#src/features/analysis/infrastructure/operation-contracts/data-utils.js";
-import type { ResponseEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { ResponseEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.types.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 
 type ResponseFacts = { file: string; adapter: string; operation?: string } & (
   | { unknown: string }

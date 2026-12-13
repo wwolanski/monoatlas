@@ -1,4 +1,4 @@
-import type { Rules, WorkspaceError, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { Rules, WorkspaceError, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/features/architecture/primitives.js";
 import { checkerCertainties, createDiagnostic } from "#src/features/diagnostics/index.js";

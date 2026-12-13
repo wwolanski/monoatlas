@@ -1,6 +1,6 @@
 import { isJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
 
-export interface DependencyFinding {
+interface DependencyFinding {
   kind: string;
   reason: string;
   version?: string | null;

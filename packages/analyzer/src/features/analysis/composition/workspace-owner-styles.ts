@@ -1,4 +1,4 @@
-import type { ProviderContext, ProviderOutput, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, ProviderOutput, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { checkStyles } from "#src/features/analysis/infrastructure/checks/styles.js";
 import { portableScopes } from "#src/features/architecture/index.js";

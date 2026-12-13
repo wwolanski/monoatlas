@@ -1,11 +1,8 @@
 import { collectCancellableOperation } from "#src/features/analysis/infrastructure/operation-contracts/data-cancellation.js";
 import { collectProjection } from "#src/features/analysis/infrastructure/operation-contracts/data-projection.js";
 import { collectResponseData } from "#src/features/analysis/infrastructure/operation-contracts/data-response.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
-
-export interface CancellationEntry { file: string; operation: string; implementation: string }
-export interface ResponseEntry { file: string; adapter: string; operation?: string; readers?: readonly string[] }
-export interface ProjectionEntry { file: string; adapter: string; port: string }
+import type { CancellationEntry, ProjectionEntry, ResponseEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.types.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 type DataEntry = CancellationEntry | ResponseEntry | ProjectionEntry;
 
 export function collect(ruleId: string, entry: DataEntry, context: SourceContext): Record<string, unknown> {

@@ -24,7 +24,7 @@ import type {
   WorkspaceGraph,
   WorkspaceInventory,
   WorkspaceOperations,
-} from "../../../src/features/analysis/application/ports/out/workspace-operations-port.js";
+} from "../../../src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 
 type FixtureApplication = {
   id: string;

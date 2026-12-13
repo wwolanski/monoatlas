@@ -1,7 +1,7 @@
 import { identity } from "#src/features/analysis/domain/evidence-plan.js";
-import type { EvidencePlan } from "#src/features/analysis/domain/evidence-plan.js";
+import type { EvidencePlan } from "#src/features/analysis/domain/evidence-plan.types.js";
 import type { reduceAnalysisEvidence } from "#src/features/analysis/domain/evidence-reduction.js";
-import type { RunObservation } from "#src/features/analysis/domain/run-types.js";
+import type { RunObservation } from "#src/features/analysis/domain/run-types.types.js";
 
 export function* explainAnalysisEvidence(plan: EvidencePlan, reduced?: ReturnType<typeof reduceAnalysisEvidence>): Generator<RunObservation> {
   const obligations = new Map(plan.obligations.map((item) => [item.obligationId, item]));

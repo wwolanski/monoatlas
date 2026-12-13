@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkSourceDirectory } from "#src/features/analysis/infrastructure/checks/source-directory.js";
+import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
 
 const roots: string[] = [];
 

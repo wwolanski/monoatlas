@@ -1,26 +1,7 @@
 import ts from "typescript";
 
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
-export type Dispatcher = ts.FunctionLikeDeclaration | ts.MethodSignature;
-export interface RequestEntry {
-  file: string;
-  requestFile: string;
-  requestType: string;
-  dispatcher: string;
-  handlerMap?: string;
- }
-export interface DecoderEntry extends RequestEntry {
-  expectedDecoder: string;
-  operation: string;
-}
-export interface IpcEntry {
-  file: string;
-  dispatcher: string;
-  variant: string;
-  bridgeExport: string;
-  channel: string;
-  handlerFile: string;
-}
+import type { Dispatcher, RequestEntry } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.types.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 
 export function unwrap(node: ts.Node): ts.Node {
   while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) ||

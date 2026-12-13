@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
 import { isRuleEnabled } from "#src/features/rules/controls.js";
 import { inspectedElement, type RuleRegistry } from "#src/features/rules/index.js";

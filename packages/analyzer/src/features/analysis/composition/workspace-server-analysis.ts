@@ -1,12 +1,13 @@
 import path from "node:path";
 
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderContext, ProviderOutput, WorkspaceGraph, WorkspaceScope, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, ProviderOutput, WorkspaceGraph, WorkspaceScope, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { evaluateCompositionEntries, mergePortGraphs } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { resolverOptions } from "#src/features/analysis/composition/workspace-cache.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
-import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { collectServerEffectFacts } from "#src/features/analysis/infrastructure/eslint/server-effect-facts.js";
 import {
   compositionEntriesAt, evaluateFastifyArchitecture, evaluatePortAdapterOperationContracts,

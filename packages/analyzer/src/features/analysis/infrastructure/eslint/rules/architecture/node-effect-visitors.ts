@@ -1,15 +1,14 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
-import { type Input, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { IoFact, IoReport, Uncertain } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.types.js";
+import { propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 import type { TSESTree } from "@typescript-eslint/utils";
 
 interface ModuleOrigin { module: string; path: string[] }
-export type IoFact = { api: string; kind: "network" | "storage" | "environment"; source?: "node" };
-export type IoReport = (node: Node, fact: IoFact) => void;
 type CallListeners = Required<Pick<Listeners, "CallExpression" | "NewExpression">>;
-export type Uncertain = (node: Node, reason: string) => void;
 
 const fsModules = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises"]);
 const networkModules = new Set(["http", "node:http", "https", "node:https", "net", "node:net", "tls", "node:tls", "dgram", "node:dgram", "dns", "node:dns"]);

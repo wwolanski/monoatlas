@@ -5,8 +5,10 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
 import { coreIoVisitors, processEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
-import { type State, stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import { type Context, type Listeners, type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import {
   evaluateCorePolicyEffect,
   evaluatePackageCoreBoundary,

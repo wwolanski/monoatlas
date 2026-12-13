@@ -1,9 +1,9 @@
-import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
+import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.types.js";
 import type { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";
-import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.js";
-import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.js";
+import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
+import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
-import type { getRuleControl } from "#src/features/rules/controls.js";
+import type { RuleControl } from "#src/features/rules/controls.js";
 import type { defineRepoExtension, mergeRuleRegistries } from "#src/features/rules/validation.js";
 
 export type Rules = Readonly<Record<string, unknown>>;
@@ -293,7 +293,7 @@ export interface OperationTarget {
 export interface OperationCheck extends OperationTarget {
   group: string;
   workspaceId: string;
-  control: ReturnType<typeof getRuleControl>;
+  control: RuleControl;
   status: "not-selected" | "disabled" | "excepted" | "completed";
 }
 
@@ -303,10 +303,6 @@ interface IssueLocation {
   evidence?: object;
 }
 
-export interface Finding extends IssueLocation {
-  values: Record<string, string>;
-  unknown?: never;
-}
 
 export interface Unresolved extends IssueLocation {
   unknown: string;

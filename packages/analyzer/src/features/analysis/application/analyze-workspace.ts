@@ -5,12 +5,12 @@ import type {
   PreparedProviders, Rules, RulesForPath, TestingReply, TestingResponse, WorkspaceContext, WorkspaceError,
   WorkspaceGraph, WorkspaceInventory, WorkspaceNode, WorkspaceOperations, WorkspacePlan, WorkspaceProvider,
   WorkspaceRecord, WorkspaceReply, WorkspaceReport, WorkspaceScope, WorkspaceTask,
-} from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+} from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { workspaceProviders } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
 import { analysisStages } from "#src/features/analysis/application/stages.js";
 import { analysisEvidenceData } from "#src/features/analysis/domain/analysis-evidence.js";
 import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/features/analysis/domain/analysis-scope.js";
-import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { workspaceGraphRuleIds } from "#src/features/architecture/contracts.js";
 import {
   packageBoundaryRuleIds, packageFeatureRulePaths, packagePortsEnabled, repositorySystemInputPaths, resolveRepositoryOwner,

@@ -1,6 +1,7 @@
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderContext, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ProviderContext, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { evaluateSystemContracts } from "#src/features/architecture/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled, isRuleExcepted } from "#src/features/repository/index.js";

@@ -1,9 +1,9 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
-import { type Input, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
-
-export interface BrowserOrigin { root: string; path: string[] }
+import type { BrowserOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.types.js";
+import { propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 interface BrowserEffectResolver {
   reassigned(this: void, variable: ReturnType<typeof variableFor>): boolean;

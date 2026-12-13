@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkTestOnlyPublicExports } from "#src/features/analysis/infrastructure/checks/test-only-public-exports.js";
+import { checkTestOnlyPublicExports } from "#src/features/analysis/composition/operations/test-only-public-exports.js";
 
 const roots: string[] = [];
 

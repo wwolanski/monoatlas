@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
+import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
 import type * as ReferenceDomain from "#src/features/architecture/domain/reference.js";
 
 const roots: string[] = [];
@@ -84,7 +84,7 @@ async function checkWithFeatureFileNode(root: string, requiredPath: string, conf
   });
 
   try {
-    const { checkReferenceStructure: run } = await import("#src/features/analysis/infrastructure/checks/reference-structure.js");
+    const { checkReferenceStructure: run } = await import("#src/features/analysis/composition/operations/reference-structure.js");
     let evidence: { paths: string[]; coverage: string } | undefined;
     const diagnostics = run({
       root,

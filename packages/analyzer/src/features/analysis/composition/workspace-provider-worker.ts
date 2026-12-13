@@ -1,5 +1,5 @@
-import type { WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceProject, WorkspaceScope } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
+import type { WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceProject, WorkspaceScope } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.types.js";
 import { createRunProvider } from "#src/features/analysis/application/run-provider.js";
 import { listenForProviderTasks } from "#src/features/analysis/infrastructure/adapters/in/provider-worker-adapter.js";
 import type { runWorkspaceTypecheckProject as runProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";

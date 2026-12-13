@@ -5,10 +5,9 @@ import path from "node:path";
 
 import { TYPECHECK_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
-import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
-import { getRuleControl } from "#src/features/rules/controls.js";
+import type { getRuleControl } from "#src/features/rules/controls.js";
 
 type Execute = (command: string, args: readonly string[], options: SpawnSyncOptionsWithStringEncoding) => {
   status: number | null;
@@ -23,13 +22,9 @@ interface ProjectInput {
   project: string;
   ruleControls: object;
   control: ReturnType<typeof getRuleControl>;
-  execute: Execute;
+  execute?: Execute;
 }
 
-
-export function resolveTypeScriptBin(root = process.cwd(), fromDirectory = root): string {
-  return resolveConsumerTypeScript(path.resolve(root), path.resolve(fromDirectory)).binary;
-}
 
 function normalizePath(root: string, fileName: string) {
   return path.relative(root, fileName).replaceAll(path.sep, "/");
@@ -74,7 +69,7 @@ function runTypecheckCli({
   runtime,
   ruleControls,
   control,
-  execute,
+  execute = spawnSync,
 }: ProjectInput & { runtime: ReturnType<typeof resolveConsumerTypeScript> }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tsc-"));
   let result;
@@ -127,13 +122,13 @@ function runTypecheckCli({
   return normalized;
 }
 
-function runTypecheckProject({
+export function runTypecheckProject({
   absoluteRoot,
   project,
   ruleControls,
   control,
   execute,
-}: ProjectInput) {
+}: ProjectInput): ReturnType<typeof runTypecheckCli> {
   if (!project) {
     throw new Error(
       "TypeScript checking has no project configured. Run `matlas init` to detect frontend projects, or set tools.typecheck.projects explicitly.",
@@ -142,44 +137,4 @@ function runTypecheckProject({
   const configPath = path.resolve(absoluteRoot, project);
   const runtime = resolveConsumerTypeScript(absoluteRoot, path.dirname(configPath));
   return runTypecheckCli({ absoluteRoot, project, runtime, ruleControls, control, execute });
-}
-
-export function runTypecheck({
-  root = process.cwd(),
-  project = DEFAULT_MONOATLAS_TSCONFIG,
-  projects,
-  ruleControls = {},
-  execute = spawnSync,
-}: { root?: string; project?: string; projects?: readonly string[]; ruleControls?: object; execute?: Execute } = {}): ReturnType<typeof createDiagnostic>[] {
-  const absoluteRoot = path.resolve(root);
-  const control = getRuleControl(ruleControls, TYPECHECK_RULE_ID);
-  if (!control.enabled) return [];
-  const configuredProjects = projects ?? [project].filter(Boolean);
-  if (configuredProjects.length === 0) {
-    throw new Error(
-      "TypeScript checking has no projects configured. Run `matlas init` to detect frontend tsconfig files, or set tools.typecheck.projects explicitly.",
-    );
-  }
-
-  const diagnostics = configuredProjects.flatMap((configuredProject) =>
-    runTypecheckProject({
-      absoluteRoot,
-      project: configuredProject,
-      ruleControls,
-      control,
-      execute,
-    }),
-  );
-  const seen = new Set<string>();
-  return diagnostics.filter((diagnostic) => {
-    const key = JSON.stringify([
-      diagnostic.ruleId,
-      diagnostic.provider?.rule,
-      diagnostic.location,
-      diagnostic.message,
-    ]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }

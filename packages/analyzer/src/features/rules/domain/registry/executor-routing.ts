@@ -4,7 +4,7 @@ import {
 } from "#src/features/architecture/contracts.js";
 import { lintToolForRuleExecutor } from "#src/features/architecture/primitives.js";
 import { clientStageExecutors } from "#src/features/rules/domain/registry/client-stage-executors.js";
-import type { RuleDefinition, RuleExecutor } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleExecutor } from "#src/features/rules/domain/registry/model.types.js";
 
 type Workspace = keyof typeof workspaceProfiles;
 type Producer = "clients" | "servers" | "tools" | "system" | "repository" | "extensions" | "typecheck-project" | "testing-static";

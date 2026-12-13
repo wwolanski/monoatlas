@@ -2,7 +2,8 @@ import path from "node:path";
 
 import { evaluateResolvedFeatureImportPolicy } from "#src/features/analysis/infrastructure/eslint/feature-import-policy.js";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
-import { type EntryOptions, type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { EntryOptions, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
 import {

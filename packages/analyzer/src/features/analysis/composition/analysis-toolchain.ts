@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { WorkspaceInventory, WorkspaceProject } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceInventory, WorkspaceProject } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { describeProjectCompilers } from "#src/features/analysis/infrastructure/typescript/compiler-toolchain.js";
 import { describeAnalyzerRuntime } from "#src/features/repository/cache.js";
 import { describePackageTool } from "#src/features/repository/workspace.js";
@@ -14,13 +14,13 @@ interface PackageTool {
   runtimePackages: string[];
 }
 
-export interface AnalysisToolchainOptions {
+interface AnalysisToolchainOptions {
   root?: string;
   inventory?: WorkspaceInventory;
   projects?: WorkspaceProject[];
 }
 
-export interface AnalysisToolchainDescription {
+interface AnalysisToolchainDescription {
   node: string;
   platform: string;
   architecture: string;

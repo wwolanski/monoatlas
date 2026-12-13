@@ -1,13 +1,21 @@
 import type {
-  Finding, Observation, OperationCheck, OperationCollectorFactory, OperationInput, OperationScope, OperationTarget,
+  Observation, OperationCheck, OperationCollectorFactory, OperationInput, OperationScope, OperationTarget,
   Unresolved, WorkspaceConfig, WorkspaceError, WorkspaceRecord, WorkspaceUnknown,
-} from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+} from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { operationRequirements } from "#src/features/architecture/contracts.js";
 import { evaluateYamlAnchors, operationTargets } from "#src/features/architecture/index.js";
 import { checkerCertainties, createDiagnostic } from "#src/features/diagnostics/index.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 import { architectureOperations, suppressionJustification, yamlAnchorNames } from "#src/features/rules/index.js";
 import { validateRuleData } from "#src/features/rules/validation.js";
+
+interface Finding {
+  line?: number;
+  column?: number;
+  evidence?: object;
+  values: Record<string, string>;
+  unknown?: never;
+}
 
 type Diagnostic = ReturnType<typeof createDiagnostic>;
 

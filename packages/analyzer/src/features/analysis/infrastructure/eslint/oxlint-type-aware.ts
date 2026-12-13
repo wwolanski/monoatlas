@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { oxlintOwnedTypeScriptProject, type OxlintParserConfig, type ProjectRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.js";
+import { oxlintOwnedTypeScriptProject } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.js";
+import type { OxlintParserConfig, ProjectRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.types.js";
 
 const nativeTypeAwareRules = new Set([
   "consistent-return", "no-base-to-string", "no-deprecated", "no-for-in-array",

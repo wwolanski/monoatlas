@@ -1,8 +1,9 @@
 import { getRuleCatalogGroup } from "#src/features/rules/domain/registry/catalog-groups.js";
 import { ruleTargets, ruleWorkspaces } from "#src/features/rules/domain/registry/executor-routing.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
-import { createRuleInspection, type RuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
+import type { RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
+import { createRuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
+import type { RuleInspection } from "#src/features/rules/domain/registry/static-inspection.types.js";
 
 const categories: Record<string, string> = {
   types: "Type declarations", architecture: "Architecture", quality: "Code quality", project: "Project setup",

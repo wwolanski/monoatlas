@@ -1,4 +1,4 @@
-import type { RuleContract, RuleDefinitionInput, RuleSchema } from "#src/features/rules/domain/registry/model.js";
+import type { RuleContract, RuleDefinitionInput, RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 
 /** Public identity describes the obligation, independently of its executor. */
 export const RULE_ENTRY_KINDS = Object.freeze(["rule", "project-validation"]);

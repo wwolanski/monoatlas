@@ -3,19 +3,12 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import type { createConfigSession } from "#src/features/analysis/infrastructure/eslint/create-config.js";
-import type { FileResult, lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import type { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/features/analysis/infrastructure/eslint/result-integrity.js";
+import type { LintRequest } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.types.js";
 import { workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
-
-export type LintRequest = Parameters<ReturnType<typeof createConfigSession>>[0] & {
-  files: string[];
-  timeoutMs?: number;
-  extensionPath?: string | null;
-  fix?: boolean;
-  eslintOnly?: boolean;
-};
 interface SessionOptions {
   root: string;
   config: object;

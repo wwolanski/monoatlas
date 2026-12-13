@@ -8,13 +8,13 @@ import { promisify } from "node:util";
 
 import { ESLint } from "eslint";
 
-import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { applyLintFixes } from "#src/features/analysis/infrastructure/eslint/apply-lint-fixes.js";
-import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { oxlintFilePattern, oxlintInputBatches } from "#src/features/analysis/infrastructure/eslint/oxlint-input-batches.js";
 import { planOwnerLint } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.js";
-import type { OxlintFallbackPlan, OxlintFileScope, OxlintPlan, OxlintRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.js";
+import type { OxlintFallbackPlan, OxlintFileScope, OxlintPlan, OxlintRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.types.js";
 import { lintSourceError } from "#src/features/analysis/infrastructure/eslint/oxlint-source.js";
 import { sourceRuleEvidence } from "#src/features/analysis/infrastructure/eslint/source-rule-evidence.js";
 import type { RuleRegistry } from "#src/features/rules/index.js";
@@ -31,7 +31,7 @@ type LintMessage = FileResult["messages"][number] & { nodeType?: string };
 type LintExecutionRecord = ExecutionRecord & { fallback?: OxlintRouteReason & { rules: string[] } };
 type LintPassResult = { results: FileResult[]; execution: LintExecutionRecord[]; errors: string[] };
 
-export interface LintOwnerFilesRequest {
+interface LintOwnerFilesRequest {
   root: string;
   files: readonly string[];
   config: Linter.Config[];
@@ -45,7 +45,7 @@ export interface LintOwnerFilesRequest {
   timeoutMs?: number;
   signal?: AbortSignal;
 }
-export type LintOwnerFilesResult = LintPassResult;
+type LintOwnerFilesResult = LintPassResult;
 interface LintOwnerFilesBatchRequest extends Omit<LintOwnerFilesRequest, "timeoutMs"> { timeoutMs: number }
 interface LintInput extends Omit<LintOwnerFilesRequest, "config" | "files"> {
   config: Linter.Config[];

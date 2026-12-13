@@ -1,5 +1,6 @@
-import type { RunProviderPort } from "#src/features/analysis/application/ports/in/run-provider-port.js";
-import { workspaceProviders, type WorkspaceProviders, type ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
+import type { RunProviderPort } from "#src/features/analysis/application/ports/in/types/run-provider-port.js";
+import { workspaceProviders } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
+import type { WorkspaceProviders, ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.types.js";
 
 /** Run one named workspace provider, either locally or in an isolated worker. */
 export function createRunProvider<Context, Result>(operations: WorkspaceProviders<Context, Result>): RunProviderPort<Context, Result> {

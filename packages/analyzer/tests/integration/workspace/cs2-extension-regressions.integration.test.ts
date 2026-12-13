@@ -14,7 +14,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawn }));
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...await importOriginal<typeof ChildProcess>(), spawn,
+}));
 
 import { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
@@ -24,6 +26,8 @@ import { runWorkspaceClientAnalysis } from "../../../src/features/analysis/compo
 import { runWorkspacePackageAnalysis } from "../../../src/features/analysis/composition/workspace-package-analysis.js";
 import { hasGeneratedNoopExtension } from "../../../src/features/analysis/infrastructure/extensions/generated-noop-extension.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "../../../src/features/rules/domain/extensions.js";
+
+import type * as ChildProcess from "node:child_process";
 
 const roots: string[] = [];
 

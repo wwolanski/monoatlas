@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { classifyUiModelFile, evaluateUiPolicyEffect, isPresentationModel } from "#src/features/architecture/index.js";
 
 const rule: Rule = {

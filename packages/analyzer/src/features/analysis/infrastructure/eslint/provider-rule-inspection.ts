@@ -13,10 +13,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 import { granularSelectorsPlugin as granularSelectors } from "#src/features/analysis/infrastructure/eslint/zustand-eslint-config.js";
-import { lintMessageRegistry } from "#src/features/rules/index.js";
-import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
-const INSPECTION_API_VERSION = "monoatlas.provider-rule-inspection/v1";
 const require = createRequire(import.meta.url);
 const monoatlasRuleNamespaces = new Set([
   "local",
@@ -45,7 +42,7 @@ const providers: Record<string, { id: string; plugin: object }> = Object.freeze(
   vitest: { id: "@vitest/eslint-plugin", plugin: vitestEslintPlugin },
 });
 
-function splitRuleId(ruleId: unknown) {
+export function splitRuleId(ruleId: unknown): { id: string; namespace: string | null; name: string } {
   if (typeof ruleId !== "string" || ruleId.trim() === "") {
     throw new TypeError("A non-empty ESLint provider rule ID is required.");
   }
@@ -59,7 +56,7 @@ function splitRuleId(ruleId: unknown) {
   return { id, namespace, name };
 }
 
-function packageVersion(packageName: string): string {
+export function packageVersion(packageName: string): string {
   let current = path.dirname(require.resolve(packageName));
   while (true) {
     const manifest = path.join(current, "package.json");
@@ -80,52 +77,13 @@ function pluginRule(plugin: ProviderPlugin, name: string) {
   return entry?.rules?.[name] ?? null;
 }
 
-function resolveProviderRule(ruleId: unknown) {
+export function resolveProviderRule(ruleId: unknown): { provider: { id: string } | null; rule: ReturnType<typeof pluginRule> } {
   const parsed = splitRuleId(ruleId);
   if (parsed.namespace === null) {
     return { provider: { id: "eslint" }, rule: new Linter({ configType: "eslintrc" }).getRules().get(parsed.name) ?? null };
   }
   const provider = providers[parsed.namespace] ?? null;
   return { provider, rule: provider ? pluginRule(provider.plugin, parsed.name) : null };
-}
-
-function publicMappings(ruleId: string, registry: typeof lintMessageRegistry) {
-  return collectRuleDefinitions(registry)
-    .filter(({ definition }) => definition.executors.some((executor: { rule: string }) => executor.rule === ruleId))
-    .map(({ definition }) => definition.code)
-    .sort();
-}
-
-/** Inspect an installed upstream ESLint rule without making it a MonoAtlas control. */
-export function inspectEslintRule(ruleId: string, { registry = lintMessageRegistry } = {}): {
-  apiVersion: string;
-  rule: {id: string; executorRuleId: string; description: string | null; docsUrl: string | null;
-    type: string | null; fixable: string | null; hasSuggestions: boolean};
-  provider: {id: string; version: string};
-  publicRuleIds: string[];
-  configuration: { controlsSupported: false };
-} {
-  const parsed = splitRuleId(ruleId);
-  const { provider, rule } = resolveProviderRule(parsed.id);
-  if (!provider) throw new Error(`Unknown ESLint provider namespace "${parsed.namespace}" for rule "${parsed.id}".`);
-  if (!rule) throw new Error(`Unknown ESLint provider rule "${parsed.id}".`);
-
-  const providerVersion = packageVersion(provider.id);
-  return {
-    apiVersion: INSPECTION_API_VERSION,
-    rule: {
-      id: parsed.id,
-      executorRuleId: parsed.id,
-      description: rule.meta?.docs?.description ?? null,
-      docsUrl: rule.meta?.docs?.url ?? null,
-      type: rule.meta?.type ?? null,
-      fixable: rule.meta?.fixable ?? null,
-      hasSuggestions: rule.meta?.hasSuggestions === true,
-    },
-    provider: { id: provider.id, version: providerVersion },
-    publicRuleIds: publicMappings(parsed.id, registry),
-    configuration: { controlsSupported: false },
-  };
 }
 
 /** Return whether an installed provider exposes rule metadata for this ID. */

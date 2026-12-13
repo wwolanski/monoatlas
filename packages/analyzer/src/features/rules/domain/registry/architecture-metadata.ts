@@ -1,5 +1,5 @@
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleCandidate, RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleCandidate, RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 
 
 /** Keep explanatory projection limits in registry metadata without implying an effect. */

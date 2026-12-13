@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 interface TypeResource { type: string; file: string; methods: string[]; module?: never }
 interface ModuleResource { module: string; resource: string; methods: string[]; type?: never }
 type Resource = TypeResource | ModuleResource;

@@ -13,8 +13,7 @@ interface WorkspaceCustomization {
   extension: ReturnType<typeof defineRepoExtension>;
 }
 
-export async function loadWorkspaceCustomization(root = process.cwd()): Promise<WorkspaceCustomization> {
-  const entryPath = workspaceCustomizationEntry(root);
+export async function loadExtensionAt(entryPath: string): Promise<WorkspaceCustomization> {
   const directory = path.dirname(entryPath);
   const repositoryRoot = path.dirname(directory);
   const scaffold = {

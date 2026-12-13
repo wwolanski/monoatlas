@@ -1,8 +1,8 @@
 import ts from "typescript";
 
 import { functionValue, identifier, location, namedDeclaration, returnedExpressions, sourcePath, unwrap } from "#src/features/analysis/infrastructure/operation-contracts/data-utils.js";
-import type { ProjectionEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { ProjectionEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.types.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 
 type ProjectionFacts = { file: string; adapter: string; port: string } & (
   | { unknown: string }

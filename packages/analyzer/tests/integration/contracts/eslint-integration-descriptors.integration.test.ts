@@ -9,11 +9,11 @@
 import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { hasBuiltinEslintExecutor } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
 import {
   builtinEslintExecutorAvailability,
   shippedEslintIntegrations,
-} from "#src/features/analysis/infrastructure/eslint/integration-descriptors.js";
+} from "#src/features/analysis/domain/integration-descriptors.js";
+import { hasBuiltinEslintExecutor } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
 import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";

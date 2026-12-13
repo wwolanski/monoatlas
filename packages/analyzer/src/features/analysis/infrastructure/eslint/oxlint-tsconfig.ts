@@ -3,17 +3,10 @@ import path from "node:path";
 
 import ts from "typescript";
 
-export interface OxlintParserConfig {
-  rules?: Record<string, unknown>;
-  languageOptions?: {
-    parser?: { name?: string; latestEcmaVersion?: number; meta?: { name?: string; latestEcmaVersion?: number } };
-    parserOptions?: { project?: unknown; tsconfigRootDir?: unknown; projectService?: unknown; programs?: unknown };
-  };
-}
-export interface ProjectRouteReason { code: string; kind: "capability" | "configuration"; message: string }
+import type { OxlintParserConfig, ProjectRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.types.js";
 type ProjectLookupResult = { project: string | null; reason: ProjectRouteReason | null };
 interface ParsedProject { options: ts.CompilerOptions; files: Set<string> }
-export interface OxlintProjectLookup {
+interface OxlintProjectLookup {
   (config: OxlintParserConfig, file: string, root: string): string | null;
   explain: (config: OxlintParserConfig, file: string, root: string, options?: { typeAware?: boolean }) => ProjectLookupResult;
 }

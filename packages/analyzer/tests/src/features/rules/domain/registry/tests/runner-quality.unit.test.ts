@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { runnerQualityMessages } from "#src/features/rules/domain/registry/tests/runner-quality.js";
-import { analyzeTestQuality, type TestQualityOptions } from "#src/features/testing/infrastructure/repository/testing-quality.js";
+import { analyzeTestQuality } from "#src/features/testing/infrastructure/repository/testing-quality.js";
 
 type Controls = Record<string, { enabled?: boolean; severity?: "warn"; exceptions?: string[] }>;
 
-const codes = (source: string, runner: TestQualityOptions["runner"], config: { ruleControls?: Controls } = {}) => analyzeTestQuality({
+const codes = (source: string, runner: Parameters<typeof analyzeTestQuality>[0]["runner"], config: { ruleControls?: Controls } = {}) => analyzeTestQuality({
   source,
   runner,
   file: "packages/example/tests/order.integration.test.ts",

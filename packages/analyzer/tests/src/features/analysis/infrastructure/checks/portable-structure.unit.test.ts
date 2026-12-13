@@ -4,8 +4,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkPortableStructure, checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
-import { checkSourceDirectory } from "#src/features/analysis/infrastructure/checks/source-directory.js";
+import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
+import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
+import { checkPortableStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
 import { createPortableArchitecture, portableScopes, type RepositoryModel } from "#src/features/architecture/index.js";
 
 const roots: string[] = [];

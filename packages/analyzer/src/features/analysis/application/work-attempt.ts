@@ -1,37 +1,8 @@
-import type { ProviderError, ProviderHandle, ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
-import type { WorkEffects } from "#src/features/analysis/application/state/workflows/work-machine.js";
+import type { ProviderHandle, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
+import type { WorkEffects } from "#src/features/analysis/application/state/workflows/work-machine.types.js";
+import type { Attempt, WorkOptions, WorkResult } from "#src/features/analysis/application/work-attempt.types.js";
 import { shouldRetryCompilerCold } from "#src/features/analysis/domain/compiler-retry.js";
-import type { RunObservation } from "#src/features/analysis/domain/run-types.js";
-
-export interface WorkOptions {
-  runId?: string;
-  signal?: AbortSignal;
-  timeoutMs: number;
-  cleanupTimeoutMs?: number;
-  deadlineMs?: number;
-  launch(request: ProviderLaunch): ProviderHandle;
-  inputUnchanged?(task: ProviderTask): boolean;
-  emit?(event: RunObservation): string;
-}
-
-interface Attempt {
-  attempt: number;
-  lease: string;
-  startedAtMs: number;
-  queueWaitMs: number;
-  endedAtMs?: number;
-  reason?: string;
-  error?: { code: string };
-}
-
-export interface WorkResult extends ProviderReply {
-  attempts: Attempt[];
-  workId: string;
-  cleanupError?: ProviderError & { resourceId?: string };
-  blockedBy?: string;
-  retryDenied?: string;
-  disposition: "completed" | "failed" | "cancelled" | "timed-out" | "blocked" | "skipped" | "unavailable" | "cached";
-}
+import type { RunObservation } from "#src/features/analysis/domain/run-types.types.js";
 
 function validReply(reply: ProviderReply, task: ProviderTask) {
   if (!reply || reply.id !== task.id) return false;

@@ -1,4 +1,5 @@
-import { createOxlintProjectLookup, type OxlintParserConfig, type ProjectRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.js";
+import { createOxlintProjectLookup } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.js";
+import type { OxlintParserConfig, ProjectRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.types.js";
 
 const RULE_ID = "@typescript-eslint/consistent-type-imports";
 interface ProjectLookup {

@@ -2,15 +2,15 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
-import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
 import {
   createExecutionRecord,
   repositoryScope,
 } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
-import type { FileResult, Registry } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { FileResult, Registry } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/features/analysis/infrastructure/eslint/result-integrity.js";
 import {
   validateExtensionChecks,

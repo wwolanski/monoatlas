@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runWorkspacePackagePorts } from "#src/features/analysis/composition/workspace-package-ports.js";
 import { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";
-import type { PortAdapterGraph } from "#src/features/architecture/domain/model.js";
+import type { PortAdapterGraph } from "#src/features/architecture/domain/model.types.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 import { authorRepositoryConfiguration, getRepositoryDesignGraphs, inspectRepositoryModelPath, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
 

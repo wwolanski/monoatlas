@@ -1,6 +1,7 @@
 import { createActor, toPromise } from "xstate";
 
-import { AnalysisWorkflow, type RunLifecycle, type Terminal } from "#src/features/analysis/application/state/workflows/run-machine.js";
+import { AnalysisWorkflow } from "#src/features/analysis/application/state/workflows/run-machine.js";
+import type { RunLifecycle, Terminal } from "#src/features/analysis/application/state/workflows/run-machine.types.js";
 
 export async function runAnalysisLifecycle(ports: RunLifecycle): Promise<Terminal> {
   const { machine, result } = new AnalysisWorkflow(ports);

@@ -2,7 +2,7 @@ import { expect, expectTypeOf, it } from "vitest";
 
 import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleCandidate, RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
+import type { RuleCandidate, RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 
 it("keeps incomplete candidates out of the registered rule model", () => {
   expectTypeOf<RuleCandidate>().not.toExtend<RuleDefinition>();

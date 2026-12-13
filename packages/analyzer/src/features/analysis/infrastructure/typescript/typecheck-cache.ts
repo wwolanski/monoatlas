@@ -4,9 +4,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { isJsonObject, parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
-import type { ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
-
-export type CompilerRuntime = Pick<ConsumerCompiler, "binary" | "version"> & Partial<ConsumerCompiler>;
+import type { ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.types.js";
+import type { CompilerRuntime } from "#src/features/analysis/infrastructure/typescript/typecheck-cache.types.js";
 interface CacheInput {
   root: string;
   project: { configPath: string; parsed: { options: object }; references: string[] };

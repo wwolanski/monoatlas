@@ -6,21 +6,8 @@ import path from "node:path";
 import ts from "typescript";
 
 import { isJsonObject, parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
+import type { CompilerConfig, CompilerTooling, ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.types.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER, CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/primitives.js";
-
-export interface CompilerTooling {
-  typescript?: { projects?: readonly string[]; lintProject?: string | null };
-  tools?: { typecheck?: { projects?: readonly string[]; enabled?: boolean }; output?: object };
-}
-export type CompilerConfig = CompilerTooling & { tooling?: CompilerTooling };
-
-export interface ConsumerCompiler {
-  version: string;
-  manifest: string;
-  wrapper: string;
-  platformManifest: string;
-  binary: string;
-}
 
 const install = `Install the exact native compiler in the consumer's dependency root, for example: npm install --save-dev --save-exact ${CONSUMER_TYPESCRIPT_PACKAGE}@${CONSUMER_TYPESCRIPT_SPECIFIER}. Include optional dependencies for this platform.`;
 

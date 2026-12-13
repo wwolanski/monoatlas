@@ -1,6 +1,7 @@
 import { createBaseEslintConfig } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
+import type { ConfigOptions, OwnerOptions } from "#src/features/analysis/infrastructure/eslint/create-config.types.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
-import { createExtensionRuleConfig } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
+import { createExtensionPlugin } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
 import type { RepositoryModel, RepositoryModelConfig, PackageTestingOptions } from "#src/features/architecture/index.js";
@@ -8,7 +9,7 @@ import {
   architectureDecisionCatalog, resolvePackageTesting, resolveRepositoryModel, resolveTestingSystem,
   validateArchitectureCatalog,
 } from "#src/features/architecture/index.js";
-import { deriveApplicationTestingRoots, normalizePackagePolicy } from "#src/features/configuration/index.js";
+import { deriveApplicationTestingRoots, normalizePackagePolicy, type PackagePolicy, type TestingPolicy } from "#src/features/configuration/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { normalizeRuleControls } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
@@ -19,23 +20,11 @@ import type { Linter } from "eslint";
 validateArchitectureCatalog(architectureDecisionCatalog, {
   ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),
 });
-
-interface OwnerOptions {
-  applicationId?: string;
-  packageId?: string;
-  typescriptProject?: string | null;
-  clientRuntime?: boolean;
-  packageRuntime?: { files: string[]; capabilities: readonly string[]; nonProduction?: boolean }[] | null;
-}
-interface ConfigOptions extends OwnerOptions {
-  config?: object;
-  extension?: object | null;
-}
 type ConfigMetadata = { root?: string; model?: RepositoryModel; applications?: RepositoryModelConfig["applications"] };
 type Tooling = RepositoryModel["tooling"] & {
   paths: Record<string, string | null> & { source: string };
   alias: string;
-  testing: Parameters<typeof deriveApplicationTestingRoots>[1] & { supportPatterns: string[]; packages?: PackageTestingOptions[] };
+  testing: TestingPolicy & { supportPatterns: string[]; packages?: PackageTestingOptions[] };
   typescript: { manifest: string[]; lintProject?: string | null };
   ignores: string[];
   scaffolding?: object;
@@ -64,8 +53,7 @@ function configurationModel(config: ConfigMetadata) {
   return model;
 }
 
-function ownerContext(config: ConfigMetadata, { applicationId, packageId, typescriptProject }: OwnerOptions, model = configurationModel(config)) {
-  const tooling = model.tooling as Tooling;
+export function ownerContext(config: ConfigMetadata, { applicationId, packageId, typescriptProject }: OwnerOptions, model = configurationModel(config)): ReturnType<typeof projectOwnerContext> {
   const applications = model.applications;
   const packages = model.packages;
   const selectable = [...applications.map((entry) => ({ kind: "application", id: entry.id })),
@@ -76,7 +64,6 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
   }
   let app = null;
   let pkg = null;
-  let packageTestPlans = null;
   if (applicationId !== undefined) {
     app = applications.find((entry) => entry.id === applicationId) ?? null;
     if (!app) throw new TypeError(`Unknown ESLint applicationId "${applicationId}".`);
@@ -93,12 +80,24 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
   if (app && app.profile.id !== "react-client") {
     throw new TypeError(`ESLint createConfig supports react-client applications and package policies; application "${app.id}" uses profile "${app.profile.id}". Run matlas check for generic server ESLint and native server architecture checks.`);
   }
+  return projectOwnerContext(config, model, app, pkg, typescriptProject);
+}
+
+function projectOwnerContext(
+  config: ConfigMetadata, model: RepositoryModel,
+  app: RepositoryModel["applications"][number] | null | undefined,
+  pkg: RepositoryModel["packages"][number] | null | undefined,
+  typescriptProject: OwnerOptions["typescriptProject"],
+) {
+  const tooling = model.tooling as Tooling;
+  const packages = model.packages;
+  let packageTestPlans = null;
 
   const repositoryRoot = config?.root ?? process.cwd();
   const paths = { ...asRecord(tooling.paths) };
   let architecture = null;
   const rules = scopedRuleControls(tooling, app);
-  let packagePolicy = normalizePackagePolicy(undefined, paths.packages ?? null);
+  let packagePolicy: PackagePolicy = normalizePackagePolicy(undefined, paths.packages ?? null);
   let declaredPackageInventory = null;
   let testing = asRecord(tooling.testing);
   const testingSystem = model.testingSystem ? resolveTestingSystem(model, model.testingSystem) : null;
@@ -117,7 +116,6 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
     declaredPackageInventory = packages.map((entry) => ({ root: entry.root, policy: entry.policy }));
     packagePolicy = normalizePackagePolicy({ enabled: pkg.policy.enabled,
       ...(pkg.policy.layout === "feature-layered" ? {} : { defaultLayout: pkg.policy.layout }),
-      typeLocality: pkg.policy.typeLocality,
       packages: { [pkg.root]: {
         layout: pkg.policy.layout,
         features: pkg.policy.features,
@@ -128,7 +126,6 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
         sourceEntrypoints: pkg.policy.sourceEntrypoints,
         allowedDependencies: pkg.policy.allowedDependencies,
         enforcePublicImports: pkg.policy.enforcePublicImports,
-        typeLocality: pkg.policy.typeLocality,
       } },
     }, pkg.root);
   }
@@ -155,13 +152,6 @@ function ownerContext(config: ConfigMetadata, { applicationId, packageId, typesc
   };
 }
 
-export type EffectiveConfig = ReturnType<typeof ownerContext>;
-export function createConfig({ config = {}, applicationId, packageId, typescriptProject, extension = null, clientRuntime = true, packageRuntime = null }: ConfigOptions = {}): Linter.Config[] {
-  const normalizedExtension = extension === null ? null : defineRepoExtension(extension);
-  return ownerConfig({ effectiveConfig: ownerContext(config, { applicationId, packageId, typescriptProject }),
-    extension: normalizedExtension, clientRuntime, packageRuntime });
-}
-
 /** A private, immutable input snapshot validates declarations once per worker. */
 export function createConfigSession({ config, extension = null }: ConfigOptions & { config: object }) {
   const snapshot = structuredClone(config);
@@ -173,7 +163,7 @@ export function createConfigSession({ config, extension = null }: ConfigOptions 
 }
 
 type OwnerConfig = OwnerOptions & { effectiveConfig: ReturnType<typeof ownerContext>; extension: ReturnType<typeof defineRepoExtension> | null };
-function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime }: OwnerConfig) {
+export function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime }: OwnerConfig): Linter.Config[] {
   const resolverContext = createResolverContext();
   const { baseConfig, extensionContext } = createBaseEslintConfig({
     effectiveConfig,
@@ -204,7 +194,7 @@ function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime
         } },
       }))
     : [];
-  const extensionRuleConfig = createExtensionRuleConfig(extension?.rules ?? {});
+  const extensionRuleConfig = createExtensionPlugin(extension?.rules ?? {});
   const configBeforeExtension = [...baseConfig, ...portableConfig, ...extensionRuleConfig.config] as Linter.Config[];
   const registry = mergeRuleRegistries(lintMessageRegistry, extension?.registry ?? {});
   validateRuleConfiguration(registry, effectiveConfig.rules ?? {});

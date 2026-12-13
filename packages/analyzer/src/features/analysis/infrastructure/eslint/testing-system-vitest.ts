@@ -3,10 +3,10 @@ import path from "node:path";
 
 import { Minimatch } from "minimatch";
 
-import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
-import { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
+import type { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
 import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/features/analysis/infrastructure/eslint/testing-assertion-helpers.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
 import type { ReferenceArchitecturePaths, RepositoryModel, TestingSuiteDeclaration, TestingSystemDeclaration } from "#src/features/architecture/index.js";
@@ -99,7 +99,7 @@ function vitestExecutions(files: string[], rules: object, owner: string) {
 }
 
 /** Run only the declared Vitest AST quality rules; this does not start Vitest. */
-export async function runTestingSystemVitestQuality({ root, config, inventory, standalone = false, signal }: { root: string; config: TestConfig; inventory?: { files?: readonly TestFile[] }; standalone?: boolean; signal?: AbortSignal }): Promise<{
+export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { root, config, inventory, standalone = false, signal }: { root: string; config: TestConfig; inventory?: { files?: readonly TestFile[] }; standalone?: boolean; signal?: AbortSignal }): Promise<{
   diagnostics: ReturnType<typeof lintDiagnostics>;
   records: (ExecutionRecord & {owner?: string})[];
   limitations: string[];
@@ -167,7 +167,7 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
   for (let start = 0; start < lintFiles.length; start += FILES_PER_VITEST_LINT_BATCH) {
     abortIfRequested(signal);
     const batch = lintFiles.slice(start, start + FILES_PER_VITEST_LINT_BATCH);
-    const { results, execution, errors }: { results: FileResult[]; execution: ExecutionRecord[]; errors: string[] } = await lintOwnerFiles({
+    const { results, execution, errors }: { results: FileResult[]; execution: ExecutionRecord[]; errors: string[] } = await lintOwner({
       root, files: batch.map(({ filename }) => filename), config: batch.map(({ config }) => config).filter((entry) => entry !== null),
       registry: lintMessageRegistry, signal,
       controlsByFile: new Map(batch.map(({ filename, ruleControls }) => [path.resolve(root, filename), ruleControls])),

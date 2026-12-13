@@ -1,6 +1,6 @@
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 import { yamlAnchorNames } from "#src/features/rules/domain/registry/operation-contracts.js";
 import { circularDependencies } from "#src/features/rules/domain/registry/project/circular-dependencies.js";
 import { codeGraphSourceIndexRules } from "#src/features/rules/domain/registry/project/codegraph-source-index.js";

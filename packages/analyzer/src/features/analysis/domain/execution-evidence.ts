@@ -1,23 +1,4 @@
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
-
-type ExecutionStatus =
-  | "command-excluded" | "completed" | "failed" | "unknown" | "disabled" | "not-selected"
-  | "not-applicable" | "excepted" | "prerequisite-missing";
-
-export interface Scope {
-  kind: "paths" | "file" | "repository";
-  paths: string[];
-  coverage: "observed" | "unknown";
-  description: string;
-}
-
-export interface ExecutionRecord {
-  executor: Executor;
-  ruleId?: string;
-  status: ExecutionStatus;
-  scope: Scope;
-  error?: { message: string; kind?: string } | string;
-}
+import type { ExecutionRecord, Scope } from "#src/features/analysis/domain/execution-evidence.types.js";
 
 type RecordInput = Omit<ExecutionRecord, "scope"> & {
   scope: Omit<Scope, "paths"> & { paths?: readonly string[] };

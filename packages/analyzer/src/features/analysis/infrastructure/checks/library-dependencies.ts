@@ -4,27 +4,14 @@ import path from "node:path";
 import semver from "semver";
 
 import { declaredRanges, dependencyFindings, missingManifest } from "#src/features/analysis/infrastructure/checks/dependency-findings.js";
+import type { LibraryDependencyRequirementScope } from "#src/features/analysis/infrastructure/checks/library-dependencies.types.js";
 import { parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
-import type { ArchitectureInput, LibraryIntegrationPackage, NormalizedArchitecture, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
+import type { LibraryIntegrationPackage } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
-import { libraryIntegrationManifestScopes } from "#src/features/repository/observations.js";
 import { getRuleControl, isRuleEnabled } from "#src/features/rules/controls.js";
 
 type Manifest = Record<string, unknown>;
-export interface LibraryDependencyRequirementScope {
-  manifestPath: string;
-  label: string;
-  integrations: readonly { id: string; label: string; packages: readonly LibraryIntegrationPackage[] }[];
-}
-interface Config {
-  root?: string;
-  architecture?: ArchitectureInput | NormalizedArchitecture | null;
-  paths?: ReferenceArchitecturePaths;
-  rules?: object;
-  ignores?: readonly string[];
-}
-
 const RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"];
 
 function relativePath(root: string, absolute: string) {
@@ -116,38 +103,10 @@ function packageProblems(packageDefinition: LibraryIntegrationPackage, manifest:
   return problems;
 }
 
-/** Validate the dependency contract of every explicitly selected library integration. */
-export function checkLibraryDependencies(config: Config = {}): ReturnType<typeof createDiagnostic>[] {
-  const {
-    root = process.cwd(),
-    architecture = null,
-    paths = {},
-    rules = {},
-    ignores = [],
-  } = config;
-  if (!architecture) return [];
-
-  const absoluteRoot = path.resolve(root);
-  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(rules, ruleId)]));
-  for (const [ruleId, control] of Object.entries(controls)) {
-    if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
-  }
-  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
-
-  const scopes = libraryIntegrationManifestScopes({ root: absoluteRoot, architecture, paths }).map(({ manifestPath, features, integration }) => ({
-    manifestPath,
-    label: features.length > 0
-      ? `Active feature${features.length === 1 ? "" : "s"} ${features.map((name: string) => `"${name}"`).join(", ")}`
-      : "The application package",
-    integrations: [integration],
-  }));
-  return checkLibraryDependencyRequirements({ root: absoluteRoot, scopes, rules, ignores });
-}
-
 /** Evaluate owner plans resolved by architecture composition using the common manifest contract. */
 export function checkLibraryDependencyRequirements({ root, scopes, rules = {}, ignores = [] }: {
   root: string;
-  scopes: readonly LibraryDependencyRequirementScope[];
+  scopes: readonly LibraryDependencyRequirementScope[] | (() => readonly LibraryDependencyRequirementScope[]);
   rules?: object;
   ignores?: readonly string[];
 }): ReturnType<typeof createDiagnostic>[] {
@@ -159,7 +118,8 @@ export function checkLibraryDependencyRequirements({ root, scopes, rules = {}, i
   if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
 
   const diagnostics = [];
-  for (const { manifestPath, integrations, label } of scopes) {
+  const selected = typeof scopes === "function" ? scopes() : scopes;
+  for (const { manifestPath, integrations, label } of selected) {
     const manifestRelative = relativePath(absoluteRoot, manifestPath);
     if (isIgnoredPath(manifestRelative, ignores) || !RULE_IDS.some((ruleId) =>
       controls[ruleId].enabled && isRuleEnabled(rules, ruleId, manifestRelative))) continue;

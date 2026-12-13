@@ -1,6 +1,7 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import { type Node, type Rule, type Settings, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Node, Rule, Settings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { packageForFile } from "#src/features/repository/observations.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import {

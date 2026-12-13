@@ -1,5 +1,5 @@
 import { runExtensionCheck, validateExtensionChecks } from "#src/features/analysis/infrastructure/extensions/extension-check.js";
-import { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
+import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
@@ -13,7 +13,7 @@ async function runDirect() {
   }
 
   const root = resolveRepositoryRoot(process.cwd());
-  const workspace = await loadWorkspaceCustomization(root);
+  const workspace = await loadExtensionAt(workspaceCustomizationEntry(root));
   const config = loadConfig(root);
   const checks = validateExtensionChecks(workspace.extension.checks);
   const check = checks.find((candidate) => candidate.name === checkName);

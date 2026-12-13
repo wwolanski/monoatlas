@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import type { RuleDefinition } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition } from "#src/features/rules/domain/registry/model.types.js";
 
 type RegistryRuleExpectation = Pick<RuleDefinition, "code" | "provider" | "certainty" | "defaultSeverity" | "executors">;
 

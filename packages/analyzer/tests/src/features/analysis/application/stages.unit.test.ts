@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { analyzeWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
-import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import {
   availableStageExecutors,
   stageExecutorState,
 } from "#src/features/analysis/application/stages.js";
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
 import {
   createExecutionRecord,
   repositoryScope,

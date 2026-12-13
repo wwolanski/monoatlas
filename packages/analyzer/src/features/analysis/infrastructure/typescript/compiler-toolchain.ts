@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import type { WorkspaceInventory, WorkspaceProject } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceInventory, WorkspaceProject } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
-import type { ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
+import type { ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.types.js";
 import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/primitives.js";
 import { runtimeFiles, toolchainPath, unresolvedProvider } from "#src/features/repository/workspace.js";
 

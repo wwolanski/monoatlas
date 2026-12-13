@@ -1,4 +1,4 @@
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { lintToolForRuleExecutor } from "#src/features/architecture/primitives.js";
 
 

@@ -1,1 +1,1 @@
-export { builtinEslintExecutorAvailability } from "#src/features/analysis/infrastructure/eslint/integration-descriptors.js";
+export { builtinEslintExecutorAvailability } from "#src/features/analysis/domain/integration-descriptors.js";

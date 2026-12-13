@@ -1,6 +1,6 @@
 import { packageIntegrationInputs, workflowIntegrationInputs } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition } from "#src/features/rules/domain/registry/model.types.js";
 import { decisionParameters } from "#src/features/rules/domain/registry/parameter-schemas.js";
 
 const commonInputs = [

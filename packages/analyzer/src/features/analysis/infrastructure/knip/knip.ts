@@ -8,12 +8,10 @@ import ts from "typescript";
 
 import { KNIP_ISSUE_RULES } from "#src/features/analysis/domain/provider-rules.js";
 import { isJsonObject, parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
-import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
 import type { ArchitectureInput, NormalizedArchitecture, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
-import { requiredIntegrationDependencies } from "#src/features/repository/observations.js";
 import { declaredScaffoldNode } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
@@ -215,31 +213,17 @@ function isCommentOnlySource(root: string, file: string) {
   return "parseDiagnostics" in source && Array.isArray(source.parseDiagnostics) && source.parseDiagnostics.length === 0 && source.statements.length === 0;
 }
 
-export function normalizeKnipReport(
-  report: KnipReport,
-  {
-    root = process.cwd(),
-    ruleControls = {},
-    ignores = [],
-    version = "unknown",
-    scaffoldSettings = null,
-    includeUnmappedIssues = false,
-  }: ReportOptions = {},
-): KnipResult {
+export function knipFindings(report: KnipReport, {
+  root = process.cwd(), ruleControls = {}, ignores = [], version = "unknown", scaffoldSettings = null,
+  includeUnmappedIssues = false,
+}: ReportOptions = {}, {
+  integrationDependencies, testingDependencies,
+}: {
+  integrationDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+  testingDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+} = {}): KnipResult {
   const diagnostics = [];
   const scaffoldFiles = [];
-  const integrationDependencies = scaffoldSettings?.architecture
-    ? requiredIntegrationDependencies({ root, architecture: scaffoldSettings.architecture, paths: scaffoldSettings.paths })
-    : new Map<string, Set<string>>();
-  const testingDependencies = new Map<string, Set<string>>();
-  if (scaffoldSettings?.testing) {
-    const { testing, paths } = scaffoldSettings;
-    const plans = [
-      ...(Object.hasOwn(testing, "client") ? [resolveClientTesting(paths, testing.client)] : []),
-      ...(testing.packages ?? []).map((entry) => resolvePackageTesting(paths, entry)),
-    ];
-    for (const plan of plans) testingDependencies.set(path.resolve(root, plan.manifest), new Set(Object.keys(plan.dependencies)));
-  }
   for (const entry of report.issues ?? []) {
     for (const issueType of Object.keys(KNIP_ISSUE_RULES) as (keyof typeof KNIP_ISSUE_RULES)[]) {
       const metadata = KNIP_ISSUE_RULES[issueType];
@@ -253,9 +237,9 @@ export function normalizeKnipReport(
         const locationItem = Array.isArray(item) ? item[0] : item;
         const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
         if (issueType === "dependencies" && file && !Array.isArray(item) && item?.name &&
-            integrationDependencies.get(path.resolve(root, file))?.has(item.name)) continue;
+            integrationDependencies?.get(path.resolve(root, file))?.has(item.name)) continue;
         if (issueType === "devDependencies" && file && !Array.isArray(item) && item?.name &&
-            testingDependencies.get(path.resolve(root, file))?.has(item.name)) continue;
+            testingDependencies?.get(path.resolve(root, file))?.has(item.name)) continue;
         if (isIgnoredKnipFile(file, ignores)) continue;
         if (
           file &&
@@ -331,25 +315,10 @@ export function normalizeKnipReport(
   return { diagnostics, scaffoldFiles };
 }
 
-export function runKnip({
-  root = process.cwd(),
-  config = ".monoatlas/knip.json",
-  directory = null,
-  project = DEFAULT_MONOATLAS_TSCONFIG,
-  analysis,
-  ruleControls = {},
-  ignores = [],
-  repositoryConfig = null,
-  onEvidence = () => {},
-  execute = spawnSync,
-}: RunOptions = {}): KnipResult {
-  const enabledIssueTypes = Object.entries(KNIP_ISSUE_RULES)
-    .filter(([, metadata]) =>
-      isRuleEnabled(ruleControls, metadata.ruleId, undefined, { root }),
-    )
-    .map(([issueType]) => issueType);
-  if (enabledIssueTypes.length === 0) return { diagnostics: [], scaffoldFiles: [] };
-
+export function collectKnipReport({
+  root = process.cwd(), config = ".monoatlas/knip.json", directory = null,
+  project = DEFAULT_MONOATLAS_TSCONFIG, analysis, execute = spawnSync,
+}: RunOptions, enabledIssueTypes: string[]): { report: KnipReport; version: string; mode: string } {
   const runtime = resolveKnipRuntime();
   const configPath = path.resolve(root, config);
   if (!fs.existsSync(configPath)) {
@@ -408,21 +377,5 @@ export function runKnip({
     }
     throw error;
   }
-  const scaffoldSettings = repositoryConfig
-    ? {
-      architecture: repositoryConfig.architecture,
-      paths: repositoryConfig.paths,
-      testing: repositoryConfig.testing,
-      selection: repositoryConfig.scaffolding?.selection ?? { excluded: [], examples: [] },
-      includeRoots: (["packages", "tests"] as const).filter((role) => repositoryConfig.paths[role] !== null),
-    }
-    : null;
-  onEvidence({ version: runtime.version, mode: analysisScope.mode });
-  return normalizeKnipReport(report, {
-    root,
-    ruleControls,
-    ignores,
-    version: runtime.version,
-    scaffoldSettings,
-  });
+  return { report, version: runtime.version, mode: analysisScope.mode };
 }

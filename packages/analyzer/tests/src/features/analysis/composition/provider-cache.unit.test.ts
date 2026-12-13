@@ -1,9 +1,10 @@
 import { expect, it, vi } from "vitest";
 
+import type { ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runCachedProviders, type ScheduledTask } from "../../../../../src/features/analysis/composition/provider-cache.js";
+import { runCachedProviders } from "../../../../../src/features/analysis/composition/provider-cache.js";
 
 type Data = Record<string, unknown>;
 type ProviderOutput = Data & {

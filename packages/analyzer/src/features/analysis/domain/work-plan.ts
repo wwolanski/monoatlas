@@ -1,3 +1,4 @@
+import type { WorkIdentity } from "#src/features/analysis/domain/work-plan.types.js";
 interface Job {
   id: string;
   context: {
@@ -6,16 +7,6 @@ interface Job {
     clientPart?: string;
     toolPart?: string;
   };
-}
-
-export interface WorkIdentity {
-  workId: string;
-  inputDigest: string;
-  ordinal: number;
-  provider: string;
-  owners: readonly string[];
-  part: string | null;
-  project: string | null;
 }
 
 /** Physical identity keeps dispatch order. Reusable inputs omit the run and queue ordinal. */

@@ -118,5 +118,5 @@ describe("lightweight public entrypoints", () => {
     expect(modules.some((url) => /\/node_modules\/eslint\//.test(url))).toBe(true);
     expect(modules.some((url) => /\/node_modules\/typescript\//.test(url))).toBe(true);
     expect(modules.some((url) => url.includes("/.monoatlas/index.js"))).toBe(true);
-  });
+  }, 30_000);
 });

@@ -2,9 +2,11 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
-import { type State, type Input, bindingName, propertyName, stateContext, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import { type Origin, stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
-import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { bindingName, propertyName, stateContext, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { State, Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
+import type { Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
+import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse, workflowBindingConflict } from "#src/features/architecture/index.js";
 import { stateAccessRules as definitions } from "#src/features/rules/index.js";
 

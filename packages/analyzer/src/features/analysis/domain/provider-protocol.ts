@@ -1,35 +1,6 @@
-const version = "monoatlas.provider/v1";
-const providers = ["tools", "clients", "servers", "system", "testing-static", "typecheck-project"] as const;
-type Provider = typeof providers[number];
-type Data = Record<string, unknown>;
-
-interface Identity {
-  version: typeof version;
-  runId: string;
-  workId: string;
-  attempt: number;
-  inputDigest: string;
-  id: Provider;
-}
-
-export interface ProviderRequest extends Identity {
-  type: "run";
-  context: Data;
-  workerMemoryMb: number;
-}
-
-interface Metrics {
-  name: Provider;
-  cpuUserMicros: number;
-  cpuSystemMicros: number;
-  maxRssKiB: number;
-  durationMs: number;
-}
-
-export type ProviderReply = Identity & { type: "result"; performance: Metrics } & (
-  | { ok: true; output: Data }
-  | { ok: false; error: { code: string; message: string } }
-);
+import type { Data, Identity, ProviderReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
+export const version = "monoatlas.provider/v1";
+export const providers = ["tools", "clients", "servers", "system", "testing-static", "typecheck-project"] as const;
 
 function record(value: unknown): value is Data {
   return typeof value === "object" && value !== null && Object.prototype.toString.call(value) === "[object Object]";

@@ -1,5 +1,5 @@
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleSchema } from "#src/features/rules/domain/registry/model.js";
+import type { RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 
 const contextProperties = {
   owner: { type: "string", minLength: 1 },

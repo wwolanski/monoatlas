@@ -4,11 +4,11 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkClientTesting } from "#src/features/analysis/infrastructure/checks/client-testing.js";
+import { checkClientTesting } from "#src/features/analysis/composition/operations/client-testing.js";
 import { projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { createClientTestingSeed } from "#src/features/seed/infrastructure/generation/client-testing-seed.js";
+import { createClientTestingSeed } from "#src/features/seed/domain/generation/client-testing-seed.js";
+import type { ClientDesign, SourceEntry } from "#src/features/seed/domain/generation/generation-model.types.js";
 import { createScaffoldConfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
-import type { ClientDesign, SourceEntry } from "#src/features/seed/infrastructure/generation/generation-model.js";
 import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 

@@ -1,21 +1,11 @@
+import type { EvidenceConfig, Inventory } from "#src/features/analysis/composition/evidence-applications.types.js";
 import { identity, subjectKey, workspaceFor } from "#src/features/analysis/domain/evidence-plan.js";
-import type { Owner, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { matchPackageLayer, packageFeaturePolicy, resolvePackageRoles } from "#src/features/architecture/index.js";
 import type { RepositoryModel, RepositoryModelReference } from "#src/features/architecture/index.js";
 import { projectModelReference } from "#src/features/architecture/inspection.js";
 import { resolveRuleApplications } from "#src/features/rules/applications.js";
 import type { RuleApplication } from "#src/features/rules/index.js";
-
-export interface EvidenceConfig {
-  model: RepositoryModel;
-  ownerConfigurationVersion?: number;
-  tooling: { rules: Record<string, unknown>; tools: Record<string, { enabled: boolean }> };
-}
-export interface Inventory {
-  directories?: readonly string[];
-  nodes: Workspace[];
-  files: { workspaceId: string; path: string; testOnly?: boolean; toolingConfig?: boolean }[];
-}
 
 export function contains(root: string, file: string): boolean {
   return root === "." || root === file || file.startsWith(root + "/");

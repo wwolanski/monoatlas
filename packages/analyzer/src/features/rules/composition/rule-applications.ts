@@ -6,9 +6,9 @@ import {
 } from "#src/features/architecture/index.js";
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/features/architecture/policies.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleDefinition, RuleRegistry, RuleSchema } from "#src/features/rules/domain/registry/model.js";
-import type { ApplicationSource, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.js";
+import type { RuleDefinition, RuleRegistry, RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 import { composeRuleApplications, readApplicationControls } from "#src/features/rules/domain/rule-applications.js";
+import type { ApplicationSource, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.types.js";
 
 interface PackageRole {
   path: string;

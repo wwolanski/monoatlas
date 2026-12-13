@@ -1,45 +1,17 @@
+import type { AnalysisIssue, ConfigurationFailure } from "#src/features/analysis/application/analyze-repository.types.js";
 import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
-import type { TypeScriptValidationPort } from "#src/features/analysis/application/ports/out/typescript-validation-port.js";
-import type { WorkspaceConfig, WorkspaceContext } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { TypeScriptValidationPort } from "#src/features/analysis/application/ports/out/types/typescript-validation-port.js";
+import type { WorkspaceConfig, WorkspaceContext } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { createExecutionEvidence } from "#src/features/analysis/domain/execution-evidence.js";
-import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.js";
+import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
 import { createPortAdapterGraph } from "#src/features/architecture/index.js";
 import { diagnosticsSummary } from "#src/features/diagnostics/index.js";
-
-interface AnalysisIssue {
-  stage?: string;
-  message: string;
-  field?: string;
-  code?: string;
-  hint?: string;
-  requiredVersion?: string;
-  actualVersion?: string | null;
-}
 
 interface FailureInput {
   command: AnalysisReport["command"];
   root: string;
   format?: string;
   issues: readonly AnalysisIssue[];
-}
-
-export interface ConfigurationFailure extends AnalysisReport {
-  status: "error";
-  ok: false;
-  errors: (AnalysisIssue & { stage: string })[];
-  lintResults: [];
-  providerSummary: AnalysisReport["summary"];
-  coverage: null;
-  freshness: { status: "unknown"; fingerprint: null };
-  portsAndAdapters: ReturnType<typeof createPortAdapterGraph>;
-  configuration: { status: "invalid"; fingerprint: null };
-  repository: null;
-  performance: NonNullable<AnalysisReport["performance"]> & {
-    apiVersion: "monoatlas.analysis-performance/v1";
-    stages: [];
-    counts: Record<string, number>;
-    inputFingerprint: null;
-  };
 }
 
 export function configurationFailure({ command, root, format = "text", issues }: FailureInput): ConfigurationFailure {
@@ -76,7 +48,7 @@ interface RepositoryOperations {
   loadWorkspaceCustomization: (root: string) => Promise<{ extension: WorkspaceContext["extension"]; entryPath: string }>;
 }
 
-export interface LoadedRepository extends WorkspaceContext {
+interface LoadedRepository extends WorkspaceContext {
   apiVersion?: never;
   resolverContext: object;
   eslintArgs: string[];

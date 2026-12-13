@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ensureCustomRulesScaffold } from "#src/features/seed/infrastructure/workspace/scaffold.js";
+import { ensureCustomRulesScaffold } from "#src/features/seed/composition/operations/scaffold.js";
 
 const temporaryRoots: string[] = [];
 interface KnipWorkspace { entry: string[]; project: string[] }

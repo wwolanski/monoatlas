@@ -1,4 +1,4 @@
-import { normalizeExtensionRules } from "#src/features/rules/validation.js";
+import type { normalizeExtensionRules } from "#src/features/rules/validation.js";
 
 import type { Linter, Rule } from "eslint";
 
@@ -7,8 +7,7 @@ import type { Linter, Rule } from "eslint";
  * intentionally separate from the portable config so an extension callback
  * can inspect or modify them before the final controls are applied.
  */
-export function createExtensionRuleConfig(rules: unknown = {}): { config: Linter.Config[]; bindings: Map<string, Set<string>>; rules: ReturnType<typeof normalizeExtensionRules> } {
-  const normalizedRules = normalizeExtensionRules(rules);
+export function createExtensionPlugin(normalizedRules: ReturnType<typeof normalizeExtensionRules>): { config: Linter.Config[]; bindings: Map<string, Set<string>>; rules: ReturnType<typeof normalizeExtensionRules> } {
   const pluginRules: Record<string, Rule.RuleModule> = {};
   const config: Linter.Config[] = [];
   const bindings = new Map<string, Set<string>>();

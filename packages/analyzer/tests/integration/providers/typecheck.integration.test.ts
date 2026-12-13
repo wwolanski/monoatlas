@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveTypeScriptBin, runTypecheck } from "#src/features/analysis/infrastructure/typescript/typecheck.js";
+import { resolveTypeScriptBin, runTypecheck } from "#src/features/analysis/composition/operations/typecheck.js";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 

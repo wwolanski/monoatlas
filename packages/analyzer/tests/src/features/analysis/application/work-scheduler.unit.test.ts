@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
+import type { ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
 import { workMachine } from "#src/features/analysis/application/state/workflows/work-machine.js";
 import { createRunEmitter } from "#src/features/analysis/composition/run-emitter.js";
 import { scheduleProviderWork } from "#src/features/analysis/composition/workflow-state/work-scheduler.js";
-import type { RunEvent, RunObservation } from "#src/features/analysis/domain/run-types.js";
+import type { RunEvent, RunObservation } from "#src/features/analysis/domain/run-types.types.js";
 
 interface TestHandle {
   request: ProviderLaunch;

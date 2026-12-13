@@ -1,5 +1,5 @@
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinitionInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinitionInput } from "#src/features/rules/domain/registry/model.types.js";
 import { decisionParameters } from "#src/features/rules/domain/registry/parameter-schemas.js";
 
 const inputs = [

@@ -1,8 +1,10 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
-import { type BrowserOrigin, createBrowserEffectOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
-import { type Input, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { createBrowserEffectOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
+import type { BrowserOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.types.js";
+import { propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 const inputMutators = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
 const storageNames = new Set(["localStorage", "sessionStorage", "indexedDB"]);

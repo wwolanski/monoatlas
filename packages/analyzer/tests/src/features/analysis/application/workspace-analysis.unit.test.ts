@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { analyzeWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
-import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 

@@ -1,9 +1,9 @@
 import { contains, policyApplications } from "#src/features/analysis/composition/evidence-applications.js";
-import { bindExecutor, type PlanningInput } from "#src/features/analysis/composition/evidence-bindings.js";
-import {
-  executorKey, freezeEvidencePlan, identity, subjectKey,
-  type EvidencePlan, type Executor, type Obligation, type Workspace,
-} from "#src/features/analysis/domain/evidence-plan.js";
+import { bindExecutor } from "#src/features/analysis/composition/evidence-bindings.js";
+import type { PlanningInput } from "#src/features/analysis/composition/evidence-bindings.types.js";
+import { isTypeLocalitySource } from "#src/features/analysis/composition/workspace-type-locality.js";
+import { executorKey, freezeEvidencePlan, identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
+import type { EvidencePlan, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
 import { packageBoundaryRuleIds, packageFeatureRulePaths, resolvePackageRoles } from "#src/features/architecture/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
@@ -55,10 +55,14 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   }
   const roots = application.target.paths.map(subjectKey);
   const excludes = (application.target.excludedPaths ?? []).map(subjectKey);
-  const relevant = (file: string) => fileMatchesElement(application.ruleId, file);
+  const locality = candidates.some((executor) => executor.rule === "type-locality");
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
     const declared = files.get(node.id) ?? [];
+    const relevant = (file: string) => locality
+      ? isTypeLocalitySource(file, input.config.tooling.typeLocality?.ignoredPrefixes) &&
+        (node.owner?.kind !== "package" || !nonProduction.has(file))
+      : fileMatchesElement(application.ruleId, file);
     if (node.owner?.kind === "package" && packageBoundaryRuleIds.includes(application.ruleId)) {
       const pkg = input.config.model.packages.find(({ workspaceId }) => node.id === workspaceId);
       const observedRoles = pkg?.policy.layout === "auto" ? resolvePackageRoles(pkg, input.inventory.directories) : undefined;

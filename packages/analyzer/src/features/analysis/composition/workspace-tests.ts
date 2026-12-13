@@ -1,10 +1,11 @@
 import path from "node:path";
 
-import type { ProviderContext, ProviderOutput, Rules } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import type { ConsumerRole } from "#src/features/analysis/domain/test-only-public-export.js";
-import { checkClientTesting } from "#src/features/analysis/infrastructure/checks/client-testing.js";
-import { checkTestOnlyPublicExports } from "#src/features/analysis/infrastructure/checks/test-only-public-exports.js";
+import type { ProviderContext, ProviderOutput, Rules } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { checkClientTesting } from "#src/features/analysis/composition/operations/client-testing.js";
+import { checkTestOnlyPublicExports } from "#src/features/analysis/composition/operations/test-only-public-exports.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import type { ConsumerRole } from "#src/features/analysis/domain/test-only-public-export.types.js";
 import {
   clientTestingCatalog, featurePublicEntryPaths, packageFeatureEntries, packageFeatureRoot, resolveClientTesting, resolvePackageTesting, resolveTestingSystem,
   type RepositoryModel, type TestingSystemModel,

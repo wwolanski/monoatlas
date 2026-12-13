@@ -5,18 +5,18 @@ export {
 } from "#src/features/analysis/domain/provider-rules.js";
 export {
   checkClientTesting,
-} from "#src/features/analysis/infrastructure/checks/client-testing.js";
-export { checkFileLines } from "#src/features/analysis/infrastructure/checks/file-lines.js";
-export { checkLibraryDependencies } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
-export { checkReactPlatform, reactPlatformScope } from "#src/features/analysis/infrastructure/checks/react-platform.js";
-export { checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
+} from "#src/features/analysis/composition/operations/client-testing.js";
+export { checkFileLines } from "#src/features/analysis/composition/operations/file-lines.js";
+export { checkLibraryDependencies } from "#src/features/analysis/composition/operations/library-dependencies.js";
+export { checkReactPlatform, reactPlatformScope } from "#src/features/analysis/composition/operations/react-platform.js";
+export { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
 export {
   checkSourceDirectory,
-} from "#src/features/analysis/infrastructure/checks/source-directory.js";
+} from "#src/features/analysis/composition/operations/source-directory.js";
 export {
   checkTestOnlyPublicExports,
-} from "#src/features/analysis/infrastructure/checks/test-only-public-exports.js";
-export { normalizeKnipReport, runKnip } from "#src/features/analysis/infrastructure/knip/knip.js";
+} from "#src/features/analysis/composition/operations/test-only-public-exports.js";
+export { normalizeKnipReport, runKnip } from "#src/features/analysis/composition/operations/knip.js";
 export {
   resolveTypeScriptBin, runTypecheck,
-} from "#src/features/analysis/infrastructure/typescript/typecheck.js";
+} from "#src/features/analysis/composition/operations/typecheck.js";

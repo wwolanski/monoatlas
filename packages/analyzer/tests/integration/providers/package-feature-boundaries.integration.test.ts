@@ -33,7 +33,7 @@ it("recognizes feature APIs, type-only private imports and cross-owner re-export
     excluded: [], issues: [], files: [],
     nodes: [{ id: "core", workspaceId: "core", root: ".", managed: true, owner, manifest, manifestPath: "package.json",
       packagePolicy: {
-        enabled: true, layout: "feature-layered", enforcePublicImports: true, allowedDependencies: null, typeLocality: false,
+        enabled: true, layout: "feature-layered", enforcePublicImports: true, allowedDependencies: null,
         layers: { application: "src/{feature}/use", domain: "src/{feature}/domain", infrastructure: "src/{feature}/infra",
           composition: "src/{feature}/wire", ui: "src/{feature}/ui" },
         features: { orders: feature, payments: { ...feature, publicEntries: ["types.ts"] } },

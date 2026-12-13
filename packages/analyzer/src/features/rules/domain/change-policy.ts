@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { collectRuleDefinitions, validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleDefinition } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition } from "#src/features/rules/domain/registry/model.types.js";
 import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
 
 type Controls = Readonly<Record<string, unknown>>;

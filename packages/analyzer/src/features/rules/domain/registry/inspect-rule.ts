@@ -2,9 +2,10 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { getRuleCatalogGroup } from "#src/features/rules/domain/registry/catalog-groups.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleCandidate, RuleDefinition, RuleRegistration, RuleRegistry, RuleSchema } from "#src/features/rules/domain/registry/model.js";
+import type { RuleCandidate, RuleDefinition, RuleRegistration, RuleRegistry, RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 import { normalizeRuleContract } from "#src/features/rules/domain/registry/rule-contract.js";
-import { controlSchema, createRuleInspection, type RuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
+import { controlSchema, createRuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
+import type { RuleInspection } from "#src/features/rules/domain/registry/static-inspection.types.js";
 import migration from "#src/features/rules/domain/rule-id-migration.json" with { type: "json" };
 
 import type { ErrorObject, ValidateFunction } from "ajv";

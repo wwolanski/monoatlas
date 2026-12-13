@@ -1,8 +1,9 @@
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderContext, ProviderOutput, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ProviderContext, ProviderOutput, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { checkPortableStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
-import { checkSourceDirectory } from "#src/features/analysis/infrastructure/checks/source-directory.js";
 import { portableScopeNodes, portableScopes, type PortableScope, type RepositoryOwner } from "#src/features/architecture/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";

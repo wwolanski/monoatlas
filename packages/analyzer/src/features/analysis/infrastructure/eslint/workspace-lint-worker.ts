@@ -5,19 +5,19 @@ import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { createCommonTypeScriptConfig } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
 import { doubleAssertionRule } from "#src/features/analysis/infrastructure/eslint/double-assertion-config.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
 import { explicitExtensionOptions, noRelativeInternalImportsConfig } from "#src/features/analysis/infrastructure/eslint/eslint-rule-options.js";
 import { ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE, drainRuleObservations } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
-import { createExtensionRuleConfig } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
-import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import { createExtensionPlugin } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
 import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
 import relativeImportExtensionRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
-import { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
+import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import { extensionExecutor, moduleEntryRules, moduleSourceRules, productionTypeRules } from "#src/features/architecture/contracts.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
@@ -46,9 +46,9 @@ async function createConfig({ root, patterns, typedPatterns, ignored, ruleContro
   importAlias = null, importSourceFiles = null, typescriptProject = null,
   application, sourceRoot = null, modulesRoot = null, environment }: WorkerInput) {
   const extension = application
-    ? (await loadWorkspaceCustomization(root)).extension
+    ? (await loadExtensionAt(workspaceCustomizationEntry(root))).extension
     : defineRepoExtension({ name: "repository-custom-rules" });
-  const extensionConfig = createExtensionRuleConfig(extension.rules);
+  const extensionConfig = createExtensionPlugin(extension.rules);
   const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
   const project = typescriptProject ? path.resolve(root, typescriptProject) : null;
   const settings = { monoatlas: { root, repositoryRoot: root,

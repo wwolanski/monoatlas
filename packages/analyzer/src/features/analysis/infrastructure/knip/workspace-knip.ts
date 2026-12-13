@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { WorkspaceInventory, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipAnalysis, normalizeKnipReport, parseKnipJson, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
+import type { WorkspaceInventory, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipAnalysis, knipFindings, parseKnipJson, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
 import {
   invokeWorkspaceTool, workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage,
   workspaceToolRequireFrom, workspaceToolStatusRecord,
@@ -11,7 +11,7 @@ import {
 type Invoke = (executable: string, args: string[], options: { root: string; timeoutMs: number; maxBuffer: number }) =>
   { status: number | null; stdout: string; stderr: string; timedOut?: boolean; signal?: string | null };
 interface KnipResult {
-  diagnostics: ReturnType<typeof normalizeKnipReport>["diagnostics"];
+  diagnostics: ReturnType<typeof knipFindings>["diagnostics"];
   errors: { stage: string; message: string }[];
   records: WorkspaceRecord[];
   reportedOwners?: string[];
@@ -85,7 +85,7 @@ export function runWorkspaceKnip(root: string, config: KnipTooling | { tooling: 
     }
     if (result.signal || result.status === null || ![0, 1].includes(result.status)) throw new Error((result.stderr || result.stdout || `Knip terminated (${result.signal ?? result.status}).`).trim());
     const report = parseKnipJson(result.stdout ?? "");
-    const normalized = normalizeKnipReport(report, { root, ruleControls, ignores: tooling.ignores ?? [], version,
+    const normalized = knipFindings(report, { root, ruleControls, ignores: tooling.ignores ?? [], version,
       includeUnmappedIssues: options.includeUnmappedIssues === true });
     const reportedOwners = new Set((report.issues ?? []).map((entry) => entry.file && workspaceOwnerForPath(root, inventory, path.resolve(root, entry.file))).filter((node) => !!node).map((node) => node.id));
     if (result.stderr?.includes("Configuration hints")) {

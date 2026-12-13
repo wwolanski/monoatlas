@@ -1,11 +1,11 @@
-import type { OperationCollectorFactory } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { OperationCollectorFactory } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { collect as data } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
 import { collect as graph } from "#src/features/analysis/infrastructure/operation-contracts/graph.js";
 import { collect as pilot } from "#src/features/analysis/infrastructure/operation-contracts/pilot.js";
 import { collect as protocol } from "#src/features/analysis/infrastructure/operation-contracts/protocol.js";
 import { collect as roles } from "#src/features/analysis/infrastructure/operation-contracts/roles.js";
 import { createSourceContexts } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 import { collectYamlAnchors } from "#src/features/analysis/infrastructure/operation-contracts/yaml.js";
 
 // Each group receives entries validated against the rule-specific schema before dispatch.

@@ -5,10 +5,10 @@ import process from "node:process";
 import { isDeepStrictEqual } from "node:util";
 import { serialize } from "node:v8";
 
-import type { ProviderHandle, ProviderLaunch, ProviderReply } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
-import type { ProviderReply as WireReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
+import type { ProviderHandle, ProviderLaunch, ProviderReply } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
 import { identity, isProviderOutput, isProviderReply, isProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
-import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.js";
+import type { ProviderReply as WireReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
+import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 
 type Settings = Required<NonNullable<AnalysisOptions["execution"]>>;
 interface WorkerOptions extends Partial<ProviderLaunch> {

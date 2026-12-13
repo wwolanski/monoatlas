@@ -1,24 +1,11 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
-import { type Input, type State, bindingName, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { bindingName, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Input, State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { ImportCheck, Imports, Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
+import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { createImportOrigins, staticModuleSpecifier } from "#src/features/repository/typescript.js";
-
-export interface Origin {
-  name: string;
-  file?: string | null;
-  package?: string | null;
-  transparentReexport?: boolean;
-  trail?: (string | null)[];
-  contextStore?: boolean;
-}
-export interface Imports {
-  origins(node: Input, seen?: Set<Node>): Origin[];
-  visitors(check: ImportCheck): Listeners;
-  uniqueStateTarget(input: Input): State["node"];
-}
-export type ImportCheck = (origins: Origin[], node: Node) => void;
 
 function bindingPath(pattern: Node, name: string, path: string[] = []): string[] | null {
   if (pattern.type === AST_NODE_TYPES.Identifier) return pattern.name === name ? path : null;

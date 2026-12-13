@@ -1,6 +1,6 @@
 import { runEventSchema, runFinalSchema, runIpcSchema } from "#src/features/analysis/domain/run-schemas.js";
-import type { WireSchema } from "#src/features/analysis/domain/run-schemas.js";
-import type { RunEvent, RunFinal, RunIpc, RunParseResult } from "#src/features/analysis/domain/run-types.js";
+import type { WireSchema } from "#src/features/analysis/domain/run-schemas.types.js";
+import type { RunEvent, RunFinal, RunIpc, RunParseResult } from "#src/features/analysis/domain/run-types.types.js";
 import { validateEvent, validateFinal, validateIpc } from "#src/features/analysis/domain/run-validators.js";
 
 type Fields = Record<string, unknown>;

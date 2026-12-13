@@ -1,22 +1,15 @@
 import path from "node:path";
 
+import type { FileResult, Position, Registry } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/features/analysis/infrastructure/eslint/provider-rule-inspection.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
-import type { validateRuleConfiguration } from "#src/features/rules/validation.js";
 import { collectRuleDefinitions, validateRuleData } from "#src/features/rules/validation.js";
 
-import type { Linter } from "eslint";
-
-type Position = { line?: number; column?: number; endLine?: number; endColumn?: number };
 type CheckerRecord = Position & Record<string, unknown> & {
   code: string; file?: string; consumers?: string[]; message?: string; severity?: "info" | "warning" | "error";
 };
 type Certainty = Parameters<typeof createDiagnostic>[0]["certainty"];
-export type LintMessage = Pick<Linter.LintMessage, "message" | "severity" | "ruleId" | "fatal" | "messageId" | "fix" | "suggestions"> &
-  Position & { engine?: string; oxlintRule?: string; nodeType?: string | null };
-export type FileResult = { filePath: string; messages: LintMessage[]; suppressedMessages?: LintMessage[] };
-export type Registry = Parameters<typeof validateRuleConfiguration>[0];
 function location(root: string, file: string | undefined, message: Position) {
   if (!file) return undefined;
   return {

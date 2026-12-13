@@ -47,3 +47,4 @@ Object.assign(eslintPlugin.configs, {
 });
 
 export { eslintPlugin };
+export { ESLint, Linter, RuleTester } from "eslint";

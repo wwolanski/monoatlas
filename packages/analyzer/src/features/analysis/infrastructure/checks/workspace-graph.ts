@@ -1,4 +1,4 @@
-import type { Rules, RulesForPath, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { Rules, RulesForPath, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { evaluateWorkspaceGraphResult } from "#src/features/architecture/index.js";
 import { checkerCertainties, createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";

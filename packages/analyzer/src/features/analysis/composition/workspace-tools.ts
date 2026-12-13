@@ -1,12 +1,14 @@
 import path from "node:path";
 
 import { selectWorkspaceTools, workspaceCommandFlags } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderContext, ProviderOutput, Stage, WorkspaceError, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, ProviderOutput, WorkspaceError, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import { runWorkspacePackageAnalysis } from "#src/features/analysis/composition/workspace-package-analysis.js";
-import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
+import type { ToolOutput } from "#src/features/analysis/composition/workspace-tools.types.js";
+import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { runWorkspaceKnip } from "#src/features/analysis/infrastructure/knip/workspace-knip.js";
 import { measureAnalysisStage } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
-import { discoverWorkspaceLintProject, discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
+import { discoverWorkspaceLintProject } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
 import { prepareWorkspaceTypecheck, runWorkspaceTypecheck } from "#src/features/analysis/infrastructure/typescript/workspace-typecheck.js";
 import { providerCompatibilityIssue } from "#src/features/architecture/index.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/features/repository/observations.js";
@@ -25,10 +27,6 @@ type ToolsContext = Omit<ProviderContext, "projects" | "graph" | "analysisScope"
   toolPart?: string;
   ownerWorkspaceIds?: string[];
 };
-export interface ToolOutput extends ProviderOutput {
-  limitations: string[];
-  performance: { stages: Stage[] };
-}
 interface TypecheckOutput {
   diagnostics: ProviderOutput["diagnostics"];
   errors: (WorkspaceError & { project?: string })[];
@@ -47,7 +45,6 @@ function sortToolExecution(execution: WorkspaceRecord[]) {
   };
   return execution.sort((a, b) => key(a).localeCompare(key(b)));
 }
-
 
 export function workspaceTypecheckPlan(context: ToolsContext): ReturnType<typeof prepareWorkspaceTypecheck> | null {
   if (!selectWorkspaceTools(context.command, context.eslintArgs).has("typecheck")) return null;

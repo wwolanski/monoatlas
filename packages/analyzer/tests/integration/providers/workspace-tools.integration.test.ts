@@ -13,8 +13,8 @@ import path from "node:path";
 
 import { afterEach, describe, it } from "vitest";
 
+import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import { runWorkspaceTools as executeTools } from "#src/features/analysis/composition/workspace-tools.js";
-import { discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 

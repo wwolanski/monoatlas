@@ -1,8 +1,9 @@
 import path from "node:path";
 
-import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { prepareTypecheckBuildInfo } from "#src/features/analysis/infrastructure/typescript/typecheck-cache.js";
-import type { CompilerRuntime } from "#src/features/analysis/infrastructure/typescript/typecheck-cache.js";
+import type { CompilerRuntime } from "#src/features/analysis/infrastructure/typescript/typecheck-cache.types.js";
+import type { TypecheckJob } from "#src/features/analysis/infrastructure/typescript/typecheck-project.types.js";
 import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/primitives.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
@@ -17,20 +18,6 @@ interface ProjectResult {
     { provider: string; integration: string; rule: string; project: string }, Owner,
     { kind: string; message: string; stdout?: string; stderr?: string }
   >>;
-}
-
-export interface TypecheckJob {
-  projectId: string;
-  configPath?: string;
-  options: { incremental?: boolean; composite?: boolean };
-  references: string[];
-  owner: Owner;
-  controls: object;
-  severity?: "error" | "warning" | "info" | null;
-  paths: string[];
-  compiler?: CompilerRuntime;
-  identity: { contentFingerprint?: string | null } | null;
-  context?: { cold?: boolean };
 }
 
 function parseTypeScriptOutput(output: string, root: string, projectPath: string, version: string) {

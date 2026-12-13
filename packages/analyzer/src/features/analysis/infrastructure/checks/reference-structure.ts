@@ -151,7 +151,6 @@ export function checkPortableStructure({
   return diagnostics;
 }
 
-const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];
 const CODE_EXTENSIONS = new Set([
   ".cjs", ".cts", ".css", ".go", ".html", ".java", ".js", ".jsx", ".kt",
   ".mjs", ".mts", ".php", ".py", ".rb", ".rs", ".sass", ".scss", ".sh",
@@ -165,7 +164,7 @@ function relativePath(root: string, absolute: string) {
   return path.relative(root, absolute).split(path.sep).join("/") || ".";
 }
 
-function ignored(relative: string, patterns: readonly string[]) {
+export function ignored(relative: string, patterns: readonly string[]): boolean {
   if (!relative || relative === ".") return false;
   let current = relative.replace(/\/$/, "");
   while (current && current !== ".") {
@@ -471,65 +470,10 @@ function structureMessage(node: ModelNode, child: Entry & { relative: string }, 
     "Place the code in the declared child whose responsibility matches it."));
 }
 
-export function checkReferenceStructure(config: Settings = {}, { onEvidence }: { onEvidence?: (evidence: { paths: string[]; coverage: string }) => void } = {}): ReturnType<typeof createDiagnostic>[] {
-  const {
-    root = process.cwd(),
-    architecture = null,
-    paths = {},
-    testing = {},
-    ignores = [],
-    rules = {},
-  } = config;
-  if (architecture === null || architecture === undefined) return [];
-
-  const absoluteRoot = path.resolve(root);
-  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(rules, ruleId)]));
-  for (const [ruleId, control] of Object.entries(controls)) {
-    if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
-  }
-  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
-
-  const diagnostics: ReturnType<typeof createDiagnostic>[] = [];
-  const observedPaths = new Set<string>();
-  const isEnabled = (ruleId: string, relative: string) => controls[ruleId]?.enabled && isRuleEnabled(rules, ruleId, relative, { root: absoluteRoot });
-  const observe = (relative: string) => {
-    if (typeof relative === "string" && !ignored(relative, ignores) && RULE_IDS.some((ruleId) => isEnabled(ruleId, relative))) {
-      observedPaths.add(relative);
-    }
-  };
-  const emitEvidence = () => {
-    if (typeof onEvidence === "function") {
-      const paths = [...observedPaths].sort();
-      onEvidence({ paths, coverage: paths.length > 0 ? "observed" : "unknown" });
-    }
-  };
-  const reportedSymlinks = new Set<string>();
-  const report = ({ ruleId, relative, message, evidence }: Finding) => {
-    if (!ruleId || ignored(relative, ignores) || !isEnabled(ruleId, relative)) return;
-    observe(relative);
-    diagnostics.push(createDiagnostic({
-      ruleId,
-      capability: ruleId === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
-      provider: { id: "monoatlas", rule: ruleId === "STRUCTURE-003" ? "repository-symlink" : "reference-structure", version: "2" },
-      severity: controls[ruleId].severity ?? "error",
-      certainty: "deterministic",
-      location: { file: relative },
-      message,
-      evidence,
-      fix: { available: false, automatic: false },
-    }));
-  };
-  const reportSymlink = (relative: string) => {
-    if (reportedSymlinks.has(relative)) return;
-    reportedSymlinks.add(relative);
-    report({
-      ruleId: "STRUCTURE-003",
-      relative,
-      message: 'Path "' + relative + '" is a symbolic link. MonoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.',
-      evidence: { path: relative, kind: "symbolic-link" },
-    });
-  };
-
+export function inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
+  observe, report, reportSymlink, isEnabled }: Required<Omit<Settings, "architecture">> & {
+    architecture: NonNullable<Settings["architecture"]>;
+  } & Pick<Context, "observe" | "report" | "reportSymlink" | "isEnabled">): void {
   const reference = createReferenceArchitecture({ architecture, paths, featureName: "reference" });
   const modelNodes = reference.nodes.filter((node) => !node.template && enforceableNode(node));
   const source = modelNodes.find((node) => node.role === "source")?.path;
@@ -550,8 +494,7 @@ export function checkReferenceStructure(config: Settings = {}, { onEvidence }: {
   });
 
   if (!sourceSnapshot.exists) {
-    emitEvidence();
-    return diagnostics;
+    return;
   }
 
   const assetsNode = modelNodes.find((node) => node.role === "assets");
@@ -705,6 +648,4 @@ export function checkReferenceStructure(config: Settings = {}, { onEvidence }: {
     }
   }
 
-  emitEvidence();
-  return diagnostics;
 }

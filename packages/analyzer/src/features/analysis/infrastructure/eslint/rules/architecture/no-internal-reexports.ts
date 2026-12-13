@@ -3,7 +3,8 @@ import path from "node:path";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
-import { type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { isDesignatedPublicApi } from "#src/features/repository/typescript.js";
 import { architectureMessages } from "#src/features/rules/index.js";
 

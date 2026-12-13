@@ -12,8 +12,8 @@ import path from "node:path";
 import { expect, it } from "vitest";
 
 import { explainAnalysisRun } from "#src/features/analysis/domain/explain-run.js";
-import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
-import type { RunEvent } from "#src/features/analysis/domain/run-types.js";
+import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
+import type { RunEvent } from "#src/features/analysis/domain/run-types.types.js";
 import { analyzeRepository } from "#src/features/analysis/index.js";
 import { getControlCoverage } from "#src/features/inspection/index.js";
 

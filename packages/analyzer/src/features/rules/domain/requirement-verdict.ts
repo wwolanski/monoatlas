@@ -1,11 +1,5 @@
-export type Verdict = "passed" | "violated" | "inconclusive" | null;
-
-export interface Contribution {
-  group: string;
-  recognized: ReadonlySet<string>;
-  violation: boolean;
-  reason: string | null;
-}
+import type { Contribution } from "#src/features/rules/domain/requirement-verdict.types.js";
+type Verdict = "passed" | "violated" | "inconclusive" | null;
 
 interface Requirement {
   applicability: "applicable" | "unknown" | "out-of-scope";

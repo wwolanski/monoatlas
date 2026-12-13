@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { LintMessage } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { runLint, resolveEslintBin } from "#src/features/analysis/infrastructure/eslint/lint-runner.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+
+type LintMessage = FileResult["messages"][number];
 
 const lintMessage: LintMessage = { ruleId: "local/public-entrypoint-only", message: "BOUNDARY-007: Private import", severity: 1, line: 3, column: 8 };
 const eslintResult = (messages: LintMessage[] = [], status = 0) => ({ status, stdout: JSON.stringify([{ filePath: "/repo/src/app/main.ts", messages }]), stderr: "" });

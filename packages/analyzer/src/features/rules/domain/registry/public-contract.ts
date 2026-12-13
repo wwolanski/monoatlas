@@ -1,6 +1,6 @@
 import type {
   RuleInspectionRule, RuleArchitectureMapping,
-} from "#src/features/rules/domain/registry/model.js";
+} from "#src/features/rules/domain/registry/model.types.js";
 import {
   getRuleInspection as implementGetRuleInspection, getRuleGuide as implementGetRuleGuide,
 } from "#src/features/rules/domain/registry/rule-guide.js";

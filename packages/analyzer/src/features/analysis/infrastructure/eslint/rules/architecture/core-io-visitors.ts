@@ -1,9 +1,12 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
-import { type BrowserOrigin, createBrowserEffectOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
-import { type IoFact, type IoReport, type Uncertain, nodeIoVisitors, processEnvironmentVisitors as nodeProcessEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.js";
-import { type Input, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { createBrowserEffectOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
+import type { BrowserOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.types.js";
+import { nodeIoVisitors, processEnvironmentVisitors as nodeProcessEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.js";
+import type { IoFact, IoReport, Uncertain } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.types.js";
+import { propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 import type { TSESTree } from "@typescript-eslint/utils";
 

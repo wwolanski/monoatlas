@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
+import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
 import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

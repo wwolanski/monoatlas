@@ -3,7 +3,7 @@ import {
   collectRuleDefinitions,
   validateRuleRegistry,
 } from "#src/features/rules/domain/registry/inspect-rule.js";
-import type { RuleRegistry } from "#src/features/rules/domain/registry/model.js";
+import type { RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 
 const EXTENSION_KEYS = new Set([
   "name",

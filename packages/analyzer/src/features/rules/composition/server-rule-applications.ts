@@ -1,9 +1,9 @@
 import type { RepositoryModel, RepositoryOwner, ResolvedRepositoryApplication } from "#src/features/architecture/index.js";
 import { serverRuleApplications } from "#src/features/architecture/index.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleDefinition, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
-import type { ApplicationSource, RuleApplication } from "#src/features/rules/domain/rule-applications.js";
+import type { RuleDefinition, RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 import { composeRuleApplications, readApplicationControls } from "#src/features/rules/domain/rule-applications.js";
+import type { ApplicationSource, RuleApplication } from "#src/features/rules/domain/rule-applications.types.js";
 
 interface Route { method: string; url: string }
 interface ServerEntry {

@@ -1,4 +1,4 @@
-import type { Context, Listeners } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Listeners } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 type Subscriber<Args extends unknown[]> = (...args: Args) => void;
 

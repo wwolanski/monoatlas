@@ -1,1 +1,1 @@
-export { eslintConfig } from "#src/features/analysis/infrastructure/eslint/config.js";
+export { eslintConfig } from "#src/features/analysis/composition/operations/eslint-config.js";

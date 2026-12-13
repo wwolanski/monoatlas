@@ -2,30 +2,9 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { OperationCollectorFactory } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { Group, Input, SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
-
-type Input = Parameters<OperationCollectorFactory>[0];
-interface Group {
-  roots: Set<string>;
-  project?: Input["projects"][number];
-  key: string | null;
-  context?: {
-    cwd: string;
-    config?: { tooling?: { alias?: string; rules?: Readonly<Record<string, unknown>> } };
-    program: ts.Program;
-    checker: ts.TypeChecker;
-    source(file: string): ts.SourceFile | undefined;
-    relative(file: string): string;
-    resolve(specifier: string, containingFile: string, host?: string): string | null;
-  };
-}
-export type SourceContext = NonNullable<Group["context"]> & {
-  sourceFile: ts.SourceFile;
-  location?: { workspaceId?: string; role?: string };
-  testOnly: boolean;
-};
 
 type ResolverInputs = Parameters<typeof createWorkspaceResolver>[0];
 

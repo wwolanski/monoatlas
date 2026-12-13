@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { compileFunction } from "node:vm";
 
-import { type RuleMapping, createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
+import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
+import type { RuleMapping } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.types.js";
 
 import type { Linter, Rule } from "eslint";
 

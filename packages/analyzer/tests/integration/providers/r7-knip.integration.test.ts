@@ -13,9 +13,10 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipReport, runKnip, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
+import { normalizeKnipReport, runKnip } from "#src/features/analysis/composition/operations/knip.js";
+import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
 import { runWorkspaceKnip } from "#src/features/analysis/infrastructure/knip/workspace-knip.js";
-import { collectFastifyKnipEntries } from "#src/features/repository/infrastructure/observation/fastify-knip-facts.js";
+import { collectFastifyKnipEntries } from "#src/features/repository/composition/operations/observations.js";
 
 const roots: string[] = [];
 

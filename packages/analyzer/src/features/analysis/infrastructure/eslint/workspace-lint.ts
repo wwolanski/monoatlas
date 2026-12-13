@@ -3,9 +3,10 @@ import path from "node:path";
 
 import { escape, minimatch } from "minimatch";
 
-import type { Rules, WorkspaceConfig, WorkspaceError, WorkspaceInventory, WorkspaceNode, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
-import { lintDiagnostics, type FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { Rules, WorkspaceConfig, WorkspaceError, WorkspaceInventory, WorkspaceNode, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
+import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { eslintSuppressionErrors } from "#src/features/analysis/infrastructure/eslint/result-integrity.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";

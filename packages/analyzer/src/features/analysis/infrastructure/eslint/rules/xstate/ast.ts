@@ -1,10 +1,9 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
-import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.types.js";
 
 import type { TSESTree } from "@typescript-eslint/utils";
-
-export type Input = Node | null | undefined;
 
 export function unwrap(node: Input): Node | undefined {
   while (node?.type === AST_NODE_TYPES.TSAsExpression || node?.type === AST_NODE_TYPES.TSSatisfiesExpression ||

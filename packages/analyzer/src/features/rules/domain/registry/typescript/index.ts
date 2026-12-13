@@ -1,6 +1,6 @@
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition } from "#src/features/rules/domain/registry/model.types.js";
 import { doubleAssertion } from "#src/features/rules/domain/registry/typescript/double-assertion.js";
 import { noFloatingPromises } from "#src/features/rules/domain/registry/typescript/no-floating-promises.js";
 import { misusedPromiseMessages } from "#src/features/rules/domain/registry/typescript/no-misused-promises.js";

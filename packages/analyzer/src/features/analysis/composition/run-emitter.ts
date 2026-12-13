@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { AnalysisReport } from "#src/features/analysis/domain/run-options.js";
+import type { AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
 import { parseRunEvent, parseRunFinal } from "#src/features/analysis/domain/run-parsers.js";
-import type { RunObservation, RunObserverOptions, RunFinal, RunEvent } from "#src/features/analysis/domain/run-types.js";
+import type { RunObservation, RunObserverOptions, RunFinal, RunEvent } from "#src/features/analysis/domain/run-types.types.js";
 
 function opaqueReferences() {
   const identities = new Map<string, Map<string, string>>();

@@ -6,7 +6,7 @@ import { compileAnalysisEvidence } from "#src/features/analysis/composition/evid
 import { identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
 import { expectedRecordIds, matchesExpectedRecords, reduceAnalysisEvidence } from "#src/features/analysis/domain/evidence-reduction.js";
 import { explainAnalysisRun } from "#src/features/analysis/domain/explain-run.js";
-import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
+import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { assessRequirement } from "#src/features/rules/controls.js";
 import { getRuleGuide, getRuleInspection, type RuleApplication } from "#src/features/rules/index.js";
@@ -75,18 +75,32 @@ describe("analysis evidence", () => {
       .toEqual([root + "/src/features/orders/domain"]);
   });
 
-  it("keeps client-only stages and disabled type locality out of package worker expectations", () => {
+  it("plans native package type rules independently of package policy and lint", () => {
     const config = configFixture();
     config.tooling.tools.eslint.enabled = false;
     const pkg = config.model.packages[0];
     const { workspaceId, owner, root } = pkg;
-    const model = { ...config.model, packages: [{ ...pkg, policy: { ...pkg.policy, typeLocality: false } }] };
-    const plan = compileAnalysisEvidence({ config: { ...config, model }, command: "check", eslintArgs: [],
-      inventory: { nodes: [{ id: workspaceId, root, owner }], files: [{ workspaceId, path: root + "/src/index.ts" }] },
+    const model = { ...config.model, packages: [{ ...pkg, policy: { ...pkg.policy, enabled: false, sourceLint: false } }] };
+    const source = root + "/src/index.ts";
+    const tooling = { ...config.tooling, rules: { "TYPE-003": { enabled: false } },
+      typeLocality: { ignoredPrefixes: [root + "/generated/"] } };
+    const plan = compileAnalysisEvidence({ config: { ...config, model, tooling }, command: "check", eslintArgs: [],
+      inventory: { nodes: [{ id: workspaceId, root, owner }], files: [
+        { workspaceId, path: source }, { workspaceId, path: root + "/src/index.d.ts" },
+        { workspaceId, path: root + "/generated/schema.ts" }, { workspaceId, path: root + "/config.ts", toolingConfig: true },
+        { workspaceId, path: root + "/demo.test.ts", testOnly: true }, { workspaceId, path: root + "/src/index.js" },
+      ] },
       projects: [], scope: { full: true, selectedWorkspaceIds: [workspaceId] },
       work: [{ id: "tools", workId: "W2", context: { ownerWorkspaceIds: [workspaceId], toolPart: "packages" } }] });
-    expect(plan.bindings.some(({ executor }) => executor.rule === "type-locality")).toBe(true);
-    expect(expectedRecordIds(plan, "W2")).toEqual([]);
+    const obligations = plan.obligations.filter(item => ["TYPE-001", "TYPE-003", "TYPE-004"].includes(item.ruleId));
+    expect(obligations).toHaveLength(3);
+    for (const obligation of obligations) {
+      expect(obligation.keys).toEqual([source]);
+      const binding = plan.bindings.find(item => item.obligationId === obligation.obligationId);
+      expect(binding?.reason).toBe(obligation.ruleId === "TYPE-003" ? "RULE_DISABLED" : null);
+      expect(binding?.workId).toBe(obligation.ruleId === "TYPE-003" ? null : "W2");
+    }
+    expect(expectedRecordIds(plan, "W2")).toHaveLength(2);
   });
 
   it("preserves owner selection and grouped contributions across a mixed inventory", () => {

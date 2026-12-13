@@ -2,8 +2,9 @@ import path from "node:path";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
-import { type State, stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import {
   directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
   portAdapterFilenameRules, portAdapterSourceFile,

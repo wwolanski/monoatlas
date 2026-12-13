@@ -1,5 +1,5 @@
 import { architectureMessages } from "#src/features/rules/domain/registry/architecture/index.js";
-import type { RuleRegistry } from "#src/features/rules/domain/registry/model.js";
+import type { RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 import { projectMessages } from "#src/features/rules/domain/registry/project/index.js";
 import { qualityMessages } from "#src/features/rules/domain/registry/quality/index.js";
 import { queryMessages } from "#src/features/rules/domain/registry/query/index.js";

@@ -1,5 +1,5 @@
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinitionInput, RuleExecutor } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinitionInput, RuleExecutor } from "#src/features/rules/domain/registry/model.types.js";
 
 type PromiseRule = Pick<RuleDefinitionInput, "code" | "summary" | "reason" | "fix"> & { messageIds: readonly string[] };
 

@@ -4,8 +4,8 @@ import {
   callCalleeName, conditionForVariant, functionCalls, functionDeclaration, indexedMapKeys, literal, location,
   objectLiteral, operationExpression, source, staticString, unwrap, valueDeclaration,
 } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.js";
-import type { Dispatcher, IpcEntry } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { Dispatcher, IpcEntry } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.types.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 type State = boolean | null;
 interface Method { name: string; location: ReturnType<typeof location>; certain: boolean }
 

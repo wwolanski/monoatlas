@@ -5,7 +5,8 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
-import { type Node, type Rule, type Settings, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Node, Rule, Settings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { moduleRootForPublicApi } from "#src/features/repository/typescript.js";
 import { architectureMessages } from "#src/features/rules/index.js";

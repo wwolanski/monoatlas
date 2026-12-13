@@ -12,7 +12,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { normalizePackagePolicy } from "#src/features/configuration/domain/package-policy.js";
-import { packageRoleContext, packageRoleContexts } from "#src/features/repository/infrastructure/observation/package-context.js";
+import { packageRoleContext } from "#src/features/repository/composition/operations/observations.js";
+import { packageRoleContexts } from "#src/features/repository/infrastructure/observation/package-context.js";
 import { authorRepositoryConfiguration, inspectRepositoryModelPath, packageArchitecturePaths, packageLayerDefaults, resolveRuleApplications, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";

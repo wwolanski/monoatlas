@@ -1,8 +1,9 @@
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
-import { type Input, propertyName, stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import { propertyName, stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
 import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
-import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateStateSelector } from "#src/features/architecture/index.js";
 import { selectorRuntimeDependencies as runtimeDefinition, selectorExternalEffects as effectDefinition, selectorInputMutation as mutationDefinition } from "#src/features/rules/index.js";
 

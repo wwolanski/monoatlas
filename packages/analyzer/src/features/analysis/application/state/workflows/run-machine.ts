@@ -1,27 +1,6 @@
 import { fromPromise, setup } from "xstate";
 
-type Phase = "loading" | "planning" | "executing" | "draining" | "finalizing";
-type Outcome = "completed" | "failed" | "cancelled";
-type Failure = "INVALID_CONFIGURATION" | "PLANNING_FAILED" | "EXECUTION_FAILED" | "CLEANUP_FAILED" | "COMMIT_FAILED";
-
-export type Terminal = { failures: readonly unknown[] } & (
-  | { outcome: "completed"; reason: "COMPLETED" }
-  | { outcome: "cancelled"; reason: "CANCELLED" }
-  | { outcome: "failed"; reason: Failure }
-);
-
-export interface RunLifecycle {
-  load(): Promise<boolean>;
-  plan(): Promise<boolean>;
-  execute(): Promise<void>;
-  commit(cancelled: boolean, failures: readonly unknown[]): Promise<void>;
-  abort(): void;
-  cancelObservation(accepted: boolean, deadline: boolean): void;
-  now(): number;
-  deadlineMs?: number;
-  signal?: AbortSignal;
-  transition?(state: Phase | Outcome): void;
-}
+import type { Failure, RunLifecycle, Terminal } from "#src/features/analysis/application/state/workflows/run-machine.types.js";
 
 /**
  * Each invocation has its own effect handles. Stopping an invoked promise

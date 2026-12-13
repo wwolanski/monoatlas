@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { isGranularPluginReport, zustandContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-context.js";
-import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Listeners, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 type AtomicContext = Context & { report(descriptor: { node: Node; message: string }): void };
 interface GranularRule {

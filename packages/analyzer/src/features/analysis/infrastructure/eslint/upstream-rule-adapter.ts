@@ -1,28 +1,9 @@
 import path from "node:path";
 
+import type { Descriptor, ReportInput, Route, RuleMapping } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.types.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 
 import type { Rule } from "eslint";
-
-interface Route {
-  ruleId: string;
-  providerMessageId?: string;
-  message?: string;
-}
-type Descriptor = Rule.ReportDescriptor & {
-  message?: string;
-  messageId?: string;
-  monoatlasRoutes?: Route[];
-  monoatlasRuleId?: string;
-  monoatlasProviderMessageId?: string;
-};
-type ReportInput = { descriptor: Descriptor; context: Rule.RuleContext; upstreamRule: string; stack: string };
-export interface RuleMapping {
-  publicIds?: string[];
-  messageIds?: Record<string, string>;
-  providerMessageIds?: Record<string, string[]>;
-  mapReport?: (input: ReportInput) => string | Route | (string | Route)[];
-}
 type Channel = "default" | "warning" | "error";
 type ProviderRule = Rule.RuleModule & { meta?: { monoatlasControls?: boolean; monoatlasUpstreamRule?: string } };
 

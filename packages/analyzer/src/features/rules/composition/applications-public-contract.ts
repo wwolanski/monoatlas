@@ -4,9 +4,7 @@ import type {
 import {
   resolveRuleApplications as implementResolveRuleApplications,
 } from "#src/features/rules/composition/rule-applications.js";
-import type {
-  RuleApplicationModel,
-} from "#src/features/rules/domain/rule-applications.js";
+import type { RuleApplicationModel } from "#src/features/rules/domain/rule-applications.types.js";
 
 export const publicResolveRuleApplications = implementResolveRuleApplications as (input?: {
   readonly references?: readonly DecisionReferenceArchitecture[];

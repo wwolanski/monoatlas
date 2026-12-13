@@ -11,7 +11,8 @@ import { dirname, join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { explainAnalysisRun, type AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
+import { explainAnalysisRun } from "#src/features/analysis/domain/explain-run.js";
+import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
 import { packageLayerDefaults } from "#src/features/architecture/index.js";
 import { analyzeRepository } from "#src/index.js";
 
@@ -37,7 +38,10 @@ it("records missing, excepted and restored feature entries for the selected pack
     write(".gitignore", "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
     for (const [id, pkg] of Object.entries(config.packages)) {
       pkg.policy = { ...pkg.policy, layout: "feature-layered", layers: packageLayerDefaults(true),
-        features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null } }, typeLocality: false };
+        features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null } } };
+      const project = `packages/${id}/tsconfig.json`;
+      write(project, { compilerOptions: { noEmit: true }, include: ["src/**/*.ts"] });
+      config.tooling.typescript.projects.push(project);
       write(`packages/${id}/package.json`, { name: pkg.name, type: "module", private: true });
       write(`packages/${id}/src/features/orders/domain/id.ts`, "export type Order = string;");
     }

@@ -4,14 +4,11 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { TEST_ONLY_PUBLIC_EXPORT_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
-import { testOnlyConsumers, type ConsumerRole, type ExportConsumers } from "#src/features/analysis/domain/test-only-public-export.js";
+import type { ConsumerRole, ExportConsumers } from "#src/features/analysis/domain/test-only-public-export.types.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
-import { createDiagnostic } from "#src/features/diagnostics/index.js";
-import { isRuleEnabled } from "#src/features/repository/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
-import { createResolverContext } from "#src/features/repository/resolver.js";
+import type { createResolverContext } from "#src/features/repository/resolver.js";
 import { resolveModuleSpecifier } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
@@ -317,26 +314,12 @@ function collectConsumers(files: string[], entrypointsByPath: Map<string, { expo
   return consumers;
 }
 
-export function checkTestOnlyPublicExports({
-  root = process.cwd(),
-  paths = {},
-  testing = {},
-  alias = "@",
-  ignores = [],
-  ruleControls = {},
-  resolverContext = createResolverContext(),
-  graph,
-}: Settings & { ignores?: readonly string[]; ruleControls?: object; graph?: ObservedConsumers } = {}): ReturnType<typeof createDiagnostic>[] {
-  const absoluteRoot = path.resolve(root);
-  const control = getRuleControl(ruleControls, TEST_ONLY_PUBLIC_EXPORT_RULE_ID);
-  if (!control.enabled || (!graph && !paths.features)) return [];
-  if (Object.keys(control.options).length > 0) {
-    throw new TypeError(
-      `rules.${TEST_ONLY_PUBLIC_EXPORT_RULE_ID}.options does not accept options`,
-    );
-  }
-
-  const settings = { root: absoluteRoot, paths, testing, alias, resolverContext };
+export function publicExportFacts(settings: Settings & { root: string; paths: ReferenceArchitecturePaths },
+  ruleControls: object, ignores: readonly string[], graph?: ObservedConsumers): {
+  entrypointsByPath: Map<string, ObservedConsumers["entries"][number] & { exports: Exports }>;
+  consumers: ReturnType<typeof collectConsumers>;
+} {
+  const { root: absoluteRoot, paths } = settings;
   const entrypoints = graph?.entries.map((entry) => ({ ...entry, filename: path.resolve(absoluteRoot, entry.filename) })) ?? discoverFeatureEntrypoints(
     absoluteRoot,
     paths,
@@ -355,57 +338,13 @@ export function checkTestOnlyPublicExports({
       ];
     }),
   );
-  if (entrypointsByPath.size === 0) return [];
 
   const consumers = collectConsumers(
-    graph ? [] : collectSourceFiles(absoluteRoot, ignores),
+    graph || !entrypointsByPath.size ? [] : collectSourceFiles(absoluteRoot, ignores),
     entrypointsByPath,
     settings,
     absoluteRoot,
     graph,
   );
-  const diagnostics = [];
-  for (const [entrypointPath, entrypoint] of entrypointsByPath) {
-    const relativeEntrypoint = normalizeRelative(absoluteRoot, entrypointPath);
-    if (
-      !isRuleEnabled(
-        ruleControls,
-        TEST_ONLY_PUBLIC_EXPORT_RULE_ID,
-        relativeEntrypoint,
-        { root: absoluteRoot },
-      )
-    ) {
-      continue;
-    }
-    for (const [name, location] of entrypoint.exports) {
-      const moduleTests = testOnlyConsumers(consumers.get(`${entrypointPath}\0${name}`));
-      if (!moduleTests) continue;
-      diagnostics.push(
-        createDiagnostic({
-          ruleId: TEST_ONLY_PUBLIC_EXPORT_RULE_ID,
-          capability: "tests.public-api.test-only-export",
-          provider: {
-            id: "monoatlas",
-            rule: "test-only-public-export",
-            version: "1",
-          },
-          severity: control.severity ?? "warning",
-          certainty: "static-approximation",
-          location: { file: relativeEntrypoint, ...location },
-          message:
-            `Public export "${name}" from feature "${entrypoint.feature}" is consumed only by module-owned tests. ` +
-            "Do not expose implementation solely to make a test import legal. Remove the re-export and test existing public behavior, or move the white-box test to the owning module. Retaining it requires evidence of an external production contract; do not add an exception merely to silence this rule.",
-          evidence: {
-            symbol: name,
-            feature: entrypoint.feature,
-            moduleTests,
-            productionConsumers: [],
-            externalTestConsumers: [],
-          },
-          fix: { available: false, automatic: false },
-        }),
-      );
-    }
-  }
-  return diagnostics;
+  return { entrypointsByPath, consumers };
 }

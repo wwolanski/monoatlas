@@ -5,9 +5,9 @@ import {
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/features/analysis/application/command-selection.js";
-import type { AnalysisStage } from "#src/features/analysis/application/stages.js";
+import type { analysisStages } from "#src/features/analysis/application/stages.js";
 import { stageExecutorState } from "#src/features/analysis/application/stages.js";
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../../../tests/support/explicit-fixture-config.js";
@@ -82,7 +82,7 @@ describe("analysis command selection", () => {
 
   it("honors a custom stage's declared command list without builtin native gating", () => {
     const custom: Executor = { provider: "custom", integration: "native", rule: "custom" };
-    const stages: AnalysisStage[] = [{ id: "custom-stage", commands: ["check", "lint"], executors: [custom] }];
+    const stages: (typeof analysisStages)[number][] = [{ id: "custom-stage", commands: ["check", "lint"], executors: [custom] }];
     expect(stageExecutorState(custom, { config, command: "lint", eslintArgs: ["--eslint-only"] }, stages).selected).toBe(true);
   });
 });

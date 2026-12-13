@@ -1,12 +1,12 @@
 import path from "node:path";
 
-import type { ProviderOutput, WorkspaceInventory, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderOutput, WorkspaceInventory, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { shouldRetryCompilerCold } from "#src/features/analysis/domain/compiler-retry.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
-import type { CompilerTooling, ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
-import type { CompilerRuntime } from "#src/features/analysis/infrastructure/typescript/typecheck-cache.js";
+import type { CompilerTooling, ConsumerCompiler } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.types.js";
+import type { CompilerRuntime } from "#src/features/analysis/infrastructure/typescript/typecheck-cache.types.js";
 import { runWorkspaceTypecheckProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
-import type { TypecheckJob } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
+import type { TypecheckJob } from "#src/features/analysis/infrastructure/typescript/typecheck-project.types.js";
 import { buildWorkspaceProjectGraph, workspaceReferenceOutputsExist } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
 import {
   absoluteWorkspaceNodeRoot, normalizeWorkspaceOwner, relativeWorkspacePath,

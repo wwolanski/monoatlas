@@ -1,8 +1,9 @@
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
-import { type Origin, stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
-import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
+import type { Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
+import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/features/architecture/index.js";
 import { stateRequirementMessages } from "#src/features/rules/index.js";
 

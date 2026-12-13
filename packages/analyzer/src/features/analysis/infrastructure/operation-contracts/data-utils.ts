@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 
 export function unwrap(node: ts.Expression): ts.Expression;
 export function unwrap(node: ts.Node | undefined): ts.Node | undefined;

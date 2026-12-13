@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 
 import type { Linter } from "eslint";
 

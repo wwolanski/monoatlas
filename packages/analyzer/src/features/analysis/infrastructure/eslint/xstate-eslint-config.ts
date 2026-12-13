@@ -1,5 +1,6 @@
 import { createXstateRules, xstateRules } from "#src/features/analysis/infrastructure/eslint/rules/xstate/index.js";
-import { type RuleMapping, createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
+import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
+import type { RuleMapping } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.types.js";
 
 export const xstatePlugin = { meta: { name: "monoatlas-xstate", version: "2.0.0" }, rules: xstateRules };
 

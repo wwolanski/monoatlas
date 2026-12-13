@@ -81,7 +81,7 @@ vi.mock("#src/features/architecture/domain/server-architecture.js", async (impor
 vi.mock("#src/features/analysis/infrastructure/eslint/server-effect-facts.js", () => ({ collectServerEffectFacts: vi.fn(() => state.effectFacts) }));
 vi.mock("#src/features/repository/infrastructure/observation/port-adapter-facts.js", async (importOriginal) => ({
   ...await importOriginal<typeof portAdapterFacts>(),
-  collectServerPortAdapterFacts: vi.fn(() => state.portGraph),
+  collectServerPortAdapterFactsWith: vi.fn(() => state.portGraph),
 }));
 
 interface InputOptions {

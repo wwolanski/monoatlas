@@ -1,6 +1,6 @@
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleExecutor } from "#src/features/rules/domain/registry/model.js";
+import type { RuleExecutor } from "#src/features/rules/domain/registry/model.types.js";
 
 const vitestInputs = [
   { path: "testing.client.runner", role: "runner-selection", description: "Selects Vitest as the client test runner whose ESLint rules are enabled." },

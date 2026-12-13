@@ -2,7 +2,7 @@
 import { operationOptionsSchema, operationRequirements } from "#src/features/architecture/contracts.js";
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition, RuleDefinitionInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleDefinitionInput } from "#src/features/rules/domain/registry/model.types.js";
 
 function operation(definition: RuleDefinitionInput): RuleDefinition {
   const { code } = definition;

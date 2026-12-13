@@ -1,5 +1,5 @@
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleRegistry } from "#src/features/rules/domain/registry/model.js";
+import type { RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 
 // Each client stage selects its handlers. All requirements registered on a
 // handler participate, including requirements shared with other stages.

@@ -27,7 +27,7 @@ it("projects feature rules only for selected packages and retains their independ
     workspaces: { shop: { root: "shop", manifest: "shop/package.json" } },
     packages: { shop: { name: "@example/shop", workspaceId: "shop", capabilities: ["node"], policy: {
       enabled: true, layout: "feature-layered", layers: packageLayerDefaults(true),
-      sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, typeLocality: false,
+      sourceEntrypoints: ["src/index.ts"], allowedDependencies: null,
       enforcePublicImports: true, features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null } },
     } } },
   };

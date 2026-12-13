@@ -1,5 +1,5 @@
 import { invalid, parseRunEvent, parseRunFinal, parseRunIpc } from "#src/features/analysis/domain/run-parsers.js";
-import type { RunEvent, RunFinal, RunParseResult, RunTrace } from "#src/features/analysis/domain/run-types.js";
+import type { RunEvent, RunFinal, RunParseResult, RunTrace } from "#src/features/analysis/domain/run-types.types.js";
 
 interface RunSequence {
   accept(event: RunEvent): boolean;

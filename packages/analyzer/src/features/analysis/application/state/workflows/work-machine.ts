@@ -1,29 +1,7 @@
 import { setup } from "xstate";
 
-import type { ProviderReply } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
+import type { WorkEffects, WorkEvent } from "#src/features/analysis/application/state/workflows/work-machine.types.js";
 
-type WorkEvent =
-  | { type: "ready" | "cancel" | "grant" | "expired" }
-  | { type: "bypass"; blockedBy?: string }
-  | { type: "reply"; reply: ProviderReply; attempt: number }
-  | { type: "released"; protocolFault: boolean }
-  | { type: "cleanupFailed" };
-
-export interface WorkEffects {
-  start(send: (event: WorkEvent) => void): void;
-  stop(send: (event: WorkEvent) => void): void;
-  accept(reply: ProviderReply): void;
-  ignore(attempt: number): void;
-  bypass(blockedBy?: string): void;
-  finish(reason: "cancelled" | "timeout" | "cleanupFailed" | "protocolFault"): void;
-  remaining(): number;
-  cleanupRemaining(): number;
-  retryDelay(): number;
-  current(attempt: number): boolean;
-  canRetry(): boolean;
-  preventRetry(): void;
-  eligible(): boolean;
-}
 
 const cancel = { target: "settled", actions: "cancel" } as const;
 const expired = { target: "settled", actions: "timeout" } as const;

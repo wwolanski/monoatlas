@@ -1,5 +1,5 @@
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderOutput, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderOutput, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { runExtensionCheck } from "#src/features/analysis/infrastructure/extensions/extension-check.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";

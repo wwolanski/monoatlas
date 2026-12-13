@@ -28,9 +28,9 @@ interface UnknownCapture { node?: TSESTree.Node | null; reason: string }
 interface ObservationError { stage: "server-architecture"; field: string; message: string }
 interface NativeEffects { effects: Array<{ line: number; column: number; fact: ServerEffectFact }>; unknown: Array<{ line?: number; reason: string }> }
 interface OxlintDiagnostic { filename?: string; code?: string; severity?: string; message: string; labels?: Array<{ span?: { line?: number; column?: number } }> }
-export interface Observation extends Record<string, unknown> { path: string; line: number; column: number; api?: string; kind?: string; processEnvironment?: true; directIo?: true;
+interface Observation extends Record<string, unknown> { path: string; line: number; column: number; api?: string; kind?: string; processEnvironment?: true; directIo?: true;
   dependencyPackage?: string; dependencySpecifier?: string; dependencyPath?: string; dependencyForm?: "re-export" }
-export interface UnknownObservation { path: string; line?: number; reason: string }
+interface UnknownObservation { path: string; line?: number; reason: string }
 interface CollectServerEffectInput { root?: unknown; files?: unknown; settings?: Settings }
 
 const slash = (value: string): string => value.replaceAll(path.sep, "/");

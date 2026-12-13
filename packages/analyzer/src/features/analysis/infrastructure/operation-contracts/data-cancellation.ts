@@ -4,8 +4,8 @@ import {
   callName, functionValue, forwardsSignalValue, identifier, location, namedDeclaration, sourcePath,
   staticName, symbolUsed, typeContainsAbortSignal, unwrap, visitWithin,
 } from "#src/features/analysis/infrastructure/operation-contracts/data-utils.js";
-import type { CancellationEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { CancellationEntry } from "#src/features/analysis/infrastructure/operation-contracts/data.types.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 
 type CancellationFacts = { file: string; operation: string; implementation: string } & (
   | { unknown: string; line?: number; column?: number }

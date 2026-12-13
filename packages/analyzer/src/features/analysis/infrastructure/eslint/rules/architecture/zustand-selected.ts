@@ -1,5 +1,5 @@
 import { zustandContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-context.js";
-import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 
 const rule: Rule = {
   meta: {

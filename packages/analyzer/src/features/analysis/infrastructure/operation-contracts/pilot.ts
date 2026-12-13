@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 interface WorkflowEntry { file: string; mutations: string[]; operations: string[] }
 interface SuppressionEntry { file: string; rules: string[] }
 type PilotEntry = WorkflowEntry | SuppressionEntry | { file: string; keys: string[]; writer: string };

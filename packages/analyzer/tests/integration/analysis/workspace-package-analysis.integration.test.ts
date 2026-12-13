@@ -19,7 +19,7 @@ import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixture
 import { runWorkspacePackageAnalysis } from "../../../src/features/analysis/composition/workspace-package-analysis.js";
 import { runWorkspaceTools } from "../../../src/features/analysis/composition/workspace-tools.js";
 
-import type { WorkspaceInventory } from "../../../src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceInventory } from "../../../src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 
 const roots: string[] = [];
 const defaultPolicy = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [
@@ -219,7 +219,7 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
 
     const result = await analyze(root, config, inventory);
 
-    assert.equal(result.execution.find(({ owner }) => packageIdOf(owner) === "disabled")?.status, "disabled");
+    assert.equal(result.execution.find(({ owner, executor }) => packageIdOf(owner) === "disabled" && executor.rule === "eslint")?.status, "disabled");
     assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location?.file === "packages/active/src/domain/model.js"));
     assert.equal(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location?.file?.startsWith("packages/disabled/")), false);
   });
@@ -308,9 +308,9 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
     assert.equal(result.errors.some(({ message }) => message.includes("Parsing error")), false);
   });
 
-  it("executes package type-locality only for opted-in owned projects and honors exceptions", async () => {
+  it("uses rule controls and exceptions independently of package policy and source lint", async () => {
     const root = makeRoot();
-    const { config, inventory } = setup([{ id: "typed", root: "packages/typed", packagePolicy: { layout: "flat", typeLocality: true } }]);
+    const { config, inventory } = setup([{ id: "typed", root: "packages/typed", packagePolicy: { layout: "flat", enabled: false } }]);
     writePackageManifest(root, "typed");
     const source = "packages/typed/src/public/model.ts";
     const absoluteSource = write(root, source, "export interface PublicShape { value: string; }\n");
@@ -329,14 +329,14 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
     expect(active.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "typed" && ruleId === "TYPE-003"))
       .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
 
-    config.packages.typed.policy.typeLocality = false;
-    config.model = resolveAuthoredConfig(config);
+    config.tooling.rules["TYPE-003"] = { ...typeRule, enabled: false };
     const disabled = await runChecks();
     expect(disabled.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
     expect(disabled.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "typed" && ruleId === "TYPE-003")?.status).toBe("disabled");
 
-    config.packages.typed.policy.typeLocality = true;
-    config.model = resolveAuthoredConfig(config);
+    expect(disabled.execution.filter(({ ruleId }) => ruleId === "TYPE-001" || ruleId === "TYPE-004")
+      .map(({ status }) => status)).toEqual(["completed", "completed"]);
+
     config.tooling.rules["TYPE-003"] = { ...typeRule, exceptions: [source] };
     const excepted = await runChecks();
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
@@ -347,8 +347,8 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
   it("counts external package consumers without claiming their files for the declaring package", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([
-      { id: "typed", root: "packages/typed", packagePolicy: { layout: "flat", typeLocality: true } },
-      { id: "other", root: "packages/other", packagePolicy: { layout: "flat", typeLocality: false } },
+      { id: "typed", root: "packages/typed", packagePolicy: { layout: "flat" } },
+      { id: "other", root: "packages/other", packagePolicy: { layout: "flat" } },
     ]);
     const source = "packages/typed/src/model.ts";
     const projects = config.model.packages.map(({ id, workspaceId, owner, root: directory }) => {
@@ -371,15 +371,15 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
     expect(result.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "typed" && ruleId === "TYPE-001")?.scope.paths).toEqual([source]);
   });
 
-  it("treats declared runtime package entries as public type APIs", async () => {
+  it.each(["source-entrypoints", "runtime", "types"] as const)("treats declared %s package entries as public type APIs", async (entry) => {
     const root = makeRoot();
     const source = "packages/public-api/src/index.ts";
     const contract: Contract = { kind: "pure", distribution: "source", entries: {
-      ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "runtime" },
+      ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: entry === "types" ? "types" : "runtime" },
     } };
     const { config, inventory } = setup([{ id: "public-api", root: "packages/public-api", capabilities: ["browser", "node"], packagePolicy: {
-      layout: "flat", typeLocality: true,
-    }, contract }]);
+      layout: "flat", enabled: false, sourceEntrypoints: entry === "source-entrypoints" ? ["src/index.ts"] : [],
+    }, ...(entry === "source-entrypoints" ? {} : { contract }) }]);
     writePackageManifest(root, "public-api");
     const absoluteSource = write(root, source, "export interface PublicShape { value: string; }\n");
     addFile(inventory, config.model, "public-api", source);
@@ -407,7 +407,7 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
       ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "runtime" },
     } };
     const { config, inventory } = setup([{ id: "public-types", root: "packages/public-types", capabilities: ["browser", "node"], packagePolicy: {
-      layout: "flat", typeLocality: true,
+      layout: "flat",
     }, contract }]);
     writePackageManifest(root, "public-types");
     const absoluteIndex = write(root, index, 'export type { PublicShape } from "./public.types.js";\n');
@@ -436,8 +436,9 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
     writePackageManifest(root, "missing");
     const result = await analyze(root, config, { nodes: inventory.nodes });
 
-    assert.equal(result.errors.length, 1);
-    assert.match(result.errors[0].message, /inventory file facts are unavailable/);
+    assert.ok(result.errors.some(({ message }) => message.includes("inventory file facts are unavailable")));
+    expect(result.execution.filter(({ executor }) => executor.rule === "type-locality")
+      .map(({ status }) => status)).toEqual(["unknown", "unknown", "unknown"]);
     assert.equal(result.execution.find(({ owner, executor }) => packageIdOf(owner) === "missing" && executor.rule === "eslint")?.status, "unknown");
   });
 

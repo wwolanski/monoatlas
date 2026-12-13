@@ -1,9 +1,9 @@
 import { systemRuleApplicationSources } from "#src/features/architecture/contracts.js";
 import type { RepositoryModel, RepositoryOwner, RepositoryScope } from "#src/features/architecture/index.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import type { RuleRegistry } from "#src/features/rules/domain/registry/model.js";
-import type { ApplicationSource, RuleApplication } from "#src/features/rules/domain/rule-applications.js";
+import type { RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 import { composeRuleApplications, readApplicationControls } from "#src/features/rules/domain/rule-applications.js";
+import type { ApplicationSource, RuleApplication } from "#src/features/rules/domain/rule-applications.types.js";
 import { normalizeRuleControls } from "#src/features/rules/domain/rule-controls.js";
 
 /** One control-aware system application model is shared by Node execution and browser inspection. */

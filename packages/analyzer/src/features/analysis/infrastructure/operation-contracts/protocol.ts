@@ -4,9 +4,14 @@ import {
   callDecoder, functionCalls, functionDeclaration, indexedMapKeys, literal, location, objectKeys, objectLiteral,
   operationExpression, staticString, switchCases, typeVariants, unwrap, valueDeclaration,
 } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.js";
-import type { Dispatcher, RequestEntry, DecoderEntry, IpcEntry } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.js";
+import type { Dispatcher, RequestEntry, IpcEntry } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ast.types.js";
 import { collectIpcReachability } from "#src/features/analysis/infrastructure/operation-contracts/protocol-ipc.js";
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
+
+interface DecoderEntry extends RequestEntry {
+  expectedDecoder: string;
+  operation: string;
+}
 
 const identifierReference = (sourceFile: ts.SourceFile, name: string): ts.Identifier | null => {
   let found: ts.Identifier | null = null;

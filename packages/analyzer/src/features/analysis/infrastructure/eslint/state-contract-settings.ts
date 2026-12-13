@@ -1,22 +1,12 @@
 import path from "node:path";
 
-import type { ArchitectureInput, PortableScope, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
+import type { StateSettings } from "#src/features/analysis/infrastructure/eslint/state-contract-settings.types.js";
 import {
   architectureDecisionCatalog, createReferenceArchitecture, resolveArchitecturePath,
   resolvePolicyEffectMetadata,
 } from "#src/features/architecture/index.js";
 import { assertFeatureName } from "#src/features/architecture/primitives.js";
-import type { createResolverContext } from "#src/features/repository/resolver.js";
 import { featureForFile } from "#src/features/repository/typescript.js";
-
-export interface StateSettings {
-  root?: string;
-  alias?: string;
-  resolverContext?: ReturnType<typeof createResolverContext>;
-  paths?: ReferenceArchitecturePaths;
-  architecture?: ArchitectureInput;
-  portableScopes?: readonly PortableScope[];
-}
 type Reference = ReturnType<typeof createReferenceArchitecture>;
 type References = Map<string | undefined, Reference>;
 function referenceCache(settings: StateSettings, cwd: string): References {

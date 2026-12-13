@@ -2,7 +2,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
+import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 interface StyleEntry { file: string; host: string }
 interface ToolingEntry { file: string; applicationRoot: string; applicationEntrypoints: string[]; artifact?: string }
 interface Unresolved { key: string; reason: string; evidence: object }

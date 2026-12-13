@@ -6,7 +6,6 @@ import semver from "semver";
 import { CLIENT_TEST_LAYOUT_RULE_ID, CLIENT_TEST_MIRROR_RULE_ID, CLIENT_TEST_FILES_RULE_ID, CLIENT_TEST_SYMLINK_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { declaredRanges, dependencyFindings, missingManifest } from "#src/features/analysis/infrastructure/checks/dependency-findings.js";
 import { parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
-import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
@@ -39,8 +38,8 @@ interface TestPlan {
   checkLayout?: boolean;
   checkMirror?: boolean;
 }
-type Options = { onEvidence?: (name: Scope, detail: { paths: string[]; coverage: string }) => void } &
-  ({ internal?: false } | { internal: true; plan: TestPlan; kind: string; onInstalledPair?: () => void });
+type PlanOptions = { onEvidence?: (name: Scope, detail: { paths: string[]; coverage: string }) => void;
+  plan: TestPlan; kind: string; onInstalledPair?: () => void };
 interface CheckInput { root: string; file: string; rules: object; ignores: readonly string[] }
 interface DiagnosticInput extends CheckInput {
   ruleId: string; control: Control; message: string; evidence: Record<string, unknown>;
@@ -205,27 +204,9 @@ function reportVersionProblems({ root, manifestDirectory, manifest, dependencies
   return installedPackages;
 }
 
-/** Check repository-owned client tests and their declared tooling without executing project code. */
-export function checkClientTesting(config: Config = {}, options: Options = {}): Diagnostic[] {
+export function inspectTestingPlan(config: Config, options: PlanOptions): Diagnostic[] {
   const { onEvidence } = options;
-  const { root = process.cwd(), paths = {}, testing = {}, ignores = [], rules = {} } = config;
-  if (!options.internal) {
-    const plans = [];
-    if (Object.hasOwn(testing, "client")) plans.push({ plan: resolveClientTesting({ source: paths.source, features: paths.features ?? null, tests: paths.tests }, testing.client), kind: "client application" });
-    for (const entry of testing.packages ?? []) plans.push({ plan: resolvePackageTesting(paths, entry), kind: entry.path });
-    if (!plans.length) return [];
-    const evidence = { layout: new Set<string>(), tooling: new Set<string>() };
-    const diagnostics = plans.flatMap(({ plan, kind }) => checkClientTesting(config, {
-      internal: true, plan, kind,
-      onEvidence: (name, detail) => detail.paths.forEach((item) => evidence[name].add(item)),
-    }));
-    for (const name of ["layout", "tooling"] as const) {
-      if (!evidence[name].size) continue;
-      const observedPaths = [...evidence[name]].sort();
-      onEvidence?.(name, { paths: observedPaths, coverage: "observed" });
-    }
-    return diagnostics;
-  }
+  const { root = process.cwd(), ignores = [], rules = {} } = config;
   const absoluteRoot = path.resolve(root);
   const plan = options.plan;
   const kind = options.kind ?? "application";

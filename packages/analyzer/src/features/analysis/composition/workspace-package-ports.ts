@@ -1,7 +1,8 @@
-import type { WorkspaceError, WorkspaceOperations, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceError, WorkspaceOperations, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { evaluateCompositionEntries, mergePortGraphs, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { resolverOptions } from "#src/features/analysis/composition/workspace-cache.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import {
   compositionEntriesAt, declaredPackagePorts, evaluatePackagePortFacts,
   evaluatePortAdapterOperationContracts, packagePortReferences, type PortAdapterGraph,

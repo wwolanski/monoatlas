@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 import { oxlintConsistentTypeImportsRoute } from "#src/features/analysis/infrastructure/eslint/oxlint-consistent-type-imports.js";
+import type { OxlintFallbackPlan, OxlintFileScope, OxlintPlan, OxlintRouteReason, RuleSetting } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.types.js";
 import { dependsOnSharedLiveness, isExternalPluginRule, oxlintRule, ruleImplementation } from "#src/features/analysis/infrastructure/eslint/oxlint-rules.js";
 import { isJsonData, oxlintBridgeSettings } from "#src/features/analysis/infrastructure/eslint/oxlint-settings.js";
 import { inspectOxlintSource, lintSourceError } from "#src/features/analysis/infrastructure/eslint/oxlint-source.js";
@@ -8,23 +9,6 @@ import { createOxlintProjectLookup } from "#src/features/analysis/infrastructure
 import { oxlintTypeAwareRoute, typeAwareRegistrationId } from "#src/features/analysis/infrastructure/eslint/oxlint-type-aware.js";
 import type { RuleExecutor, RuleRegistry } from "#src/features/rules/index.js";
 import { collectRuleDefinitions } from "#src/features/rules/validation.js";
-
-type RuleSetting = string | number | readonly unknown[];
-export interface OxlintRouteReason { code: string; kind: "capability" | "unsupported" | "configuration"; message: string }
-interface OxlintLintRule { id: string; target: string; setting: RuleSetting; typeAware?: boolean; verificationReason?: OxlintRouteReason }
-export interface OxlintFileScope {
-  rules: OxlintLintRule[];
-  globals: Record<string, "off" | "readonly" | "writable">;
-  settings: Record<string, unknown>;
-  languageOptions: Record<string, unknown>;
-  ruleControls: unknown;
-}
-export interface OxlintFallbackPlan { wholeFile: boolean; reasons: Array<{ ids: string[]; reason: OxlintRouteReason }> }
-export interface OxlintPlan {
-  oxlint: Map<string, OxlintFileScope>;
-  eslintFallback: Map<string, OxlintFallbackPlan>;
-  invalidFiles: Array<{ filePath: string; messages: Array<{ ruleId: null; fatal: true; severity: 2; message: string; line?: number; column?: number }> }>;
-}
 interface EffectiveLintConfig {
   language?: unknown;
   processor?: unknown;

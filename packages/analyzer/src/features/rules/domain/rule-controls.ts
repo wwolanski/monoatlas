@@ -1,13 +1,7 @@
 import { minimatch } from "minimatch";
 
 import { normalizePath } from "#src/features/configuration/paths.js";
-
-export interface RuleControl {
-  enabled: boolean;
-  exceptions: string[];
-  severity: "info" | "warning" | "error" | null;
-  options: Record<string, unknown>;
-}
+import type { RuleControl } from "#src/features/rules/domain/rule-controls.types.js";
 
 const CONTROL_KEYS = new Set([
   "enabled",

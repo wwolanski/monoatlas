@@ -14,18 +14,21 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawn }));
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...await importOriginal<typeof ChildProcess>(), spawn,
+}));
 
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { createConfig } from "../../../src/features/analysis/composition/operations/create-config.js";
 import { projectWorkspaceClientConfig, runWorkspaceClientAnalysis } from "../../../src/features/analysis/composition/workspace-client-analysis.js";
 import { resolveWorkspaceAnalysisScope } from "../../../src/features/analysis/domain/analysis-scope.js";
-import { createConfig } from "../../../src/features/analysis/infrastructure/eslint/create-config.js";
 
-import type { WorkspaceInventory } from "../../../src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { WorkspaceInventory } from "../../../src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import type { RepositoryModel } from "@monoatlas/analyzer/architecture";
+import type * as ChildProcess from "node:child_process";
 
 const roots: string[] = [];
 const lintWorkers: MockLintWorker[] = [];

@@ -1,11 +1,5 @@
-import type { RunEventType, RunIpc } from "#src/features/analysis/domain/run-types.js";
-
-type Fields = Record<string, unknown>;
-export interface WireSchema {
-  type: "object";
-  properties: Fields;
-  required: string[];
-}
+import type { Fields, WireSchema } from "#src/features/analysis/domain/run-schemas.types.js";
+import type { RunEventType, RunIpc } from "#src/features/analysis/domain/run-types.types.js";
 
 function shape(fields: Fields, optional: Fields = {}): WireSchema {
   return { type: "object", properties: { ...fields, ...optional }, required: Object.keys(fields) };

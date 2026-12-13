@@ -1,8 +1,9 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import { type Callable, type Input, type State, childNodes, isCallable, stateContext, variableFor, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import { childNodes, isCallable, stateContext, variableFor, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import type { Callable, Input, State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
 import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
-import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateStateSubscription } from "#src/features/architecture/index.js";
 
 import type { TSESTree } from "@typescript-eslint/utils";

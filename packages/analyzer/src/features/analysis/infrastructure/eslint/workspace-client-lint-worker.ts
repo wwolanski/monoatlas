@@ -10,8 +10,8 @@ import { createConfigSession } from "#src/features/analysis/infrastructure/eslin
 import { drainRuleObservations } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintOwnerFiles, lintOwnerFilesBatch } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
-import type { LintRequest } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
-import { loadWorkspaceCustomization, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
+import type { LintRequest } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.types.js";
+import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
 import { normalizeRuleControls } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
@@ -27,7 +27,7 @@ interface RunnerInput extends LintRequest {
   requests?: LintRequest[];
 }
 async function createRunner({ root, config }: RunnerInput) {
-  const { extension, entryPath } = await loadWorkspaceCustomization(root);
+  const { extension, entryPath } = await loadExtensionAt(workspaceCustomizationEntry(root));
   const extensionModules: Record<string, string> = {};
   for (const [name, { rule, oxlintModule }] of Object.entries(extension.rules)) {
     if (!oxlintModule) continue;

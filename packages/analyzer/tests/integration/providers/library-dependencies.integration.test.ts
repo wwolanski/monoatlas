@@ -12,7 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkLibraryDependencies, checkLibraryDependencyRequirements } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
+import { checkLibraryDependencies } from "#src/features/analysis/composition/operations/library-dependencies.js";
+import { checkLibraryDependencyRequirements } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
 import type { ArchitectureInput, LibraryIntegrationPackage } from "#src/features/architecture/index.js";
 
 const roots: string[] = [];

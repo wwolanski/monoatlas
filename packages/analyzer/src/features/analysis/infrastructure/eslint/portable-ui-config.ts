@@ -7,7 +7,7 @@ import type { PortableScope } from "#src/features/architecture/index.js";
 
 import type { Linter } from "eslint";
 
-export interface PortableUiConfigOptions {
+interface PortableUiConfigOptions {
   root?: string;
   ruleControls?: object;
   ignores?: string[];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { evaluateTestingFacts, evaluateTestingSystemFile } from "#src/features/architecture/domain/testing-system.js";
-import type { TestingFileFacts, TestingScenarioTargetFact, TestingSystemModel } from "#src/features/architecture/domain/testing-system.js";
+import type { TestingFileFacts, TestingHeaderFacts, TestingSystemModel } from "#src/features/architecture/domain/testing-system.types.js";
 import { assertRuleContext } from "#src/features/rules/domain/registry/rule-contract.js";
 import { testingSystemMessages } from "#src/features/rules/domain/registry/tests/testing-system.js";
 
@@ -14,7 +14,7 @@ const system: TestingSystemModel = {
   suites: [], gates: [], requirements: [], quarantine: [], deviations: [],
 };
 
-const testFile = (declared: Record<string, boolean>, targetRefs: TestingScenarioTargetFact[] = [{ owner: "application:client" }]): TestingFileFacts => ({
+const testFile = (declared: Record<string, boolean>, targetRefs: NonNullable<TestingHeaderFacts["targetRefs"]> = [{ owner: "application:client" }]): TestingFileFacts => ({
   path: "apps/client/tests/integration/orders.integration.test.ts",
   role: "test",
   executable: true,

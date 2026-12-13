@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkReactPlatform, reactPlatformScope } from "#src/features/analysis/infrastructure/checks/react-platform.js";
+import { checkReactPlatform, reactPlatformScope } from "#src/features/analysis/composition/operations/react-platform.js";
 
 const roots: string[] = [];
 

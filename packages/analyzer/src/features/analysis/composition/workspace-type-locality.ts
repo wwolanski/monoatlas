@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { isTypeScriptImplementationFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { analyzeTypeLocality } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
@@ -7,6 +8,10 @@ import { typesMessages } from "#src/features/rules/index.js";
 
 export const TYPE_LOCALITY_RULE_IDS = ["TYPE-001", "TYPE-003", "TYPE-004"];
 export const TYPE_LOCALITY_EXECUTOR = { provider: "monoatlas", integration: "repository-check", rule: "type-locality" };
+
+export function isTypeLocalitySource(file: string, ignoredPrefixes: readonly string[] = []): boolean {
+  return isTypeScriptImplementationFile(file) && !ignoredPrefixes.some((prefix) => file.startsWith(prefix));
+}
 
 interface LocalityOptions {
   root?: string;
@@ -61,11 +66,8 @@ export function runWorkspaceTypeLocality({
   const projectFiles = new Set(projects.flatMap((project) => typeof project === "string" ? [] : project.fileNames ?? project.files ?? [])
     .map((file) => path.isAbsolute(file) ? path.resolve(file) : path.resolve(repositoryRoot, file)));
   const requiredOwnerFiles = [...new Set(requiredFiles.map((file) => path.isAbsolute(file)
-    ? path.resolve(file) : path.resolve(repositoryRoot, file)))].filter((file) => {
-    if (/\.d\.(?:ts|mts|cts)$/i.test(file)) return false;
-    const ownerRelative = relative(analysisRoot, file);
-    return !ignoredPrefixes.some((prefix) => ownerRelative.startsWith(prefix));
-  });
+    ? path.resolve(file) : path.resolve(repositoryRoot, file)))].filter((file) =>
+    isTypeLocalitySource(relative(analysisRoot, file), ignoredPrefixes));
   const uncoveredFiles = requiredOwnerFiles.filter((file) => !projectFiles.has(file));
   if (uncoveredFiles.length) {
     throw new Error(`Type-locality has owned TypeScript source files outside every explicit owner TypeScript project: ${uncoveredFiles.map((file) => relative(repositoryRoot, file)).join(", ")}.`);

@@ -1,5 +1,5 @@
 import { executorKey, identity, subjectKey, workspaceFor } from "#src/features/analysis/domain/evidence-plan.js";
-import type { Binding, EvidencePlan, Executor, Obligation, Owner } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Binding, EvidencePlan, Executor, Obligation, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { assessRequirement, isRuleExcepted } from "#src/features/rules/controls.js";
 import type { Contribution } from "#src/features/rules/controls.js";
 

@@ -1,5 +1,5 @@
 import { LINT_RULE_EXECUTOR_INTEGRATIONS } from "#src/features/architecture/primitives.js";
-import type { RuleArchitectureMapping, RuleCandidate, RuleConfiguration, RuleConfigurationInput, RuleDefinition, RuleDefinitionInput, RuleExecutor, RuleInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleArchitectureMapping, RuleCandidate, RuleConfiguration, RuleConfigurationInput, RuleDefinition, RuleDefinitionInput, RuleExecutor, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 import { normalizeRuleContract } from "#src/features/rules/domain/registry/rule-contract.js";
 
 export const CHECKER_CERTAINTIES = Object.freeze([

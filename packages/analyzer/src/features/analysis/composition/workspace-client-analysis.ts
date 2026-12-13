@@ -7,16 +7,17 @@ import {
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderContext, ProviderOutput, WorkspaceConfig, WorkspaceInventory, WorkspaceProject, WorkspaceRecord, WorkspaceScope } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, ProviderOutput, WorkspaceConfig, WorkspaceInventory, WorkspaceProject, WorkspaceRecord, WorkspaceScope } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { analysisStages } from "#src/features/analysis/application/stages.js";
+import { checkLibraryDependencies } from "#src/features/analysis/composition/operations/library-dependencies.js";
+import { checkReactPlatform } from "#src/features/analysis/composition/operations/react-platform.js";
+import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
+import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
 import { compositionBindingEntries, evaluateCompositionEntries, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
-import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import { checkLibraryDependencies } from "#src/features/analysis/infrastructure/checks/library-dependencies.js";
-import { checkReactPlatform } from "#src/features/analysis/infrastructure/checks/react-platform.js";
-import { checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
-import { checkSourceDirectory } from "#src/features/analysis/infrastructure/checks/source-directory.js";
+import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { checkStyles } from "#src/features/analysis/infrastructure/checks/styles.js";
 import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
@@ -68,7 +69,7 @@ interface ProjectedClientConfig extends Pick<Tooling, "alias" | "typescript" | "
   paths: { source: string; features: string | null; packages: string | null; tests: string | null; tsconfig: string | null };
   ignores: string[];
   typeLocality: { ignoredPrefixes: string[] };
-  packagePolicy: { enabled: false; defaultLayout: "flat"; typeLocality: false; packages: Record<string, never> };
+  packagePolicy: { enabled: false; defaultLayout: "flat"; packages: Record<string, never> };
   ownerRoot: string;
   ownerRootRelative: string;
   owner: Application["owner"];
@@ -143,7 +144,7 @@ export function projectWorkspaceClientConfig({ root, config, application }: { ro
     typescript: asObject(tooling.typescript) as Tooling["typescript"],
     typeLocality: { ...asObject(tooling.typeLocality),
       ignoredPrefixes: (tooling.typeLocality?.ignoredPrefixes ?? []).map((pattern) => rebasePattern(pattern, ownerRootRelative)) },
-    packagePolicy: { enabled: false, defaultLayout: "flat", typeLocality: false, packages: {} },
+    packagePolicy: { enabled: false, defaultLayout: "flat", packages: {} },
     testing,
     tools: asObject(tooling.tools) as Tooling["tools"],
     rules: { ...asObject(tooling.rules), ...asObject(application.rules) },

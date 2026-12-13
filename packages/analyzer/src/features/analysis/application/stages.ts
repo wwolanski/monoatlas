@@ -1,5 +1,5 @@
 import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/features/analysis/application/command-selection.js";
-import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
+import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { graphRuleIds, operationRequirements, portAdapterRuleIds, systemRuleIds } from "#src/features/architecture/contracts.js";
 import { packagePortsEnabled, serverRuleIds } from "#src/features/architecture/index.js";
 import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/features/architecture/primitives.js";
@@ -23,7 +23,7 @@ interface SelectionContext {
   eslintArgs: readonly string[];
 }
 
-export interface AnalysisStage {
+interface AnalysisStage {
   id: string;
   commands: readonly string[];
   executors: readonly (Executor & { ruleId?: string })[];

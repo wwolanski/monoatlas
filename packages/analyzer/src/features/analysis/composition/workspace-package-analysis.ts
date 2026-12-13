@@ -7,12 +7,13 @@ import {
   selectWorkspaceTools,
   workspaceCommandFlags,
 } from "#src/features/analysis/application/command-selection.js";
-import type { ProviderOutput, WorkspaceProject, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
-import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
-import { createExecutionRecord, type ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ProviderOutput, WorkspaceProject, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { isTypeLocalitySource, TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
+import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
-import { packagePortReferences, providerCompatibilityIssue, type RepositoryModel, type RepositoryModelConfig } from "#src/features/architecture/index.js";
+import { packagePortEntrypoints, packagePortReferences, providerCompatibilityIssue, type RepositoryModel, type RepositoryModelConfig } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
@@ -179,28 +180,28 @@ function packageTypeLocality({ root, config, pkg, owner, files, inventory, proje
   owner: Owner; files: string[]; inventory: Inventory; projects: readonly Project[]; command: string; eslintArgs: readonly string[];
 }) {
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
-  const paths = files.map((file) => relative(root, file));
+  const tooling = packageTooling(config);
+  const packageConfig = { typeLocality: tooling.typeLocality ?? config.typeLocality, rules: tooling.rules ?? config.rules };
+  const nonProduction = new Set((inventory.files ?? []).filter((entry) => entry.workspaceId === owner.workspaceId &&
+    (entry.testOnly || entry.toolingConfig)).map((entry) => path.resolve(root, entry.path)));
+  const typed = files.filter((file) => !nonProduction.has(file) &&
+    isTypeLocalitySource(relative(root, file), packageConfig.typeLocality?.ignoredPrefixes));
+  const paths = typed.map((file) => relative(root, file));
   const ownerProjects = projects.filter((project) => {
     const projectRoot = path.resolve(root, project.path);
     return (project.owner?.packageId === pkg.id || project.workspaceId === pkg.workspaceId) && inside(path.resolve(root, pkg.root), projectRoot);
   });
-  const typed = files.filter((file) => TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
   const typedSet = new Set(typed);
   const eligibleFiles = [...new Set(ownerProjects.flatMap((project) => project.fileNames ?? project.files ?? [])
     .map((file) => path.resolve(root, file)).filter((file) => typedSet.has(file)))];
   const packageRoot = path.resolve(root, pkg.root);
   const eligibleSet = new Set(eligibleFiles);
-  const publicApiFiles = [...new Set(Object.values(pkg.contract?.entries ?? {}).flatMap((entry) => {
-    if (!entry || !["runtime", "types"].includes(entry.kind) || typeof entry.source !== "string" || path.isAbsolute(entry.source)) return [];
-    const file = path.resolve(packageRoot, entry.source);
-    return file !== packageRoot && inside(packageRoot, file) && eligibleSet.has(file) ? [file] : [];
-  }))];
-  const packageConfig = { ...config, typeLocality: object(config?.tooling?.typeLocality ?? config?.typeLocality),
-    rules: object(config?.tooling?.rules ?? config?.rules) };
+  const publicApiFiles = packagePortEntrypoints(pkg).map((entry) => path.resolve(root, entry))
+    .filter((file) => file !== packageRoot && inside(packageRoot, file) && eligibleSet.has(file));
   const enabledRules = TYPE_LOCALITY_RULE_IDS.filter((ruleId) => getRuleControl(packageConfig.rules, ruleId).enabled);
   let result;
   let executionError;
-  const shouldRun = selected && pkg.policy?.enabled !== false && pkg.policy?.typeLocality === true && enabledRules.length > 0 && typed.length > 0;
+  const shouldRun = selected && enabledRules.length > 0 && typed.length > 0;
   if (shouldRun && eligibleFiles.length) {
     try {
       const consumerProjects = projects.flatMap((project) => {
@@ -213,7 +214,6 @@ function packageTypeLocality({ root, config, pkg, owner, files, inventory, proje
       });
       result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig, consumerProjects,
         projects: ownerProjects, eligibleFiles, requiredFiles: typed, sourceRoots: [pkg.root],
-        packagePolicy: { enabled: true, typeLocality: true, packages: {} },
         portReferences: packagePortReferences(pkg), publicApiFiles });
       diagnostics.push(...result.diagnostics);
     } catch (error) {
@@ -226,8 +226,8 @@ function packageTypeLocality({ root, config, pkg, owner, files, inventory, proje
       description: `Type-locality for package ${owner.packageId}.` };
     if (!selected) {
       execution.push(record({ ...prefix, status: "not-selected", description: `Type-locality was not selected for command "${command}".` }));
-    } else if (pkg.policy?.enabled === false || pkg.policy?.typeLocality !== true || !control.enabled) {
-      execution.push(record({ ...prefix, status: "disabled", description: `Type-locality is disabled for package ${owner.packageId}.` }));
+    } else if (!control.enabled) {
+      execution.push(record({ ...prefix, status: "disabled", description: `Rule ${ruleId} is disabled for package ${owner.packageId}.` }));
     } else if (!Array.isArray(inventory?.files)) {
       const message = `Package inventory is unavailable for type-locality owner ${owner.packageId}.`;
       errors.push({ stage: "type-locality", message, owner: structuredClone(owner) });

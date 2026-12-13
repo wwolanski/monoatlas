@@ -4,7 +4,8 @@ import { createActor } from "xstate";
 import { getShortestPaths } from "xstate/graph";
 
 import { analysisStages } from "#src/features/analysis/application/stages.js";
-import { workMachine, type WorkEffects } from "#src/features/analysis/application/state/workflows/work-machine.js";
+import { workMachine } from "#src/features/analysis/application/state/workflows/work-machine.js";
+import type { WorkEffects } from "#src/features/analysis/application/state/workflows/work-machine.types.js";
 
 const reply = { type: "reply", attempt: 1, reply: { id: "tools", output: {} } } as const;
 const released = { type: "released", protocolFault: false } as const;

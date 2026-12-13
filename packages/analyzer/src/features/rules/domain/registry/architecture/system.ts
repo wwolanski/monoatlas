@@ -1,6 +1,6 @@
 import { systemRuleIds } from "#src/features/architecture/contracts.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.js";
+import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 
 const input = (path: string, role: string, description: string) => ({ path, role, description });
 interface SystemRule {

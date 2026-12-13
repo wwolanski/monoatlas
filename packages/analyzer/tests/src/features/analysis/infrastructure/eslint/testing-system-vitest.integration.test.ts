@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runTestingSystemVitestQuality } from "#src/features/analysis/infrastructure/eslint/testing-system-vitest.js";
+import { runTestingSystemVitestQuality } from "#src/features/analysis/composition/operations/vitest.js";
 
 const roots: string[] = [];
 interface QualityOptions {

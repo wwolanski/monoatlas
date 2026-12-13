@@ -1,5 +1,6 @@
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
-import { type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { moduleRootForPublicApi, packageFacadeForPublicApi } from "#src/features/repository/typescript.js";
 import { architectureMessages } from "#src/features/rules/index.js";
 

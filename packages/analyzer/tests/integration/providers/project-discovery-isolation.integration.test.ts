@@ -11,15 +11,16 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
-import { buildWorkspaceProjectGraph, discoverWorkspaceProjects } from "../../../src/features/analysis/infrastructure/typescript/workspace-projects.js";
+import { buildWorkspaceProjectGraph } from "../../../src/features/analysis/infrastructure/typescript/workspace-projects.js";
 import { runWorkspaceTypecheck } from "../../../src/features/analysis/infrastructure/typescript/workspace-typecheck.js";
-import { createResolverContext } from "../../../src/features/repository/infrastructure/observation/resolver-context.js";
-import { observeWorkspaceImports } from "../../../src/features/repository/infrastructure/observation/workspace-imports.js";
-import { discoverWorkspaceInventory } from "../../../src/features/repository/infrastructure/observation/workspace-inventory.js";
+import { createResolverContext } from "../../../src/features/repository/application/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/features/repository/composition/operations/workspace.js";
+import { discoverWorkspaceInventory } from "../../../src/features/repository/composition/operations/workspace.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

@@ -1,15 +1,17 @@
 import { createRequire } from "node:module";
 
 import { planWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
-import type { ProviderHandle, ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
-import type { PreparedProviders, ProviderContext, ProviderOutput, Stage, WorkspaceContext, WorkspaceOperations, WorkspacePlan, WorkspaceReply, WorkspaceReport, WorkspaceScope, WorkspaceTask } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderHandle, ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
+import type { PreparedProviders, ProviderContext, ProviderOutput, Stage, WorkspaceContext, WorkspaceOperations, WorkspacePlan, WorkspaceReply, WorkspaceReport, WorkspaceScope, WorkspaceTask } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { createRunProvider } from "#src/features/analysis/application/run-provider.js";
-import type { WorkOptions } from "#src/features/analysis/application/work-attempt.js";
+import type { WorkOptions } from "#src/features/analysis/application/work-attempt.types.js";
 import { explainAnalysisEvidence } from "#src/features/analysis/composition/analysis-evidence.js";
 import { describeAnalysisToolchain } from "#src/features/analysis/composition/analysis-toolchain.js";
-import type { WorkspaceRuntime } from "#src/features/analysis/composition/analysis.js";
+import type { WorkspaceRuntime } from "#src/features/analysis/composition/analysis.types.js";
 import { compileAnalysisEvidence } from "#src/features/analysis/composition/evidence-obligations.js";
-import { runCachedProviders, type CachedOutput, type ScheduledTask } from "#src/features/analysis/composition/provider-cache.js";
+import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
+import { runCachedProviders } from "#src/features/analysis/composition/provider-cache.js";
+import type { CachedOutput, ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
 import { scheduleProviderWork } from "#src/features/analysis/composition/workflow-state/work-scheduler.js";
 import { workspaceCache } from "#src/features/analysis/composition/workspace-cache.js";
 import { runWorkspaceClientAnalysis } from "#src/features/analysis/composition/workspace-client-analysis.js";
@@ -18,19 +20,14 @@ import { runWorkspaceOwnerChecks } from "#src/features/analysis/composition/work
 import { runWorkspacePackagePorts } from "#src/features/analysis/composition/workspace-package-ports.js";
 import { runWorkspaceServerAnalysis } from "#src/features/analysis/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
-import {
-  combineWorkspaceToolOutputs,
-  runWorkspaceTools,
-  workspaceTypecheckOutput,
-  workspaceTypecheckPlan,
-  WORKSPACE_TOOL_PARTS, type ToolOutput,
-} from "#src/features/analysis/composition/workspace-tools.js";
-import type { EvidencePlan } from "#src/features/analysis/domain/evidence-plan.js";
+import { combineWorkspaceToolOutputs, runWorkspaceTools, workspaceTypecheckOutput, workspaceTypecheckPlan, WORKSPACE_TOOL_PARTS } from "#src/features/analysis/composition/workspace-tools.js";
+import type { ToolOutput } from "#src/features/analysis/composition/workspace-tools.types.js";
+import type { EvidencePlan } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { expectedRecordIds, matchesExpectedRecords, reduceAnalysisEvidence } from "#src/features/analysis/domain/evidence-reduction.js";
-import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
+import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
 import { admittedWorkerCount, executionSettings, workspaceProviderCapacity } from "#src/features/analysis/domain/provider-capacity.js";
 import { isProviderOutput } from "#src/features/analysis/domain/provider-protocol.js";
-import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.js";
+import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 import { identifyWork } from "#src/features/analysis/domain/work-plan.js";
 import { startWorker } from "#src/features/analysis/infrastructure/adapters/out/repository/provider-pool-adapter.js";
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
@@ -38,7 +35,6 @@ import { createOperationCollector } from "#src/features/analysis/infrastructure/
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
 import { checkResources } from "#src/features/analysis/infrastructure/repository/check-resources.js";
 import { runWorkspaceTypecheckProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
-import { discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
 import { projectOwnerArchitectureChoices } from "#src/features/architecture/inspection.js";
 import { validatePolicyEffectRegistry } from "#src/features/architecture/policies.js";
 import { cacheDigest } from "#src/features/repository/cache.js";

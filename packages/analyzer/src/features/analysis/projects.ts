@@ -1,1 +1,1 @@
-export { discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
+export { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";

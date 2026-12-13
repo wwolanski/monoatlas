@@ -1,25 +1,9 @@
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import { type Input, complete, key, properties, property, string, unwrap, value } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.js";
+import { complete, key, properties, property, string, unwrap, value } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.js";
+import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/xstate/ast.types.js";
+import type { Machine, State } from "#src/features/analysis/infrastructure/eslint/rules/xstate/machine.types.js";
 
-import type { TSESTree } from "@typescript-eslint/utils";
-
-export interface State {
-  source: TSESTree.ObjectExpression;
-  parent: State | null;
-  name: string;
-  id: string | null;
-  path: string[];
-  children: Map<string, State | null>;
-  knownStates: boolean;
-  type: string | null;
-}
-export interface Machine {
-  root: State | null;
-  nodes: State[];
-  ids: Map<string, State[]>;
-  readonly unknownIds: boolean;
-}
 
 export function machineTree(config: Input): Machine {
   const nodes: State[] = [];

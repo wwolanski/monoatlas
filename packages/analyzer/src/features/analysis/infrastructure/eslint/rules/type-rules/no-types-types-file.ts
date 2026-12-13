@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import {
   isInsideTypesDirectory,
   isTypeScriptImplementationFile,

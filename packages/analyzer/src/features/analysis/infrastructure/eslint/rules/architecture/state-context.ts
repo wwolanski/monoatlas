@@ -2,17 +2,13 @@ import path from "node:path";
 
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
-import { type Context, type Node, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Callable, Input, ResolvedState, State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
+import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { resolveStateFile } from "#src/features/analysis/infrastructure/eslint/state-contract-settings.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
 
 import type { TSESLint, TSESTree } from "@typescript-eslint/utils";
-
-type ResolvedState = ReturnType<typeof resolveStateFile>;
-export type State = ResolvedState & {
-  reference: NonNullable<ResolvedState["reference"]>;
-  readonly effectMetadata: NonNullable<ResolvedState["effectMetadata"]>;
-};
 
 // The lazy metadata getter resolves exactly when the file has a reference.
 function hasReference(state: ResolvedState): state is State {
@@ -45,9 +41,6 @@ export function* childNodes(node: Node): Generator<Node> {
     } else if (isNode(value)) yield value;
   }
 }
-
-export type Input = Node | null | undefined;
-export type Callable = TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression;
 
 export function isCallable(node: Input): node is Callable {
   return node?.type === AST_NODE_TYPES.FunctionDeclaration || node?.type === AST_NODE_TYPES.FunctionExpression || node?.type === AST_NODE_TYPES.ArrowFunctionExpression;
