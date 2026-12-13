@@ -14,6 +14,7 @@ tmp/
 *.[lL][oO][gG]
 /docs/
 .web-task-results/
+r.txt
 
 # Keep source ports and adapters in the CodeGraph index.
 !**/application/ports/out/
