@@ -1,7 +1,7 @@
-import { BookOpen, Check, Copy } from "lucide-react";
+import { BookOpen, Check, Copy, FolderGit2, Monitor, Package, Server } from "lucide-react";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 
-import { Row, SearchBox } from "@web/shared/ui/components/controls.js";
+import { Row, SearchBox, Toggle } from "@web/shared/ui/components/controls.js";
 import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js";
 import { GroupDot, RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 
@@ -11,13 +11,28 @@ import { allRules, categories, libraryUrl, matchingRules, readLibraryFilters } f
 
 import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
+const workspaceIcons = {
+  client: { label: "Client", Icon: Monitor },
+  server: { label: "Server", Icon: Server },
+  package: { label: "Packages", Icon: Package },
+  repository: { label: "Repository only", Icon: FolderGit2 },
+} as const;
+
+function Applicability({ workspaces }: { workspaces: readonly (keyof typeof workspaceIcons)[] }): ReactElement {
+  const targets = workspaces.length ? workspaces : ["repository"] as const;
+  return <span className={styles.workspaces}>{targets.map((target) => {
+    const { label, Icon } = workspaceIcons[target];
+    return <span key={target} role="img" aria-label={label} title={label}><Icon aria-hidden="true" /></span>;
+  })}</span>;
+}
+
 export function Library({ nodes, locations }: { locations?: ReadonlyMap<string, ReadonlySet<string>>; nodes: readonly ArchitectureReferenceNode[] }): ReactElement {
   const [filters, setFilters] = useState(() => readLibraryFilters(location.search));
   const [copied, setCopied] = useState({ link: "", message: "" });
   const results = useRef<HTMLElement>(null);
   const found = matchingRules(filters);
   const selected = found.find((rule) => rule.code === filters.code) ?? found[0];
-  const { query, category, kind, severity, packagesOnly, sort } = filters;
+  const { query, category, kind, severity, showWorkspaces, sort } = filters;
   const url = libraryUrl(new URL(location.href), { ...filters, code: selected?.code ?? "" }).href;
 
   const copyStatus = copied.link === url ? copied.message : "";
@@ -87,7 +102,11 @@ export function Library({ nodes, locations }: { locations?: ReadonlyMap<string, 
           <option value="all">All entries</option><option value="rule">Rules</option><option value="project-validation">Project validation</option></select></label>
         <label>Severity <select aria-label="Filter by severity" value={severity} onChange={(event) => filter({ severity: event.target.value })}>
           <option value="all">All levels</option><option value="error">Error</option><option value="warning">Warning</option><option value="info">Info</option></select></label>
-        <label><input type="checkbox" checked={packagesOnly} onChange={(event) => filter({ packagesOnly: event.target.checked })} /> Package rules</label>
+        <label title="Show where each rule can apply, regardless of the current configuration">
+          <Toggle label="Show applicability" checked={showWorkspaces}
+            onChange={(value) => setFilters({ ...filters, showWorkspaces: value })} />
+          Show applicability
+        </label>
         <label>Sort <select aria-label="Sort rules" value={sort} onChange={(event) => filter({ sort: event.target.value })}>
           <option value="code">Rule ID</option><option value="name">Name</option><option value="severity">Severity</option></select></label>
         <button type="button" onClick={() => setFilters(readLibraryFilters(""))}>Reset</button>
@@ -96,6 +115,7 @@ export function Library({ nodes, locations }: { locations?: ReadonlyMap<string, 
         {found.map((rule) => <div role="listitem" key={rule.code}>
           <Row selected={selected?.code === rule.code} onClick={() => select(rule.code)}>
             <span className="rule-reference"><RuleBadge code={rule.code} /><span>{rule.summary}<small>{rule.group}</small></span></span>
+            {showWorkspaces && <Applicability workspaces={rule.possibleWorkspaces} />}
           </Row>
         </div>)}
       </div>

@@ -73,3 +73,24 @@ test("routes rule inspection links into accepted workspace and provider forms", 
   const providerRule = new URL(providerHref, page.url()).searchParams.get("--provider-rule");
   await expect(page.getByRole("textbox", { name: "--provider-rule" })).toHaveValue(providerRule ?? "");
 });
+
+test("shows potential workspaces without filtering or changing selection", async ({ page }) => {
+  await page.goto("/rules?rule=BOUNDARY-039&q=");
+  const toggle = page.getByRole("switch", { name: "Show applicability" });
+  const rows = page.getByRole("list", { name: "Rules catalog" }).getByRole("button");
+  const shared = rows.filter({ hasText: "BOUNDARY-039" });
+  await expect(toggle).not.toBeChecked();
+  const count = await rows.count();
+  await toggle.click();
+  await expect(rows).toHaveCount(count);
+  await expect(shared).toHaveAttribute("aria-pressed", "true");
+  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByRole("img", { name: label })).toBeVisible();
+  const server = rows.filter({ hasText: "SCHEDULE-001" });
+  await expect(server.getByTitle("Server")).toBeVisible();
+  await expect(server.getByTitle("Client")).toHaveCount(0);
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(shared.getByTitle("Packages")).toHaveCount(0);
+  await expect(shared).toHaveAttribute("aria-pressed", "true");
+});
