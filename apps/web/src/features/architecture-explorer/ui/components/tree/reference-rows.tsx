@@ -7,6 +7,7 @@ import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactElement }
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { structureIconName, structureIconTarget } from "@web/shared/ui/architecture/model/structure-icon-registry.js";
 import { owningWorkspace, workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
+import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { StructureIcon } from "@web/shared/ui/components/architecture/structure-icon.js";
 
@@ -80,11 +81,11 @@ const ReferenceRow = memo(function ReferenceRow({ showRules, node, declaredIconK
     },
   };
   const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
-  return <div className={cx(`file-row${selected ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`)} data-file-row data-workspace-kind={workspace?.kind ?? (group || repositorySettings ? "group" : undefined)} data-active-root={workspace && node.path === activeOwnerRoot || undefined} data-outside-owner={outsideOwner || undefined} data-policy-permission={policyPermission} data-policy-presence={policyTarget ? presences.length > 1 ? "mixed" : presences[0] ?? "out-of-scope" : undefined} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
+  return <div className={cx(`file-row${selected ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`)} data-file-row data-tone={workspace && workspacePresentation[workspace.kind].tone} data-workspace-kind={workspace?.kind ?? (group || repositorySettings ? "group" : undefined)} data-active-root={workspace && node.path === activeOwnerRoot || undefined} data-outside-owner={outsideOwner || undefined} data-policy-permission={policyPermission} data-policy-presence={policyTarget ? presences.length > 1 ? "mixed" : presences[0] ?? "out-of-scope" : undefined} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
     {flash && <span key={flash.revision} className={cx(`file-change-highlight is-${flash.kind}`)} data-testid="file-change-highlight" data-change-kind={flash.kind} aria-hidden="true" />}
     {node.children.length > 0 ? <button {...middleMouseHandlers} className={cx("tree-toggle")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className={cx("tree-toggle-placeholder")} />}
     <button {...middleMouseHandlers} className={cx("file-select")} data-testid="file-select" data-tree-path={node.path} aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
-      <StructureIcon className={cx("tree-node-icon")} kind={iconTarget.kind} name={structureIconName(iconTarget, iconOverrides)} />
+      <StructureIcon className={cx("tree-node-icon")} target={iconTarget} name={structureIconName(iconTarget, iconOverrides)} />
       <TreeFileName node={node} exampleColor={example?.identity.color} />
       {ownerLabel && <span className={cx("workspace-type")}>{ownerLabel}</span>}
       {node.kind === "directory" && node.responsibility && <span className={cx("file-responsibility")} title={node.responsibility}>{node.responsibility}</span>}

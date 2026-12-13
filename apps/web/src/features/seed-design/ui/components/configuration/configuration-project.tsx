@@ -3,6 +3,7 @@ import { ArrowLeft, Layers3, FolderTree, Plus, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
+import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
 import { featureNameError } from "@web/features/seed-design/domain/feature-name.js";
@@ -66,7 +67,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       <div><strong>Feature layered</strong><small>React + Vite + TypeScript</small></div>
       <small title="Architecture catalog version">v{catalog.version}</small>
     </div>
-    <section ref={panel} className={repositoryStyles.section} data-owner-kind="react-client" aria-label="Features">
+    <section ref={panel} className={repositoryStyles.section} data-owner-kind="react-client" data-tone={workspacePresentation["react-client"].tone} aria-label="Features">
       {featureDetailOpen ? <>
         <button data-feature-back className={repositoryStyles.back} type="button" disabled={Boolean(nameError)} onClick={showList}><ArrowLeft size={14} />All features</button>
         <div className={repositoryStyles.line}>

@@ -96,7 +96,7 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
     ? structureIconTarget(selected, workspaceOwners?.get(selected.path)?.kind, declaredIconKinds.get(selected.path))
     : undefined;
   const selectedIcon = selectedIconTarget
-    ? <StructureIcon kind={selectedIconTarget.kind} name={structureIconName(selectedIconTarget, overrides)} size={26} />
+    ? <StructureIcon target={selectedIconTarget} name={structureIconName(selectedIconTarget, overrides)} size={26} />
     : undefined;
   const fileTypes = useMemo(() => treeSource.flatMap((node) =>
     node.kind === "file" ? [fileIconKind(node.path)] : []), [treeSource]);

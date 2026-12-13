@@ -252,10 +252,7 @@
 .file-row:not(:hover, :focus-within, .is-selected) .coverage-marker { opacity: 0; }
 
 .file-row[data-workspace-kind] { --owner-color: var(--gray-11); }
-.file-row[data-workspace-kind="react-client"] { --owner-color: var(--indigo-11); }
-.file-row[data-workspace-kind="node-server"] { --owner-color: var(--teal-11); }
-.file-row[data-workspace-kind="package"] { --owner-color: var(--amber-11); }
-.file-row[data-workspace-kind="technical"] { --owner-color: var(--slate-11); }
+.file-row[data-workspace-kind][data-tone] { --owner-color: var(--accent); }
 .tree-node-icon { flex: 0 0 18px; }
 .workspace-type { margin-left: 5px; color: var(--owner-color); font: var(--type-helper); white-space: nowrap; }
 .file-row[data-active-root] .file-name { font-weight: 650; color: var(--owner-color); }

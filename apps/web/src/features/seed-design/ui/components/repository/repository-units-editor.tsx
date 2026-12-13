@@ -2,6 +2,7 @@ import { Button, IconButton, Switch, TextField } from "@radix-ui/themes";
 import { ArrowLeft, ChevronRight, Database, Layers3, Plus, Plug, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 
+import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 import { Entity } from "@web/shared/ui/components/entity.js";
 import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
@@ -71,7 +72,7 @@ export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onS
     <button data-unit-back className={styles.back} type="button" onClick={() => navigate(application.root)}><ArrowLeft size={14} />All {label}s</button>
       <RepositoryUnitDetail key={unit.id} application={application} config={config} unitId={unit.id} onEdit={onEdit} />
   </section>;
-  return <section ref={panel} className={styles.units} data-owner-kind={isServer ? "node-server" : "react-client"} aria-label={isServer ? "Modules" : "Features"}>
+  return <section ref={panel} className={styles.units} data-owner-kind={application.profile.id} data-tone={workspacePresentation[application.profile.id].tone} aria-label={isServer ? "Modules" : "Features"}>
     <h2><Entity kind={isServer ? "module" : "feature"} size={23} />{isServer ? "Modules" : "Features"}
       <HelpButton label={isServer ? "About server modules" : "About client features"} heading={isServer ? "Server modules" : "Client features"}>
         {isServer ? "Each module owns one business area, such as billing. Select a module to configure its boundaries." : "Each feature owns a user-facing part of the application. Add the first feature to open its configuration."}
@@ -108,7 +109,7 @@ export function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pi
     : config.system && unitId === "inventory"
       ? "The inventory example only supports in-memory storage."
       : "This records the choice in your design. File generation depends on the server template.";
-  return <div className={styles.moduleDetail} data-owner-kind={application.profile.id}>
+  return <div className={styles.moduleDetail} data-owner-kind={application.profile.id} data-tone={workspacePresentation[application.profile.id].tone}>
       <div className={styles.line}><h4><Entity kind="decision" size={23} /> {architecture ? "Module decisions" : unitId}</h4>
         <IconButton title={`Remove ${label}`} aria-label={`Remove ${label} ${unitId}`} type="button" variant="ghost" size="1" color="gray" onClick={() => setRemoving(!removing)}><Trash2 size={14} /></IconButton>
       </div>

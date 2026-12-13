@@ -53,10 +53,8 @@
   .scroll [role=tablist] button { padding-inline: 3px; }
 }
 
-.name[data-layer=green] span { color: var(--teal-11); background: var(--teal-3); }
-.name[data-layer=amber] span { color: var(--amber-11); background: var(--amber-3); }
-.name[data-layer=blue] span { color: var(--blue-11); background: var(--blue-3); }
-.name[data-layer=gray] span { color: var(--slate-11); background: var(--slate-3); }
-.diagram[data-layer=green] { filter: hue-rotate(-84deg); }
+.name[data-tone] span { color: var(--accent); background: var(--soft); }
+.name[data-tone] > svg { color: var(--accent); }
+.diagram[data-layer=teal] { filter: hue-rotate(-84deg); }
 .diagram[data-layer=amber] { filter: hue-rotate(148deg); }
 .diagram[data-layer=blue] { filter: hue-rotate(-33deg); }

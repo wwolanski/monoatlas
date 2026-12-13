@@ -5,5 +5,5 @@ import type { ReactElement } from "react";
 
 export function StructureIcon({ node }: { node: Parameters<typeof structureIconTarget>[0] }): ReactElement {
   const target = structureIconTarget(node);
-  return <Artwork name={structureIconName(target)} kind={target.kind} size={19} className="structure-icon" />;
+  return <Artwork name={structureIconName(target)} target={target} size={19} className="structure-icon" />;
 }

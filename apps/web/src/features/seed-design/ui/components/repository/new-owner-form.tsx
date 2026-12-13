@@ -3,7 +3,7 @@ import { Check, FolderTree, Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactElement } from "react";
 
 import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
-import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+import { packageResponsibilities, workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 import { Entity } from "@web/shared/ui/components/entity.js";
 
 import { featureNameError } from "@web/features/seed-design/domain/feature-name.js";
@@ -71,7 +71,7 @@ export function NewOwnerForm({ config, onCreate }: {
   };
   return <form className={styles.form} onSubmit={submit} noValidate>
     <fieldset className={styles.kindList}><legend className={styles.srOnly}>Workspace type</legend>
-      {kinds.map((entry) => <label key={entry} className={styles.kindOption} data-kind={entry}>
+      {kinds.map((entry) => <label key={entry} className={styles.kindOption} data-kind={entry} data-tone={workspacePresentation[entry].tone}>
         <input type="radio" name="owner-kind" aria-label={workspaceKindLabels[entry]} aria-describedby={"purpose-" + entry} value={entry}
           checked={kind === entry} onChange={() => { setKind(entry); setError(null); }} />
         <Entity kind={entry} size={34} />

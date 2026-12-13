@@ -1,5 +1,7 @@
 import { architectureDecisionCatalog, type ArchitectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
-import { ArrowRightLeft, Braces, CalendarClock, CircleCheck, Database, FileCode2, FilePenLine, Filter, FolderTree, GitBranch, Globe, Group, Layers3, Link2, ListFilter, ListTodo, Network, Package, PackageCheck, PanelsTopLeft, Plug, PlugZap, Radio, RefreshCw, Router, Scale, ShoppingCart, Warehouse, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Braces, CalendarClock, CircleCheck, Database, FileCode2, FilePenLine, Filter, FolderTree, GitBranch, Globe, Group, Layers3, Link2, ListFilter, ListTodo, Network, PackageCheck, PanelsTopLeft, Plug, PlugZap, Radio, RefreshCw, Router, Scale, ShoppingCart, Warehouse, Workflow, type LucideIcon } from "lucide-react";
+
+import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 
 interface StructureRoleInfo { label: string; color: string; }
 interface StateGuideEntry { name: string; location: string; layer: "ui" | "application" | "composition" | "infrastructure"; }
@@ -34,7 +36,7 @@ export const semanticIcons: Record<string, LucideIcon> = {
   "git-branch": GitBranch,
   radio: Radio,
   link: Link2,
-  package: Package,
+  package: workspacePresentation.package.icon,
   globe: Globe,
   "calendar-clock": CalendarClock,
   "list-todo": ListTodo,
@@ -47,7 +49,7 @@ export const ROLES: Record<string, StructureRoleInfo> = {
   composition: { label: "Composition", color: "pink" }, state: { label: "State", color: "blue" },
   feature: { label: "Feature", color: "violet" }, features: { label: "Features", color: "violet" },
   shared: { label: "Shared", color: "gray" }, "public-api": { label: "Public API", color: "blue" },
-  package: { label: "Package", color: "amber" }, packages: { label: "Packages", color: "amber" },
+  package: { label: "Package", color: workspacePresentation.package.tone }, packages: { label: "Packages", color: workspacePresentation.package.tone },
   tests: { label: "Tests", color: "green" }, entrypoint: { label: "Entrypoint", color: "blue" },
 };
 export const STATE_GUIDE: readonly StateGuideEntry[] = [

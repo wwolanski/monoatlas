@@ -90,7 +90,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
     return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
   }
   if (pkg && section === "decisions") return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
-  return <div className={styles.editor} data-owner-kind={owner.kind}>
+  return <div className={styles.editor} data-owner-kind={owner.kind} data-tone={workspacePresentation[owner.kind].tone}>
     <header className={styles.ownerHeader}><span className={styles.ownerIcon}><Icon size={20} aria-hidden="true" /></span><div>
       <h2>{workspaceKindLabels[owner.kind]}</h2>
       <code>{owner.root}</code>

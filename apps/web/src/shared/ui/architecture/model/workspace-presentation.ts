@@ -1,16 +1,20 @@
-import { AppWindow, Folder, Package, Server, Wrench } from "lucide-react";
+import { Monitor, Folder, Package, Server, Wrench } from "lucide-react";
 
 import type { PackageCapability, PackageContract } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 
 export const workspacePresentation = {
-  "react-client": { icon: AppWindow, description: "A React application that runs in the browser, organized by feature." },
-  "node-server": { icon: Server, description: "A Node.js application for APIs and background work, organized by module." },
-  package: { icon: Package, description: "Code imported by other workspaces through a public package entry." },
-  technical: { icon: Wrench, description: "An existing tool or service tracked by language and purpose." },
-  unmanaged: { icon: Folder, description: "An existing directory excluded from managed architecture." },
-} satisfies Record<WorkspaceOwner["kind"], { icon: typeof Folder; description: string }>;
+  "react-client": { icon: Monitor, tone: "blue", description: "A React application that runs in the browser, organized by feature." },
+  "node-server": { icon: Server, tone: "teal", description: "A Node.js application for APIs and background work, organized by module." },
+  package: { icon: Package, tone: "amber", description: "Code imported by other workspaces through a public package entry." },
+  technical: { icon: Wrench, tone: "slate", description: "An existing tool or service tracked by language and purpose." },
+  unmanaged: { icon: Folder, tone: "slate", description: "An existing directory excluded from managed architecture." },
+} satisfies Record<WorkspaceOwner["kind"], { icon: typeof Folder; tone: string; description: string }>;
+
+export function workspaceStyle(kind: string): (typeof workspacePresentation)[WorkspaceOwner["kind"]] | undefined {
+  return Object.hasOwn(workspacePresentation, kind) ? workspacePresentation[kind as WorkspaceOwner["kind"]] : undefined;
+}
 
 export const packageEnvironments = { browser: "Browser", node: "Node.js", tooling: "Development tools" } satisfies Record<PackageCapability, string>;
 

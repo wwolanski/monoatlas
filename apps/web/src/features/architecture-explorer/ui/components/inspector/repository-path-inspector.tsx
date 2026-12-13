@@ -70,7 +70,7 @@ export function RepositoryPathInspector({ config, reference, selection: inspecti
   const beginnerWorkspaceKind = isWorkspace && (ownerKind === "react-client" || ownerKind === "node-server" || ownerKind === "package") ? ownerKind : undefined;
   const locationKind = currentEntry?.kind ?? inspection.node?.kind ?? "directory";
   return <LocationInspector title={title} subtitle={metadata ? "Repository configuration" : context} path={path}
-    icon={icon ?? <Icon />} color={ownerKind === "node-server" ? "green" : ownerKind === "package" ? "amber" : ownerKind === "react-client" ? "blue" : "gray"}
+    icon={icon ?? <Icon />} tone={ownerKind ? workspacePresentation[ownerKind].tone : "slate"}
     checkCount={coverage.rules.length} activeTab={activeTab} onTabChange={onTabChange}>
       <Tabs.Content value="overview" className={cx("node-tab-content")}>
         {!metadata && <BeginnerOverview role={guideRole ?? "other"} kind={locationKind}

@@ -1,8 +1,5 @@
 .editor { min-width: 0; color: var(--text); font-size: 12px; line-height: 1.45; --owner-ink: var(--slate-11); --owner-tint: var(--slate-3); }
-.editor[data-owner-kind="node-server"] { --owner-ink: var(--teal-11); --owner-tint: var(--teal-3); }
-.editor[data-owner-kind="package"] { --owner-ink: var(--amber-11); --owner-tint: var(--amber-3); }
-.editor[data-owner-kind="react-client"] { --owner-ink: var(--indigo-11); --owner-tint: var(--indigo-3); }
-.section[data-owner-kind="react-client"] { --owner-ink: var(--indigo-11); --owner-tint: var(--indigo-3); }
+.editor[data-tone], .section[data-tone], .units[data-tone], .moduleDetail[data-tone] { --owner-ink: var(--accent); --owner-tint: var(--soft); }
 .ownerHeader { display: flex; align-items: center; gap: 10px; padding: 12px 0 16px; }
 .ownerHeader > div { min-width: 0; }
 .ownerHeader h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; letter-spacing: -.3px; }
@@ -92,12 +89,12 @@
 .moduleDetail h4 { margin: 0; overflow-wrap: anywhere; }
 
 .packageEntries { padding: 12px; display: grid; gap: 8px; border: 1px solid var(--amber-5); border-radius: 9px; background: var(--amber-2); }
-.packageEntries svg { color: var(--amber-11); }
+.packageEntries svg { color: var(--owner-ink); }
 .packageEntries dl { display: grid; gap: 5px; margin: 0; padding-top: 8px; border-top: 1px solid var(--amber-5); }
 .packageEntries dl div { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 7px; }
 .packageEntries dt { color: var(--muted); }
 .packageEntries dd { margin: 0; overflow-wrap: anywhere; }
-.units { --owner-ink: var(--teal-11); --owner-tint: var(--teal-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; border-top: 1px solid var(--border); }
+.units { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; border-top: 1px solid var(--border); }
 .units > h2:first-child { margin-bottom: 0; }
 .units > p { margin: 0; }
 .units > button { justify-self: start; }

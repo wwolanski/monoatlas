@@ -62,7 +62,7 @@ export function StructureIconPicker({ selectedTarget = defaultFolderTarget, file
           : <FieldSelect label="Folder type" value={target.folder} options={folderIconKinds}
             onValueChange={(folder) => setTarget({ kind: "folder", folder })} />}
         <Button type="button" size="2" variant="soft" color="gray" disabled={activeIcon === defaultIcon} onClick={() => onChange(target, defaultIcon)}>
-          <StructureIcon kind={target.kind} name={defaultIcon} size={16} /> Reset to default
+          <StructureIcon target={target} name={defaultIcon} size={16} /> Reset to default
         </Button>
       </div>
       <TextField.Root type="search" aria-label="Search icons" placeholder="Search icons…" value={query} onChange={(event) => setQuery(event.target.value)}>
@@ -72,7 +72,7 @@ export function StructureIconPicker({ selectedTarget = defaultFolderTarget, file
         ? <div className={styles.grid} role="group" aria-label="Available icons">
           {matches.map((name) => <Button key={name} type="button" variant={activeIcon === name ? "soft" : "ghost"} color={activeIcon === name ? "iris" : "gray"}
             className={styles.option} aria-pressed={activeIcon === name} onClick={() => onChange(target, name)}>
-            <StructureIcon kind={target.kind} name={name} size={22} /> <span>{name.replaceAll("-", " ")}</span>
+            <StructureIcon target={target} name={name} size={22} /> <span>{name.replaceAll("-", " ")}</span>
           </Button>)}
         </div>
         : <p className={styles.empty} role="status">No matching icons.</p>}

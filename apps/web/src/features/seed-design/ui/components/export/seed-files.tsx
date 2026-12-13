@@ -42,12 +42,13 @@ export function SeedFiles({ project, activeRoot, initialPath }: { project: Repos
     </div>
     {selected ? <div className={styles.browser}>
       <div ref={root} role="radiogroup" aria-label="Generated files" className={styles.files}>{files.map(({ path, contentKind }) => {
+        const target = structureIconTarget({ kind: "file", path, role: "file" });
         const lastSlash = path.lastIndexOf("/");
         const contentKindClass = contentKind === "base" ? styles.fileKindBase
           : contentKind === "starter" ? styles.fileKindStarter : styles.fileKindExample;
         return <label key={path} title={path} className={styles.file}>
           <input type="radio" name="seed-preview-file" aria-label={path} checked={selected.path === path} onChange={() => setSelection(path)} />
-          <StructureIcon kind="file" size={17} name={structureIconName(structureIconTarget({ kind: "file", path, role: "file" }))} /><span><strong>{path.slice(lastSlash + 1)}</strong><small>{lastSlash < 0 ? "." : path.slice(0, lastSlash)}</small></span>
+          <StructureIcon target={target} size={17} name={structureIconName(target)} /><span><strong>{path.slice(lastSlash + 1)}</strong><small>{lastSlash < 0 ? "." : path.slice(0, lastSlash)}</small></span>
           {contentKind && contentKind !== "structural" && <span className={`${styles.fileKindBadge} ${contentKindClass}`} data-testid="seed-file-kind" data-content-kind={contentKind} aria-label={`${contentKind} file`}>{contentKind}</span>}
         </label>;
       })}</div>
