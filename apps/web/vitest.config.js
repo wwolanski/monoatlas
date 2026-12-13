@@ -17,7 +17,6 @@ export default defineProject({
   },
   test: {
     name: "web",
-    maxWorkers: 1,
     environment: "jsdom",
     include: ["tests/**/*.{unit,integration}.test.{ts,tsx}"],
     exclude: ["tests/e2e/**"],

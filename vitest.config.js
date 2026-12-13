@@ -12,8 +12,8 @@ export default defineConfig({
       reporters: ["default", "json"],
       outputFile: { json: process.env.MONOATLAS_VITEST_JSON_REPORT },
     } : {}),
-    // CLI integration fixtures start their own analyzers and TypeScript workers.
-    maxWorkers: 1,
+    // Leave CPU and memory for analyzers and TypeScript workers started by CLI fixtures.
+    maxWorkers: 6,
     projects: [
       { extends: true, test: { name: "packages", environment: "node",
         include: ["packages/*/tests/**/*.{unit,integration}.test.js",

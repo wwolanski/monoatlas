@@ -4,7 +4,7 @@ const baseURL = "http://127.0.0.1:5578";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  workers: 1,
+  workers: 3,
   forbidOnly: true,
   reporter: process.env.MONOATLAS_PLAYWRIGHT_JSON_REPORT
     ? [["list"], ["json", { outputFile: process.env.MONOATLAS_PLAYWRIGHT_JSON_REPORT }]] : "list",
