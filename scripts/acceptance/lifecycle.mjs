@@ -333,6 +333,7 @@ function checkSelfArchitectureExtension() {
     ],
     unmanaged: [{ id: "web", workspaceId: "web", root: "apps/web", reason: "The fixture only exercises analyzer source." }],
   });
+  for (const pkg of Object.values(config.packages)) pkg.policy.sourceLint = true;
   for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = false;
   config.tooling.tools.typecheck.projects = [];
   config.tooling.typescript.projects = ["packages/analyzer/tsconfig.json"];
@@ -440,7 +441,7 @@ try {
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".monoatlas/config.yaml")));
   const authoredConfig = JSON.parse(fs.readFileSync(path.join(temporaryRoot, ".monoatlas/config.yaml"), "utf8"));
-  assert.equal(authoredConfig.architectureVersion, 2, "installed seed must persist owner architecture v2");
+  assert.equal(authoredConfig.architectureVersion, 3, "installed seed must persist owner architecture v3");
   assert.ok(authoredConfig.applications.client.architecture.features.orders,
     "canonical client architecture must declare its features in the features map");
   assert.equal(Object.hasOwn(authoredConfig.applications.client, "units"), false,

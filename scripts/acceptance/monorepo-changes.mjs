@@ -77,6 +77,7 @@ function writeJson(root, relative, value) {
 }
 
 function writeCanonicalConfig(root, config, architecture) {
+  for (const { policy } of Object.values(config.packages)) policy.sourceLint ??= policy.enabled;
   const authored = architecture.authorRepositoryConfiguration(config);
   assert.deepEqual(architecture.readRepositoryConfiguration(authored), config,
     "canonical fixture configuration must preserve its private profile projection on read");
@@ -228,6 +229,7 @@ function verifyInstalledChangeRequestTypes() {
 async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   const root = path.join(scratch, "clean-extraction-repository");
   fs.mkdirSync(root, { recursive: true });
+  write(root, ".gitignore", "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
   const renderedDomain = architecture.renderPackageBlueprint({ name: "@example/domain", blueprint: "pure",
     distribution: "publishable", examples: false });
   const config = repositoryModelConfig({
@@ -395,7 +397,7 @@ async function verifyScopedStateLifecycle(api, root, parseYaml, architecture) {
   assert.equal(plan.scope.application, "storefront");
   assert.equal(plan.targetContract.catalogVersion, 1);
   assert.equal(Object.hasOwn(plan.targetContract, "configVersion"), false);
-  assert.equal(plan.targetContract.architectureVersion, 2);
+  assert.equal(plan.targetContract.architectureVersion, 3);
   assert.equal(plan.targetContract.applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
   assert.equal(Object.hasOwn(plan.targetContract.applications.storefront, "units"), false,
     "canonical target applications omit the private top-level units projection");
@@ -455,7 +457,7 @@ async function verifyScopedStateLifecycle(api, root, parseYaml, architecture) {
   assert.equal(applied.ok, true);
   assert.equal(applied.status, "requires-work");
   const configAfter = parseYaml(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
-  assert.equal(configAfter.architectureVersion, 2);
+  assert.equal(configAfter.architectureVersion, 3);
   assert.equal(configAfter.catalogVersion, 1);
   assert.equal(Object.hasOwn(configAfter, "configVersion"), false);
   assert.equal(configAfter.applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
@@ -515,7 +517,7 @@ async function verifyApplicationStateLifecycle(api, root, parseYaml) {
   assert.deepEqual(plan.change, change);
   assert.equal(Object.hasOwn(plan.change, "feature"), false, "the request must target the application-wide catalog owner");
   assert.equal(plan.scope.application, "storefront");
-  assert.equal(plan.targetContract.architectureVersion, 2);
+  assert.equal(plan.targetContract.architectureVersion, 3);
   assert.equal(Object.hasOwn(plan.targetContract.applications.storefront, "units"), false,
     "canonical target applications omit the private top-level units projection");
   const expectedStorefront = structuredClone(before.applications.storefront);
@@ -603,7 +605,7 @@ async function main() {
   assert.equal(featureApplied.status, "requires-work");
   const featureConfigAfter = parseYaml(fs.readFileSync(path.join(featureRoot, ".monoatlas/config.yaml"), "utf8"));
   const storefrontManifestAfter = JSON.parse(fs.readFileSync(path.join(featureRoot, "apps/storefront/package.json"), "utf8"));
-  assert.equal(featureConfigAfter.architectureVersion, 2);
+  assert.equal(featureConfigAfter.architectureVersion, 3);
   assert.equal(Object.hasOwn(featureConfigAfter.applications.storefront, "units"), false,
     "canonical client application config must omit its private unit projection");
   assert.equal(featureConfigAfter.applications.storefront.architecture.features.billing.decisions["ui-state-engine"], "zustand");

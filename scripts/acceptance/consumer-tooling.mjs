@@ -72,6 +72,13 @@ function lint(cli, expectedStatus, args = []) {
   return result;
 }
 
+function assertImportProject(result, file, project) {
+  const observations = result.execution.records.filter(({ ruleId, scope, status }) =>
+    ruleId === "IMPORT-001" && status === "completed" && scope.coverage === "observed" && scope.paths.includes(file));
+  assert.deepEqual(observations.map(({ executor }) => executor.project), [project],
+    `IMPORT-001 must observe ${file} only through the selected source project`);
+}
+
 function diagnosticsAt(result, file, ruleId) {
   return result.diagnostics.filter(({ location, ruleId: actual }) => location?.file === file && actual === ruleId);
 }
@@ -216,6 +223,7 @@ try {
   });
   saveConfig((config) => { config.tooling.typescript.projects = ["client/tsconfig.accept-allow-ts-extensions.json"]; });
   const allowedResult = lint(cli, 1);
+  assertImportProject(allowedResult, allowedTs, "client/tsconfig.accept-allow-ts-extensions.json");
   assert.deepEqual(diagnosticsAt(allowedResult, allowedTs, "IMPORT-001"), [],
     "the selected program allows a relative .mts import");
   assert.deepEqual(diagnosticsAt(allowedResult, emittedMjs, "IMPORT-001"), [],
@@ -229,6 +237,7 @@ try {
   });
   saveConfig((config) => { config.tooling.typescript.projects = ["client/tsconfig.accept-emitted-extensions.json"]; });
   const emittedOnlyResult = lint(cli, 1);
+  assertImportProject(emittedOnlyResult, allowedTs, "client/tsconfig.accept-emitted-extensions.json");
   assert.equal(diagnosticsAt(emittedOnlyResult, allowedTs, "IMPORT-001").length, 1,
     "the .mts suffix is rejected when the selected program does not enable allowImportingTsExtensions");
   assert.deepEqual(diagnosticsAt(emittedOnlyResult, emittedMjs, "IMPORT-001"), []);
@@ -253,8 +262,9 @@ try {
       name: "@example/contracts",
       capabilities: ["browser", "node"],
       architecture: {
-        extensions: { "package-policy": true, "public-imports": true, "type-locality": false },
+        extensions: { "package-policy": true, "source-lint": true, "public-imports": true, "type-locality": false },
         decisions: {
+          facade: null, "public-products": null, portable: null,
           layout: "flat",
           layers: { domain: "src/domain", application: "src/application", infrastructure: "src/infrastructure",
             ui: "src/ui", composition: "src/composition" },

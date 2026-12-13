@@ -101,10 +101,12 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
     architecture: {
       extensions: {
         "package-policy": renderedPackage.policy.enabled,
+        "source-lint": renderedPackage.policy.sourceLint ?? renderedPackage.policy.enabled,
         "public-imports": renderedPackage.policy.enforcePublicImports,
         "type-locality": renderedPackage.policy.typeLocality,
       },
       decisions: {
+        facade: null, "public-products": null, portable: null,
         layout: renderedPackage.policy.layout,
         layers: renderedPackage.policy.layers,
         "source-entrypoints": renderedPackage.policy.sourceEntrypoints,

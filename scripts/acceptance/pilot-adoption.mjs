@@ -383,16 +383,11 @@ export function isOrder(value: unknown): value is Order {
     analysis: backendInspection.analysis,
   };
 
-  const adoptedDraft = structuredClone(proposalResult.value.proposal);
-  adoptedDraft.applications[applicationId].architecture.features.orders.extensions["backend-integration"] = true;
-  adoptedDraft.applications[applicationId].architecture.features.orders.decisions["api-operations"] = "read-write";
-  adoptedDraft.applications[applicationId].architecture.features.orders.decisions["api-contracts"] = "dto";
-  adoptedDraft.applications[applicationId].architecture.decisions["http-client"] = "feature";
-  const adoptedConfig = configApi.materializeRepositoryConfig(adoptedDraft, { featureNames: ["orders"] });
-  assert.equal(adoptedConfig.applications[applicationId].architecture.features.orders.extensions["backend-integration"], true,
-    "adopting the proposal must enable orders backend integration as an explicit feature choice");
-  assert.equal(adoptedConfig.applications[applicationId].architecture.decisions["http-client"], "feature",
-    "adopting the proposal must choose feature-owned HTTP transport for its feature-specific endpoint");
+  const adoptedConfig = structuredClone(proposalResult.value.proposal);
+  adoptedConfig.applications[applicationId].architecture.features.orders.extensions["backend-integration"] = true;
+  adoptedConfig.applications[applicationId].architecture.features.orders.decisions["api-operations"] = "read-write";
+  adoptedConfig.applications[applicationId].architecture.features.orders.decisions["api-contracts"] = "dto";
+  adoptedConfig.applications[applicationId].architecture.decisions["http-client"] = "feature";
   write(root, "src/features/orders/infrastructure/api/shipping-api.js", `export function createShippingLoader(getJson) {
   return async function loadShipping(url) {
     const { shipping } = await getJson(url);
@@ -402,6 +397,9 @@ export function isOrder(value: unknown): value is Order {
 `);
   const adoptedText = `${JSON.stringify(adoptedConfig, null, 2)}\n`;
   fs.writeFileSync(configPath, adoptedText);
+  const adoptedArchitecture = configApi.readRepositoryConfig(root).parsed.applications[applicationId].architecture;
+  assert.equal(adoptedArchitecture.features.orders.extensions["backend-integration"], true);
+  assert.equal(adoptedArchitecture.decisions["http-client"], "feature");
   configApi.loadConfig(root);
   const adoptedCheck = checkCommand(cli, root);
   assertNoCommandErrors(adoptedCheck, "adopted proposal check");

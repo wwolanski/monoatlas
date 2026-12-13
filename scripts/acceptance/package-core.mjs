@@ -118,11 +118,13 @@ function configurePackage(config, relativePath, entry) {
     architecture: {
       extensions: {
         "package-policy": entry.enabled,
+        "source-lint": entry.sourceLint ?? entry.enabled,
         "public-imports": entry.enforcePublicImports,
         "type-locality": entry.typeLocality,
         "ports-and-adapters": entry.portsAndAdapters,
       },
       decisions: {
+        facade: null, "public-products": null, portable: null,
         layout: entry.layout,
         layers: entry.layers,
         "ports-and-adapters-layout": entry.portsAndAdaptersLayout,
@@ -416,7 +418,7 @@ export function nextAction(event) {
     const owner = config.packages.layered.architecture;
     owner.decisions.layers = Object.fromEntries(Object.keys(owner.decisions.layers).map((role) => [role, `src/features/{feature}/${role}`]));
     const choice = (layout) => ({ extensions: { "ports-and-adapters": Boolean(layout) },
-      decisions: { "ports-and-adapters-layout": layout } });
+      decisions: { "ports-and-adapters-layout": layout, portable: null } });
     owner.features = { orders: choice("directional"), payments: choice("flat"), pricing: choice(null) };
   });
   const featureResult = portsLint(1);
@@ -468,8 +470,9 @@ export function nextAction(event) {
   const applicationIo = `${packagePaths.layered}/src/use/network.mjs`;
   write(applicationIo, 'export async function load(url) { return await fetch(url); }\n');
   const coreViolations = lint(1);
-  assert.deepEqual(diagnosticsFor(coreViolations, domainMachine), [],
-    "a layered package domain may compute state transitions with XState");
+  // Core dependency checks permit pure transitions. Using XState still requires
+  // a separate owner decision to select the workflow engine.
+  assertOneRule(coreViolations, domainMachine, "BOUNDARY-024");
   for (const ruleId of ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]) {
     assert.equal(executionFor(coreViolations, domainMachine, ruleId).scope.coverage, "observed");
   }

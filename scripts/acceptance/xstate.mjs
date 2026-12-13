@@ -46,6 +46,9 @@ function materialize(project, directory, installedModules) {
     else if (entry.kind === "file") write(directory, entry.path, entry.content);
   }
   fs.symlinkSync(installedModules, path.join(directory, "node_modules"), "junction");
+  // npm may place the exact version from the seed below the client workspace.
+  const clientModules = path.join(installer, "client/node_modules");
+  if (fs.existsSync(clientModules)) fs.symlinkSync(clientModules, path.join(directory, "client/node_modules"), "junction");
   run("git", ["init", "--quiet"], directory);
 }
 
@@ -108,9 +111,11 @@ try {
   write(installer, "design.json", JSON.stringify(createSeedDesign(designOptions), null, 2));
   run(process.execPath, [localCli, "seed", "--design", "design.json", "--format", "json"], installer);
 
+  // Resolve the React binding peer against the exact runtime chosen by the generated client.
+  const runtime = JSON.parse(fs.readFileSync(path.join(installer, "client/package.json"), "utf8")).dependencies.xstate;
   const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs, `xstate@${runtime}`], installer);
   const installedModules = path.join(installer, "node_modules");
   const installedCli = path.join(installedModules, "@monoatlas/cli/bin/matlas.js");
   const installerRequire = createRequire(path.join(installer, "package.json"));

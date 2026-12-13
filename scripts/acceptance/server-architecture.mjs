@@ -206,6 +206,7 @@ try {
     export { chargeOrder } from "./application/charge-order.ts";
     export function runBilling(): string { return "ok"; }
   `);
+  write(`${payments}/index.ts`, `export interface PaymentRequest { orderId: string }\n`);
   const paymentPort = write(`${payments}/application/ports/out/payment-port.ts`, `export interface PaymentPort { charge(orderId: string): Promise<void> }\n`);
   const paymentAdapter = write(`${payments}/infrastructure/adapters/out/payment-adapter.ts`, `
     import type { PaymentPort } from "../../../application/ports/out/payment-port.ts";

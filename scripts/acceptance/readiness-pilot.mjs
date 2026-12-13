@@ -94,10 +94,9 @@ function assertClean(result, phase) {
   assert.deepEqual(result.diagnostics, [], `${phase} diagnostics:\n${JSON.stringify(result.diagnostics, null, 2)}`);
 }
 
-function removeOptionalCommentOnlyStarters(design) {
+function removeOptionalCommentOnlyStarters(design, featureNames = Object.keys(design.architecture.features)) {
   const sourceRoot = design.paths.source;
   const clientRoot = design.applications.client.root;
-  const featureNames = Object.keys(design.architecture.features);
   // This pilot completes the generated consumer, so discard only these optional stubs after proving they contain comments alone.
   const placeholders = [
     `${clientRoot}/src/app/providers/dependencies.ts`,
@@ -153,7 +152,7 @@ try {
   const toolingRequire = createRequire(path.join(tooling, "package.json"));
   installedCli = path.join(tooling, "node_modules/@monoatlas/cli/bin/matlas.js");
   const architectureEntry = toolingRequire.resolve("@monoatlas/analyzer/architecture");
-  const { createSeedDesign } = await import(pathToFileURL(architectureEntry).href);
+  const { authorRepositoryConfiguration, createSeedDesign, readRepositoryConfiguration } = await import(pathToFileURL(architectureEntry).href);
   assert.ok(fs.existsSync(installedCli), "the pilot must seed through its separately installed CLI");
 
   run("git", ["init", "--quiet"], consumer);
@@ -243,7 +242,7 @@ try {
   write(consumer, clientManifestPath, `${JSON.stringify(clientManifest, null, 2)}\n`);
 
   const configPath = ".monoatlas/config.yaml";
-  const config = JSON.parse(fs.readFileSync(path.join(consumer, configPath), "utf8"));
+  const config = readRepositoryConfiguration(JSON.parse(fs.readFileSync(path.join(consumer, configPath), "utf8")));
   config.tooling.paths.packages = "packages";
   const packageId = path.posix.basename(packageRoot);
   config.workspaces[packageId] = { root: packageRoot, manifest: `${packageRoot}/package.json` };
@@ -253,6 +252,7 @@ try {
     capabilities: ["browser", "node"],
     policy: {
         enabled: true,
+        sourceLint: true,
         layout: "layered",
         layers: {
           domain: "src/domain",
@@ -274,7 +274,7 @@ try {
     management: "unmanaged",
     reason: "Readiness pilot dependency for workspace graph and type declarations; this package fixture does not define package-owned tests.",
   });
-  write(consumer, configPath, `${JSON.stringify(config, null, 2)}\n`);
+  write(consumer, configPath, `${JSON.stringify(authorRepositoryConfiguration(config), null, 2)}\n`);
 
   const mainPath = `${sourceRoot}/app/main.ts`;
   let main = fs.readFileSync(path.join(consumer, mainPath), "utf8");
@@ -372,7 +372,7 @@ try {
   const addApply = command(["apply", addFeaturePlanPath]);
   assert.equal(addApply.ok, true);
   assert.ok(fs.existsSync(path.join(consumer, "client/src/features/reports")));
-  const removedReportsPlaceholders = removeOptionalCommentOnlyStarters({ ...design, featureNames: ["reports"] });
+  const removedReportsPlaceholders = removeOptionalCommentOnlyStarters(design, ["reports"]);
   const reportsEntry = `${sourceRoot}/features/reports/index.ts`;
   const reportsView = `${sourceRoot}/features/reports/ui/components/reports.tsx`;
   const reportsScaffold = fs.readFileSync(path.join(consumer, reportsEntry), "utf8");
@@ -415,7 +415,7 @@ try {
     "the finding must include concrete repair guidance");
   fs.rmSync(path.join(consumer, forbiddenPath));
   const repairedCheck = analyze(["check"]);
-  assertClean(repairedCheck, "check after repairing BOUNDARY-014");
+  assertClean(repairedCheck, "check after repairing BOUNDARY-011");
   const semanticInspection = command(["inspect", semanticReviewPath]);
   const inspectionPayload = semanticInspection.inspection ?? semanticInspection;
   assert.equal(inspectionPayload.apiVersion, "monoatlas.repository-path-inspection/v1");
@@ -427,10 +427,12 @@ try {
     "path inspection must expose the domain review entry");
   const reviewCoverage = inspectionPayload.coverage;
   assert.equal(reviewCoverage?.analysis?.status, "not-run");
-  assert.ok(reviewCoverage.rules.length > 0, "inspection must report applicable control coverage");
-  assert.ok(reviewCoverage.rules.every(({ status, executors }) =>
-    status === "not-run" && executors.every(({ status: executorStatus }) => executorStatus === "not-run")),
-  "inspection must report control and executor coverage as not-run");
+  const applicableRules = reviewCoverage.rules.filter(({ status }) => status !== "out-of-scope");
+  assert.ok(applicableRules.length > 0, "inspection must report applicable control coverage");
+  assert.ok(applicableRules.every(({ status }) => status === "not-run"),
+    "inspection must report applicable controls as not-run");
+  assert.ok(reviewCoverage.rules.every(({ executors }) => executors.every(({ status }) => status === "not-run")),
+    "inspection must leave all executors unrun");
   const semanticCheck = repairedCheck.diagnostics.filter(({ location }) => location?.file === semanticReviewPath);
   assert.deepEqual(semanticCheck, [], "the explicit time/random/environment example is review-only in this pilot");
   report.findings.push({
@@ -448,7 +450,8 @@ try {
       reviewEntries: inspectionPayload.context.reviews,
       coverageAnalysisStatus: reviewCoverage.analysis.status,
       controlCoverageStatus: "not-run",
-      controlCoverageRuleCount: reviewCoverage.rules.length,
+      controlCoverageRuleCount: applicableRules.length,
+      outOfScopeRuleCount: reviewCoverage.rules.length - applicableRules.length,
     },
   });
 

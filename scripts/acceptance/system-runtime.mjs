@@ -264,7 +264,7 @@ async function createFixture(name, designOptions, installed) {
   assert.deepEqual([...manifest.workspaces].sort(), ["apps/*", "packages/*"]);
   assert.equal(fs.existsSync(path.join(root, "node_modules")), false, "seed must not install dependencies");
   const model = architecture.readRepositoryConfiguration(project.config);
-  assert.equal(project.config.architectureVersion, 2, "system seed config must use canonical owner architecture v2");
+  assert.equal(project.config.architectureVersion, 3, "system seed config must use canonical owner architecture v3");
   assert.ok(project.config.applications.api.architecture.modules.notes,
     "canonical system server config must declare units in the modules map");
   assert.ok(project.config.applications.client.architecture.features.notes,
@@ -436,7 +436,11 @@ function verifyOpenApiExport(fixture) {
 }
 
 function cliAnalysis(installed, fixture, args = ["check"], acceptedStatuses = [0, 1], env = {}) {
-  const command = run(process.execPath, [installed.cli, ...args, "--format", "json", "--full"], fixture.root, { acceptedStatuses, env });
+  // Keep the installed analyzer's cache outside the consumer covered by read-only snapshots.
+  const cache = path.join(scratch, "analysis-cache", path.basename(fixture.root));
+  const command = run(process.execPath, [installed.cli, ...args, "--format", "json", "--full"], fixture.root, {
+    acceptedStatuses, env: { ...env, MONOATLAS_ANALYSIS_CACHE: cache },
+  });
   return parseCommandJson(command, `installed CLI ${args.join(" ")}`);
 }
 

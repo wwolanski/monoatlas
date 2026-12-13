@@ -344,7 +344,7 @@ try {
   const seedConfig = configForSeed(api);
   const design = api.createRepositoryDesign(seedConfig);
   assert.equal(design.apiVersion, "monoatlas.repository-design/v2");
-  assert.equal(design.config.architectureVersion, 2);
+  assert.equal(design.config.architectureVersion, 3);
   const declaredGraphs = api.getRepositoryDesignGraphs(design.config);
   assert.equal(declaredGraphs.imports.status, "not-run");
   assert.equal(declaredGraphs.execution.status, "not-run");

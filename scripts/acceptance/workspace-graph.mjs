@@ -179,6 +179,25 @@ function cliCommand(cli, root, cwd, args, environment = {}) {
   return { ...runResult, json };
 }
 
+// A single owner can have separate JavaScript and project-specific TypeScript
+// invocations. Only completed command records attest their input files.
+function observedLintScope(report, manager, owner, requiredPaths) {
+  const records = report.execution.records.filter(({ executor, owner: current }) =>
+    executor.provider === "eslint" && executor.integration === "command" && executor.rule === "eslint" &&
+    Object.entries(owner).every(([key, value]) => current?.[key] === value));
+  const label = `${manager.id} ESLint for ${JSON.stringify(owner)}`;
+  assert.ok(records.length, `${label} must report its owner`);
+  for (const record of records) {
+    assert.equal(record.status, "completed", `${label} must complete: ${JSON.stringify(record)}`);
+    assert.equal(record.scope.coverage, "observed", `${label} must observe its files: ${JSON.stringify(record)}`);
+  }
+  const paths = new Set(records.flatMap(({ scope }) => scope.paths));
+  for (const file of requiredPaths) {
+    assert.ok(paths.has(file), `${label} must cover ${file}: ${JSON.stringify([...paths])}`);
+  }
+  return { status: records[0].status, coverage: records[0].scope.coverage, paths: [...paths].sort() };
+}
+
 function assertV2(result, enabledTools = new Set()) {
   assert.equal(result.apiVersion, "monoatlas.analysis/v2");
   assert.ok(["observed", "partial", "error", "unknown"].includes(result.status), `Unexpected analysis status: ${result.status}`);
@@ -549,23 +568,15 @@ export default {
     const lint = cliCommand(cli, root, root, ["lint", "--eslint-only"]).json;
     assertV2(lint, new Set(["eslint"]));
     assert.deepEqual(snapshot(root), beforeLint, `${manager.id} lint must not mutate source, config, lockfile, or emit artifacts`);
-    const eslintRecords = lint.execution.records.filter((record) => record.executor?.provider === "eslint");
-    const serverLint = eslintRecords.find((record) => record.owner?.kind === "application" && record.owner?.applicationId === "api");
-    assert.ok(serverLint, `${manager.id} ESLint must report the server owner: ${JSON.stringify(eslintRecords)}`);
-    assert.equal(serverLint.status, "completed", `${manager.id} server ESLint scope must execute successfully: ${JSON.stringify(serverLint)}`);
-    assert.ok(serverLint.scope.paths.includes(serverSource),
-      `${manager.id} server ESLint must cover its JavaScript source path: ${JSON.stringify(serverLint.scope)}`);
-    const clientLint = eslintRecords.find((record) => record.owner?.kind === "application" && record.owner?.applicationId === "client");
-    assert.ok(clientLint, `${manager.id} ESLint must report the client owner: ${JSON.stringify(eslintRecords)}`);
-    assert.equal(clientLint.status, "completed", `${manager.id} historical static no-op must allow client ESLint: ${JSON.stringify(clientLint)}`);
+    const serverLint = observedLintScope(lint, manager, { kind: "application", applicationId: "api" },
+      [serverSource, "services/api/src/index.ts"]);
+    const clientOwner = { kind: "application", applicationId: "client" };
+    observedLintScope(lint, manager, clientOwner, [clientSource]);
     for (const packageId of ["contracts", "pure"]) {
-      const packageLint = eslintRecords.find((record) => record.owner?.kind === "package" && record.owner?.packageId === packageId);
-      assert.ok(packageLint, `${manager.id} ESLint must report package scope ${packageId}: ${JSON.stringify(eslintRecords)}`);
-      assert.equal(packageLint.status, "completed",
-        `${manager.id} historical static no-op must allow package ESLint ${packageId}: ${JSON.stringify(packageLint)}`);
+      observedLintScope(lint, manager, { kind: "package", packageId },
+        [`packages/${packageId}/src/index.js`, `packages/${packageId}/src/index.ts`]);
     }
-    assert.ok(eslintRecords.some((record) => record.owner?.kind === "repository" && record.status === "completed"),
-      `${manager.id} ESLint must record the root scope: ${JSON.stringify(eslintRecords)}`);
+    observedLintScope(lint, manager, { kind: "repository" }, []);
     assert.ok(!lint.errors.some(({ stage, message = "" }) => stage === "eslint" && /Cannot find (?:package|module)|ERR_MODULE_NOT_FOUND|resolve.*eslint/i.test(message)),
       `${manager.id} installed analyzer must resolve its transitive ESLint modules: ${JSON.stringify(lint.errors)}`);
 
@@ -611,12 +622,7 @@ export default {
     assert.deepEqual(snapshot(root), beforeClientExtension,
       `${manager.id} client-scoped custom extension lint must not mutate consumer files`);
     assert.ok(clientExtension.scope.selectedWorkspaceIds.includes("client"));
-    const clientExtensionRecord = clientExtension.execution.records.find((record) =>
-      record.executor?.provider === "eslint" && record.owner?.applicationId === "client");
-    assert.ok(clientExtensionRecord, `${manager.id} selected React client must have ESLint evidence`);
-    assert.equal(clientExtensionRecord.status, "completed");
-    assert.equal(clientExtensionRecord.scope.coverage, "observed");
-    assert.ok(clientExtensionRecord.scope.paths.includes("apps/client/src/features/orders/domain/order.ts"));
+    const clientExtensionScope = observedLintScope(clientExtension, manager, clientOwner, [clientSource]);
     assert.match(fs.readFileSync(extensionMarker, "utf8"), /\/apps\/client\//,
       `${manager.id} custom extension rule must run in the selected client owner`);
 
@@ -628,12 +634,8 @@ export default {
     assert.deepEqual(snapshot(root), beforePackageExtension,
       `${manager.id} package-scoped custom extension lint must not mutate consumer files`);
     assert.ok(packageExtension.scope.selectedWorkspaceIds.includes("contracts"));
-    const packageExtensionRecord = packageExtension.execution.records.find((record) =>
-      record.executor?.provider === "eslint" && record.owner?.packageId === "contracts");
-    assert.ok(packageExtensionRecord, `${manager.id} selected contracts package must have ESLint evidence`);
-    assert.equal(packageExtensionRecord.status, "completed");
-    assert.equal(packageExtensionRecord.scope.coverage, "observed");
-    assert.ok(packageExtensionRecord.scope.paths.includes("packages/contracts/src/index.js"));
+    const packageExtensionScope = observedLintScope(packageExtension, manager, { kind: "package", packageId: "contracts" },
+      ["packages/contracts/src/index.js", "packages/contracts/src/index.ts"]);
     assert.match(fs.readFileSync(extensionMarker, "utf8"), /\/packages\/contracts\//,
       `${manager.id} custom extension rule must run in the selected contracts package owner`);
     fs.rmSync(extensionMarker, { force: true });
@@ -654,13 +656,13 @@ export default {
       typecheckOwner: contractTypecheck.owner,
       typecheckCompleted: true,
       typecheckReadOnly: true,
-      eslintServerScope: serverLint.scope.paths,
+      eslintServerScope: serverLint.paths,
       eslintGenericOwnersCompleted: ["$root", "contracts", "pure", "api"],
       eslintReadOnly: true,
       historicalNoopClientAndPackagesCompleted: true,
       customExtensionOwnerRuns: {
-        client: { status: clientExtensionRecord.status, coverage: clientExtensionRecord.scope.coverage },
-        contracts: { status: packageExtensionRecord.status, coverage: packageExtensionRecord.scope.coverage },
+        client: clientExtensionScope,
+        contracts: packageExtensionScope,
       },
     };
     evidence.managers.push(managerInfo);

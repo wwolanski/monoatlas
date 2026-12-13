@@ -239,6 +239,8 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
     "tests/release-cache/test_ignored.e2e.test.mjs": `${scenario("release-cache-ignored")}import { test, expect } from "@playwright/test";\ntest("ignored release cache payload", async ({ page }) => { await expect(page.locator("body")).toBeVisible(); });\n`,
     "tests/output/test_ignored.e2e.test.mjs": `${scenario("output-ignored")}import { test, expect } from "@playwright/test";\ntest("ignored output payload", async ({ page }) => { await expect(page.locator("body")).toBeVisible(); });\n`,
   };
+  const ignoredOutsideTestRoot = ["release-cache", "output"].map((directory) => `${directory}/test_ignored.e2e.test.mjs`);
+  for (const file of ignoredOutsideTestRoot) writeText(root, file, sources[`tests/${file}`]);
   for (const [relative, text] of Object.entries(sources)) writeText(root, relative, text);
   writeJson(root, ".monoatlas/config.yaml", config);
   const report = await inspect(root, config);
@@ -247,8 +249,22 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
   assert.ok(inventory.some(({ path: file, runner }) => file === "tests/src/node.unit.test.mjs" && runner === "node-test"));
   assert.deepEqual(findingsFor(report, "VITEST-007", "tests/src/node.unit.test.mjs"), [], "native node:test imports in a Node suite must not trigger Vitest-007");
   assert.ok(findingsFor(report, "VITEST-007", "tests/src/vitest.unit.test.mjs").length, "node:test import in a Vitest suite must remain a violation");
-  for (const ignored of ["tests/.venv/lib/test_ignored.e2e.test.mjs", "tests/release-cache/test_ignored.e2e.test.mjs", "tests/output/test_ignored.e2e.test.mjs"]) {
+  for (const ignored of ["tests/.venv/lib/test_ignored.e2e.test.mjs", ...ignoredOutsideTestRoot]) {
     assert.ok(!inventory.some(({ path: file }) => file === ignored), `${ignored} must be removed from active test inventory`);
+  }
+  // Managed test roots retain ordinary test candidates even when a provider ignore matches.
+  // Suite assignment and static inventory are independent.
+  for (const relative of ignoredOutsideTestRoot) {
+    const file = `tests/${relative}`;
+    const observed = inventory.find((entry) => entry.path === file);
+    assert.equal(observed?.inventorySource, "declared-test-root", file);
+    assert.equal(observed.ignoredByConfiguration, true, file);
+    assert.equal(observed.candidate, true, file);
+    assert.equal(observed.executable, true, file);
+    assert.equal(observed.runner, "playwright", file);
+    assert.deepEqual(observed.assignedSuites ?? [], [], file);
+    assert.equal(observed.suiteSelectionReason, "no-declared-suite-selector-matches", file);
+    assert.ok(findingsFor(report, "TEST-026", file).length, `${file} must report its missing suite assignment`);
   }
   const awaited = findingsFor(report, "TEST-035", "tests/e2e/awaited.e2e.test.mjs");
   assert.ok(!awaited.some(({ status }) => status === "violation"), "awaited/caught Playwright assertion must pass TEST-035");
@@ -317,7 +333,8 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
   assert.ok(nativeRun.runs?.some(({ status, attempts }) => status === "passed" || attempts?.some(({ status: attempt }) => attempt === "passed")),
     `native Node runner should execute the isolated smoke test: ${JSON.stringify(nativeRun.runs)}`);
   gate("installed public inspection respects runner ownership, ignore paths, async browser assertions and declaration state", {
-    runners: ["vitest", "node-test", "playwright"], ignoredPaths: [".venv", "release-cache", "output"],
+    runners: ["vitest", "node-test", "playwright"], ignoredPaths: ["tests/.venv", ...ignoredOutsideTestRoot],
+    retainedUnassignedTests: ignoredOutsideTestRoot.map((file) => `tests/${file}`),
     awaitedPlaywright: "passed", floatingPlaywright: "violation", nestedRuntimeSkip: "active", disabledDeclaration: "violation",
     nodeCaughtAndRethrown: "passed", nodeSwallowed: "violation", nodeFloating: "violation",
     nodeStoredAssertion: "passed-in-installed-check", nodeConditionalObservation: "violation-in-installed-check",

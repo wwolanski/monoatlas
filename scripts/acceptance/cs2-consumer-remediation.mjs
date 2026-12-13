@@ -305,7 +305,7 @@ export function callback({}) {}
     provider: { id: "eslint", rule: "no-control-regex" },
     severity: "error",
     message: "Unexpected control character(s) in regular expression: \\x00.",
-    location: { file: "src/sanitizer.js", line: 1, column: 24 },
+    location: { file: "src/sanitizer.js", line: 1, column: 24, endLine: 1, endColumn: 30 },
   }], "the registered control-character finding remains a public diagnostic");
   assert.deepEqual(report.errors, [], "ordinary installed upstream findings are diagnostics, not provider failures");
   for (const [ruleId, messageId, file, line, column, message] of [

@@ -260,7 +260,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const manifest = readJson(path.join(appRoot, "package.json"));
   const configPath = path.join(root, ".monoatlas/config.yaml");
   const authoredConfig = yaml.parse(fs.readFileSync(configPath, "utf8"));
-  assert.equal(authoredConfig.architectureVersion, 2, "server seeds must author the canonical owner architecture version");
+  assert.equal(authoredConfig.architectureVersion, 3, "server seeds must author the canonical owner architecture version");
   const authoredServerArchitecture = authoredConfig.applications[design.applicationId].architecture;
   assert.ok(authoredServerArchitecture.extensions && authoredServerArchitecture.modules,
     "server owner architecture must author extensions and units");
