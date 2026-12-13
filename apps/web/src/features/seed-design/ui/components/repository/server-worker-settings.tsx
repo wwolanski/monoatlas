@@ -1,3 +1,4 @@
+import { Inbox, Plug, Workflow } from "lucide-react";
 import { useState } from "react";
 
 import { PathCode } from "@web/shared/ui/components/fields.js";
@@ -5,7 +6,7 @@ import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
 import { ServerBackgroundStartup } from "@web/features/seed-design/ui/components/repository/server-background-startup.js";
 import { RuntimeError, RuntimeFormDialog, RuntimeRemove } from "@web/features/seed-design/ui/components/repository/server-runtime-dialog.js";
-import { exportPattern, fieldText, identifierPattern, workspaceFile } from "@web/features/seed-design/ui/components/repository/server-runtime-fields.js";
+import { availableName, exportPattern, fieldText, identifierPattern, workspaceFile } from "@web/features/seed-design/ui/components/repository/server-runtime-fields.js";
 import type { RuntimeSettings, RuntimeUpdate } from "@web/features/seed-design/ui/components/repository/server-runtime-options.types.js";
 import styles from "@web/features/seed-design/ui/components/repository/server-runtime.module.css";
 
@@ -26,22 +27,22 @@ function ConsumerDialog({ consumer, application, value, onUpdate }: {
         handler: { module: fieldText(fields, "module"), export: fieldText(fields, "handler") } };
       return { ...current, consumers: consumer ? current.consumers.map((item) => item.id === consumer.id ? updated : item) : [...current.consumers, updated] };
     })}>
-    <label className={styles.field}>Consumer ID<input name="id" defaultValue={consumer?.id} placeholder="send-confirmations" pattern={identifierPattern} required /></label>
+    <label className={styles.field}>Consumer ID<input name="id" defaultValue={consumer?.id ?? availableName("send-confirmations", value.consumers.map(({ id }) => id))} pattern={identifierPattern} required /><small>Use a unique name with no spaces.</small></label>
     <label className={styles.field}>Queue<select name="queue" defaultValue={consumer?.queue} required>
       {value.queues.map((queue) => <option key={queue} value={queue}>{queue}</option>)}
     </select></label>
     <label className={styles.field}>Handler module<select name="module" defaultValue={consumer?.handler.module} required>
       {application.units.map(({ id }) => <option key={id} value={id}>{id}</option>)}
     </select></label>
-    <label className={styles.field}>Handler export<input name="handler" defaultValue={consumer?.handler.export}
-      placeholder="sendConfirmation" pattern={exportPattern} required /></label>
+    <label className={styles.field}>Handler export<input name="handler" defaultValue={consumer?.handler.export ?? "sendConfirmation"}
+      pattern={exportPattern} required /><small>The function your module exports to process one message.</small></label>
   </RuntimeFormDialog>;
 }
 
 function AdapterFields({ value, pluginDirectory }: { value: ServerWorkersConfig; pluginDirectory: string }): ReactElement {
   const [custom, setCustom] = useState(value.adapter.kind === "custom");
-  const [file, setFile] = useState(value.adapter.kind === "custom" ? value.adapter.file : "");
-  const [exportName, setExportName] = useState(value.adapter.kind === "custom" ? value.adapter.export : "");
+  const [file, setFile] = useState(value.adapter.kind === "custom" ? value.adapter.file : `${pluginDirectory}/queue-adapter.ts`);
+  const [exportName, setExportName] = useState(value.adapter.kind === "custom" ? value.adapter.export : "createQueueAdapter");
   return <>
     <label className={styles.field}>Queue adapter<select name="kind" value={custom ? "custom" : "memory"}
       onChange={(event) => setCustom(event.target.value === "custom")}>
@@ -54,7 +55,7 @@ function AdapterFields({ value, pluginDirectory }: { value: ServerWorkersConfig;
         onChange={(event) => setExportName(event.target.value)} pattern={exportPattern} required /></label>
     </>}
     <div className={styles.fieldHelp}>
-      <label className={styles.field}>Queue libraries<input name="libraries" defaultValue={value.libraries.join(", ")} placeholder="bullmq, ioredis" /></label>
+      <label className={styles.field}>Queue libraries<input name="libraries" defaultValue={value.libraries.join(", ")} placeholder="bullmq, ioredis" /><small>Optional packages used by the adapter, separated by commas.</small></label>
       <HelpButton label="Help with queue libraries" heading="Queue libraries">Enter package names separated by commas.</HelpButton>
     </div>
   </>;
@@ -76,7 +77,8 @@ export function ServerWorkerSettings({ application, architecture, value, onUpdat
   const { adapter, bootstrap, entry, libraries, queues, consumers } = value;
   return <>
     <section className={styles.section} aria-label="Queues">
-      <div className={styles.sectionHeading}><h3>Queues</h3></div>
+      <div className={styles.sectionHeading}><Inbox size={17} /><h3>Queues</h3></div>
+      <p className={styles.hint}>A queue holds messages until a worker picks them up. For example, each new order can request an email receipt.</p>
       {queues.length ? <ul className={styles.rows}>{queues.map((queue) => {
         const usedBy = consumers.filter((consumer) => consumer.queue === queue).length;
         return <li key={queue} className={styles.item}>
@@ -91,13 +93,14 @@ export function ServerWorkerSettings({ application, architecture, value, onUpdat
           if (queues.includes(name)) return "A queue with this name already exists.";
           return onUpdate((current) => ({ ...current, queues: [...current.queues, name] }));
         }}>
-        <label className={styles.field}>Queue name<input name="queue" placeholder="order-confirmations" pattern={identifierPattern} required /></label>
+        <label className={styles.field}>Queue name<input name="queue" defaultValue={availableName("order-confirmations", queues)} pattern={identifierPattern} required /><small>Use a unique name with no spaces.</small></label>
       </RuntimeFormDialog>
     </section>
     <section className={styles.section} aria-label="Consumers">
-      <div className={styles.sectionHeading}><h3>Consumers</h3>
+      <div className={styles.sectionHeading}><Workflow size={17} /><h3>Consumers</h3>
         <HelpButton label="Help with consumers" heading="Queue consumers">Each consumer listens to one queue and handles its messages through a function exported by the selected module.</HelpButton>
       </div>
+      <p className={styles.hint}>Connect a queue to the module function that will handle each message.</p>
       {consumers.length ? <ul className={styles.rows}>{consumers.map((consumer) => <li key={consumer.id} className={styles.item}>
         <div><strong>{consumer.id}</strong><span>{consumer.queue}</span><code>{consumer.handler.module} · {consumer.handler.export}</code></div>
         <div className={styles.itemActions}><ConsumerDialog consumer={consumer} application={application} value={value} onUpdate={onUpdate} />
@@ -110,9 +113,10 @@ export function ServerWorkerSettings({ application, architecture, value, onUpdat
       <RuntimeError message={error} />
     </section>
     <section className={styles.section} aria-label="Queue adapter">
-      <div className={styles.sectionHeading}><h3>Queue adapter</h3>
+      <div className={styles.sectionHeading}><Plug size={17} /><h3>Queue adapter</h3>
         <HelpButton label="Help with queue adapters" heading="Queue adapter">Use a custom adapter to connect a real queue backend such as Redis. The in-memory example keeps messages inside one process.</HelpButton>
       </div>
+      <p className={styles.hint}>{adapter.kind === "memory" ? "The example keeps messages in one process. They disappear on restart." : "This adapter connects the worker to your queue service."}</p>
       <dl className={styles.details}>
         <div><dt>Adapter</dt><dd>{adapter.kind === "memory" ? "In-memory example" : "Custom adapter"}</dd></div>
         {adapter.kind === "custom" && <>

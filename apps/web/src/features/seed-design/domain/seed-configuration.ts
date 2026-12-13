@@ -1,6 +1,6 @@
 import { architectureDecisionCatalog as catalog, createReferenceArchitecture, reconcileArchitectureDecision, setArchitectureExtension } from "@monoatlas/analyzer/architecture";
 
-import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
+import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 
@@ -67,6 +67,12 @@ export function setSeedExtension(configuration: SeedConfiguration, id: string, e
     return { ...configuration, featureConfigurations: { ...configuration.featureConfigurations,
       [owner]: { ...current, extensions: { ...current.extensions, [id]: enabled } },
     } };
+  }
+  if (enabled) {
+    for (const required of architectureRequirementIds(catalog.extensions[id].requires)) {
+      const disabledLocally = Object.values(configuration.featureConfigurations).some((feature) => feature.extensions?.[required] === false);
+      if (!configuration.options.extensions[required] || disabledLocally) configuration = setSeedExtension(configuration, required, true);
+    }
   }
   const options = setArchitectureExtension(configuration.options, id, enabled);
   if (catalog.extensions[id].scope === "repository") return { options, featureConfigurations: configuration.featureConfigurations };

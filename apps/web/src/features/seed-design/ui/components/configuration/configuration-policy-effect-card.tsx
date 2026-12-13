@@ -1,5 +1,6 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { parameterLabel, policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 
@@ -15,7 +16,7 @@ export function ConfigurationPolicyEffectCard({ effect, decisionId, children }: 
   const locations = effect.locations.filter((location) => location.permission !== "out-of-scope" || location.presence !== "out-of-scope");
 
   return <article className={`${styles["configuration-policy-effect-card"]}`} aria-label={effect.label}>
-    <span className={`${styles["configuration-policy-relationship"]}`}>{relationship}</span>
+    <span className={`${styles["configuration-policy-relationship"]}`}><Entity kind="effect" size={22} />{relationship}</span>
     <h4>{effect.label}</h4>
     <p>{effect.description}</p>
     {children}

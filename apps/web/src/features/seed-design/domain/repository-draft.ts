@@ -1,4 +1,4 @@
-import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isRepositoryDesign, materializeArchitecture, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@monoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isRepositoryDesign, materializeArchitecture, packageArchitecturePaths, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@monoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
@@ -64,7 +64,11 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
       const source = entry.source.replace(/^\.\//, "");
       entries.push({ path: pkg.root === "." ? source : `${pkg.root}/${source}`, label: `${pkg.name}${subpath === "." ? "" : subpath.slice(1)}`, kind: "file", depth: 2 });
     }
-    if (pkg.policy.layout === "layered") for (const [role, directory] of Object.entries(pkg.policy.layers)) entries.push({ path: pkg.root === "." ? directory : `${pkg.root}/${directory}`, label: role, kind: "role", depth: 2 });
+    for (const { role, path, feature } of packageArchitecturePaths(pkg.policy)) {
+      const isFeature = role === "feature";
+      entries.push({ path: repositoryPath(pkg.root, path), label: isFeature ? feature ?? role : role,
+        kind: isFeature ? "feature" : "role", depth: feature && !isFeature ? 3 : 2 });
+    }
   }
   for (const owner of reference.technical) entries.push({ path: owner.root, label: owner.id, kind: "technical", depth: 1 });
   for (const owner of reference.unmanaged) entries.push({ path: owner.root, label: owner.id, kind: "unmanaged", depth: 1 });

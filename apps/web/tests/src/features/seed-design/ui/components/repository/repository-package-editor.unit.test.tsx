@@ -12,6 +12,8 @@ describe("repository package editing", () => {
       contract: original.contract, policy: { ...original.policy, allowedDependencies: ["@example/contracts"] } }} section="project" onSave={save} />);
     fireEvent.change(screen.getByRole("combobox", { name: "Package responsibility" }), { target: { value: "browser" } });
     expect(screen.getByText(/replaces public entries and default runtimes/)).toBeTruthy();
+    expect(screen.getByText("src/index.ts")).toBeVisible();
+    expect(screen.getByText("Browser")).toBeVisible();
     fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "source" } });
     fireEvent.click(screen.getByRole("button", { name: "Save package" }));
     expect(save).toHaveBeenCalledOnce();
@@ -35,5 +37,45 @@ describe("repository package editing", () => {
       policy: { allowedDependencies: ["@example/contracts", "@example/core"] } });
     expect(saved?.capabilities).toContain("tooling");
     expect(screen.queryByRole("textbox", { name: "Package name" })).toBeNull();
+  });
+
+  it("saves independent feature layouts without changing public entries", () => {
+    const original = renderPackageBlueprint({ name: "@example/shop", blueprint: "pure", distribution: "publishable", examples: false });
+    const save = vi.fn<(value: RepositoryPackage) => void>();
+    const view = render(<RepositoryPackageEditor value={{ workspaceId: "shop", name: "@example/shop", ...original }} section="project" onSave={save} />);
+    fireEvent.change(screen.getByLabelText("Package architecture layout"), { target: { value: "feature-first" } });
+    fireEvent.change(screen.getByLabelText("Feature names"), { target: { value: "orders, pricing" } });
+    fireEvent.change(screen.getByLabelText("Ports and adapters for orders"), { target: { value: "directional" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save package" }));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ contract: original.contract, policy: { layout: "layered",
+      layers: { application: "src/features/{feature}/application" }, features: {
+        orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
+        pricing: { portsAndAdapters: false, portsAndAdaptersLayout: null },
+      } } });
+    const saved = save.mock.calls[0]?.[0];
+    if (!saved) throw new Error("Missing package save");
+    view.rerender(<RepositoryPackageEditor value={structuredClone(saved)} section="project" onSave={save} />);
+    expect(screen.getByRole("button", { name: "Save package" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Ports and adapters for orders"), { target: { value: "flat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save package" }));
+    expect(save.mock.calls[1]?.[0].policy.features?.orders?.portsAndAdaptersLayout).toBe("flat");
+  });
+
+  it("round trips package ports and adapters layout and clears it when disabled", () => {
+    const original = renderPackageBlueprint({ name: "@example/money", blueprint: "pure", distribution: "publishable", examples: false });
+    const save = vi.fn<(value: RepositoryPackage) => void>();
+    const value = { workspaceId: "money", name: "@example/money", capabilities: original.capabilities, contract: original.contract,
+      policy: { ...original.policy, portsAndAdapters: false, portsAndAdaptersLayout: null } } satisfies RepositoryPackage;
+    const view = render(<RepositoryPackageEditor value={value} section="project" onSave={save} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Package architecture layout" }), { target: { value: "layered" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enable ports and adapters" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Ports and adapters layout" }), { target: { value: "directional" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save package" }));
+    expect(save.mock.calls[0]?.[0].policy).toMatchObject({ enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "directional" });
+
+    view.rerender(<RepositoryPackageEditor value={{ ...value, policy: { ...value.policy, portsAndAdapters: true, portsAndAdaptersLayout: "directional" } }} section="project" onSave={save} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enable ports and adapters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save package" }));
+    expect(save.mock.calls[1]?.[0].policy).toMatchObject({ portsAndAdapters: false, portsAndAdaptersLayout: null });
   });
 });

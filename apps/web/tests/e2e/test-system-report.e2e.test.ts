@@ -1,5 +1,5 @@
 /*
- * @scenario-id testing-report-untrusted-import
+ * @scenario-id explorer-testing-report
  * @targets application:web
  * @scenario Developer reviews a saved MonoAtlas test gate report in the web app.
  * @flow Structure page → testing report panel → select JSON report → inspect status and suite scope.
@@ -54,7 +54,7 @@ test("imports a MonoAtlas gate projection and marks unverified evidence as not a
   await expect(page.getByText("1 flaky · Unknown quarantined")).toBeVisible();
   await expect(page.getByText("ORDERS-CHECKOUT: insufficient; 1 linked, 1 active, review pending")).toBeVisible();
   await expect(page.getByText(/application:client · checkout\/chromium: unavailable/)).toBeVisible();
-  await expect(page.getByText(/TEST-028: violation/)).toBeVisible();
+  await expect(dialog.getByText("TEST-028", { exact: true })).toBeVisible();
   const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
   await expect(operationLink)
     .toHaveAttribute("href", /operations\?command=tests&topic=run&format=json&gate=ci/);

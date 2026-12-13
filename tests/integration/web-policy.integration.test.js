@@ -60,11 +60,11 @@ function featureReference(name) {
 describe("MonoAtlas web policy dogfooding", () => {
   it("allows route composition and imports within the same feature", async () => {
     const appMessages = await lintWeb(
-      "apps/web/src/app/routes/structure-page.tsx",
+      "apps/web/src/app/routes/learn-page.tsx",
       'import "@web/features/seed-design/index.js";\nimport "@web/features/architecture-explorer/index.js";\n',
     );
     const featureMessages = await lintWeb(
-      "apps/web/src/features/seed-design/ui/components/seed-design-panel.tsx",
+      "apps/web/src/features/seed-design/ui/components/configuration/configuration-panel.tsx",
       'import { selectConfiguration } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";\nexport { selectConfiguration };\n',
     );
 
@@ -74,15 +74,15 @@ describe("MonoAtlas web policy dogfooding", () => {
 
   it("enforces product feature composition and entrypoint rules in the configured web app", async () => {
     const composedRoute = await lintWeb(
-      "apps/web/src/app/routes/structure-page.tsx",
+      "apps/web/src/app/routes/learn-page.tsx",
       'import "@web/features/seed-design/index.js";\n',
     );
     const featureToApplication = await lintWeb(
       "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
-      'import "@web/app/routes/structure-page.js";\n',
+      'import "@web/app/routes/learn-page.js";\n',
     );
     const deepFeatureImport = await lintWeb(
-      "apps/web/src/app/routes/structure-page.tsx",
+      "apps/web/src/app/routes/learn-page.tsx",
       'import "@web/features/seed-design/application/state/store/seed-design-store.js";\n',
     );
     const ownPublicEntrypoint = await lintWeb(
@@ -143,7 +143,7 @@ describe("MonoAtlas web policy dogfooding", () => {
     expect(architectureExplorer.nodes.some((node) =>
       node.module === "ui-state" && node.stateRole === "selector" && node.statePolicy))
       .toBe(true);
-    expect(featureReference("registry").nodes.some((node) => node.statePolicy)).toBe(false);
+    expect(featureReference("test-system").nodes.some((node) => node.statePolicy)).toBe(false);
   });
 
   it("rejects React state lifecycle imports in the Zustand application store with STATE-001", async () => {

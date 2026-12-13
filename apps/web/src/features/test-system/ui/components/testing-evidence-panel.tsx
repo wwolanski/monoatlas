@@ -1,12 +1,13 @@
 
 import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
-import { Button, Dialog, Table } from "@radix-ui/themes";
+import { Button, Dialog, Table, Tooltip } from "@radix-ui/themes";
 import { FlaskConical } from "lucide-react";
 import { useRef, useState, type ReactElement } from "react";
 
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
+import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
 
 import styles from "@web/features/test-system/ui/components/testing-evidence-panel.module.css";
@@ -93,7 +94,7 @@ function ReportDetails({ report }: { report: TestingReportView }): ReactElement 
       <ul>{report.requirements.map((item) => <li key={item.id}>{item.id}: {item.status}; {item.linkedTests ?? "unknown"} linked, {item.activeTests ?? "unknown"} active, {item.reviewed ? "reviewed" : "review pending"}</li>)}</ul>
     </section>}
     {report.findings.length > 0 && <section aria-labelledby="testing-report-findings"><h3 id="testing-report-findings">Findings</h3>
-      <ul>{report.findings.map((item, index) => <li key={`${item.ruleId}:${index}`}>{item.ruleId}: {item.status}{item.message && ` — ${item.message}`}</li>)}</ul>
+      <ul>{report.findings.map((item, index) => <li key={`${item.ruleId}:${index}`}><RuleBadge code={item.ruleId} /> {item.status}{item.message && ` — ${item.message}`}</li>)}</ul>
     </section>}
     {report.limitations.length > 0 && <section aria-labelledby="testing-report-limitations"><h3 id="testing-report-limitations">Limitations</h3>
       <ul>{report.limitations.map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul>
@@ -134,7 +135,7 @@ export function TestingEvidencePanel(): ReactElement {
   }
 
   return <Dialog.Root>
-    <Dialog.Trigger><Button variant="soft" color="gray" size="2"><FlaskConical size={15} aria-hidden="true" />Testing report</Button></Dialog.Trigger>
+    <Tooltip content="Testing report"><Dialog.Trigger><Button variant="ghost" aria-label="Testing report" color="gray" size="2"><FlaskConical size={17} aria-hidden="true" /></Button></Dialog.Trigger></Tooltip>
     <Dialog.Content className={styles.dialog} maxWidth={report ? "1020px" : "680px"}>
       <DialogHeading title="Testing report" description="Inspect suite results, coverage gaps and the source of the evidence."
         icon={<FlaskConical />} tone="teal" closeLabel="Close testing report" />

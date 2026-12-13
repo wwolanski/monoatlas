@@ -9,3 +9,9 @@ export interface WorkspaceSlots {
   /** CSS Module root supplied by the page owner for its shell-level layout styles. */
   styleClassName?: string;
 }
+
+export interface LearnWorkspaceSlots extends WorkspaceSlots {
+  inspectorVisible: boolean;
+  onInspectorVisibilityChange: (visible: boolean) => void;
+  onSelect: (path: string) => void;
+}

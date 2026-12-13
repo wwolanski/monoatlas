@@ -6,7 +6,7 @@ import type { RestoredRepositoryDraft } from "@web/features/seed-design/applicat
 import type { PersistedWorkspaceDraft, WorkspaceDraft, WorkspaceDraftRead, WorkspaceDraftStorage } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
-export const WORKSPACE_DRAFT_STORAGE_KEY = "monoatlas.structure.draft.v1";
+export const WORKSPACE_DRAFT_STORAGE_KEY = "monoatlas.explorer.structure.draft.v1";
 
 // Early v1 drafts stored the projected client profile before layout was a decision.
 // Upgrade only the decoded draft. Normal repository imports still require a complete profile.

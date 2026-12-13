@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import type { ArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 
 interface PolicySelection { effectId: string; owner: string; }
-interface ConfigurationTarget { decisionId: string; owner: string; revision: number; }
+interface ConfigurationTarget { decisionId: string; owner: string; revision: number; returnTo?: HTMLElement; }
 interface PolicyNavigation {
   policySelection: PolicySelection | null;
   onPolicySelectionChange: (selection: PolicySelection | null) => void;
@@ -36,8 +36,10 @@ export function usePolicyNavigation(selectFeature: (name: string) => void, model
     onDismissPolicyProjectionNotice: () => setProjection((previous) => ({ ...previous, notice: null })),
     configurationTarget,
     onConfigureDecision: (decisionId, owner) => {
-      if (owner !== "repository") selectFeature(owner);
-      setConfigurationTarget((previous) => ({ decisionId, owner, revision: (previous?.revision ?? 0) + 1 }));
+      if (owner !== "repository" && owner !== activeFeatureName) selectFeature(owner);
+      const source = document.activeElement;
+      const returnTo = source instanceof HTMLElement && source !== document.body && !source.closest('[role="dialog"]') ? source : undefined;
+      setConfigurationTarget((previous) => ({ decisionId, owner, returnTo, revision: (previous?.revision ?? 0) + 1 }));
     },
   };
 }

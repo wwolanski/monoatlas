@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { OperationRun, OperationsRunnerPort, OperationsWorkspace } from "@web/features/operations/application/use-cases/operations-runner.types.js";
 
-const lastRunKey = "monoatlas.operations.last-run.v1";
+const lastRunKey = "monoatlas.explorer.operations.last-run.v1";
 
 function readLastRun(): string | null {
   try { return sessionStorage.getItem(lastRunKey); } catch { return null; }

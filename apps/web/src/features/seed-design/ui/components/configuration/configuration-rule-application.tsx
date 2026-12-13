@@ -1,5 +1,6 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { applicationParameterChanges, boundaryPaths, policyValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
@@ -19,6 +20,7 @@ export function ConfigurationRuleApplication({ application, before, comparing = 
   };
   const label = catalog.policyEffects.definitions.find(({ id }) => id === application.target.id)?.label;
   return <div className={`${styles["configuration-rule-application"]}`}>
+    <div className={styles.applicationTitle}><Entity kind="target" size={23} />Rule application <span>{application.owner === "repository" ? "Whole app" : application.owner}</span></div>
     {activationChanged && <p className={`${styles["configuration-check-change"]}`}>{application.applicability === "applicable" ? "New requirement for this choice" : application.applicability === "out-of-scope" ? "No longer required for this choice" : "Activation needs configuration"}</p>}
     {!application.controls.enabled && <p>Disabled in configuration.</p>}
     {application.applicability === "out-of-scope" && !activationChanged && <p>Not required for this choice.</p>}

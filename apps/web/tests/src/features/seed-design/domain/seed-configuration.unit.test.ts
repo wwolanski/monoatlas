@@ -70,6 +70,18 @@ describe("structure capability transitions", () => {
     expect(project(restored).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.active && entry.value === baseline.decisions[decision]))).toBe(true);
   });
 
+  it("enables prerequisites in features with local overrides when turning on cache for the whole application", () => {
+    const configuration = setSeedExtension(configured(), "server-cache", false);
+    configuration.featureConfigurations.billing.extensions = { "backend-integration": false, "ports-and-adapters": false };
+    const previous = project(configuration);
+    expect(previous.references.filter((reference) => reference.extensionRecord.some((entry) => entry.id === "backend-integration" && !entry.enabled))).toHaveLength(1);
+    const next = setSeedExtension(configuration, "server-cache", true);
+    for (const reference of project(next).references) {
+      expect(reference.extensionRecord.filter(({ id, enabled }) => ["backend-integration", "server-cache"].includes(id) && enabled)).toHaveLength(2);
+    }
+    expect(next.featureConfigurations.billing.extensions).toEqual({ "ports-and-adapters": false });
+  });
+
   it("places inventory reservation examples inside the selected read/write application owner", () => {
     const references = project(configured()).references;
 

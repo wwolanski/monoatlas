@@ -4,7 +4,7 @@ import { createRequire, isBuiltin } from "node:module";
 import ts from "typescript";
 import { allowsAnalyzerPeer, analyzerLocation } from "./analyzer-layers.js";
 
-export const browserApps = ["web", "explorer"];
+export const browserApps = ["web"];
 export const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", ...browserApps.map((name) => `apps/${name}/src`)];
 const aliases = Object.fromEntries(browserApps.map((name) => [`@${name}/`, `apps/${name}/src/`]));
 

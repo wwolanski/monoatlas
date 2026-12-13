@@ -1,25 +1,18 @@
-import { readFileSync } from "node:fs";
+import { defineConfig } from "@playwright/test";
 
-import { defineConfig, devices } from "@playwright/test";
-
-const baseURL = "http://127.0.0.1:5566";
-const legacyDraft = readFileSync(new URL("./tests/e2e/fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
+const baseURL = "http://127.0.0.1:5578";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  fullyParallel: true,
-  forbidOnly: Boolean(process.env.CI),
-  // Each worker starts Chromium; CPU-based defaults can exhaust a desktop's RAM.
   workers: 1,
-  retries: 0,
+  forbidOnly: true,
   reporter: process.env.MONOATLAS_PLAYWRIGHT_JSON_REPORT
     ? [["list"], ["json", { outputFile: process.env.MONOATLAS_PLAYWRIGHT_JSON_REPORT }]] : "list",
-  use: { headless: true, baseURL, trace: "retain-on-failure", screenshot: "only-on-failure",
-    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: "monoatlas.structure.draft.v1", value: legacyDraft }] }] } },
-  projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 1000 } } }],
+  projects: [{ name: "web", use: { browserName: "chromium" } }],
+  use: { baseURL, viewport: { width: 1440, height: 900 }, screenshot: "only-on-failure", trace: "retain-on-failure" },
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1 --port 5566 --strictPort",
-    url: "http://127.0.0.1:5566/structure",
+    command: "npm run dev --workspace @monoatlas/web -- --host 127.0.0.1 --port 5578 --strictPort",
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
 });

@@ -79,7 +79,7 @@ const requirements = {
   "canonical-source-imports": ["SELF-018", dependency,
     "Workspace source must address internal dependencies through its canonical alias.",
     "Canonical aliases identify the workspace owner and avoid location-dependent relative addressing.",
-    "Use #src for analyzer, #cli for CLI, @web for web, or @explorer for explorer.", imports],
+    "Use #src for analyzer, #cli for CLI, or @web for web.", imports],
   "local-source-resolution": ["SELF-019", dependency,
     "Workspace-local code imports must resolve to source files.",
     "Dependencies on missing targets cannot be verified or loaded.",

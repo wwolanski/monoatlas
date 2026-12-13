@@ -18,7 +18,7 @@ export function ConfigurationPolicyChecks({ applications, effects, comparison, o
   const active = rows.filter((row) => row.state === "active").length;
   const inactive = rows.filter((row) => row.state === "inactive").length;
   return <section aria-label="Linked requirements">
-    <p className={`${styles["configuration-policy-intro"]}`}>{rows.length ? <>{active} required{inactive > 0 ? ` · ${inactive} not required` : ""}<span className={`${styles["configuration-policy-results-note"]}`}>Policy requirements, not source check results.</span></> : "No linked checks are declared for this decision."}</p>
+    <p className={`${styles["configuration-policy-intro"]}`}>{rows.length ? <>{active} required{inactive > 0 ? ` · ${inactive} not required` : ""}<span className={`${styles["configuration-policy-results-note"]}`}>A requirement describes what to check. No code has been analyzed.</span></> : "No linked checks are declared for this decision."}</p>
     <ul className={`${styles["configuration-policy-checks"]}`} style={{ "--change-highlight-duration": `${CHANGE_HIGHLIGHT_DURATION_MS}ms` } as CSSProperties}>{rows.map((row) => {
       const application = row.applications.find(({ after }) => after)?.after ?? row.applications[0].before!;
       const flash = flashes?.get(`${row.owner}:${row.rule}`);
@@ -28,7 +28,7 @@ export function ConfigurationPolicyChecks({ applications, effects, comparison, o
           <span className={`${styles["configuration-check-state"]}`} role="img" aria-label={row.state === "active" ? "Required" : row.state === "inactive" ? "Not required" : row.state === "disabled" ? "Disabled in configuration" : "Needs configuration"}>
             {row.state === "active" ? <CheckboxIcon aria-hidden="true" /> : row.state === "unknown" ? <QuestionMarkCircledIcon aria-hidden="true" /> : <CrossCircledIcon aria-hidden="true" />}
           </span>
-          {renderRuleReference ? renderRuleReference(row.rule, { layout: "compact", muted: row.state === "inactive" || row.state === "disabled" }) : <div><code>{row.rule}</code><strong className={`${styles["configuration-policy-requirement"]}`}>{application.summary}</strong></div>}
+          {renderRuleReference ? renderRuleReference(row.rule, { layout: "default", muted: row.state === "inactive" || row.state === "disabled" }) : <div><code>{row.rule}</code><strong className={`${styles["configuration-policy-requirement"]}`}>{application.summary}</strong></div>}
         </div>
         {row.owner !== owner && <p className={`${styles["configuration-check-owner"]}`}>{row.owner === "repository" ? "Whole repository" : `Feature: ${row.owner}`}</p>}
         {application.kind === "project-validation" && <p className={`${styles["configuration-check-owner"]}`}>Project validation</p>}

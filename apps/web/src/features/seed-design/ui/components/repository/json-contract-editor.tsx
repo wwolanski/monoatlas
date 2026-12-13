@@ -2,11 +2,11 @@ import { useState, type FormEvent, type ReactElement } from "react";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-interface JsonContractEditorProps { label: string; value: unknown; onSave: (value: unknown) => string | null | void; }
+interface JsonContractEditorProps { help?: string; label: string; value: unknown; onSave: (value: unknown) => string | null | void; }
 
 const serialize = (value: unknown): string => JSON.stringify(value, null, 2) ?? "null";
 
-export function JsonContractEditor({ label, value, onSave }: JsonContractEditorProps): ReactElement {
+export function JsonContractEditor({ label, value, onSave, help }: JsonContractEditorProps): ReactElement {
   const source = serialize(value);
   const [observedSource, setObservedSource] = useState(source);
   const [text, setText] = useState(source);
@@ -52,7 +52,8 @@ export function JsonContractEditor({ label, value, onSave }: JsonContractEditorP
   return <details className={styles.disclosure}>
     <summary>{label}</summary>
     <form className={styles.stack} onSubmit={save}>
-      <label className={styles.field}>{label}<textarea aria-label={label} spellCheck={false} value={text} onChange={(event) => {
+      <p className={styles.note}>{help ?? "Edit the full JSON declaration, including settings outside this form. Saving applies the complete declaration."}</p>
+      <label className={styles.field}><textarea aria-label={label} spellCheck={false} value={text} onChange={(event) => {
         const next = event.target.value;
         setText(next);
         setDirty(next !== source);
@@ -60,7 +61,7 @@ export function JsonContractEditor({ label, value, onSave }: JsonContractEditorP
       }} /></label>
       {stale && <p role="alert">The contract changed elsewhere. Reload the contract before saving this draft.</p>}
       {error && <p role="alert">{error}</p>}
-      {stale && <button type="button" onClick={reload}>Reload contract</button>}
+      {(stale || dirty) && <button className={styles.back} type="button" onClick={reload}>{stale ? "Reload contract" : "Discard JSON edits"}</button>}
       <button className={styles.save} type="submit" disabled={stale}>Save {label.toLowerCase()}</button>
     </form>
   </details>;

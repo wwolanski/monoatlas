@@ -1,10 +1,10 @@
 paths:
-  source: apps/explorer/src
-  features: apps/explorer/src/features
+  source: apps/web/src
+  features: apps/web/src/features
   packages: null
-  tests: apps/explorer/tests
-  tsconfig: apps/explorer/tsconfig.json
-alias: "@explorer"
+  tests: apps/web/tests
+  tsconfig: apps/web/tsconfig.json
+alias: "@web"
 ignores:
   - "**/coverage/**"
   - "**/dist/**"
@@ -33,15 +33,6 @@ typescript:
     - apps/web/tests/**/*.cts
     - apps/web/vite.config.ts
     - apps/web/playwright.config.ts
-    - apps/explorer/src/**/*.ts
-    - apps/explorer/src/**/*.tsx
-    - apps/explorer/tests/**/*.ts
-    - apps/explorer/tests/**/*.tsx
-    - apps/explorer/*.config.ts
-    - apps/explorer/src/**/*.mts
-    - apps/explorer/src/**/*.cts
-    - apps/explorer/tests/**/*.mts
-    - apps/explorer/tests/**/*.cts
     - apps/server/src/**/*.ts
     - apps/server/tests/**/*.ts
     - packages/analyzer/src/**/*.d.ts
@@ -52,14 +43,10 @@ typescript:
     - tests/**/*.tsx
     - tests/**/*.mts
     - tests/**/*.cts
-    - apps/explorer/vite.config.ts
-    - apps/explorer/playwright.config.ts
   defaultProjectFiles: []
   projects: &typescript-projects
     - apps/web/tsconfig.json
     - apps/web/tsconfig.tools.json
-    - apps/explorer/tsconfig.json
-    - apps/explorer/tsconfig.tools.json
     - apps/server/tsconfig.json
     - packages/analyzer/tsconfig.json
     - packages/cli/tsconfig.json
@@ -72,8 +59,7 @@ testing:
   roots:
     [
       { path: tests, ownership: mirrored },
-      { path: apps/web/tests, ownership: mirrored },
-      { path: apps/explorer/tests, ownership: mirrored }
+      { path: apps/web/tests, ownership: mirrored }
     ]
   filePatterns:
     - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"

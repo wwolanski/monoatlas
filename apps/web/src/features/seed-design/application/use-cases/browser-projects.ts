@@ -1,9 +1,9 @@
 import type { BrowserProjectCatalog, ProjectStorage } from "@web/features/seed-design/application/use-cases/browser-projects.types.js";
 import { WORKSPACE_DRAFT_STORAGE_KEY } from "@web/features/seed-design/application/use-cases/workspace-draft.js";
 
-const namePrefix = "monoatlas.structure.project.name.v1.";
-const draftPrefix = "monoatlas.structure.project.draft.v1.";
-const activeKey = "monoatlas.structure.project.active.v1";
+const namePrefix = "monoatlas.explorer.structure.project.name.v1.";
+const draftPrefix = "monoatlas.explorer.structure.project.draft.v1.";
+const activeKey = "monoatlas.explorer.structure.project.active.v1";
 const previousId = "previous-design";
 
 export function projectDraftKey(id: string): string {

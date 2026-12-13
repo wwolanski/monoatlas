@@ -109,3 +109,9 @@
 
 .fieldHeading { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .fieldHeading button { color: var(--muted); }
+
+@container structure-heading (max-width: 468px) {
+  .toolbar { flex-wrap: wrap; }
+  .toolbarActions { width: 100%; justify-content: space-between; }
+  .toolbarActions button { flex-shrink: 0; }
+}

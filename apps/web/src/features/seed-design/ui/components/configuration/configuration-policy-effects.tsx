@@ -51,7 +51,7 @@ export function ConfigurationPolicyEffects({ decisionId, owner, effects, project
       <h3 ref={heading} tabIndex={-1}>{definition.label}</h3>
       <p data-testid="configuration-policy-current-choice" className={`${styles["configuration-policy-current-choice"]}`}>{decision && <SemanticMark identity={definition.options[decision.value]?.identity ?? definition.identity} className={`${layoutStyles["configuration-semantic-mark"]} ${styles.configurationPolicySemanticMark}`} />}{decision ? definition.options[decision.value]?.label : "Not active"}</p>
       <dl className={`${styles["configuration-policy-context-list"]}`}>
-        <div><dt>Applies to</dt><dd>{definition.scope === "repository" ? "Whole repository" : `Feature: ${owner}`}</dd></div>
+        <div><dt>Applies to</dt><dd>{definition.scope === "repository" ? "Whole application" : `Feature: ${owner}`}</dd></div>
         <div><dt>Affects</dt><dd>{affectedModules.map((moduleId) => <span key={moduleId} className={`${styles["configuration-policy-module"]}`}><SemanticMark identity={catalog.modules[moduleId].identity} className={`${layoutStyles["configuration-semantic-mark"]} ${styles.configurationPolicySemanticMark}`} />{catalog.modules[moduleId].label}</span>)}</dd></div>
       </dl>
     </header>

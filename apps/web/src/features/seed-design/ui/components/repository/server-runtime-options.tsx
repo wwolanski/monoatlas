@@ -1,13 +1,17 @@
 import { createServerHttp, createServerSchedule, createServerWorkers } from "@monoatlas/analyzer/architecture";
-import { AlertDialog, Button, Switch } from "@radix-ui/themes";
+import { AlertDialog, Button, Switch, Tooltip } from "@radix-ui/themes";
 import { useRef, useState } from "react";
 
-import { EducationHelp } from "@web/shared/ui/components/education-help.js";
+import { serverSettings } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
 import { PathCode } from "@web/shared/ui/components/fields.js";
+import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
 import { ConfigurationDetail } from "@web/features/seed-design/ui/components/configuration/configuration-detail.js";
 import { ConfigurationItem } from "@web/features/seed-design/ui/components/configuration/configuration-item.js";
 import layout from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
+import learn from "@web/features/seed-design/ui/components/configuration/learn.module.css";
+import { RequestLogging } from "@web/features/seed-design/ui/components/repository/request-logging.js";
 import { ServerHttpSettings } from "@web/features/seed-design/ui/components/repository/server-http-settings.js";
 import { RuntimeError } from "@web/features/seed-design/ui/components/repository/server-runtime-dialog.js";
 import { workspaceFile } from "@web/features/seed-design/ui/components/repository/server-runtime-fields.js";
@@ -16,17 +20,17 @@ import styles from "@web/features/seed-design/ui/components/repository/server-ru
 import { ServerScheduleSettings } from "@web/features/seed-design/ui/components/repository/server-schedule-settings.js";
 import { ServerWorkerSettings } from "@web/features/seed-design/ui/components/repository/server-worker-settings.js";
 
-import type { SemanticIdentity, ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
+import type { ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 const mechanisms = {
-  fastify: { label: "HTTP", identity: { icon: "globe", color: "blue" }, summary: "Serve HTTP routes through Fastify.", help: "Each module that exposes routes registers them through its own register-http.ts file. Open HTTP settings to choose participating modules, change route registration and configure plugins.",
+  fastify: { label: serverSettings.fastify, summary: "Let clients call your API, for example to place an order.", help: "Each module that exposes routes registers them through its own register-http.ts file. Open HTTP settings to choose participating modules, change route registration and configure plugins.",
     removal: "The HTTP factory, module registrations and local route declarations will be removed from this design." },
-  schedule: { label: "Schedule", identity: { icon: "calendar-clock", color: "amber" }, summary: "Run module jobs on a schedule.", help: "Configure a repeating interval or a daily time and time zone for each job. Each job calls an exported module function.",
+  schedule: { label: serverSettings.schedule, summary: "Run a task at a set time, like a nightly stock check.", help: "Configure a repeating interval or a daily time and time zone for each job. Each job calls an exported module function.",
     removal: "All scheduled jobs and their startup settings will be removed from this design." },
-  workers: { label: "Workers", identity: { icon: "list-todo", color: "violet" }, summary: "Process messages from queues.", help: "Workers pass queued messages to module functions. Use Workers settings to declare queues, consumers and the queue adapter.",
+  workers: { label: serverSettings.workers, summary: "Process queued work, like sending receipts after checkout.", help: "Workers pass queued messages to module functions. Use Workers settings to declare queues, consumers and the queue adapter.",
     removal: "All queues, consumers, adapter settings and worker startup settings will be removed from this design." },
-} satisfies Record<RuntimeKind, { label: string; identity: SemanticIdentity; summary: string; help: string; removal: string }>;
+} satisfies Record<RuntimeKind, { label: string; summary: string; help: string; removal: string }>;
 
 const kinds: readonly RuntimeKind[] = ["fastify", "schedule", "workers"];
 
@@ -56,7 +60,7 @@ function enableMechanism(architecture: ServerArchitectureConfig, kind: RuntimeKi
 function runtimeSummary(kind: RuntimeKind, architecture: ServerArchitectureConfig): string {
   if (kind === "fastify" && architecture.fastify) {
     const count = Object.keys(architecture.fastify.modules).length;
-    return `Fastify · ${count} ${count === 1 ? "module" : "modules"}`;
+    return `${count} ${count === 1 ? "module" : "modules"} · Logging ${architecture.logging?.requests ? "on" : "off"}`;
   }
   if (kind === "schedule" && architecture.schedule) {
     const count = architecture.schedule.jobs.length;
@@ -70,22 +74,30 @@ function runtimeSummary(kind: RuntimeKind, architecture: ServerArchitectureConfi
 }
 
 export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: ServerRuntimeProps & {
-  target: RuntimeTarget | null; onOpen: (target: RuntimeTarget) => void; onClose: () => void;
+  target: RuntimeTarget | null; onOpen: (target: Required<RuntimeTarget>) => void; onClose: () => void;
 }): ReactElement | null {
   const architecture = props.application.server?.architecture;
   const [disabling, setDisabling] = useState<RuntimeKind | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState<{ kind: RuntimeKind; architecture: ServerArchitectureConfig } | null>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
   if (!architecture) return null;
-  return <div className={layout.itemList}>
+  return <>
+    <h2><Entity kind="runtime" size={23} />Runtime
+      <HelpButton label="About runtime" heading="Server runtime">Choose how work reaches your modules. The gear shows what each switch adds. Turn it on, then connect a module to handle the work.</HelpButton>
+      <small>{kinds.filter((kind) => architecture[kind]).length} of {kinds.length} on</small>
+    </h2>
     {kinds.map((kind) => {
-      const { label, identity, summary, help } = mechanisms[kind];
+      const { label, summary, removal } = mechanisms[kind];
       const enabled = Boolean(architecture[kind]);
-      return <ConfigurationItem key={kind} label={label} identity={identity} open={target?.kind === kind} muted={!enabled}
-        summary={runtimeSummary(kind, architecture)} onConfigure={enabled ? (trigger) => onOpen({ kind, trigger }) : undefined}
-        actions={<>
-          <EducationHelp label={`About ${label}`} title={`About ${label}`} summary={summary}><p>{help}</p></EducationHelp>
-          <Switch size="1" type="button" checked={enabled} aria-label={kind === "fastify" ? "HTTP (Fastify)" : label} onClick={(event) => { switchRef.current = event.currentTarget; }} onCheckedChange={(checked) => {
+      const action = enabled ? "Review before turning off. " + removal : "Enable " + label + ". " + summary;
+      return <section key={kind} aria-label={label}>
+        <ConfigurationItem id={kind} label={label} hint={summary} open={target?.kind === kind}
+          summary={enabled ? runtimeSummary(kind, architecture) : kind === "fastify" ? "Accept API requests" : kind === "schedule" ? "Run jobs at set times" : "Process queued messages"}
+          onConfigure={(trigger) => { setError(null); onOpen({ kind, trigger }); }}>
+          <Tooltip content={action}><span className={learn.toggle}>
+          <Switch size="1" type="button" checked={enabled} aria-description={action} aria-label={kind === "fastify" ? "HTTP (Fastify)" : label} onClick={(event) => { switchRef.current = event.currentTarget; }} onCheckedChange={(checked) => {
+            setAttempt({ kind, architecture });
             setError(null);
             if (checked) setError(editArchitecture(props, (current) => enableMechanism(current, kind)));
             else {
@@ -93,13 +105,15 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
                 ? props.options?.decisions.find(({ id }) => id === "http")?.options.find(({ value }) => !value)
                 : undefined;
               const reasons = disabledChoice?.available === false ? disabledChoice.reasons.map(({ message }) => message) : [];
-              if (reasons.length) setError(reasons.join(" "));
+              if (reasons.length) setError(reasons.join(" ") + (architecture.logging?.requests ? " Turn off request logging in HTTP settings first." : ""));
               else setDisabling(kind);
             }
           }} />
-        </>} />;
+          </span></Tooltip>
+        </ConfigurationItem>
+        {disabling === null && attempt?.kind === kind && attempt.architecture === architecture && <RuntimeError message={error} />}
+      </section>;
     })}
-    {disabling === null && <RuntimeError message={error} />}
     <AlertDialog.Root open={disabling !== null} onOpenChange={(open) => {
       if (!open) { setDisabling(null); setError(null); }
     }}>
@@ -108,7 +122,7 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
         switchRef.current?.focus();
       }}>
         <AlertDialog.Title>Turn off {disabling && mechanisms[disabling].label}?</AlertDialog.Title>
-        <AlertDialog.Description size="2" color="gray">{disabling && mechanisms[disabling].removal}</AlertDialog.Description>
+        <AlertDialog.Description size="2" color="gray">{disabling && runtimeSummary(disabling, architecture)}. {disabling && mechanisms[disabling].removal}</AlertDialog.Description>
         <RuntimeError message={error} />
         <div className={styles.dialogActions}>
           <AlertDialog.Cancel><Button type="button" color="gray" variant="soft">Cancel</Button></AlertDialog.Cancel>
@@ -128,7 +142,7 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
         </div>
       </AlertDialog.Content>
     </AlertDialog.Root>
-  </div>;
+  </>;
 }
 
 export function ServerRuntimeDetails({ target, onClose, ...props }: ServerRuntimeProps & {
@@ -136,13 +150,21 @@ export function ServerRuntimeDetails({ target, onClose, ...props }: ServerRuntim
 }): ReactElement | null {
   const architecture = props.application.server?.architecture;
   const { kind } = target;
-  if (!architecture?.[kind]) return null;
-  const { label, identity } = mechanisms[kind];
+  const [error, setError] = useState<string | null>(null);
+  if (!architecture) return null;
+  const { label, summary, help } = mechanisms[kind];
   const shared = { application: props.application, architecture, config: props.config, options: props.options };
-  return <ConfigurationDetail title={`${label} settings`} context={`Runtime · ${props.application.id}`} identity={identity} onClose={onClose}>
+  return <ConfigurationDetail title={`${label} settings`} context={`Runtime · ${props.application.id}`} mark={<Entity kind={kind} size={35} />} onClose={onClose}>
     <div className={layout.detailContent} key={kind}>
-      <PathCode className={styles.workspace} path={workspaceFile(props.application.root, architecture[kind].entry.file)} />
-      {kind === "fastify" && architecture.fastify && <ServerHttpSettings {...shared} value={architecture.fastify} onUpdate={updateSetting(props, "fastify")} />}
+      <p className={learn.lead}>{summary}</p>
+      {!architecture[kind] ? <section className={styles.section}>
+        <h3>How {label} works</h3>
+        <p className={styles.hint}>{help}</p>
+        <p className={styles.hint}>Enable {label} to add its entry file to the design and choose {kind === "fastify" ? "modules, logging and HTTP options" : kind === "workers" ? "queues and handlers" : "which jobs to run"}.</p>
+        <Button size="2" onClick={() => setError(editArchitecture(props, (current) => enableMechanism(current, kind)))}>Enable {label}</Button>
+        <RuntimeError message={error} />
+      </section> : kind !== "fastify" && <p className={styles.workspace}>Entry file<PathCode path={workspaceFile(props.application.root, architecture[kind].entry.file)} /></p>}
+      {kind === "fastify" && architecture.fastify && <ServerHttpSettings {...shared} logging={<RequestLogging {...props} />} value={architecture.fastify} onUpdate={updateSetting(props, "fastify")} />}
       {kind === "schedule" && architecture.schedule && <ServerScheduleSettings {...shared} value={architecture.schedule} onUpdate={updateSetting(props, "schedule")} />}
       {kind === "workers" && architecture.workers && <ServerWorkerSettings {...shared} value={architecture.workers} onUpdate={updateSetting(props, "workers")} />}
     </div>

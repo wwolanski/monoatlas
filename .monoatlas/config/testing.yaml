@@ -6,11 +6,6 @@ owners:
     testRoot: tests
     management: managed
     reason: null
-  - owner: application:explorer
-    sourceRoots: [ src ]
-    testRoot: tests
-    management: managed
-    reason: null
   - owner: application:server
     sourceRoots: [ src ]
     testRoot: tests
@@ -49,7 +44,7 @@ suites:
     retryPolicy: { retries: 0 }
     requiredCapabilities: &discovery-and-results [ discovery, results ]
     files:
-      include: [ "apps/web/tests/**/*.unit.test.{ts,tsx}" ]
+      include: [ "apps/web/tests/src/**/*.unit.test.{ts,tsx}" ]
       exclude: &exclude-fixtures [ "**/fixtures/**" ]
     timeoutMs: 1800000
     environment: jsdom
@@ -65,7 +60,7 @@ suites:
       mode: report
       metrics: &coverage-metrics [ lines, branches, functions, statements ]
       thresholds: {}
-      include: [ "apps/web/src/**/*.{js,mjs,ts,tsx}" ]
+      include: [ "apps/web/src/**/*.{ts,tsx}" ]
       exclude: &exclude-declarations
         - { path: "**/*.d.ts", reason: Type declarations have no runtime. }
   - id: server-integration
@@ -128,57 +123,27 @@ suites:
       thresholds: {}
       include: [ "packages/analyzer/src/**/*.{js,mjs,ts,tsx}" ]
       exclude: *exclude-declarations
-  - id: explorer-unit
-    owner: application:explorer
-    kind: unit
-    runner: vitest
-    runnerVersion: 4.1.12
-    cwd: .
-    config: vitest.config.js
-    bridgeVersion: null
-    command: null
-    retryPolicy: { retries: 0 }
-    requiredCapabilities: *discovery-and-results
-    files:
-      include: [ "apps/explorer/tests/src/**/*.unit.test.{ts,tsx}" ]
-      exclude: *exclude-fixtures
-    timeoutMs: 1800000
-    environment: jsdom
-    participants: []
-    variants:
-      - id: default
-        required: true
-        project: explorer
-        platform: any
-        shards: [ default ]
-    prerequisites: []
-    coverage:
-      mode: report
-      metrics: *coverage-metrics
-      thresholds: {}
-      include: [ "apps/explorer/src/**/*.{ts,tsx}" ]
-      exclude: *exclude-declarations
-  - id: explorer-e2e
-    owner: application:explorer
+  - id: web-e2e
+    owner: application:web
     kind: e2e
     runner: playwright
     runnerVersion: 1.64.1
     cwd: .
-    config: apps/explorer/playwright.config.ts
+    config: apps/web/playwright.config.ts
     bridgeVersion: null
     command: null
     retryPolicy: { retries: 0 }
     requiredCapabilities: *discovery-and-results
     files:
-      include: [ apps/explorer/tests/e2e/*.e2e.test.ts ]
-      exclude: [ apps/explorer/tests/e2e/operations-workspace.e2e.test.ts ]
+      include: [ apps/web/tests/e2e/*.e2e.test.ts ]
+      exclude: [ apps/web/tests/e2e/operations-workspace.e2e.test.ts ]
     timeoutMs: 1800000
     environment: browser
     participants: []
     variants:
       - id: default
         required: true
-        project: explorer
+        project: web
         platform: any
         shards: [ default ]
     prerequisites: []
@@ -358,73 +323,6 @@ suites:
     variants: *packages-project
     prerequisites: []
     coverage: *repository-coverage
-  - id: web-e2e
-    owner: application:web
-    kind: e2e
-    runner: playwright
-    runnerVersion: 1.64.1
-    cwd: .
-    config: apps/web/playwright.config.ts
-    bridgeVersion: null
-    command: null
-    retryPolicy: { retries: 0 }
-    requiredCapabilities: *discovery-and-results
-    files:
-      include: [ apps/web/tests/e2e/**/*.e2e.test.ts ]
-      exclude: [ apps/web/tests/e2e/operations-workspace.e2e.test.ts ]
-    timeoutMs: 1800000
-    environment: browser
-    participants: []
-    variants:
-      - id: default
-        required: true
-        project: desktop
-        platform: any
-        shards: [ default ]
-    prerequisites: []
-    coverage:
-      mode: none
-      metrics: []
-      thresholds: {}
-      include: []
-      exclude: []
-  - id: explorer-workspace-e2e
-    owner: application:explorer
-    kind: e2e
-    crossOwnerPlacement: suite-owner
-    runner: playwright
-    runnerVersion: 1.64.1
-    cwd: apps/explorer
-    config: apps/explorer/playwright.config.ts
-    bridgeVersion: null
-    command: null
-    retryPolicy: { retries: 0 }
-    requiredCapabilities: *discovery-and-results
-    files:
-      include: [ apps/explorer/tests/e2e/operations-workspace.e2e.test.ts ]
-      exclude: []
-    timeoutMs: 1800000
-    environment: browser
-    participants:
-      - owner: application:server
-        kind: real
-        resource: null
-        deployment: null
-        lifecycle: { start: null, readiness: null, cleanup: null }
-    variants:
-      - id: default
-        required: true
-        project: explorer
-        platform: any
-        shards: [ default ]
-    prerequisites:
-      - { argv: [ npm, run, build:explorer ], cwd: ., timeoutMs: 180000 }
-    coverage:
-      mode: none
-      metrics: []
-      thresholds: {}
-      include: []
-      exclude: []
   - id: web-workspace-e2e
     owner: application:web
     kind: e2e
@@ -451,7 +349,7 @@ suites:
     variants:
       - id: default
         required: true
-        project: desktop
+        project: web
         platform: any
         shards: [ default ]
     prerequisites:
@@ -464,11 +362,9 @@ suites:
       exclude: []
 gates:
   - id: ci
-    scopeOwners: [ application:web, application:explorer, application:server, package:analyzer, package:cli, package:workspace-routes, repository ]
+    scopeOwners: [ application:web, application:server, package:analyzer, package:cli, package:workspace-routes, repository ]
     requiredSuites:
       - suite: web-unit
-        variants: [ default ]
-      - suite: explorer-unit
         variants: [ default ]
       - suite: server-integration
         variants: [ default ]
@@ -489,10 +385,6 @@ gates:
       - suite: repository-integration
         variants: [ default ]
       - suite: web-e2e
-        variants: [ default ]
-      - suite: explorer-e2e
-        variants: [ default ]
-      - suite: explorer-workspace-e2e
         variants: [ default ]
       - suite: web-workspace-e2e
         variants: [ default ]

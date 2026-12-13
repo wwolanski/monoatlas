@@ -7,16 +7,20 @@ import { workspaceOwners, owningWorkspace } from "@web/shared/ui/architecture/mo
 
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
+import { editSeedDesign } from "@web/features/seed-design/application/use-cases/edit-seed-design.js";
+import { projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { repositoryExplorerProject } from "@web/features/seed-design/application/use-cases/repository-explorer-project.js";
 import { BrowserProjects } from "@web/features/seed-design/composition/browser-projects.js";
+import type { SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
 import type { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/infrastructure/storage/workspace-draft-storage.js";
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
 import { ConfigurationTests } from "@web/features/seed-design/ui/components/configuration/configuration-tests.js";
 import { ConfigurationUnitSwitcher } from "@web/features/seed-design/ui/components/configuration/configuration-unit-switcher.js";
+import { EditHistory } from "@web/features/seed-design/ui/components/configuration/impact.js";
 import { RepositorySeed } from "@web/features/seed-design/ui/components/configuration/repository-seed.js";
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
 import { ApplicationTestOptions } from "@web/features/seed-design/ui/components/repository/application-test-options.js";
-import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
+import { ClientTransportEditor, RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
 import { RepositoryProject } from "@web/features/seed-design/ui/components/repository/repository-project.js";
 import { RepositoryTests } from "@web/features/seed-design/ui/components/repository/repository-tests.js";
 import { RepositoryWorkspaceControls } from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.js";
@@ -49,6 +53,7 @@ interface SeedWorkspace {
   activeFeatureName: string;
   featureCount: number;
   projectionError: string | null;
+  historyControl: ReactNode;
   sidebar: ReactNode;
   projectControls: ReactNode;
   repositoryActions: ReactNode;
@@ -62,12 +67,15 @@ interface SeedWorkspace {
   policyProjectionNotice: string | null;
   onDismissPolicyProjectionNotice: () => void;
 }
-interface SeedDesignFeatureProps { renderStart?: (content: ReactNode) => ReactNode; onOpenSeed?: (design: RepositoryDesign) => void; children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
+interface SeedDesignFeatureProps { renderStart?: (content: ReactNode, project: ReactNode) => ReactNode; onOpenSeed?: (design: RepositoryDesign) => void; children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
 
 function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persistence, projectControls }: SeedDesignFeatureProps & { persistence: WorkspaceDraftPersistence; projectControls: ReactNode }): ReactNode {
   const state = useSeedDesign();
   const store = useContext(SeedDesignContext);
   if (!store) throw new Error("Structure requires SeedDesignProvider.");
+  const history = useStore(store, (value) => value.history);
+  const document = useStore(store, (value) => value.document);
+  const preview = useCallback((edit: SeedEdit) => projectSeedDesign(editSeedDesign(document, edit)), [document]);
   const repository = useStore(store, (value) => value.repository);
   const actions = useStore(store, (value) => value.repositoryActions);
   const inspectionWorkspaceId = repository.inspection.workspaceId ?? (repository.inspection.owner && "workspaceId" in repository.inspection.owner
@@ -100,6 +108,11 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const reference = state.project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.owner === state.activeFeatureName)) ?? state.project.references[0];
   const error = repository.error ?? (repository.clientEditable ? state.projectionError : null);
   const [repositoryScope, setRepositoryScope] = useState(false);
+  const [seedRequest, setSeedRequest] = useState(0);
+  const openSeedSettings = (): void => {
+    setSeedRequest((revision) => revision + 1);
+    setRepositoryScope(true);
+  };
   const panelOwner = repositoryScope ? undefined : activeOwner;
   const panelPackage = panelOwner?.kind === "package" ? repository.config.packages[panelOwner.id] : undefined;
   const panelApplication = repository.reference.applications.find((app) => app.root === panelOwner?.root);
@@ -118,10 +131,11 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       : <ApplicationTestOptions config={repository.config} applicationId={panelApplication.id} onEdit={actions.edit} />)}
   </RepositoryTests>;
   const selectPath = useCallback((path: string): void => {
+    setSeedRequest(0);
     setRepositoryScope(false);
     actions.selectPath(path);
   }, [actions]);
-  return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={panelOwner?.root} onSelectRepository={() => setRepositoryScope(true)} persistence={persistence} config={repository.config} reference={repository.reference} selectedPath={repository.selectedPath}
+  return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={panelOwner?.root} onSelectRepository={() => { setSeedRequest(0); setRepositoryScope(true); }} onSeedSettings={openSeedSettings} persistence={persistence} config={repository.config} reference={repository.reference} selectedPath={repository.selectedPath}
     text={repository.text} notice={repository.notice} error={error} onSelectPath={selectPath} onEdit={(update, path) => {
       const problem = actions.edit(update, path);
       if (!problem && path !== undefined) setRepositoryScope(false);
@@ -129,13 +143,14 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     }} onReplaceText={actions.replaceText} onImportText={actions.importText}>{({ scopeControl, saveStatus, repositoryActions, onLoadSystem }) => {
   const sidebar = <StructureSidebar>
     {panelOwner && repository.clientEditable && reference ? <Configuration key={repository.config.applications[panelOwner.id].workspaceId} {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
-      repositoryWorkspace repositoryTests={tests} repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
+      preview={preview} repositoryWorkspace repositoryTests={tests} repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
       repositorySystem={repository.config.system} repositoryApplicationId={panelOwner.id}
+      transportEditor={<ClientTransportEditor application={panelApplication} config={repository.config} onEdit={actions.edit} />}
       selectedFeaturePath={repository.inspection.unitId ? repository.selectedPath : undefined} onSelectFeaturePath={selectPath}
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
       reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <OwnerConfiguration key={panelOwner?.root ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+      <OwnerConfiguration onSelect={selectPath} configurationTarget={navigation.configurationTarget} key={panelOwner?.root ?? `repository-${seedRequest}`} initialCategory={!panelOwner && seedRequest ? "seed" : "project"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
         serverRuntime={panelApplication?.server ? { application: panelApplication, onEdit: actions.edit, config: repository.config, options: serverOptions } : undefined}
         packageSettings={panelPackage && panelOwner ? { value: panelPackage, onSave: (value) => actions.edit((config) => ({
           ...config, packages: { ...config.packages, [panelOwner.id]: value },
@@ -155,13 +170,15 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       </OwnerConfiguration>}
   </StructureSidebar>;
   return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: selectPath, projectControls, repositoryActions,
+    historyControl: <EditHistory key={navigation.configurationTarget?.revision} history={history} repository={repository} project={state.project} lastChange={state.lastChange}
+      undo={store.getState().undo} renderRuleReference={renderRuleReference} />,
     repositoryInspection: repository.inspection, repositoryReference: repository.reference,
     repositoryConfig: repository.config, repositoryBaseline: repository.baseline, repositoryValid: !error,
     activeFeatureName: state.activeFeatureName, featureCount: repository.reference.applications.reduce((sum, app) => sum + app.units.length, 0),
     projectionError: error ?? repository.seedError, sidebar, policyModel, contractEdit, contractTransitions,
     policySelection: navigation.policySelection, onPolicySelectionChange: navigation.onPolicySelectionChange, onConfigureDecision: (decisionId, owner) => { setRepositoryScope(false); navigation.onConfigureDecision(decisionId, owner); },
     policyProjectionNotice: navigation.policyProjectionNotice, onDismissPolicyProjectionNotice: navigation.onDismissPolicyProjectionNotice,
-    exportAction: <SeedDialog selectedPath={repository.selectedPath} activeRoot={activeOwner?.root} onOpenSeed={onOpenSeed} project={repository.seedProject} disabled={Boolean(error)} /> });
+    exportAction: <SeedDialog onSettings={openSeedSettings} selectedPath={repository.selectedPath} activeRoot={activeOwner?.root} onOpenSeed={onOpenSeed} project={repository.seedProject} disabled={Boolean(error)} /> });
   }}</RepositoryWorkspaceControls>;
 }
 

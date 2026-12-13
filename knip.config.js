@@ -66,17 +66,6 @@ export default {
       ],
       "entry": [
         "src/app/routes/*-entry.tsx",
-        "tests/**/*.test.ts",
-        "tests/e2e/**/*.e2e.test.ts"
-      ]
-    },
-    "apps/explorer": {
-      "project": [
-        "src/**/*.{ts,tsx,css}",
-        "tests/**/*.{ts,tsx}"
-      ],
-      "entry": [
-        "src/app/routes/*-entry.tsx",
         "tests/src/**/*.unit.test.ts",
         "tests/e2e/*.e2e.test.ts"
       ]

@@ -6,7 +6,7 @@
 .dialogRoot .contract-history-dot { padding: 0 9px; color: #b3b8c2; }
 .dialogRoot .contract-history-search { display: flex; align-items: center; gap: 8px; width: 280px; color: var(--muted); }
 .dialogRoot .contract-history-search input { width: 100%; min-width: 0; padding: 6px 0; border: 0; outline-offset: 3px; background: transparent; color: var(--text); font: inherit; font-size: 11px; }
-.dialogRoot .contract-history-scroll { flex: 1; min-height: 0; overflow: auto; }
+.dialogRoot .contract-history-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .dialogRoot .contract-history-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
 .dialogRoot .contract-history-table > thead { position: sticky; top: 0; z-index: 1; background: #fafbfc; }
 .dialogRoot .contract-history-table > thead th { padding: 11px 10px; border-bottom: 1px solid var(--border); color: var(--muted); text-align: left; font-size: 9px; font-weight: 550; text-transform: uppercase; letter-spacing: .05em; }

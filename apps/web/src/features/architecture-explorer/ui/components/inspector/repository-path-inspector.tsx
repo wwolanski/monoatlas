@@ -1,4 +1,4 @@
-import { getRepositoryDesignCoverage } from "@monoatlas/analyzer/architecture";
+import { getRepositoryDesignCoverage, getRoleGuide } from "@monoatlas/analyzer/architecture";
 import { Tabs } from "@radix-ui/themes";
 import { FileText, Folder, Settings2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
 import { packageResponsibilities, workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 
+import { BeginnerOverview } from "@web/features/architecture-explorer/ui/components/inspector/beginner-overview.js";
 import { LocationInspector, RuleInspectorPrompt } from "@web/features/architecture-explorer/ui/components/inspector/location-inspector.js";
 import { NodeChecks } from "@web/features/architecture-explorer/ui/components/inspector/node-checks.js";
 import { RepositoryDecisions, UnitLocations } from "@web/features/architecture-explorer/ui/components/inspector/repository-decisions.js";
@@ -13,7 +14,7 @@ import { RepositoryInspectionDetails } from "@web/features/architecture-explorer
 import { RepositoryRuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/repository-rule-explanation.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ServerArchitectureConfig, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactElement, ReactNode } from "react";
 
@@ -28,14 +29,6 @@ interface RepositoryPathInspectorProps {
   onSelect: (path: string) => void;
   renderRuleReference: RenderRuleReference;
 }
-
-const serverRoleDescriptions: Record<keyof ServerArchitectureConfig["layers"], string> = {
-  domain: "Business rules and types that can run independently of the server framework.",
-  application: "Use cases that coordinate the module’s business rules and dependencies.",
-  infrastructure: "Implementations that connect the module to storage and external services.",
-  composition: "Wiring that connects the module’s use cases to their implementations.",
-  presentation: "Handlers that translate incoming requests into calls to the module’s use cases.",
-};
 
 function ConfigurationLayout(): ReactElement {
   return <section><h3 className={cx("inspector-subheading")}>Configuration layout</h3>
@@ -59,27 +52,35 @@ export function RepositoryPathInspector({ config, reference, selection: inspecti
   const currentEntry = entry?.path === path ? entry : undefined;
   const metadata = path === ".monoatlas" || path === ".monoatlas/config.yaml";
   const Icon = metadata ? Settings2 : ownerKind ? workspacePresentation[ownerKind].icon : currentEntry?.kind === "file" ? FileText : Folder;
-  const role = inspection.role?.replaceAll("-", " ");
+  const guideRole = inspection.guideRole ?? inspection.role ?? (path === "." ? "repository" : null);
+  const guide = getRoleGuide(guideRole ?? "other");
+  const role = guide.label === "Other" ? inspection.role?.replaceAll("-", " ") : guide.label;
   const owner = inspection.applicationId ?? inspection.packageId ?? (inspection.owner?.kind === "technical" ? inspection.owner.technicalId : inspection.workspaceId);
   const context = [kindLabel, owner, role].filter(Boolean).join(" · ");
   const title = path === "." ? "Repository" : path.split("/").filter(Boolean).at(-1) ?? "Location";
   const selectedRule = coverage.rules.find(({ ruleId }) => ruleId === inspectedRuleId);
+  const workspaceId = inspection.workspaceId ?? (inspection.packageId ? config.packages[inspection.packageId]?.workspaceId : undefined);
+  const workspaceRoot = workspaceId ? config.workspaces[workspaceId]?.root : undefined;
+  const isWorkspace = (app?.root ?? workspaceRoot) === path;
   const scopeDescription = pkg?.contract ? packageResponsibilities[pkg.contract.kind].description : ownerKind ? workspacePresentation[ownerKind].description : undefined;
   const unitNavigation = app && (path === app.root || path === app.paths.units) ? <UnitLocations units={app.units} onSelect={onSelect} /> : null;
-  const serverDescription = inspection.server && inspection.role && Object.hasOwn(serverRoleDescriptions, inspection.role)
-    ? serverRoleDescriptions[inspection.role as keyof typeof serverRoleDescriptions] : undefined;
-  const description = technical?.reason ?? inspection.reason ?? (currentEntry?.kind === "file" ? currentEntry.description : undefined) ??
-    serverDescription ?? (inspection.node && "description" in inspection.node ? inspection.node.description : scopeDescription);
+  const entryDescription = currentEntry?.reason?.code === "server-seed" ? undefined : currentEntry?.description;
+  const description = isWorkspace && scopeDescription ? scopeDescription : technical?.reason ?? inspection.reason ?? entryDescription ??
+    (inspection.node && "description" in inspection.node ? inspection.node.description : undefined);
+  const beginnerWorkspaceKind = isWorkspace && (ownerKind === "react-client" || ownerKind === "node-server" || ownerKind === "package") ? ownerKind : undefined;
+  const locationKind = currentEntry?.kind ?? inspection.node?.kind ?? "directory";
   return <LocationInspector title={title} subtitle={metadata ? "Repository configuration" : context} path={path}
-    icon={icon ?? <Icon />} color={ownerKind === "node-server" ? "green" : ownerKind === "package" ? "amber" : ownerKind === "react-client" ? "violet" : "gray"}
+    icon={icon ?? <Icon />} color={ownerKind === "node-server" ? "green" : ownerKind === "package" ? "amber" : ownerKind === "react-client" ? "blue" : "gray"}
     checkCount={coverage.rules.length} activeTab={activeTab} onTabChange={onTabChange}>
       <Tabs.Content value="overview" className={cx("node-tab-content")}>
+        {!metadata && <BeginnerOverview role={guideRole ?? "other"} kind={locationKind}
+          description={description} workspaceKind={beginnerWorkspaceKind} />}
         {metadata && <ConfigurationLayout />}
         {path === "." && <section><h3 className={cx("inspector-subheading")}>Workspaces</h3><dl className={cx("inspection-facts")}>
           {Object.entries(config.workspaces).map(([id, workspace]) => <div key={id}><dt>{id}</dt><dd><code>{workspace.root}</code></dd></div>)}
         </dl></section>}
         {technical && <p className={cx("inspector-intro")}>{technical.language}</p>}
-        {!metadata && description && <p className={cx("inspector-intro")}>{description}</p>}
+        {!metadata && description && ((guide.label !== "Other" && !isWorkspace) || (isWorkspace && pkg?.contract)) && <p className={cx("inspector-intro")}>{description}</p>}
         {unitNavigation}
         {currentEntry?.content !== undefined && <details className={cx("inspector-disclosure layout-example")} data-testid="seed-content-preview"><summary>Full file content</summary><pre><code>{currentEntry.content}</code></pre></details>}
         <RepositoryInspectionDetails config={config} selection={inspection} />

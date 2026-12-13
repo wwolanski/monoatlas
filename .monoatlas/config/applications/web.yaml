@@ -151,7 +151,6 @@ architecture:
         ui-state: false
         workflow-state: false
       presets: {}
-    registry: *local-ui-feature
     seed-design:
       decisions:
         use-case-organization: flat
@@ -186,6 +185,44 @@ architecture:
         workflow-state: false
       presets: {}
     test-system: *local-ui-feature
-testing: { runner: vitest, layout: mirrored, environment: jsdom, coverage: v8 }
+    explorer:
+      decisions:
+        use-case-organization: flat
+        ports-and-adapters-layout: null
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: react
+        ui-state-binding: hooks
+        ui-state-access: actions
+        ui-state-selectors: directory
+        ui-state-actions: colocated
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        ui-local-state: components-and-hooks
+        state-subscriptions: null
+        ui-state-subscriptions: selected
+      extensions:
+        ports-and-adapters: false
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: true
+        workflow-state: false
+      presets:
+        ui-state: { preset: encapsulated, version: 2 }
+testing:
+  runner: vitest
+  layout: mirrored
+  environment: jsdom
+  coverage: v8
 scaffolding: null
 rules: {}

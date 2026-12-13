@@ -1,4 +1,4 @@
-import { Button, Dialog } from "@radix-ui/themes";
+import { Button, Dialog, Tooltip } from "@radix-ui/themes";
 import { FileChartColumnIncreasing } from "lucide-react";
 import { memo, useState, type ReactElement, type ReactNode } from "react";
 
@@ -26,11 +26,11 @@ export function RepositoryReview({ config, baseline, disabled = false }: Reposit
     if (!next) setLastReview({ config, baseline });
     setOpen(next);
   }}>
-    <Dialog.Trigger>
-      <Button type="button" variant="ghost" color="gray" size="2" disabled={disabled}>
-        <FileChartColumnIncreasing size={15} aria-hidden="true" />Analysis report
+    <Tooltip content="Analysis report"><Dialog.Trigger>
+      <Button type="button" variant="ghost" color="gray" aria-label="Analysis report" size="2" disabled={disabled}>
+        <FileChartColumnIncreasing size={17} aria-hidden="true" />
       </Button>
-    </Dialog.Trigger>
+    </Dialog.Trigger></Tooltip>
     {review && <ReviewPanel {...review}>{dialogContent}</ReviewPanel>}
   </Dialog.Root>;
 }

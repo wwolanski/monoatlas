@@ -1,11 +1,14 @@
 import { useMemo, useState, type ReactElement } from "react";
 
+import { Entity } from "@web/shared/ui/components/entity.js";
+
 import type { ClientSeedEdit, RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { repositoryClientDocument } from "@web/features/seed-design/application/use-cases/repository-workspace.js";
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import { ConfigurationSeedPresetPicker } from "@web/features/seed-design/ui/components/configuration/configuration-seed-preset-picker.js";
 import { ConfigurationSeed, ConfigurationStarters } from "@web/features/seed-design/ui/components/configuration/configuration-starters.js";
+import { seedFileScope } from "@web/features/seed-design/ui/model/seed-file-scope.js";
 
 import type { RepositoryModelConfig, RepositorySeedProject, SeedProject } from "@monoatlas/analyzer/architecture";
 
@@ -43,16 +46,22 @@ export function RepositorySeed({ config, activeClient, seedProject, seedError, a
   const reference = project?.references.find((candidate) => candidate.nodes.some((node) => node.role === "feature" && node.owner === featureName));
   const workspaceSeedCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const entry of seedProject?.entries ?? []) {
-      for (const owner of entry.repositoryOwners ?? []) counts.set(owner.workspaceId, (counts.get(owner.workspaceId) ?? 0) + 1);
+    const { scopeForPath } = seedFileScope(config);
+    let total = 0;
+    for (const { path, kind } of seedProject?.entries ?? []) {
+      if (kind !== "file") continue;
+      const root = scopeForPath(path);
+      counts.set(root, (counts.get(root) ?? 0) + 1);
+      total++;
     }
-    const row = (id: string, workspaceId: string, kind: string) => ({
-      id, kind, workspaceId, root: config.workspaces[workspaceId].root, count: counts.get(workspaceId) ?? 0,
+    const row = (id: string, workspaceId: string, kind: string, icon: string) => ({
+      id, kind, icon, workspaceId, root: config.workspaces[workspaceId].root, count: counts.get(config.workspaces[workspaceId].root) ?? 0,
     });
-    return [
-      ...Object.entries(config.applications).map(([id, app]) => row(id, app.workspaceId, app.profile.id === "react-client" ? "React client" : "Node server")),
-      ...Object.entries(config.packages).map(([id, pkg]) => row(id, pkg.workspaceId, pkg.contract ? `Package · ${pkg.contract.kind}` : "Package")),
+    const rows = [
+      ...Object.entries(config.applications).map(([id, app]) => row(id, app.workspaceId, app.profile.id === "react-client" ? "React client" : "Node server", app.profile.id)),
+      ...Object.entries(config.packages).map(([id, pkg]) => row(id, pkg.workspaceId, pkg.contract ? `Package · ${pkg.contract.kind}` : "Package", "package")),
     ];
+    return { rows, total, rootFiles: counts.get("@root") ?? 0 };
   }, [config, seedProject]);
 
   const edit = (command: ClientSeedEdit): void => {
@@ -65,12 +74,15 @@ export function RepositorySeed({ config, activeClient, seedProject, seedError, a
   return <>
     <section className={layoutStyles["configuration-section"]}>
       <h3 className={layoutStyles["configuration-section-label"]}>Repository seed</h3>
-      <p className={layoutStyles["configuration-field-hint"]}>{seedError ? "Repository seed cannot be generated from the current design." : seedProject ? `Repository seed is ready with ${seedProject.entries.length} generated entries.` : "Repository seed is not available until the design is valid."}</p>
+      <p className={layoutStyles["configuration-field-hint"]}>{seedError ? "Repository seed cannot be generated from the current design." : seedProject ? `Repository seed is ready with ${workspaceSeedCounts.total} files. Preview the seed to inspect their contents.` : "Repository seed is not available until the design is valid."}</p>
       {seedError && <p role="alert" className={layoutStyles["configuration-field-error"]}>{seedError}</p>}
       {projectionError && <p role="alert" className={layoutStyles["configuration-field-error"]}>{projectionError}</p>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className={layoutStyles[feedback.error ? "configuration-field-error" : "configuration-field-hint"]}>{feedback.message}</p>}
       {seedProject && <ul aria-label="Included workspaces" className={layoutStyles["seed-workspace-list"]}>
-        {workspaceSeedCounts.map((workspace) => <li key={workspace.workspaceId}><span><strong>{workspace.id}</strong><small>{workspace.kind} · {workspace.root}</small></span><span>{workspace.count} generated entries</span></li>)}
+        {workspaceSeedCounts.rows.map((workspace) => <li key={workspace.workspaceId}><Entity kind={workspace.icon} size={27} />
+          <span><strong>{workspace.id}</strong><small>{workspace.kind} · {workspace.root}</small></span><span>{workspace.count} files</span></li>)}
+        {workspaceSeedCounts.rootFiles > 0 && <li><Entity kind="repository" size={27} />
+          <span>Repository files</span><span>{workspaceSeedCounts.rootFiles} files</span></li>}
       </ul>}
       {config.system && <p className={layoutStyles["configuration-field-hint"]}>This repository uses a full-system design.</p>}
       <button type="button" className={layoutStyles["seed-preset-apply"]} onClick={() => { setFeedback(null); onLoadSystem(); }}>Replace design with POS/WMS full-system example</button>

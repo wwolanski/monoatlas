@@ -11,9 +11,36 @@ import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/se
 
 import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
+function nearestLocation(selected: string, before: SeedDesignState["repository"]["seedProject"], after: SeedDesignState["repository"]["seedProject"]): string {
+  if (!after || !before?.entries.some((entry) => entry.path === selected)) return selected;
+  const paths = new Set(after.entries.map((entry) => entry.path));
+  let path = selected;
+  while (path && !paths.has(path)) path = path.substring(0, path.lastIndexOf("/"));
+  return path || ".";
+}
+
 /** A mounted editor owns one store; neither React nor a process-wide singleton owns the document. */
 export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRepository?: RestoredRepositoryDraft): StoreApi<SeedDesignState> {
-  return createStore<SeedDesignState>()((set, get) => {
+  return createStore<SeedDesignState>()((commit, get) => {
+    // Navigation and transient text errors must never consume an undo step.
+    const set = (patch: Partial<SeedDesignState> | ((state: SeedDesignState) => Partial<SeedDesignState>)): void => commit((current) => {
+      const next = typeof patch === "function" ? patch(current) : patch;
+      if (!next.repository || next.repository.config === current.repository.config) return next;
+      const { document, projection, repository, lastChange } = current;
+      const previous = { document, projection, repository, lastChange };
+      return { ...next, history: [...current.history.slice(-29), previous] };
+    });
+    const undo = (): void => commit((state) => {
+      const previous = state.history.at(-1);
+      if (!previous) return state;
+      const { repository } = previous;
+      const path = nearestLocation(state.repository.selectedPath, state.repository.seedProject, repository.seedProject);
+      const inspection = inspectRepositoryModelReference(repository.reference, path);
+      const keepPath = path !== "." && inspection.applicationId === repository.activeApplicationId &&
+        inspection.unitId === repository.inspection.unitId;
+      return { ...previous, history: state.history.slice(0, -1),
+        repository: keepPath ? { ...repository, selectedPath: path, inspection } : repository };
+    });
     const document = initialDocument ?? createSeedDocument();
     const initialProjection = projectSeedDesign(document);
     const seedConfig = seedProjectConfig(initialProjection.project);
@@ -65,6 +92,8 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
           const [[, client]] = Object.entries(projection.design.applications);
           const selectedPath = repository.selectedPath === previousRoot ? client.root : repository.selectedPath.startsWith(`${previousRoot}/`) ? client.root + repository.selectedPath.slice(previousRoot.length) : client.root;
           repository = repositoryEditor(config, selectedPath, repository.baseline);
+          const path = nearestLocation(selectedPath, state.repository.seedProject, repository.seedProject);
+          if (path !== selectedPath) repository = { ...repository, selectedPath: path, inspection: inspectRepositoryModelReference(repository.reference, path) };
         } catch (error) {
           projection = { ...state.projection, error: error instanceof Error ? error.message : String(error) };
         }
@@ -169,7 +198,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         set(next);
       },
     };
-    return { document, projection: initialProjection, lastChange: null, actions,
+    return { history: [], undo, document, projection: initialProjection, lastChange: null, actions,
       repository: initialRepository, repositoryActions };
   });
 }

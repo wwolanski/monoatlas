@@ -2,7 +2,7 @@ import { workspaceRoutes } from "@monoatlas/workspace-routes";
 
 import type { RepositoryDesign } from "@monoatlas/analyzer/architecture";
 
-const storageKey = "monoatlas.operations.seed-design.v1";
+const storageKey = "monoatlas.explorer.operations.seed-design.v1";
 
 export function openSeedPreview(design: RepositoryDesign): void {
   sessionStorage.setItem(storageKey, JSON.stringify(design));

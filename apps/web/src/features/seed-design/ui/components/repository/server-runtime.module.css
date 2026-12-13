@@ -8,7 +8,7 @@
 .details > div { display: grid; grid-template-columns: minmax(0, 98px) minmax(0, 1fr); align-items: baseline; gap: 7px; }
 .details dt { color: var(--gray-11); }
 .details dd { min-width: 0; margin: 0; }
-.section code { font-size: 11px; }
+.section code { font-size: 12px; }
 .rows { display: grid; width: 100%; gap: 0; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 6px; list-style: none; }
 .rows > li + li { border-top: 1px solid var(--gray-a4); }
 .module, .item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
@@ -20,7 +20,7 @@
 .itemActions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
 .dialog { overflow-wrap: anywhere; }
 .form { display: grid; gap: 14px; margin-top: 16px; }
-.field { display: grid; min-width: 0; gap: 5px; color: var(--gray-12); font-size: 12px; font-weight: 550; }
+.field { width: 100%; display: grid; min-width: 0; gap: 5px; color: var(--gray-12); font-size: 12px; font-weight: 550; }
 .field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 5px; background: var(--color-surface); color: var(--text); font: 13px var(--default-font-family); }
 .field textarea { resize: vertical; }
 .fieldHelp { position: relative; }
@@ -30,13 +30,40 @@
 .option { display: grid; width: 100%; gap: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
 .optionHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .optionHeading h4 { margin: 0; font-size: 12px; font-weight: 600; }
-.optionHeading p, .optionSummary, .optionRules { margin: 3px 0 0; color: var(--gray-11); font-size: 11px; }
+.optionHeading p, .optionSummary, .optionRules { margin: 3px 0 0; color: var(--gray-11); font-size: 12px; }
 .optionBody { display: grid; gap: 9px; }
 .optionRules { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .optionRules code, .preview code { padding: 1px 4px; border-radius: 3px; background: var(--gray-3); }
 .checkField { display: flex; align-items: center; gap: 7px; color: var(--gray-12); font-size: 12px; }
 .preview { display: grid; width: 100%; gap: 5px; padding: 9px 10px; border-radius: 6px; background: var(--blue-2); color: var(--gray-12); }
 .preview p { margin: 0; overflow-wrap: anywhere; }
-.saveOptions { justify-self: end; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 5px; background: var(--accent-9); color: white; font: 600 12px var(--default-font-family); cursor: pointer; }
 .dialogActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .error { margin: 0; padding: 8px 10px; border: 1px solid var(--red-a5); border-radius: 6px; background: var(--red-a2); color: var(--red-11); font-size: 12px; overflow-wrap: anywhere; }
+.sectionHeading { gap: 8px; }
+.sectionHeading > button { margin: 0; }
+.sectionHeading h3 { flex: 1; font-size: 14px; letter-spacing: -.025em; }
+.success { position: sticky; bottom: -16px; width: 100%; background: var(--green-2); padding: 10px 12px; border: 1px solid var(--green-5); border-radius: 8px; margin: 0; z-index: 1; }
+.success { color: var(--green-11); }
+.section + .section { margin-top: 20px; padding-top: 18px; }
+.section { font-size: 13px; grid-template-columns: minmax(0, 1fr); }
+.section > h3 { margin: 0; font-size: 15px; }
+.hint, .checkField small, .field small { display: block; color: var(--gray-11); font: 400 12.5px/1.5 var(--default-font-family); margin: 0; }
+.checkField { cursor: pointer; font-size: 13px; }
+.checkField:has(small) { align-items: baseline; font-weight: 550; }
+.advanced { width: 100%; font-size: 12px; }
+.advanced > summary { color: var(--primary-text); cursor: pointer; font-weight: 550; padding-block: 4px; }
+.advanced[open] > summary, .advanced .hint { margin-bottom: 8px; }
+.workspace { display: grid; font: 500 12px/1.6 var(--default-font-family); gap: 3px; width: 100%; }
+.section .workspace { margin: 0; }
+.option { padding: 12px; border-radius: 9px; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.option[data-enabled=true] { border-color: var(--accent-6); }
+.optionHeading h4 { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.optionHeading svg { color: var(--accent-11); }
+.optionBody { margin-top: 4px; grid-template-columns: minmax(0, 1fr); }
+.optionGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.optionGrid .checkField { grid-column: 1/-1; }
+.saveOptions { width: 100%; position: sticky; bottom: -24px; padding: 10px 0; border-top: 1px solid var(--border); background: var(--color-panel-solid); z-index: 1; }
+.saveOptions .dialogActions { margin: 0; }
+.saveOptions .error { margin-bottom: 9px; }
+.title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+.dialog .field input, .dialog .field select { min-height: 38px; border-radius: 7px; }

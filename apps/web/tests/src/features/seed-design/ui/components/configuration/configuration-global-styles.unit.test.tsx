@@ -53,7 +53,6 @@ describe("global styles configuration", () => {
     });
     const store = createSeedDesignStore();
     render(<ConfigurationHarness store={store} />);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "UI" }), { button: 0 });
 
     const toggle = screen.getByRole("switch", { name: "Global styles" });
     expect(toggle).toBeChecked();
@@ -63,7 +62,7 @@ describe("global styles configuration", () => {
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();
 
-    fireEvent.click(screen.getByRole("button", { name: "Configure Global style entry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Configure Global styles" }));
     const organization = screen.getByRole("combobox", { name: "Global style organization" });
     expect(organization).toHaveTextContent("Single file");
     fireEvent.click(organization);
@@ -71,6 +70,7 @@ describe("global styles configuration", () => {
     expect(store.getState().document.configuration.options.decisions["global-style-organization"]).toBe("split");
 
     fireEvent.click(toggle);
-    expect(screen.queryByRole("complementary", { name: "Global style entry settings" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Global styles settings" })).toHaveTextContent("Disabled");
+    expect(screen.queryByRole("combobox", { name: "Global style organization" })).toBeNull();
   });
 });

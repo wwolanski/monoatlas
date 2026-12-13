@@ -1,5 +1,5 @@
 /*
- * @scenario-id operations-workspace-local-cli
+ * @scenario-id explorer-workspace-local-cli
  * @targets application:web, application:server
  * @scenario runs repository commands through the built local workspace, including a reviewed mutation
  * @flow Built desktop workspace → same-origin local service → canonical MonoAtlas CLI → rendered result and downloaded output.
@@ -9,18 +9,15 @@
 import { createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, type RepositoryDesign } from "@monoatlas/analyzer/architecture";
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { strFromU8, unzipSync } from "fflate";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ownerArchitectureEntries } from "./helpers.js";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const serverEntry = fileURLToPath(new URL("../../../server/src/app/bootstrap/start.ts", import.meta.url));
-const legacyDraft = readFileSync(new URL("./fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
-
 interface WorkspaceProcess {
   child: ChildProcess;
   origin: string;
@@ -137,8 +134,8 @@ test("runs a guided read-only command through the built local workspace", async 
     expect(downloaded.suggestedFilename()).toMatch(/^monoatlas-rules-.*-stdout\.txt$/u);
     expect(await readFile(await downloaded.path(), "utf8")).toContain('"id":"TEST-007"');
 
-    await page.getByRole("link", { name: "Structure", exact: true }).click();
-    await expect(page).toHaveURL(/\/structure$/);
+    await page.getByRole("link", { name: "Learn", exact: true }).click();
+    await expect(page).toHaveURL(/\/structure\?mode=learn$/);
     await expect(page.getByRole("main", { name: "Repository explorer" })).toBeVisible();
 
     await page.getByRole("link", { name: "Operations", exact: true }).click();
@@ -151,7 +148,7 @@ test("runs a guided read-only command through the built local workspace", async 
 
 test("inspects a Fastify route, saves a review plan, and requires confirmation before apply", async ({ page }) => {
   test.setTimeout(120_000);
-  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-web-fastify-routes-"));
+  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-explorer-fastify-routes-"));
   await createFastifyRouteWorkspace(targetRoot);
   const configurationPath = join(targetRoot, ".monoatlas/config.yaml");
   const before = await readFile(configurationPath);
@@ -203,27 +200,30 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
 
 test("previews a seed, lets the user cancel review, then writes only after confirmation", async ({ page }) => {
   test.setTimeout(60_000);
-  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-web-seed-acceptance-"));
+  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-explorer-seed-acceptance-"));
   const workspace = await startWorkspace(targetRoot);
   try {
-    await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
-      key: "monoatlas.structure.draft.v1",
-      value: legacyDraft,
-    });
     await page.goto(`${workspace.origin}/structure`);
-    await page.getByRole("tab", { name: "Project", exact: true }).click();
+    await page.getByRole("button", { name: "Project", exact: true }).click();
     await page.getByRole("button", { name: "orders", exact: true }).click();
     await page.getByRole("textbox", { name: "Feature name", exact: true }).fill("dispatch");
     const designDownload = page.waitForEvent("download");
     await page.getByRole("link", { name: "Export design JSON", exact: true }).click();
     const exported = JSON.parse(await readFile(await (await designDownload).path(), "utf8")) as RepositoryDesign;
-    expect(Object.keys(ownerArchitectureEntries(exported.config.applications.client, "features"))).toEqual(["dispatch"]);
+
     const expected = createRepositorySeedProject(exported);
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
     const rows = page.locator("[data-tree-path]:enabled").filter({ visible: true });
     const readPaths = () => rows.evaluateAll((items) => items.map((item) => item.getAttribute("data-tree-path")).sort());
     await expect.poll(readPaths).toEqual(expected.entries.map(({ path }) => path).sort());
     await page.getByRole("button", { name: "Preview seed", exact: true }).click();
+    const zipDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download seed ZIP" }).click();
+    const archive = unzipSync(await readFile(await (await zipDownload).path()));
+    expect(Object.keys(archive).sort()).toEqual(expected.entries.map(({ path, kind }) => kind === "file" ? path : path + "/").sort());
+    for (const entry of expected.entries.filter(({ kind }) => kind === "file")) {
+      expect(strFromU8(archive[entry.path]), entry.path).toBe(entry.content);
+    }
     await page.getByRole("button", { name: "Open in Operations" }).click();
     await expect(page.getByRole("main", { name: "Repository operations" })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "--dry-run" })).toBeChecked();

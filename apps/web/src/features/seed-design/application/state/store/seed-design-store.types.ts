@@ -23,7 +23,11 @@ export interface SeedDesignActions {
   reset: () => void;
 }
 
+export type DesignSnapshot = Pick<SeedDesignState, "document" | "projection" | "repository" | "lastChange">;
+
 export interface SeedDesignState {
+  history: readonly DesignSnapshot[];
+  undo: () => void;
   document: SeedDocument;
   projection: SeedProjection;
   lastChange: SeedDesignChange | null;

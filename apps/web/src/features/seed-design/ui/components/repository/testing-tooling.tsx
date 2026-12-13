@@ -79,7 +79,7 @@ function PackageTestingSettingsForm({ config, packagePath, onEdit, configured }:
     {!packageRoot && <p className={styles.note}>Set the packages directory in repository tooling to enable package Vitest settings.</p>}
     {entry ? <form className={styles.stack} onSubmit={saveEntry}>
       <PackageTestingFields value={entry} onChange={setEntry} />
-      <div className={styles.line}><button className={styles.save} type="submit">Save package test settings</button><button type="button" onClick={() => save(null)}>Remove package test settings</button></div>
+      <div className={styles.line}><button className={styles.save} type="submit">Save package test settings</button><button type="button" onClick={() => configured ? save(null) : setEntry(null)}>{configured ? "Remove package test settings" : "Cancel"}</button></div>
     </form> : <button className={styles.save} type="button" onClick={enable} disabled={!packageRoot}>Configure package tests</button>}
     {notice && <p role="status">{notice}</p>}
   </section>;
@@ -87,10 +87,10 @@ function PackageTestingSettingsForm({ config, packagePath, onEdit, configured }:
 
 function PackageTestingFields({ value, onChange }: { value: PackageTesting; onChange: (value: PackageTesting) => void }): ReactElement {
   return <>
-    <label className={styles.field}>Source root<input value={value.source} onChange={(event) => onChange({ ...value, source: event.target.value })} /></label>
-    <label className={styles.field}>Test root<input value={value.tests} onChange={(event) => onChange({ ...value, tests: event.target.value })} /></label>
-    <label className={styles.field}>Test environment<select value={value.environment} onChange={(event) => onChange({ ...value, environment: event.target.value as PackageTesting["environment"] })}><option value="node">Node.js</option><option value="jsdom">jsdom</option></select></label>
-    <label className={styles.field}>Coverage<select value={value.coverage} onChange={(event) => onChange({ ...value, coverage: event.target.value as PackageTesting["coverage"] })}><option value="v8">V8 coverage</option><option value="none">Disabled</option></select></label>
+    <label className={styles.field}>Source root<input aria-label="Source root" value={value.source} onChange={(event) => onChange({ ...value, source: event.target.value })} /><small>Folder containing the package code.</small></label>
+    <label className={styles.field}>Test root<input aria-label="Test root" value={value.tests} onChange={(event) => onChange({ ...value, tests: event.target.value })} /><small>Folder containing the corresponding tests.</small></label>
+    <label className={styles.field}>Test environment<select aria-label="Test environment" value={value.environment} onChange={(event) => onChange({ ...value, environment: event.target.value as PackageTesting["environment"] })}><option value="node">Node.js</option><option value="jsdom">jsdom</option></select><small>Use Node.js for logic or jsdom for code that needs a browser page.</small></label>
+    <label className={styles.field}>Coverage<select aria-label="Coverage" value={value.coverage} onChange={(event) => onChange({ ...value, coverage: event.target.value as PackageTesting["coverage"] })}><option value="v8">V8 coverage</option><option value="none">Disabled</option></select><small>V8 reports which parts of the code your tests exercise.</small></label>
   </>;
 }
 
@@ -127,7 +127,7 @@ export function TestingTooling({ config, onEdit }: { config: RepositoryModelConf
       {activeSection === "roots" && <AdditionalRoots key={JSON.stringify(testing.roots)} testing={testing} save={save} />}
       {activeSection === "packages" && <PackageSettingsList key={JSON.stringify(testing.packages)} testing={testing}
         packageRoot={tooling.paths.packages} save={save} setNotice={setNotice} />}
-      {notice && <p className={listStyles.notice} role="status">{notice}</p>}
+      {notice && <p className={listStyles.notice} role="status" data-error={notice !== "Test tooling saved."}>{notice}</p>}
     </div>
   </div>;
 }
@@ -146,7 +146,7 @@ function PatternSettings({ testing, save }: { testing: RepositoryTestingSettings
 
   return <section className={listStyles.section} aria-label="Repository test discovery">
     <header className={listStyles.sectionHeader}><h2>Discovery patterns</h2>
-      <p>Choose the test files and supporting files MonoAtlas should discover.</p></header>
+      <p>Use * for part of a name and ** for nested folders. These patterns help MonoAtlas find files across the project.</p></header>
     <form className={listStyles.form} onSubmit={savePatterns}>
       <details className={listStyles.patternGroup}>
         <summary className={listStyles.patternSummary}><span><strong>Test files</strong><small>Unit and workspace test files</small></span><span className={listStyles.patternCount}>{filePatterns.length}</span></summary>
@@ -172,7 +172,8 @@ function AdditionalRoots({ testing, save }: { testing: RepositoryTestingSettings
 
   const saveRoots = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    save((current) => ({ ...current, roots }));
+    const next = rootPath.trim() ? [...roots, { path: rootPath.trim(), ownership: rootOwnership }] : roots;
+    save((current) => ({ ...current, roots: next }));
   };
 
   const addRoot = (): void => {
@@ -183,7 +184,7 @@ function AdditionalRoots({ testing, save }: { testing: RepositoryTestingSettings
 
   return <section className={listStyles.section} aria-label="Additional test roots">
     <header className={listStyles.sectionHeader}><h2>Additional test roots</h2>
-      <p>Directories that contain tests outside the standard workspace locations.</p></header>
+      <p>Add a folder outside the usual test locations. Choose Mirrored if it follows the source layout, or External for a separate test area.</p></header>
     {roots.length > 0 && <ul className={listStyles.rootList}>{roots.map((root, index) => <li className={listStyles.rootRow} key={index}>
       <label className={listStyles.rootPath}>Root path<input aria-label={`Test root path ${index + 1}`} value={root.path}
         onChange={(event) => setRoots((current) => current.map((item, position) => position === index ? { ...item, path: event.target.value } : item))} /></label>
@@ -195,7 +196,7 @@ function AdditionalRoots({ testing, save }: { testing: RepositoryTestingSettings
     <form className={listStyles.form} onSubmit={saveRoots}>
       <div className={listStyles.addRoot}>
         <div className={listStyles.rootFields}>
-        <label className={listStyles.rootPath}>Repository-relative path<input value={rootPath} onChange={(event) => setRootPath(event.target.value)} /></label>
+        <label className={listStyles.rootPath}>Repository-relative path<input placeholder="checks/browser" value={rootPath} onChange={(event) => setRootPath(event.target.value)} /></label>
         <label className={listStyles.rootOwnership}>Ownership<select value={rootOwnership} onChange={(event) => setRootOwnership(event.target.value as TestingRoot["ownership"])}><option value="mirrored">Mirrored</option><option value="external">External</option></select></label>
         </div>
         <button className={listStyles.primaryAction} type="button" onClick={addRoot} disabled={!rootPath.trim()}>Add root</button>
@@ -211,6 +212,10 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
 
   const addPackage = (): void => {
     if (!packagePath.trim()) return;
+    if (packages.some((item) => item.path === packagePath.trim())) {
+      setNotice("This package already has test settings. Edit its existing entry above.");
+      return;
+    }
     if (!packageRoot || !packagePath.trim().startsWith(`${packageRoot}/`)) {
       setNotice(`Package test settings must use a package path below ${packageRoot ?? "the configured packages root"}.`);
       return;
@@ -227,6 +232,10 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
 
   const savePackages = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (packagePath.trim()) {
+      setNotice("Add the package to review its settings before saving, or clear the path.");
+      return;
+    }
     save((current) => {
       for (const entry of packages) resolvePackageTesting({ packages: packageRoot }, entry);
       return { ...current, packages: packages.length ? packages : null };
@@ -235,7 +244,7 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
 
   return <section className={listStyles.section} aria-label="Package test settings">
     <header className={listStyles.sectionHeader}><h2>Package test settings</h2>
-      <p>Package profiles choose their own source root, test root, runtime, and coverage. Test paths stay under <code>{packageRoot ?? "paths.packages"}</code>.</p></header>
+      <p>Set up Vitest for packages that need their own folders, environment or coverage. Package paths start at <code>{packageRoot ?? "paths.packages"}</code>.</p></header>
     <form className={listStyles.form} onSubmit={savePackages}>
       {packages.map((entry, index) => <article className={listStyles.packageCard} key={index}>
         <div className={listStyles.packageCardHeader}><div><strong>{entry.path}</strong><span>{entry.environment === "node" ? "Node.js" : "jsdom"} · {entry.coverage === "none" ? "Coverage off" : "V8 coverage"}</span></div>
@@ -244,7 +253,7 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
         <PackageTestingFields value={entry} onChange={(value) => setPackages((current) => current.map((item, position) => position === index ? value : item))} />
       </article>)}
       <div className={listStyles.addRoot}>
-        <label className={listStyles.packagePath}>New package path<input value={packagePath} disabled={!packageRoot} onChange={(event) => setPackagePath(event.target.value)} /><small>{packageRoot ? `Under ${packageRoot}` : "Set paths.packages before adding package tests."}</small></label>
+        <label className={listStyles.packagePath}>New package path<input placeholder={packageRoot + "/core"} value={packagePath} disabled={!packageRoot} onChange={(event) => setPackagePath(event.target.value)} /><small>{packageRoot ? `Under ${packageRoot}` : "Set paths.packages before adding package tests."}</small></label>
         <button className={listStyles.secondaryAction} type="button" disabled={!packageRoot || !packagePath.trim()} onClick={addPackage}>Add package</button>
       </div>
       <button className={listStyles.primaryAction} type="submit">Save package settings</button>

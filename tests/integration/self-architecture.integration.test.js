@@ -145,21 +145,6 @@ describe("architecture enforcement", () => {
     }
   });
 
-  it("checks the explorer browser, shared UI and cross-client boundaries", () => {
-    const issues = repository({
-      "apps/explorer/package.json": JSON.stringify({ private: true }),
-      "apps/explorer/src/features/explorer/index.ts": 'import "@monoatlas/analyzer";',
-      "apps/explorer/src/shared/ui/control.ts": 'import "@explorer/features/explorer/index.js";',
-      "apps/explorer/src/app/main.ts": 'import "@web/features/orders/index.js";',
-      "apps/web/src/features/orders/index.ts": "export const order = {};",
-    });
-    expect(issues).toEqual(expect.arrayContaining([
-      expect.stringContaining("Use the architecture, registry or workspace route API"),
-      expect.stringContaining("Shared code may only use local modules under apps/explorer/src/shared"),
-      expect.stringContaining("Import @web/features/orders/index.js crosses a package boundary"),
-    ]));
-  });
-
   it("limits the shared-only requirement to the web shared root", () => {
     const issues = repository({
       "apps/web/src/features/orders/ui/shared/format.ts": 'import "@web/features/orders/domain/order.js";',

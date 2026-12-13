@@ -1,10 +1,12 @@
+import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";
+import { resolveWorkspacePage } from "@monoatlas/workspace-routes";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
-import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";
-import { resolveWorkspacePage } from "@monoatlas/workspace-routes";
 
-const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) => {
+const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+
+const pages: Connect.NextHandleFunction = (request, response, next) => {
   if (request.method === "GET" || request.method === "HEAD") {
     const page = resolveWorkspacePage(request.url ?? "/", "structure");
     if (page?.kind === "redirect") {
@@ -17,53 +19,38 @@ const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) =>
   next();
 };
 
-const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
-const { version: productVersion } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
-
 export default defineConfig({
   appType: "mpa",
+  define: { __MONOATLAS_VERSION__: JSON.stringify(version), __MONOATLAS_OPERATION_CATALOG__: JSON.stringify(await loadBrowserOperationCatalog()) },
   plugins: [{
-    name: "workspace-loading-head",
-    transformIndexHtml(html) {
-      // Inline the critical layout so the first frame does not depend on the app stylesheet.
-      const head = readFileSync(new URL("./workspace-loading-head.html", import.meta.url), "utf8");
-      return html.replace("<!-- workspace-loading-head -->", head);
-    },
-  }, {
-    name: "monoatlas-workspace-routes",
-    configureServer(server) { server.middlewares.use(workspaceRoutes); },
-    configurePreviewServer(server) { server.middlewares.use(workspaceRoutes); },
+    name: "explorer-pages",
+    configureServer(server) { server.middlewares.use(pages); },
+    configurePreviewServer(server) { server.middlewares.use(pages); },
   }],
-  define: {
-    __MONOATLAS_OPERATION_CATALOG__: browserOperationCatalog,
-    __MONOATLAS_VERSION__: JSON.stringify(productVersion),
-  },
-  root: fileURLToPath(new URL(".", import.meta.url)),
-  resolve: {
-    alias: {
-      "@web": fileURLToPath(new URL("./src", import.meta.url)),
-    },
-  },
+  resolve: { alias: { "@web": fileURLToPath(new URL("./src", import.meta.url)) } },
   esbuild: { jsx: "automatic" },
+  server: { port: 5577, watch: { usePolling: true, interval: 500 } },
   build: {
     outDir: "../../dist/web",
     emptyOutDir: true,
     rollupOptions: {
+      input: ["index.html", "structure.html", "operations.html"].map((file) => fileURLToPath(new URL(file, import.meta.url))),
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/@iconify-icons/")) return "structure-icons";
+          if (id.includes("/node_modules/framer-motion/") || id.includes("/node_modules/motion")) return "motion";
+          if (id.includes("/node_modules/react-dom/") || id.includes("/node_modules/react/") || id.includes("/node_modules/scheduler/")) return "react-runtime";
+          if (id.includes("/node_modules/")) return "ui-runtime";
+          if (id.includes("/packages/analyzer/src/features/seed/infrastructure/adapters/out/generation/")) return "seed-generation";
+          if (id.endsWith("/features/architecture/domain/decision-catalog.json")) return "decision-catalog";
+          if (id.includes("/packages/analyzer/src/features/architecture/domain/")) return "architecture";
+          if (id.includes("/packages/analyzer/src/features/rules/domain/registry/")) return "rule-registry";
+        },
+      },
       onwarn(warning, warn) {
         if (warning.code === "MODULE_LEVEL_DIRECTIVE" && warning.message.includes('"use client"')) return;
         warn(warning);
       },
-      input: {
-        rules: fileURLToPath(new URL("./index.html", import.meta.url)),
-        structure: fileURLToPath(new URL("./structure.html", import.meta.url)),
-        operations: fileURLToPath(new URL("./operations.html", import.meta.url)),
-      },
     },
-  },
-  server: {
-    open: false,
-    port: Number(process.env.MONOATLAS_WEB_PORT ?? 5555),
-    // On Linux, linked workspace sources share the user's inotify quota with the editor.
-    watch: process.platform === "linux" ? { usePolling: true, interval: 500 } : undefined,
   },
 });

@@ -1,3 +1,4 @@
+import { Theme } from "@radix-ui/themes";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,7 +37,7 @@ function setup() {
   getRepositoryDesignGraphs.mockReturnValue({
     imports: { status: "not-run", edges: [], unknown: [], provenance: null },
     allowedDependencies: { status: "declared", declarations: [{ owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, packageName: "shared-core", status: "declared", allowedDependencies: ["zod"], provenance: "config.packages.shared-core.policy.allowedDependencies" }] },
-    ports: { status: "not-run", unitGraphs: [], serverDeclarations: [{ owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, applicationId: "store", unitId: "orders", enabled: true, provenance: "config.applications.store.architecture.modules.orders.portsAndAdapters" }] },
+    ports: { status: "not-run", unitGraphs: [], packageGraphs: [], serverDeclarations: [{ owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, applicationId: "store", unitId: "orders", enabled: true, provenance: "config.applications.store.architecture.modules.orders.portsAndAdapters" }] },
     api: { status: "declared", nodes: [{ kind: "contract", id: "contract:orders", owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, provenance: "config.system.contracts.orders" }], edges: [], provenance: "config.system" }, execution: { status: "not-run" },
   });
   compareRepositoryDesigns.mockReturnValue({ status: "changed", changes: [], affectedOwners: [], consumers: { after: { status: "unknown" } }, manualTasks: [], execution: { status: "not-run" } });
@@ -101,7 +102,7 @@ describe("RepositoryReview", () => {
   it("imports CLI JSON, shows version and fingerprints, and exports the exact original JSON", async () => {
     const { config, baseline } = setup();
     const source = ` {\n  "apiVersion": "monoatlas.analysis/v2",\n  "analyzerVersion": "2.0.0",\n  "configuration": {"fingerprint":"cfg-1"},\n  "freshness": {"status":"current","fingerprint":"input-1"},\n  "graph": {"status":"error","edges":[],"unknown":[],"errors":[]},\n  "diagnostics": []\n} `;
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openReportInput(), { target: { value: source } });
 
     expect(screen.getByText(/Report version: monoatlas.analysis\/v2/)).toBeTruthy();
@@ -129,7 +130,7 @@ describe("RepositoryReview", () => {
 
   it("compares two imported reports with the shared analyzer contract and explains partial evidence", () => {
     const { config, baseline } = setup();
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     openReportDialog();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Compare reports" }), { key: "Enter" });
     fireEvent.click(screen.getByText("Paste before report"));
@@ -154,7 +155,7 @@ describe("RepositoryReview", () => {
   it("keeps valid imported reports visible when nested comparison data throws", () => {
     const { config, baseline } = setup();
     compareAnalysisReports.mockImplementationOnce(() => { throw new Error("Malformed nested comparison data."); });
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     openReportDialog();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Compare reports" }), { key: "Enter" });
     fireEvent.click(screen.getByText("Paste before report"));
@@ -170,7 +171,7 @@ describe("RepositoryReview", () => {
 
   it("shows config declarations before report import and distinguishes not-run evidence", () => {
     const { config, baseline } = setup();
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     openReportDialog();
     fireEvent.click(screen.getByRole("button", { name: "Allowed dependencies" }));
     expect(screen.getAllByText(/shared-core/).length).toBeGreaterThan(0);
@@ -183,16 +184,16 @@ describe("RepositoryReview", () => {
 
   it("marks imported evidence stale after the current workspace config changes", () => {
     const { config, baseline } = setup();
-    const view = render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    const view = render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
     expect(screen.getByText(/workspace freshness: current/)).toBeTruthy();
-    view.rerender(<RepositoryReview config={{ ...config, fingerprint: "cfg-2" } as never} baseline={baseline as never} />);
+    view.rerender(<Theme><RepositoryReview config={{ ...config, fingerprint: "cfg-2" } as never} baseline={baseline as never} /></Theme>);
     expect(screen.getByText(/Configuration: stale · workspace freshness: stale/)).toBeTruthy();
   });
 
   it("keeps the selected report when a new import is invalid", () => {
     const { config, baseline } = setup();
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     const input = openReportInput();
     fireEvent.change(input, { target: { value: JSON.stringify(report) } });
     fireEvent.change(input, { target: { value: JSON.stringify({ ...report, apiVersion: "monoatlas.analysis/v99" }) } });
@@ -202,7 +203,7 @@ describe("RepositoryReview", () => {
 
   it("maps actual report workspace paths to business owners and filters real value/type edge kinds", () => {
     const { config, baseline } = setup();
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
     const observed = within(screen.getByRole("region", { name: "Observed imports" }));
     expect(observed.getAllByText(/orders\/ui\.ts/).length).toBeGreaterThan(0);
@@ -224,7 +225,7 @@ describe("RepositoryReview", () => {
 
   it("surfaces provider errors, unknown evidence, real diagnostic source, chain, and repair", () => {
     const { config, baseline } = setup();
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
     expect(screen.getByText(/Provider unavailable/)).toBeTruthy();
     expect(screen.getByText(/computed target/)).toBeTruthy();
@@ -241,7 +242,7 @@ describe("RepositoryReview", () => {
   it("shows the diagnostic filePath when the report uses that field", () => {
     const { config, baseline } = setup();
     const reportWithFilePath = { ...report, diagnostics: [{ ...report.diagnostics[0], location: undefined, filePath: "apps/store/src/features/orders/actual.ts", line: 7 }] };
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openReportInput(), { target: { value: JSON.stringify(reportWithFilePath) } });
 
     expect(screen.getByText(/actual\.ts:7/)).toBeTruthy();
@@ -249,7 +250,7 @@ describe("RepositoryReview", () => {
 
   it("accepts only the R8 change-plan v3 envelope and presents it as review-only", () => {
     const { config, baseline } = setup();
-    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openPlanInput(), { target: { value: JSON.stringify({ apiVersion: "monoatlas.change-plan/v3", id: "fake", operations: [], tasks: [] }) } });
     expect(screen.getByRole("alert").textContent).toMatch(/change-plan\/v3 review envelope/);
     const plan = {
@@ -270,11 +271,11 @@ describe("RepositoryReview", () => {
     getRepositoryDesignGraphs.mockReturnValue({
       imports: { status: "not-run", edges: [], unknown: [], provenance: null },
       allowedDependencies: { status: "declared", declarations: Array.from({ length: 205 }, (_, index) => ({ owner: "orders", packageName: `package-${index}`, status: "declared", provenance: "config.packages" })) },
-      ports: { status: "not-run", unitGraphs: [], serverDeclarations: [] },
+      ports: { status: "not-run", unitGraphs: [], packageGraphs: [], serverDeclarations: [] },
       api: { status: "declared", nodes: [], edges: [], provenance: "config.system" }, execution: { status: "not-run" },
     });
     const large = { ...report, diagnostics: Array.from({ length: 205 }, (_, index) => ({ ruleId: `RULE-${index}`, message: `finding ${index}` })) };
-    const view = render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    const view = render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
     fireEvent.change(openReportInput(), { target: { value: JSON.stringify(large) } });
     expect(screen.getByText(/Showing 200 of 205 matching findings/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Load next 200" }));

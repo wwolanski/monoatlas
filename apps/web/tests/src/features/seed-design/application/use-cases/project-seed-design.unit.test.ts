@@ -26,7 +26,7 @@ describe("seed preset architecture editing", () => {
     expect(reference?.extensionRecord.find((entry) => entry.id === "server-cache")?.enabled).toBe(false);
   });
 
-  it("uses the shared extension transition when a feature has a disabled prerequisite", () => {
+  it("enables the cache prerequisite in a feature imported from a preset", () => {
     const document = createSeedDocumentFromPreset("warehouse-management", createSeedDocument());
     const withBackend = setSeedExtension(document.configuration, "backend-integration", true);
     const inventory = withBackend.featureConfigurations.inventory;
@@ -41,9 +41,12 @@ describe("seed preset architecture editing", () => {
       },
     };
 
-    expect(() => setSeedExtension(configuration, "server-cache", true)).toThrow(
-      'Extension "server-cache" requires enabled extension backend-integration',
-    );
+    const updated = setSeedExtension(configuration, "server-cache", true);
+    const projection = projectSeedDesign({ ...document, configuration: updated });
+    const feature = projection.project.references.find((entry) => entry.nodes.some((node) => node.owner === "inventory" && node.role === "feature"));
+    expect(feature?.extensionRecord.find(({ id }) => id === "backend-integration")?.enabled).toBe(true);
+    expect(feature?.extensionRecord.find(({ id }) => id === "server-cache")?.enabled).toBe(true);
+    expect(configuration.featureConfigurations.inventory.extensions["backend-integration"]).toBe(false);
   });
 
   it("keeps recipe extensions feature-local and retains different overrides after adding a feature", () => {

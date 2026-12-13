@@ -1,5 +1,6 @@
-import { Button, Switch } from "@radix-ui/themes";
-import { Folder } from "lucide-react";
+import { validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { Button } from "@radix-ui/themes";
+import { Cable, Folder } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
 import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
@@ -25,54 +26,16 @@ interface RepositoryOwnerEditorProps {
   onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
 }
 
-function ServerLoggingEditor({ application, onEdit }: Pick<RepositoryOwnerEditorProps, "application" | "onEdit">): ReactElement | null {
-  if (!application || application.profile.id !== "node-server") return null;
-  const server = application.server;
-  if (!server) return null;
-  const configApplication = application;
-  const architecture = server.architecture;
-  const initial = architecture.logging ?? { requests: false, redact: [] };
-  return <ServerLoggingForm key={`${configApplication.id}:${JSON.stringify(initial)}`} applicationId={configApplication.id}
-    requests={initial.requests} redact={initial.redact} onEdit={onEdit} />;
-}
-
-function ServerLoggingForm({ applicationId, requests, redact, onEdit }: {
-  applicationId: string;
-  requests: boolean;
-  redact: readonly string[];
-  onEdit: RepositoryOwnerEditorProps["onEdit"];
-}): ReactElement {
-  const [enabled, setEnabled] = useState(requests);
-  const [paths, setPaths] = useState(redact.join("\n"));
-  const [error, setError] = useState<string | null>(null);
-  const save = (): void => {
-    const redactionPaths = paths.split("\n").map((path) => path.trim()).filter(Boolean);
-    setError(onEdit((config) => {
-      const app = config.applications[applicationId];
-      if (app?.architecture?.profile !== "module-layered") return config;
-      return { ...config, applications: { ...config.applications, [applicationId]: { ...app,
-        architecture: { ...app.architecture, logging: { requests: enabled, redact: redactionPaths } } } } };
-    }));
-  };
-  return <section className={styles.section} aria-label="Request logging policy" data-muted={!enabled || undefined}>
-    <h3>Request logging</h3>
-    <p className={styles.note}>This application policy records whether request logging is enabled and which paths are redacted. HTTP cannot be disabled while request logging is enabled.</p>
-    <label className={styles.check}><Switch checked={enabled} aria-label="Log HTTP requests" onCheckedChange={setEnabled} />Log HTTP requests</label>
-    <label className={styles.field}>Redaction paths<textarea rows={3} value={paths} placeholder="req.headers.authorization" onChange={(event) => setPaths(event.target.value)} />
-      <small>Enter one structured log path per line.</small></label>
-    {error && <p role="alert" className={styles.note}>{error}</p>}
-    <Button size="1" variant="soft" onClick={save}>Save logging policy</Button>
-  </section>;
-}
-
-function ClientTransportEditor({ config, application, onEdit }: Pick<RepositoryOwnerEditorProps, "config" | "application" | "onEdit">): ReactElement | null {
+export function ClientTransportEditor({ config, application, onEdit }: Pick<RepositoryOwnerEditorProps, "config" | "application" | "onEdit">): ReactElement | null {
   if (!application || application.profile.id !== "react-client") return null;
   const apis = Object.entries(config.applications).filter(([, candidate]) => candidate.profile.id === "node-server");
+  if (!apis.length) return null;
   return <ClientTransportForm key={`${application.id}:${JSON.stringify(application.transport ?? null)}:${apis.map(([id]) => id).join(",")}`}
-    application={application} apis={apis} onEdit={onEdit} />;
+    config={config} application={application} apis={apis} onEdit={onEdit} />;
 }
 
-function ClientTransportForm({ application, apis, onEdit }: {
+function ClientTransportForm({ config, application, apis, onEdit }: {
+  config: RepositoryModelConfig;
   application: NonNullable<RepositoryOwnerEditorProps["application"]>;
   apis: readonly [string, RepositoryModelConfig["applications"][string]][];
   onEdit: RepositoryOwnerEditorProps["onEdit"];
@@ -80,23 +43,31 @@ function ClientTransportForm({ application, apis, onEdit }: {
   const [api, setApi] = useState(application.transport?.api ?? "");
   const [mode, setMode] = useState(application.transport?.mode ?? "");
   const [error, setError] = useState<string | null>(null);
-  const save = (): void => {
-    if (!api || !mode) { setError("Choose a server application and transport mode."); return; }
-    setError(onEdit((config) => {
-      const app = config.applications[application.id];
-      if (!app || app.profile.id !== "react-client") return config;
-      return { ...config, applications: { ...config.applications, [application.id]: { ...app, transport: { api, mode: mode as "proxy" | "cors" } } } };
-    }));
+  const change = (current: RepositoryModelConfig): RepositoryModelConfig => {
+    const app = current.applications[application.id];
+    if (!app || app.profile.id !== "react-client" || !api || (mode !== "proxy" && mode !== "cors")) return current;
+    return { ...current, applications: { ...current.applications, [application.id]: { ...app, transport: { api, mode } } } };
   };
-  return <section className={styles.section} aria-label="Client API transport">
-    <h3>API transport</h3>
-    <p className={styles.note}>Proxy uses the development server proxy. Direct CORS connects to the selected API and requires that server to allow this client origin.</p>
-    <label className={styles.field}>API application<select value={api} disabled={!apis.length} onChange={(event) => setApi(event.target.value)}>
+  const changed = api !== application.transport?.api || mode !== application.transport?.mode;
+  const issue = changed && api && mode ? validateRepositoryModelConfig(change(config)).find(({ field }) =>
+    field.startsWith(`applications.${application.id}.transport`)) : null;
+  const requirement = issue?.code === "transport-cors-required" ? `Select the ${api} workspace. In Runtime, configure HTTP and enable CORS for this client’s origin. Then save the HTTP options.`
+    : issue?.code === "transport-http-required" ? `Enable HTTP in the ${api} workspace under Runtime, or choose another server.` : issue?.message;
+  return <section className={styles.connection} aria-label="Client API transport">
+    <h3><Cable size={17} />API transport</h3>
+    <p className={styles.note}>Choose how the browser reaches a server in this project.</p>
+    <label className={styles.field}>API application<select value={api} disabled={!apis.length} onChange={(event) => { setError(null); setApi(event.target.value); }}>
       <option value="">Select a server</option>{apis.map(([id]) => <option key={id} value={id}>{id}</option>)}</select></label>
-    <label className={styles.field}>Connection mode<select value={mode} onChange={(event) => setMode(event.target.value)}>
+    <label className={styles.field}>Connection mode<select value={mode} onChange={(event) => { setError(null); setMode(event.target.value); }}>
       <option value="">Select a mode</option><option value="proxy">Development proxy</option><option value="cors">Direct CORS</option></select></label>
-    {error && <p role="alert" className={styles.note}>{error}</p>}
-    <Button size="1" variant="soft" disabled={!api || !mode || !apis.length} onClick={save}>Save transport</Button>
+    <p className={styles.note}>{mode === "cors"
+      ? "The browser calls the API directly. The server must allow requests from this client’s origin."
+      : mode === "proxy" ? "The development server forwards requests to the API. The browser only contacts the development server."
+      : "Use a proxy to forward requests during development or CORS to call the API directly."}</p>
+    {error && <p role="alert" className={styles.problem}>{error}</p>}
+    {requirement && <p className={styles.prerequisite} role="status">{requirement}</p>}
+    <Button size="2" variant="soft" disabled={!api || !mode || !changed || Boolean(requirement)}
+      onClick={() => setError(onEdit(change))}>Save transport</Button>
   </section>;
 }
 
@@ -118,25 +89,25 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
   if (app?.profile.id === "react-client" && section === "decisions") {
     return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
   }
+  if (pkg && section === "decisions") return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
   return <div className={styles.editor} data-owner-kind={owner.kind}>
     <header className={styles.ownerHeader}><span className={styles.ownerIcon}><Icon size={20} aria-hidden="true" /></span><div>
       <h2>{workspaceKindLabels[owner.kind]}</h2>
       <code>{owner.root}</code>
     </div></header>
-    {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
-    {app && section === "project" && <ServerLoggingEditor application={app} onEdit={onEdit} />}
+    {app?.profile.id === "react-client" && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
     {app && section === "project" && <ClientTransportEditor config={config} application={app} onEdit={onEdit} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();
       onEdit((current) => technical ? { ...current, technical: { ...current.technical, [id]: { ...technical, reason: reason.trim(), language: language.trim() } } }
         : { ...current, unmanaged: { ...current.unmanaged, [id]: { ...current.unmanaged[id], reason: reason.trim() } } });
     }}>
-      {technical && <label className={styles.field}>Language<input value={language} required onChange={(event) => setLanguage(event.target.value)} /></label>}
-      <label className={styles.field}>{technical ? "Workspace purpose" : "Reason for exclusion"}<textarea rows={2} required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      {technical && <label className={styles.field}>Language<input placeholder="typescript" value={language} required onChange={(event) => setLanguage(event.target.value)} /></label>}
+      <label className={styles.field}>{technical ? "Workspace purpose" : "Reason for exclusion"}<textarea rows={2} required placeholder={technical ? "Builds internal tools" : "Managed in a separate repository"} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
       <p className={styles.note}>{technical ? "Tracked in the architecture contract. Seeding this workspace is unavailable." : "MonoAtlas skips architecture checks here. A design containing this directory cannot be seeded."}</p>
       {(language !== (technical?.language ?? "") || reason !== (technical?.reason ?? unmanaged?.reason)) && <Button type="submit" size="1" variant="soft">Save changes</Button>}
     </form>}
-    {workspace && workspaceId && section === "project" && <details className={styles.disclosure}><summary><Folder size={15} />Workspace location</summary>
+    {workspace && workspaceId && section === "project" && <details open className={styles.disclosure}><summary><Folder size={15} />Workspace location</summary>
       <form className={styles.section} onSubmit={(event) => {
         event.preventDefault();
         onEdit((current) => {
@@ -146,7 +117,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
         });
 
       }}><label className={styles.field}>Workspace root<input required value={root} onChange={(event) => setRoot(event.target.value)} /></label>
-        <p className={styles.note}>Relative to the repository root.</p>
+        <p className={styles.note}>Choose the folder inside this repository. Changing it updates the paths in this design, including linked test suites.</p>
         {app && workspace.manifest && <p className={styles.note}>Package manifest <code>{workspace.manifest}</code></p>}
         <Button type="submit" size="1" variant="soft" disabled={root === workspace.root}>Save workspace root</Button>
       </form>

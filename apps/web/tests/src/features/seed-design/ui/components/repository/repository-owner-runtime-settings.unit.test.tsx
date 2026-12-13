@@ -2,31 +2,46 @@ import { Theme } from "@radix-ui/themes";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { authorRepositoryConfiguration, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createServerHttp, getDisabledHttpRuntimeOptions, getHttpRuntimeOptionsDefinition, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import { addRepositoryApplication, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
+import { RequestLogging } from "@web/features/seed-design/ui/components/repository/request-logging.js";
 import { RepositoryUnitsEditor } from "@web/features/seed-design/ui/components/repository/repository-units-editor.js";
+
+function withHttp(config: RepositoryModelConfig): RepositoryModelConfig {
+  const api = config.applications.api;
+  const architecture = api.architecture;
+  if (architecture?.profile !== "module-layered") throw new Error("Expected an API server");
+  const fastify = createServerHttp(architecture, { ...getDisabledHttpRuntimeOptions(), cors: getHttpRuntimeOptionsDefinition().options.cors.suggested });
+  return { ...config, applications: { ...config.applications, api: { ...api, architecture: { ...architecture, fastify } } } };
+}
 
 describe("repository owner runtime settings", () => {
   it("saves server request logging and explicit redaction paths", () => {
     let config = updateRepositoryUnits(addRepositoryApplication(createSeedDesignStore().getState().repository.config, "api", "node-server"), "api", ["notes"]);
+    config = withHttp(config);
     const application = () => getRepositoryModelReference(config).applications.find(({ id }) => id === "api")!;
-    const inspection = () => inspectRepositoryModelPath(config, "apps/api");
     const onEdit = (update: (current: RepositoryModelConfig) => RepositoryModelConfig): string | null => {
       config = update(config);
       return null;
     };
-    render(<RepositoryOwnerEditor config={config} application={application()} owner={{ kind: "node-server", id: "api", root: "apps/api" }}
-      inspection={inspection()} onSelect={vi.fn()} onEdit={onEdit} />,
-    { wrapper: Theme });
-
+    const form = () => <RequestLogging application={application()} onEdit={onEdit} />;
+    const view = render(form(), { wrapper: Theme });
+    expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("switch", { name: "Log HTTP requests" }));
-    fireEvent.change(screen.getByPlaceholderText("req.headers.authorization"), { target: { value: "req.headers.authorization\nreq.headers.cookie" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save logging policy" }));
-
+    view.rerender(form());
+    expect(screen.getByRole("checkbox", { name: "Hide Cookies" })).toBeChecked();
+    fireEvent.click(screen.getByText("Other fields to hide"));
+    fireEvent.click(screen.getByRole("button", { name: "Add field path" }));
+    fireEvent.change(screen.getByPlaceholderText("req.body.password"), { target: { value: "req.body.password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save fields" }));
+    view.rerender(form());
+    fireEvent.click(screen.getByRole("switch", { name: "Log HTTP requests" }));
+    view.rerender(form());
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(config.applications.api.architecture).toMatchObject({ logging: {
-      requests: true, redact: ["req.headers.authorization", "req.headers.cookie"],
+      requests: false, redact: ["req.headers.authorization", "req.headers.cookie", "req.body.password"],
     } });
   });
 
@@ -50,6 +65,7 @@ describe("repository owner runtime settings", () => {
 
   it("saves a client transport mode and selected API owner", () => {
     let config = addRepositoryApplication(createSeedDesignStore().getState().repository.config, "api", "node-server");
+    config = withHttp(config);
     const application = () => getRepositoryModelReference(config).applications.find(({ id }) => id === "client")!;
     const onEdit = (update: (current: RepositoryModelConfig) => RepositoryModelConfig): string | null => {
       config = update(config);

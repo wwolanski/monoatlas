@@ -80,6 +80,7 @@ describe("React client Project features", () => {
   it("keeps an invalid edited feature name available to correct after changing tabs", async () => {
     const state = createSeedDesignStore().getState();
     render(<ConfigurationNameHarness state={state} />);
+    fireEvent.click(screen.getByRole("button", { name: "Project" }));
 
     const feature = state.projection.project.references.flatMap((reference) => reference.nodes).find((node) => node.role === "feature");
     if (!feature) throw new Error("Expected the default client seed to contain a feature.");
@@ -87,8 +88,9 @@ describe("React client Project features", () => {
 
     const featureName = screen.getByLabelText("Feature name");
     fireEvent.change(featureName, { target: { value: "broken name" } });
-    fireEvent.click(screen.getByRole("tab", { name: "UI" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Project" }));
+    fireEvent.blur(featureName);
+    fireEvent.click(screen.getByRole("button", { name: "UI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Project" }));
 
     await waitFor(() => expect(screen.getByLabelText("Feature name")).toHaveValue("broken name"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Start with a letter");

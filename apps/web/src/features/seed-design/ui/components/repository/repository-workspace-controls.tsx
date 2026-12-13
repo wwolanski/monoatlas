@@ -1,9 +1,10 @@
 import { CheckIcon, ChevronDownIcon, Cross2Icon, DownloadIcon, GearIcon, MagnifyingGlassIcon, PlusIcon, UploadIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, DropdownMenu, IconButton, TextArea, TextField, Tooltip } from "@radix-ui/themes";
+import { ChevronsUpDown, LayoutGrid } from "lucide-react";
 import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
 import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
-
+import { Entity } from "@web/shared/ui/components/entity.js";
 
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
 import { exportRepositoryJson, repositoryNavigation } from "@web/features/seed-design/domain/repository-draft.js";
@@ -19,6 +20,7 @@ interface RepositoryWorkspaceControlsProps {
   owners: ReadonlyMap<string, WorkspaceOwner>;
   activeOwnerRoot?: string;
   onSelectRepository: () => void;
+  onSeedSettings: () => void;
   config: RepositoryModelConfig;
   reference: RepositoryModelReference;
   selectedPath: string;
@@ -35,13 +37,13 @@ interface RepositoryWorkspaceControlsProps {
 const downloadJson = (source: string): string => `data:application/json;charset=utf-8,${encodeURIComponent(`${source}\n`)}`;
 
 const dialogs = {
-  add: { title: "Add application or package", description: "Select a workspace type and enter its ID.", width: "490px" },
+  add: { title: "Add application or package", description: "What do you want to build? Keep the suggested names or enter your own.", width: "664px" },
   browse: { title: "Browse repository", description: "Select an application, package or directory to configure or inspect.", width: "800px" },
   configuration: { title: "Repository configuration", description: "Edit the complete design used by the configuration panels and seed export.", width: "800px" },
   example: { title: "Replace this design?", description: "The POS/WMS example will replace the repository design saved in this project. To keep both designs, load the example in a new project.", width: "450px" },
 };
 
-export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, onSelectRepository, config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
+export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, onSelectRepository, onSeedSettings, config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
   const [dialog, setDialog] = useState<keyof typeof dialogs | null>(null);
   const [search, setSearch] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
@@ -95,27 +97,43 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     }
   };
 
-  const saveStatus = persistence?.savedAt && !persistence.issue && !persistence.conflict ? (
-    <Tooltip content={`Saved in this browser at ${new Date(persistence.savedAt).toLocaleTimeString()}`}>
-      <span className={styles.saved} tabIndex={0} role="status" aria-label="Saved in this browser"><CheckIcon />Saved</span>
+  const imported = notice === "Design imported." && !importError;
+  const savedAt = !persistence?.issue && !persistence?.conflict ? persistence?.savedAt : null;
+  const saveStatus = savedAt || imported ? (
+    <Tooltip content={savedAt ? `Saved in this browser at ${new Date(savedAt).toLocaleTimeString()}` : "Design imported"}>
+      <span className={styles.saved} tabIndex={0} role="status" aria-label={imported ? "Design imported" : "Saved in this browser"}>
+        <CheckIcon />{imported ? "Imported" : "Saved"}
+      </span>
     </Tooltip>
   ) : null;
+  const message = importError ?? (imported ? null : notice);
   const noticeIsError = Boolean(importError || notice?.startsWith("Import rejected:") || notice?.startsWith("Change rejected:"));
   const repositoryOption = owners.has(".") ? "" : ".";
   const scopeControl = <section className={styles.scopeControl} aria-label="Configuration scope">
     <div className={styles.scopeRow}>
-      <label className={styles.scopeLabel} htmlFor={ownerSelectId}>Scope</label>
+      <label className={styles.scopeLabel} htmlFor={ownerSelectId}><Entity size={32} kind={owners.get(activeOwnerRoot ?? "")?.kind ?? "repository"} /><span>Workspace</span><ChevronsUpDown size={14} /></label>
       <select ref={ownerSelect} id={ownerSelectId} aria-label="Active owner" className={styles.nativeSelect} value={activeOwnerRoot ?? repositoryOption} disabled={Boolean(error)} onChange={(event) => event.target.value === repositoryOption ? onSelectRepository() : onSelectPath(event.target.value)}>
         <option value={repositoryOption}>Repository settings</option>
         {[...owners.values()].map((owner) => <option key={owner.root} value={owner.root}>{owner.id} · {workspaceKindLabels[owner.kind]}</option>)}
       </select>
       <div className={styles.scopeActions}>
-        <Tooltip content="Import design JSON"><IconButton size="2" variant="ghost" color="gray" aria-label="Import design JSON" onClick={() => fileInput.current?.click()}><UploadIcon /></IconButton></Tooltip>
-        <Tooltip content="Export design JSON"><a className={styles.exportLink} aria-label="Export design JSON" aria-disabled={Boolean(error)} tabIndex={error ? -1 : 0} href={error ? undefined : exportUrl} download="repository-design.json"><DownloadIcon /></a></Tooltip>
-        <Tooltip content="Add application or package"><IconButton size="2" variant="ghost" color="gray" aria-label="Add application or package" disabled={Boolean(error)} onClick={(event) => { returnFocus.current = event.currentTarget; setDialog("add"); }}><PlusIcon /></IconButton></Tooltip>
+        <Tooltip content="Add workspace"><IconButton variant="surface" color="gray" aria-label="Add application or package" disabled={Boolean(error)} onClick={(event) => {
+          returnFocus.current = event.currentTarget;
+          setDialog("add");
+        }}><PlusIcon /></IconButton></Tooltip>
       </div>
     </div>
-    {(notice || importError) && <p role={noticeIsError ? "alert" : "status"} className={noticeIsError ? styles.error : styles.notice}>{importError ?? notice}</p>}
+    <div className={styles.quick}>
+      <Button size="1" variant="ghost" onClick={(event) => {
+        returnFocus.current = event.currentTarget;
+        setDialog("example");
+      }}><LayoutGrid size={14} />Full system example</Button>
+      <div className={styles.scopeActions}>
+        <Tooltip content="Import design JSON"><IconButton size="2" variant="ghost" color="gray" aria-label="Import design JSON" onClick={() => fileInput.current?.click()}><UploadIcon /></IconButton></Tooltip>
+        <Tooltip content="Export design JSON"><a className={styles.exportLink} aria-label="Export design JSON" aria-disabled={Boolean(error)} tabIndex={error ? -1 : 0} href={error ? undefined : exportUrl} download="repository-design.json"><DownloadIcon /></a></Tooltip>
+      </div>
+    </div>
+    {message && <p role={noticeIsError ? "alert" : "status"} className={noticeIsError ? styles.error : styles.notice}>{message}</p>}
     {error && <p role="alert" className={styles.error}>Design needs attention: {error}</p>}
     {(persistence?.conflict || persistence?.issue) && <div className={styles.persistence} aria-live="polite">
       {persistence.conflict ? <>
@@ -142,6 +160,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
       <DropdownMenu.Content align="end" onCloseAutoFocus={(event) => { if (dialog) event.preventDefault(); }}>
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("browse"); }}><MagnifyingGlassIcon />Browse repository…</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("configuration"); }}><GearIcon />Edit configuration JSON…</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={onSeedSettings}>Seed settings</DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("example"); }}>Load POS/WMS full-system example</DropdownMenu.Item>
       </DropdownMenu.Content>
@@ -153,7 +172,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     {children({ scopeControl, saveStatus, repositoryActions, onLoadSystem: () => setDialog("example") })}
     <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={activeDialog.width} onCloseAutoFocus={restoreDialogFocus}>
       <div className={styles.dialogHeading}><Dialog.Title>{activeDialog.title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${activeDialog.title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
-      <Dialog.Description className={dialog === "add" ? styles.srOnly : styles.description}>{activeDialog.description}</Dialog.Description>
+      <Dialog.Description className={styles.description}>{activeDialog.description}</Dialog.Description>
       {dialog === "example" && <div className={styles.dialogFooter}><Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close><Button color="red" onClick={loadFullSystemExample}>Replace design</Button></div>}
       {dialog === "add" && <NewOwnerForm config={config} onCreate={(next, path) => {
         const problem = onEdit(() => next, path);

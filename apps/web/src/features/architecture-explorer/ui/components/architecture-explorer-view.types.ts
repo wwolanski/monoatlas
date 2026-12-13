@@ -1,7 +1,7 @@
 import type { ArchitectureReferenceNode, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProject } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
-import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
+import type { LearnWorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 import type { ReactElement, ReactNode } from "react";
 
 export interface ArchitectureExplorerProps {
@@ -28,5 +28,5 @@ export interface ArchitectureExplorerProps {
   contractChangesAction?: ReactNode;
   featureCount: number;
   renderRuleReference: RenderRuleReference;
-  renderWorkspace: (slots: WorkspaceSlots) => ReactElement;
+  renderWorkspace: (slots: LearnWorkspaceSlots) => ReactElement;
 }

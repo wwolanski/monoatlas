@@ -1,5 +1,5 @@
 import { Button, IconButton, TextField, Tooltip } from "@radix-ui/themes";
-import { AppWindow, ArrowLeft, FolderTree, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Layers3, FolderTree, Plus, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
@@ -13,7 +13,7 @@ import repositoryStyles from "@web/features/seed-design/ui/components/repository
 import { RepositorySystemIntegrations } from "@web/features/seed-design/ui/components/repository/repository-system-integrations.js";
 import { RepositoryUnitList } from "@web/features/seed-design/ui/components/repository/repository-units-editor.js";
 
-export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, project, setApplicationIdentity, setApplicationRoot, projectionError, selectedFeaturePath, onSelectFeaturePath, repositorySystem, repositoryApplicationId }: ConfigurationProps): ReactElement {
+export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, project, setApplicationIdentity, setApplicationRoot, projectionError, selectedFeaturePath, onSelectFeaturePath, repositorySystem, repositoryApplicationId, transportEditor }: ConfigurationProps): ReactElement {
   const [newFeatureName, setNewFeatureName] = useState("");
   const [showFeature, setShowFeature] = useState(false);
   const [removingFeature, setRemovingFeature] = useState(false);
@@ -62,7 +62,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
   };
   return <>
     <div className={layoutStyles.projectProfile} role="group" aria-label="Application platform">
-      <span className={layoutStyles.platformIcon}><AppWindow size={18} aria-hidden="true" /></span>
+      <span className={layoutStyles.platformIcon}><Layers3 size={20} aria-hidden="true" /></span>
       <div><strong>Feature layered</strong><small>React + Vite + TypeScript</small></div>
       <small title="Architecture catalog version">v{catalog.version}</small>
     </div>
@@ -81,6 +81,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       </> : <>
         <div className={repositoryStyles.line}><h3>Features<span>{featureNames.length}</span></h3>
           <HelpButton label="About client features" heading="Client features">Each feature owns a user-facing part of the application. Select a feature to edit its name and settings.</HelpButton></div>
+        <p className={repositoryStyles.note}>Group screens and logic by what people do. Add a task like checkout, or select a feature to rename it.</p>
         {featureUnits.length > 0 && <RepositoryUnitList units={featureUnits} label="Features" selectedPath={selectedFeaturePath} onSelect={(path) => {
           focusDetail.current = true;
           if (onSelectFeaturePath) onSelectFeaturePath(path);
@@ -92,12 +93,13 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
         }} />}
         <form className={repositoryStyles.addUnit} onSubmit={add}>
           <TextField.Root size="2" aria-label="New feature name" placeholder="New feature name" value={newFeatureName} onChange={(event) => setNewFeatureName(event.target.value)} aria-invalid={Boolean(addError)} aria-describedby={addError ? "add-feature-error" : undefined} />
-          <Button size="2" variant="soft" type="submit" aria-label="Add feature" disabled={!newFeatureName.trim() || Boolean(addError)}><Plus size={14} />Add</Button>
+          <Button size="2" variant="soft" type="submit" aria-label="Add feature" disabled={!newFeatureName.trim() || Boolean(addError)}><Plus size={15} />Add</Button>
         </form>
         {addError && <p className={layoutStyles["configuration-field-error"]} id="add-feature-error" role="alert">{addError}</p>}
       </>}
     </section>
-    <section className={`${layoutStyles["configuration-section"]}`}><h3 className={layoutStyles["configuration-section-label"]}>Workspace</h3>
+    <section className={`${layoutStyles["configuration-section"]}`}><h3 className={layoutStyles["configuration-section-label"]}>Workspace details</h3>
+      <p className={repositoryStyles.note}>The identity names this app in the project. Its root determines where the source and tests go.</p>
       <div className={layoutStyles.workspaceFields}>
         <label className={layoutStyles["configuration-field"]}><span className={layoutStyles["configuration-field-label"]}>Application identity</span>
           <TextField.Root value={applicationId} onChange={(event) => setApplicationIdentity(event.target.value)} aria-invalid={Boolean(applicationError)} aria-describedby={applicationError ? "application-error" : undefined} />
@@ -112,5 +114,6 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       </details>
       {repositoryApplicationId && <RepositorySystemIntegrations system={repositorySystem} applicationId={repositoryApplicationId} profile="client" />}
     </section>
+    {transportEditor}
   </>;
 }

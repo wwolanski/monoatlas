@@ -9,5 +9,5 @@
 
 .body {
   min-height: 0;
-  overflow: auto;
+  overflow: auto; scrollbar-gutter: stable;
 }

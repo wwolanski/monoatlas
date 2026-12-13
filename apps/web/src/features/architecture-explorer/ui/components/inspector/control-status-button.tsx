@@ -2,6 +2,8 @@ import { IconButton, Tooltip } from "@radix-ui/themes";
 import { CircleCheck, CircleHelp, CircleX, ClipboardCheck, Clock3, EyeOff, PlugZap, PowerOff, ShieldOff, SkipForward, TriangleAlert, Unplug, type LucideIcon } from "lucide-react";
 import { type ReactElement } from "react";
 
+import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
+
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
 import type { ControlCoverage, ControlStatus } from "@monoatlas/analyzer/architecture";
@@ -29,7 +31,7 @@ export function ControlStatusButton({ rule }: { rule: RuleControl }): ReactEleme
   const configuration = rule.configuration.enabled === null ? "unknown" : rule.configuration.enabled ? "enabled" : "disabled";
   const exception = rule.configuration.excepted === null ? "unknown" : rule.configuration.excepted ? "matched" : "none";
   return <Tooltip side="left" delayDuration={200} maxWidth="360px" content={<div className={cx("control-status-tooltip")}>
-    <strong>{rule.ruleId} · {label}</strong><p>{description}</p>
+    <strong><RuleBadge code={rule.ruleId} /> {label}</strong><p>{description}</p>
     <p>Configuration: {configuration}. Path exception: {exception}.</p>
     {rule.executors.map(({ executor, availability, status, error }) => <p key={`${executor.provider}:${executor.integration}:${executor.rule}`}>{executor.provider} / {executor.integration}: availability {availability}, status {statuses[status].label}.{error && ` ${error}`}</p>)}
     {rule.findings.length > 0 && <p>{rule.findings.length} reported finding{rule.findings.length === 1 ? "" : "s"}.</p>}

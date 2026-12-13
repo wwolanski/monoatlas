@@ -3,29 +3,8 @@
 }
 @keyframes change-highlight-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
 
-.configurationPanels .configuration-policy-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  margin-top: 10px;
-  padding: 8px 9px;
-  border: 1px solid var(--accent-a4);
-  border-radius: 6px;
-  background: var(--accent-a2);
-  color: var(--accent-11);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.configurationPanels .configuration-policy-link:hover { background: var(--accent-a3); border-color: var(--accent-a6); }
-.configurationPanels .configuration-policy-link > span { display: flex; align-items: center; gap: 8px; }
-.configurationPanels .configuration-policy-link[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.configurationPanels .configuration-policy-count { color: var(--gray-10); font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.configurationPanels .configuration-policy-link:focus-visible, .configurationPanels .configuration-policy-show:focus-visible,
+.configurationPanels .configuration-policy-count { color: var(--gray-11); font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.configurationPanels .configuration-policy-show:focus-visible,
 .configurationPanels summary:focus-visible { outline: 2px solid var(--accent-9); outline-offset: 3px; }
 
 .configuration-policy-page {
@@ -33,15 +12,16 @@
   min-height: 0;
   min-width: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 18px 24px;
-  scrollbar-gutter: stable both-edges;
+
   color: var(--gray-12);
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .configurationPanels .configuration-policy-context { padding: 16px 0 18px; }
-.configurationPanels .configuration-policy-breadcrumb { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; color: var(--gray-10); font-size: 11px; }
+.configurationPanels .configuration-policy-breadcrumb { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; color: var(--gray-11); font-size: 12.5px; }
 .configurationPanels .configuration-policy-context h3 { margin: 0 0 12px; font-size: 14px; line-height: 1.4; letter-spacing: -.2px; }
 .configurationPanels .configuration-policy-context h3:focus { outline: none; }
 .configurationPanels .configuration-policy-current-choice { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--accent-11); font-size: 12px; font-weight: 500; }
@@ -49,55 +29,55 @@
 .configurationPanels .configuration-policy-current-choice .configurationPolicySemanticMark svg { width: 14px; height: 14px; }
 .configurationPanels .configuration-policy-context-list { display: grid; gap: 8px; margin: 14px 0 0; }
 .configurationPanels .configuration-policy-context-list > div { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 10px; align-items: baseline; }
-.configurationPanels .configuration-policy-context-list dt { color: var(--gray-10); font-size: 11px; }
-.configurationPanels .configuration-policy-context-list dd { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 0; font-size: 11px; }
+.configurationPanels .configuration-policy-context-list dt { color: var(--gray-11); font-size: 12.5px; }
+.configurationPanels .configuration-policy-context-list dd { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 0; font-size: 12.5px; }
 .configurationPanels .configuration-policy-module { display: inline-flex; align-items: center; gap: 4px; }
 .configurationPanels .configuration-policy-module .configurationPolicySemanticMark { width: 17px; height: 17px; flex-basis: 17px; border-radius: 4px; }
 .configurationPanels .configuration-policy-module .configurationPolicySemanticMark svg { width: 12px; height: 12px; }
 
 .configurationPanels .configuration-policy-tabs > [role="tablist"] { gap: 10px; }
-.configurationPanels .configuration-policy-tabs [role="tab"] { padding: 0 0 10px; font-size: 11px; }
+.configurationPanels .configuration-policy-tabs [role="tab"] { padding: 0 0 10px; font-size: 12.5px; }
 .configurationPanels .configuration-policy-tabs [role="tab"] > span { gap: 6px; padding: 0; }
 .configurationPanels .configuration-policy-tab { padding-top: 14px; }
 .configurationPanels .configuration-policy-tab[hidden] { display: none; }
-.configurationPanels .configuration-policy-intro { margin: 0 0 14px; color: var(--gray-11); font-size: 11px; }
+.configurationPanels .configuration-policy-intro { margin: 0 0 14px; color: var(--gray-11); font-size: 12.5px; }
 .configurationPanels .configuration-policy-cards, .configurationPanels .configuration-policy-checks { display: grid; gap: 12px; }
 .configurationPanels .configuration-policy-effect-card, .configurationPanels .configuration-policy-check { min-width: 0; padding: 13px; border: 1px solid var(--gray-a5); border-radius: 8px; background: var(--color-panel-solid); }
-.configurationPanels .configuration-policy-relationship { color: var(--accent-11); font-size: 10px; font-weight: 600; }
+.configurationPanels .configuration-policy-relationship { color: var(--accent-11); font-size: 11.5px; font-weight: 600; }
 .configurationPanels .configuration-policy-effect-card h4 { margin: 4px 0 6px; font-size: 13px; font-weight: 600; line-height: 1.4; }
-.configurationPanels .configuration-policy-effect-card > p { margin: 0 0 10px; color: var(--gray-11); font-size: 11px; line-height: 1.6; }
-.configurationPanels .configuration-policy-show { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; color: var(--accent-11); font: inherit; font-size: 11px; cursor: pointer; }
+.configurationPanels .configuration-policy-effect-card > p { margin: 0 0 10px; color: var(--gray-11); font-size: 12.5px; line-height: 1.6; }
+.configurationPanels .configuration-policy-show { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; color: var(--accent-11); font: inherit; font-size: 12.5px; cursor: pointer; }
 .configurationPanels .configuration-policy-show:hover { text-decoration: underline; }
 .configurationPanels .configuration-policy-show svg { width: 13px; height: 13px; }
 .configurationPanels .configuration-policy-show svg:last-child { margin-left: 3px; }
 
 .configurationPanels .configuration-policy-disclosure { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--gray-a4); }
-.configurationPanels .configuration-policy-disclosure summary, .configurationPanels .configuration-policy-locations summary { color: var(--gray-11); font-size: 11px; font-weight: 500; cursor: pointer; }
+.configurationPanels .configuration-policy-disclosure summary, .configurationPanels .configuration-policy-locations summary { color: var(--gray-11); font-size: 12.5px; font-weight: 500; cursor: pointer; }
 .configurationPanels .configuration-policy-disclosure summary:hover { color: var(--accent-11); }
-.configurationPanels .configuration-policy-disclosure-body { display: grid; gap: 14px; margin-top: 14px; font-size: 11px; }
-.configurationPanels .configuration-policy-disclosure-body h4, .configurationPanels .configuration-policy-disclosure-body h5 { margin: 0 0 7px; color: var(--gray-12); font-size: 11px; font-weight: 600; }
+.configurationPanels .configuration-policy-disclosure-body { display: grid; gap: 14px; margin-top: 14px; font-size: 12.5px; }
+.configurationPanels .configuration-policy-disclosure-body h4, .configurationPanels .configuration-policy-disclosure-body h5 { margin: 0 0 7px; color: var(--gray-12); font-size: 12.5px; font-weight: 600; }
 .configurationPanels .configuration-policy-disclosure-body dl { display: grid; gap: 10px; margin: 0; }
-.configurationPanels .configuration-policy-disclosure-body dt { margin-bottom: 3px; color: var(--gray-10); font-size: 10px; }
+.configurationPanels .configuration-policy-disclosure-body dt { margin-bottom: 3px; color: var(--gray-11); font-size: 11.5px; }
 .configurationPanels .configuration-policy-disclosure-body dd { margin: 0; white-space: pre-wrap; }
-.configurationPanels .configuration-policy-input-source { display: block; margin-top: 2px; color: var(--gray-10); font-size: 10px; }
+.configurationPanels .configuration-policy-input-source { display: block; margin-top: 2px; color: var(--gray-11); font-size: 11.5px; }
 .configurationPanels .configuration-policy-disclosure-body ul { display: grid; gap: 7px; margin: 0; padding-left: 15px; color: var(--gray-11); }
-.configurationPanels .configuration-policy-disclosure-body > p { margin: 0; color: var(--gray-10); }
+.configurationPanels .configuration-policy-disclosure-body > p { margin: 0; color: var(--gray-11); }
 .configurationPanels .configuration-policy-locations > ul { margin-top: 10px; padding: 0; list-style: none; }
 .configurationPanels .configuration-policy-locations li { padding: 8px 0; border-bottom: 1px solid var(--gray-a4); }
-.configurationPanels .configuration-policy-locations li > span { display: block; margin-top: 4px; font-size: 10px; }
+.configurationPanels .configuration-policy-locations li > span { display: block; margin-top: 4px; font-size: 11.5px; }
 .configurationPanels .configuration-policy-locations li p { margin: 5px 0 0; }
 
-.configurationPanels .configuration-policy-results-note { margin: -6px 0 14px; color: var(--gray-10); font-size: 10px; }
+.configurationPanels .configuration-policy-results-note { margin: -6px 0 14px; color: var(--gray-11); font-size: 11.5px; }
 .configurationPanels .configuration-policy-checks { margin: 0; padding: 0; list-style: none; }
-.configurationPanels .configuration-policy-small-label { display: block; margin: 12px 0 5px; color: var(--gray-10); font-size: 10px; }
-.configurationPanels .configuration-policy-check-effects { display: grid; gap: 4px; margin: 0; padding-left: 14px; color: var(--gray-11); font-size: 11px; }
+.configurationPanels .configuration-policy-small-label { display: block; margin: 12px 0 5px; color: var(--gray-11); font-size: 11.5px; }
+.configurationPanels .configuration-policy-check-effects { display: grid; gap: 4px; margin: 0; padding-left: 14px; color: var(--gray-11); font-size: 12.5px; }
 
-.configurationPanels .configuration-rule-application { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--gray-a4); font-size: 11px; }
+.configurationPanels .configuration-rule-application { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--gray-a4); font-size: 12.5px; }
 .configurationPanels .configuration-rule-application > p { color: var(--gray-11); }
 .configurationPanels .configuration-rule-application dl { display: grid; gap: 7px; margin: 0; }
-.configurationPanels .configuration-rule-application dt { color: var(--gray-10); font-size: 10px; }
+.configurationPanels .configuration-rule-application dt { color: var(--gray-11); font-size: 11.5px; }
 .configurationPanels .configuration-rule-application dd { margin: 0; }
-.configurationPanels .configuration-rule-application pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; }
+.configurationPanels .configuration-rule-application pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; }
 
 .configurationPanels .configuration-policy-requirement { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; }
 .configurationPanels .configuration-policy-intro .configuration-policy-results-note { display: block; margin: 4px 0 0; }
@@ -106,19 +86,31 @@
 .configurationPanels .configuration-check-state svg { width: 18px; height: 18px; }
 .configurationPanels .configuration-policy-check { position: relative; }
 .configurationPanels .configuration-check-highlight { position: absolute; inset: -1px; border: 2px solid rgb(34 197 94); pointer-events: none; animation: change-highlight-fade 2s ease-in forwards; }
-.configurationPanels .configuration-policy-check[data-state="inactive"], .configurationPanels .configuration-policy-check[data-state="disabled"] { border-style: dashed; background: var(--gray-a2); color: var(--gray-10); }
+.configurationPanels .configuration-policy-check[data-state="inactive"], .configurationPanels .configuration-policy-check[data-state="disabled"] { border-style: dashed; background: var(--gray-a2); color: var(--gray-11); }
 .configurationPanels .configuration-policy-check[data-state="inactive"] .configuration-check-state, .configurationPanels .configuration-policy-check[data-state="disabled"] .configuration-check-state { color: #dc2626; }
 .configurationPanels .configuration-policy-check[data-state="unknown"] .configuration-check-state { color: var(--amber-9); }
-.configurationPanels .configuration-check-owner { margin: 6px 0 0 26px; color: var(--gray-10); font-size: 10px; }
+.configurationPanels .configuration-check-owner { margin: 6px 0 0 26px; color: var(--gray-11); font-size: 11.5px; }
 .configurationPanels .configuration-rule-application { border-top: 0; margin-top: 7px; padding-top: 0; }
-.configurationPanels .configuration-rule-application > p { margin: 5px 0; font-size: 10px; }
+.configurationPanels .configuration-rule-application > p { margin: 5px 0; font-size: 11.5px; }
 .configurationPanels .configuration-check-change { color: var(--accent-11) !important; font-weight: 600; }
 .configurationPanels .configuration-check-diff { gap: 5px; margin: 9px 0 !important; padding: 7px 9px; border-radius: 5px; background: var(--accent-a2); }
 .configurationPanels .configuration-check-diff dt { margin-bottom: 3px; }
 .configurationPanels .configuration-check-diff dd { color: var(--gray-11); }
 .configurationPanels .configuration-check-diff strong { color: var(--gray-12); font-weight: 500; }
-.configurationPanels .configuration-check-path-diff { margin: 7px 0; padding: 6px 8px; border-left: 2px solid var(--accent-a5); font-size: 10px; }
+.configurationPanels .configuration-check-path-diff { margin: 7px 0; padding: 6px 8px; border-left: 2px solid var(--accent-a5); font-size: 11.5px; }
 .configurationPanels .configuration-check-path-diff p { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; }
 .configurationPanels .configuration-check-path-diff p > span { color: var(--gray-11); }
-.configurationPanels .configuration-check-explanation summary { color: var(--gray-10); font-size: 10px; }
+.configurationPanels .configuration-check-explanation summary { color: var(--gray-11); font-size: 11.5px; }
 .configurationPanels .configuration-choice-impact { margin-top: 18px; }
+
+.applicationTitle { display: flex; align-items: center; gap: 7px; color: #983067; font-size: 12px; font-weight: 580; }
+.applicationTitle span:last-child { color: var(--muted); font-weight: 440; margin-left: auto; }
+.configurationPanels .configuration-rule-application { margin-top: 12px; background: #fcf8fb; border-radius: 9px; padding: 10px; }
+.configurationPanels .configuration-policy-check { border-color: var(--line); border-radius: 11px; }
+.configurationPanels .configuration-check-heading { align-items: baseline; }
+.configurationPanels .configuration-policy-check .configuration-check-heading button { padding: 0; }
+.configurationPanels .configuration-policy-check .configuration-check-heading button > span:last-of-type { font-size: 13px; }
+.configurationPanels .configuration-check-state { align-self: flex-start; }
+.configurationPanels .configuration-policy-relationship { display: inline-flex; gap: 5px; align-items: center; }
+.configurationPanels .configuration-policy-context h3 { font-size: 17px; }
+.configurationPanels .configuration-policy-count { background: var(--hover); border-radius: 5px; padding: 1px 5px; }

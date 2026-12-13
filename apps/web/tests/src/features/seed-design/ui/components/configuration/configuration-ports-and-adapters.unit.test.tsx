@@ -54,7 +54,6 @@ describe("ports and adapters configuration", () => {
     const store = createSeedDesignStore();
     store.getState().actions.addFeature("billing");
     render(<ConfigurationHarness store={store} />);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Application" }), { button: 0 });
 
     const activeFeature = screen.getByRole("combobox", { name: "Active feature" });
     const ports = screen.getByRole("switch", { name: "Ports and adapters" });

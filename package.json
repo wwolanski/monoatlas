@@ -20,7 +20,7 @@
     "check:web": "npm run check:monoatlas -- --owner web",
     "check:server": "npm run check:monoatlas -- --owner server",
     "benchmark:policy-projection": "node scripts/policy-projection-benchmark.mjs",
-    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:monoatlas && npm run test:explorer && npm run test:web && npm run test:acceptance:lifecycle",
+    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:monoatlas && npm run test:web && npm run test:acceptance:lifecycle",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
     "test:acceptance:policy-projection-consumer": "node scripts/acceptance/policy-projection-consumer.mjs",
     "test:acceptance:react": "node scripts/acceptance/react.mjs",
@@ -66,11 +66,7 @@
     "test:acceptance:testing-system": "node scripts/acceptance/testing-system.mjs",
     "test:testing-system": "node scripts/testing-system-self-check.mjs",
     "test:acceptance:testing-session": "node scripts/acceptance/testing-session.mjs",
-    "benchmark:testing": "node scripts/performance/testing-benchmark.mjs",
-    "dev:explorer": "npm run dev --workspace @monoatlas/explorer",
-    "build:explorer": "npm run build --workspace @monoatlas/explorer",
-    "test:explorer": "npm run test:e2e --workspace @monoatlas/explorer",
-    "workspace:explorer": "node apps/server/src/app/bootstrap/start.ts --explorer"
+    "benchmark:testing": "node scripts/performance/testing-benchmark.mjs"
   },
   "engines": {
     "node": ">=24.22.1 <25 || >=26.12.1 <27"

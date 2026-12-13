@@ -1,4 +1,5 @@
 import { clientTestingCatalog, normalizeClientTesting } from "@monoatlas/analyzer/architecture";
+import { Switch } from "@radix-ui/themes";
 import { useState, type FormEvent, type ReactElement } from "react";
 
 import { ArchitectureChoiceSelect } from "@web/shared/ui/components/architecture/architecture-choice-select.js";
@@ -32,7 +33,8 @@ function ApplicationTestOptionsForm({ config, applicationId, onEdit }: {
   const enabled = current !== null;
   const serverTesting: ServerTesting | null = current && "files" in current ? current : null;
   const clientTesting: ClientTesting | null = current && !("files" in current) ? current : null;
-  const [files, setFiles] = useState<readonly string[]>(serverTesting?.files ?? []);
+  const testRoot = application?.architecture?.profile === "module-layered" ? application.architecture.directories.tests : "tests";
+  const [files, setFiles] = useState<readonly string[]>(serverTesting?.files ?? [testRoot + "/**/*.test.js"]);
   const [notice, setNotice] = useState<string | null>(null);
   const [editingServer, setEditingServer] = useState(false);
 
@@ -66,22 +68,19 @@ function ApplicationTestOptionsForm({ config, applicationId, onEdit }: {
       <section className={styles.card} aria-label="Application test settings" data-muted={!enabled || undefined}>
         <header className={styles.cardHeader}>
           <div className={styles.cardTitle}>
-            <h3>React Vitest settings</h3>
-            <p>Generated runner configuration for <code>{applicationId}</code>.</p>
+            <h3>React tests</h3>
+            <p>Generate Vitest settings for <code>{applicationId}</code>.</p>
           </div>
-          <button type="button" className={styles.switch} role="switch" aria-label="Manage React Vitest settings" aria-checked={enabled}
-            onClick={() => update(enabled ? null : { ...clientTestingCatalog.defaults })}>
-            <span>{enabled ? "On" : "Off"}</span>
-          </button>
+          <Switch size="1" aria-label="Manage React Vitest settings" checked={enabled} onCheckedChange={() => update(enabled ? null : { ...clientTestingCatalog.defaults })} />
         </header>
         {enabled ? <>
           <dl className={styles.fixedOptions}>
             <div className={styles.fixedOption}><dt>Runner</dt><dd>Vitest</dd></div>
-            <div className={styles.fixedOption}><dt>Test layout</dt><dd>Mirrored</dd></div>
-            <div className={styles.fixedOption}><dt>Environment</dt><dd>jsdom</dd></div>
+            <div className={styles.fixedOption}><dt>Test layout</dt><dd>Matches source folders</dd></div>
+            <div className={styles.fixedOption}><dt>Environment</dt><dd>jsdom · simulated browser</dd></div>
           </dl>
           <div className={styles.coverage}>
-            <div className={styles.coverageLabel}>Coverage
+            <div className={styles.coverageLabel}>Code coverage
               <small>{selectedCoverage?.description ?? coverageDecision.description}</small>
             </div>
             <ArchitectureChoiceSelect label="Coverage" value={value.coverage} choices={Object.entries(coverageDecision.options).map(([choice, definition]) => ({
@@ -90,7 +89,7 @@ function ApplicationTestOptionsForm({ config, applicationId, onEdit }: {
           </div>
         </> : <p className={styles.status} role="status">Vitest generation is off for this application. Existing browser journeys continue under <code>{config.workspaces[application.workspaceId]?.root}/tests/e2e</code>.</p>}
       </section>
-      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {notice && <p className={styles.notice} role={notice === "Application test settings saved." ? "status" : "alert"}>{notice}</p>}
     </div>;
   }
 
@@ -99,30 +98,25 @@ function ApplicationTestOptionsForm({ config, applicationId, onEdit }: {
       <header className={styles.cardHeader}>
         <div className={styles.cardTitle}>
           <h3>Node.js application tests</h3>
-          <p>Choose the test files owned by <code>{config.workspaces[application.workspaceId]?.root}</code>.</p>
+          <p>Select files for the built-in Node.js test runner in <code>{config.workspaces[application.workspaceId]?.root}</code>.</p>
         </div>
-        <button type="button" className={styles.switch} role="switch" aria-label="Manage server tests" aria-checked={enabled} onClick={() => {
-          if (enabled) {
-            update(null);
-            setEditingServer(false);
-          } else {
-            setEditingServer(true);
-            setNotice(null);
-          }
-        }}>
-          <span>{enabled ? "On" : "Off"}</span>
-        </button>
+        <Switch size="1" aria-label="Manage server tests" checked={enabled || editingServer} onCheckedChange={(checked) => {
+          if (!checked && enabled && update(null)) return;
+          setEditingServer(checked);
+          setNotice(null);
+        }} />
       </header>
       {enabled && <dl className={styles.fixedOptions}>
         <div className={styles.fixedOption}><dt>Runner</dt><dd>Node.js test runner</dd></div>
         <div className={styles.fixedOption}><dt>Environment</dt><dd>Node.js</dd></div>
       </dl>}
       {(enabled || editingServer) && <form className={styles.serverForm} onSubmit={saveServer}>
-        <TestingListField label="Test files" value={files} onChange={setFiles} placeholder="tests/integration/*.test.js" />
-        <p className={styles.note}>Paths are relative to the repository root and belong to this server application.</p>
+        <p className={styles.note}>Enter paths from <code>{config.workspaces[application.workspaceId]?.root}/</code>, starting with <code>{testRoot}/</code>. Use ** to include nested folders.</p>
+        <TestingListField label="Test files" value={files} onChange={(next) => { setFiles(next); setNotice(null); }} placeholder={testRoot + "/integration/*.test.js"} />
+        {!enabled && <p className={styles.note}>Save these patterns to enable the runner for this application.</p>}
         <button className={styles.save} type="submit">Save test files</button>
       </form>}
     </section>
-    {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {notice && <p className={styles.notice} role={notice === "Application test settings saved." ? "status" : "alert"}>{notice}</p>}
   </div>;
 }

@@ -1,5 +1,5 @@
 /*
- * @scenario-id web-folder-icons
+ * @scenario-id explorer-folder-icons
  * @targets application:web
  * @scenario customize a Structure folder icon
  * @flow Select a folder → choose an icon → switch views → reload → reset the icon.

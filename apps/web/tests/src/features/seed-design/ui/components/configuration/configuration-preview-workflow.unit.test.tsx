@@ -77,7 +77,7 @@ describe("configuration choice comparison workflow", () => {
     const snapshot = JSON.stringify(current);
     render(policy(current, previous, "global-state-engine", "repository"));
     openChecks();
-    expect(screen.getByText("Whole repository")).toBeVisible();
+    expect(screen.getByText("Whole application")).toBeVisible();
     fireEvent.click(screen.getByText(/^Also changed 3 related choices/));
     const related = screen.getByRole("region", { name: "Related choices" });
     for (const label of ["Global state binding", "Global state writes", "Zustand subscription strategy"]) expect(related).toHaveTextContent(label);

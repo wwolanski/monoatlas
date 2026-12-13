@@ -1,34 +1,31 @@
-import { Button } from "@radix-ui/themes";
-import { ChevronRight } from "lucide-react";
+import { Tooltip } from "@radix-ui/themes";
+import { Settings } from "lucide-react";
 
-import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
 
-import styles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
+import styles from "@web/features/seed-design/ui/components/configuration/learn.module.css";
 
-import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
-import type { ReactElement, ReactNode, Ref } from "react";
+import type { ReactElement, ReactNode } from "react";
 
-// Keep current state and activation in this row. Open the editor for detailed choices.
-export function ConfigurationItem({ label, identity, summary, actions, open = false, muted = false, configureRef, onConfigure }: {
+export function ConfigurationItem({ id, label, hint, summary, open, onConfigure, children }: {
+  id: string;
   label: string;
-  identity: SemanticIdentity;
-  summary: ReactNode;
-  actions?: ReactNode;
-  open?: boolean;
-  muted?: boolean;
-  configureRef?: Ref<HTMLButtonElement>;
-  onConfigure?: (trigger: HTMLButtonElement) => void;
+  hint: string;
+  summary?: string;
+  open: boolean;
+  onConfigure: (trigger: HTMLButtonElement) => void;
+  children?: ReactNode;
 }): ReactElement {
-  return <section className={styles.item} aria-label={label} data-open={open} data-muted={muted || undefined}>
-    <div className={styles.itemHeading}>
-      <SemanticMark className={styles["configuration-semantic-mark"]} identity={identity} />
-      <h4>{label}</h4>
-      {actions}
-    </div>
-    <div className={styles.itemFooter}>
-      <span>{summary}</span>
-      {onConfigure && <Button ref={configureRef} type="button" size="1" variant="ghost" color={muted ? "gray" : undefined} aria-label={`Configure ${label}`} aria-expanded={open}
-        onClick={(event) => onConfigure(event.currentTarget)}>Configure <ChevronRight size={14} aria-hidden="true" /></Button>}
-    </div>
-  </section>;
+  return <div className={styles.extension} data-active={open}>
+    <Tooltip content={hint} side="right">
+      <button type="button" aria-label={label} aria-expanded={open} onClick={(event) => onConfigure(event.currentTarget)}>
+        <Entity kind={id} /><span>{label}{summary && <small>{summary}</small>}</span>
+      </button>
+    </Tooltip>
+    <Tooltip content={"Configure " + label}>
+      <button type="button" data-setting={id} aria-expanded={open} aria-label={"Configure " + label}
+        onClick={(event) => onConfigure(event.currentTarget)}><Settings size={15} /></button>
+    </Tooltip>
+    {children}
+  </div>;
 }

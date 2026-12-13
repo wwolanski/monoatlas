@@ -22,7 +22,7 @@ function edgeValues(view: EvidenceView, projection: AnalysisReviewProjection | n
   const graphs = projection?.graphs;
   if (view === "imports") return graphs?.imports.edges ?? designGraphs.imports.edges;
   if (view === "allowedDependencies") return designGraphs.allowedDependencies.declarations;
-  if (view === "ports") return [...designGraphs.ports.unitGraphs, ...designGraphs.ports.serverDeclarations, ...(graphs?.ports.sources ?? [])];
+  if (view === "ports") return [...designGraphs.ports.unitGraphs, ...designGraphs.ports.packageGraphs, ...designGraphs.ports.serverDeclarations, ...(graphs?.ports.sources ?? [])];
   return [...designGraphs.api.nodes, ...designGraphs.api.edges, ...(graphs ? [...graphs.api.entries, ...graphs.api.declarationEntries] : [])];
 }
 

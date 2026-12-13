@@ -2,6 +2,7 @@ import { getArchitecturePolicyInspection } from "@monoatlas/analyzer/architectur
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
+import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 
 import styles from "@web/features/contract-changes/ui/components/contract-changes.module.css";
 import { changedLocations, changedParameters } from "@web/features/contract-changes/ui/model/contract-change-presentation.js";
@@ -78,7 +79,7 @@ export function ContractChangeDetails({ entry }: { entry: ContractEffectChange }
         {locations.length > 0 ? <table className={styles["contract-location-table"]}><caption className={styles.visuallyHidden}>Changed locations</caption><thead><tr><th>Location</th><th>Before</th><th>After</th></tr></thead><tbody>{locations.map((location) => <tr key={location.path}><th scope="row"><code>{location.path}</code></th><td><Permission location={location.before} /></td><td><Permission location={location.after} /></td></tr>)}</tbody></table> : <p>No location permissions changed.</p>}
       </details>
       <details><summary>Value sources</summary><div className={styles["contract-comparison"]}><div><h5>Before</h5><ValueSources entry={entry} side="before" /></div><div><h5>After</h5><ValueSources entry={entry} side="after" /></div></div></details>
-      <details><summary>Related checks</summary><ul className={styles["contract-related-checks"]}>{checks.map((check) => <li key={check.rule}><code>{check.rule}</code><p>{check.evidence}</p><p className={"muted"}>{check.limitations}</p></li>)}</ul><p className={"muted"}>These checks describe coverage. This history does not represent a check run.</p></details>
+      <details><summary>Related checks</summary><ul className={styles["contract-related-checks"]}>{checks.map((check) => <li key={check.rule}><RuleBadge code={check.rule} /><p>{check.evidence}</p><p className={"muted"}>{check.limitations}</p></li>)}</ul><p className={"muted"}>These checks describe coverage. This history does not represent a check run.</p></details>
     </div>
   </div>;
 }

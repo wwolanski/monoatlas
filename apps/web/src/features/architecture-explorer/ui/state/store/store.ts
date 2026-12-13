@@ -95,6 +95,15 @@ export function architectureExplorerUIReducer(
       if (state.scope === action.scope && (state.importSource === null || sourceIsValid) && !directoriesChanged) return state;
       const collapsed = directoriesChanged ? new Set([...directories].filter((path) =>
         !state.directories.has(path) || state.collapsed.has(path))) : state.collapsed;
+      if (directoriesChanged && state.scope === action.scope) {
+        const expanded = new Set(collapsed);
+        for (const path of directories) {
+          if (state.directories.has(path)) continue;
+          const segments = path.split("/");
+          for (let depth = 1; depth < segments.length; depth++) expanded.delete(segments.slice(0, depth).join("/"));
+        }
+        return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed: expanded };
+      }
       return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed };
     }
   }

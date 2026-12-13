@@ -12,7 +12,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   cursor: pointer;
 }
@@ -32,11 +32,11 @@
 .secondaryAction { border: 1px solid var(--slate-6); background: var(--color-surface); color: var(--text); }
 .secondaryAction:hover { border-color: var(--violet-7); color: var(--violet-11); }
 .primaryAction:disabled, .secondaryAction:disabled { opacity: .48; cursor: not-allowed; }
-.notice { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--green-2); color: var(--green-11); font-size: 10px; }
+.notice { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--green-2); color: var(--green-11); font-size: 12px; }
 .rootList { display: grid; gap: 7px; padding: 0; margin: 0; list-style: none; }
 .rootRow { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 8px; min-width: 0; padding: 8px 9px; border: 1px solid var(--slate-5); border-radius: 7px; background: var(--slate-2); }
 .rootRow > button { justify-self: end; }
-.rootRow button, .packageCardHeader button { border: 0; padding: 4px 6px; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 10px; cursor: pointer; }
+.rootRow button, .packageCardHeader button { border: 0; padding: 4px 6px; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .rootRow button:hover, .packageCardHeader button:hover { background: var(--red-3); color: var(--red-11); }
 .rootFields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr); gap: 8px; }
 .rootPath, .rootOwnership, .addRoot label, .packagePath { display: grid; min-width: 0; gap: 4px; font-size: 12px; font-weight: 550; }
@@ -59,7 +59,7 @@
 .packageCardHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .packageCardHeader > div { display: grid; min-width: 0; gap: 3px; }
 .packageCardHeader strong { overflow-wrap: anywhere; font: 600 12px var(--font-mono); }
-.packageCardHeader span { color: var(--muted); font-size: 11px; }
+.packageCardHeader span { color: var(--muted); font-size: 12px; }
 .packageForm { display: grid; gap: 12px; min-width: 0; padding: 13px; border: 1px solid var(--slate-5); border-radius: 8px; background: var(--color-surface); }
 .packageForm label { font-size: 12px; }
 .packageForm input, .packageForm select { box-sizing: border-box; width: 100%; min-width: 0; font-size: 12px; }
@@ -70,14 +70,15 @@
 .patternGroup[open] .patternSummary::before { transform: rotate(90deg); }
 .patternSummary > span:first-of-type { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .patternSummary strong { font-size: 12px; font-weight: 600; }
-.patternSummary small { color: var(--muted); font-size: 11px; line-height: 1.35; }
-.patternCount { display: grid; flex: 0 0 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--slate-3); color: var(--slate-11); font-size: 11px; font-variant-numeric: tabular-nums; }
+.patternSummary small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.patternCount { display: grid; flex: 0 0 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--slate-3); color: var(--slate-11); font-size: 12px; font-variant-numeric: tabular-nums; }
 .patternGroup[open] .patternCount { background: var(--violet-3); color: var(--violet-11); }
 .patternGroup fieldset { min-width: 0; }
 
 @media (max-width: 360px) {
   .section { padding: 10px; }
   .rootFields { grid-template-columns: minmax(0, 1fr); }
-  .navigationItem { gap: 3px; padding-inline: 3px; font-size: 10px; }
+  .navigationItem { gap: 3px; padding-inline: 3px; font-size: 12px; }
   .count { flex-basis: 17px; height: 17px; }
 }
+.notice[data-error=true] { color: var(--red-11); background: var(--red-2); }

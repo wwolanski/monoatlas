@@ -1,6 +1,6 @@
 import { ChevronRightIcon } from "@radix-ui/react-icons";
 import { Tooltip } from "@radix-ui/themes";
-import { GitFork } from "lucide-react";
+import { GitFork, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
@@ -25,13 +25,13 @@ import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace
 
 
 
-interface ReferenceRowsProps { declaredIconKinds?: ReadonlyMap<string, FolderIconKind>; iconOverrides?: StructureIconOverrides; ownerGroups?: ReadonlyMap<string, string>; ownersByRoot?: ReadonlyMap<string, WorkspaceOwner>; activeOwnerRoot?: string; policyProjection?: ArchitecturePolicyProjection | null; nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; expandChildren: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
+interface ReferenceRowsProps { showRules?: (path: string, owner: string) => void; declaredIconKinds?: ReadonlyMap<string, FolderIconKind>; iconOverrides?: StructureIconOverrides; ownerGroups?: ReadonlyMap<string, string>; ownersByRoot?: ReadonlyMap<string, WorkspaceOwner>; activeOwnerRoot?: string; policyProjection?: ArchitecturePolicyProjection | null; nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; expandChildren: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
 
 function TreeFileName({ node, exampleColor }: { node: ReferenceTreeNode; exampleColor?: string }): ReactElement {
   const filename = node.path.split("/").at(-1) ?? node.path;
   const suffixStart = exampleColor ? filename.indexOf(".example.") : -1;
   const suffixEnd = suffixStart + ".example".length;
-  return <span className={cx("file-name")} data-testid="file-name">
+  return <span className={cx("file-name")} data-testid="file-name" title={node.path}>
     {suffixStart < 0 ? filename : <>{filename.slice(0, suffixStart)}<span className={cx("example-file-suffix")} data-color={exampleColor}>{filename.slice(suffixStart, suffixEnd)}</span>{filename.slice(suffixEnd)}</>}
     {node.kind === "directory" && <span className={cx("folder-slash")} data-folder-indicator>/</span>}
   </span>;
@@ -49,7 +49,7 @@ function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet
   return rows;
 }
 
-const ReferenceRow = memo(function ReferenceRow({ node, declaredIconKinds, iconOverrides, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection" | "selected"> & { node: ReferenceTreeNode; depth: number; selected: boolean; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
+const ReferenceRow = memo(function ReferenceRow({ showRules, node, declaredIconKinds, iconOverrides, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection" | "selected"> & { node: ReferenceTreeNode; depth: number; selected: boolean; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
   const present = useIsPresent();
   const workspace = ownersByRoot?.get(node.path);
   const group = ownerGroups?.get(node.path);
@@ -101,6 +101,8 @@ const ReferenceRow = memo(function ReferenceRow({ node, declaredIconKinds, iconO
       <span className={cx(`coverage-marker ${node.coverage}`)} title={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} aria-label={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} />
     </button>
     {node.kind === "directory" ? <Tooltip content={importingFrom ? "Clear the import overlay" : "Highlight the locations this folder can import"}><button type="button" className={cx(`import-source-toggle${importingFrom ? " is-active" : ""}`)} aria-label={`Show allowed imports from ${node.path}`} aria-pressed={importingFrom} disabled={removed || !importSources.has(node.path)} onClick={() => toggleImportSource(node.path)}><GitFork size={13} strokeWidth={1.7} aria-hidden="true" /></button></Tooltip> : <span className={cx("import-source-placeholder")} aria-hidden="true" />}
+    {showRules && !policyTarget && !importTarget && node.rules.length > 0 && <button className={cx("ruleCount")} aria-label={"Show rules for " + node.path}
+      disabled={removed} onClick={() => showRules(node.path, node.owner ?? defaultOwner)}><ShieldCheck size={14} />{node.rules.length}</button>}
     {policyTarget && policyPermission && <span className={cx("policy-row-status")}><ProjectionStatusBadge id={policyStatusId} status={policyPermission} target={policyTarget} effects={policyEffects} /></span>}
     {importTarget && <span className={cx("policy-row-status")}><ProjectionStatusBadge status={importTarget.status} importDetails={importDetails ?? ""} /></span>}
   </div>;

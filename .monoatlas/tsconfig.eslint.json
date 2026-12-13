@@ -1,18 +1,10 @@
 {
-  "extends": "../apps/explorer/tsconfig.tools.json",
+  "extends": "../apps/web/tsconfig.tools.json",
   "include": [
-    "../apps/explorer/src/**/*.ts",
-    "../apps/explorer/src/**/*.tsx",
-    "../apps/explorer/tests/**/*.ts",
-    "../apps/explorer/tests/**/*.tsx",
     "../apps/server/src/**/*.ts",
     "../apps/server/tests/**/*.ts",
     "../packages/workspace-routes/src/**/*.ts",
     "../packages/workspace-routes/tests/**/*.ts",
-    "../apps/explorer/src/**/*.mts",
-    "../apps/explorer/src/**/*.cts",
-    "../apps/explorer/tests/**/*.mts",
-    "../apps/explorer/tests/**/*.cts",
     "../tests/**/*.mts",
     "../tests/**/*.cts",
     "../packages/analyzer/src/**/*.d.ts",
@@ -30,9 +22,6 @@
     "paths": {
       "@web/*": [
         "../apps/web/src/*"
-      ],
-      "@explorer/*": [
-        "../apps/explorer/src/*"
       ]
     }
   }

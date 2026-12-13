@@ -3,6 +3,7 @@ import { type ReactElement } from "react";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { ChoiceInfo } from "@web/shared/ui/components/architecture/choice-explanation-dialog.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
@@ -19,18 +20,22 @@ function originLabel(origin: ArchitectureOrigin): string {
   return `${decision?.label ?? origin.id}: ${decision?.options[origin.value]?.label ?? origin.value}`;
 }
 
-export function NodeDecisions({ decisions, origins, options, reference, presets = [] }: { decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions; reference: DecisionReferenceArchitecture; presets?: readonly ArchitecturePresetRecord[] }): ReactElement {
+export function NodeDecisions({ configure, decisions, origins, options, reference, presets = [] }: { configure?: (id: string, owner: string) => void; decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions; reference: DecisionReferenceArchitecture; presets?: readonly ArchitecturePresetRecord[] }): ReactElement {
   const featureName = options.scope === "feature" ? options.owner : undefined;
   const relevantDecisions = decisions.filter((decision) => isArchitectureDecisionVisible(reference, decision.id));
   const availableDecisions = options.decisions.filter((decision) => isArchitectureDecisionVisible(reference, decision.id));
   return <div className={cx("node-tab-content")}>
-    <p className={cx("inspector-intro")}>The choices that shape this part of the tree. Change them in Configuration on the left.</p>
+    <h3 className={cx("inspector-subheading")}>What shapes this location?</h3>
+    {origins.filter((origin) => origin.kind === "extension").map((origin) =>
+      <button key={origin.id} className={cx("configureLink")} onClick={() => configure?.(origin.id, options.owner)}>
+        <Entity kind={origin.id} />{catalog.extensions[origin.id]?.label} enables this location →</button>)}
     {relevantDecisions.length ? <div className={cx("node-choice-list")}>{relevantDecisions.map((decision) => {
       const definition = catalog.decisions[decision.id];
       const option = definition?.options[decision.value];
       return <section className={cx("node-choice")} data-testid="node-choice" key={decision.id}>
-        <h3>{definition?.label ?? decision.id}</h3><strong>{option?.label ?? decision.value}</strong>
+        <h3><Entity kind="decision" size={22} /> {definition?.label ?? decision.id}</h3><strong>{option?.label ?? decision.value}</strong>
           <p>{option?.description ?? definition?.description}</p><span className={cx("choice-source")}>{sourceLabel(decision.source)}</span>
+          {configure && <button className={cx("configureLink")} onClick={() => configure(decision.id, decision.owner)}>Compare options →</button>}
           {decision.preset && <p>Profile default: {decision.preset.value}{decision.deviation ? ` · locally changed to ${decision.value}` : " · effective value"}</p>}
       </section>;
     })}</div> : <p className={cx("inspector-empty")}>No configurable choices directly affect this location.</p>}

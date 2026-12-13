@@ -1,14 +1,18 @@
+import { ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
-import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
-import { EducationHelp } from "@web/shared/ui/components/education-help.js";
-import { PanelHeading } from "@web/shared/ui/components/fields.js";
+import { packageResponsibilities, packageSettings as packageTitles, serverSettings } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
+import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
 import { ConfigurationDetail } from "@web/features/seed-design/ui/components/configuration/configuration-detail.js";
 import { ConfigurationItem } from "@web/features/seed-design/ui/components/configuration/configuration-item.js";
-import styles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
-import { ConfigurationTabs } from "@web/features/seed-design/ui/components/configuration/configuration-tabs.js";
-import { RepositoryPackageEditor } from "@web/features/seed-design/ui/components/repository/repository-package-editor.js";
+import layout from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
+import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
+import { ConfigurationShell } from "@web/features/seed-design/ui/components/configuration/configuration-shell.js";
+import styles from "@web/features/seed-design/ui/components/configuration/learn.module.css";
+import { PackageOverview, RepositoryPackageEditor } from "@web/features/seed-design/ui/components/repository/repository-package-editor.js";
+import { RepositoryUnitDetail, RepositoryUnitsEditor } from "@web/features/seed-design/ui/components/repository/repository-units-editor.js";
 import { ServerRuntimeDetails, ServerRuntimeOptions } from "@web/features/seed-design/ui/components/repository/server-runtime-options.js";
 import type { RuntimeTarget, ServerRuntimeProps } from "@web/features/seed-design/ui/components/repository/server-runtime-options.types.js";
 import workspaceStyles from "@web/features/seed-design/ui/components/repository/structure-workspace.module.css";
@@ -16,128 +20,133 @@ import workspaceStyles from "@web/features/seed-design/ui/components/repository/
 import type { RepositoryPackage } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
-const project = { id: "project", label: "Project", description: "Workspace identity, location and configuration.", identity: { icon: "folder-tree", color: "slate" } };
-const repositoryPages = [
-  { ...project, description: "Workspaces, system API contracts and tooling for this repository." },
-  { id: "seed", label: "Seed", description: "Configure generation and inspect the seed for the entire repository.", identity: { icon: "file-code", color: "slate" } },
-];
-const decisions = { id: "decisions", label: "Decisions", description: "Architecture choices available at the selected path.", identity: { icon: "workflow", color: "blue" } };
-const dependencies = { id: "dependencies", label: "Dependencies", description: "Supported runtimes and allowed package dependencies.", identity: { icon: "network", color: "violet" } };
-const packageSections = {
-  project: { label: "Package contract", identity: { icon: "package", color: "amber" },
-    summary: "Declare what the package exposes and how it is distributed.",
-    guide: "Choose a responsibility that matches how consumers use this code. MonoAtlas uses that responsibility to set the public entries, layout and default runtimes. Built packages publish from dist/. Private source packages are imported from src/." },
-  dependencies: { label: "Runtimes and dependencies", identity: dependencies.identity,
-    summary: "Declare where the package runs and which dependencies it may import.",
-    guide: "Supported runtimes describe where consumers can execute this package. The dependency policy can allow every npm package or restrict imports to the names you explicitly declare." },
-} as const;
-const serverPages = [
-  project,
-  { id: "runtime", label: "Runtime", description: "Enable HTTP, scheduled jobs and queue workers for this server.", identity: { icon: "plug-zap", color: "teal" } },
-  { id: "api-operations", label: "API operations", description: "Endpoints this server provides under the repository’s API contracts.", identity: { icon: "router", color: "blue" } },
-];
-
 export function StructureSidebar({ children }: { children: ReactNode }): ReactElement {
   return <div className={workspaceStyles.sidebar}>{children}</div>;
 }
 
-export function OwnerConfiguration({ scopeControl, saveStatus, owner, disabled, unitControl, hasChoices, serverRuntime, packageSettings, children }: {
+const titles = {
+  project: "Workspace settings", seed: "Seed settings", tests: "Testing", decisions: "Client decisions", packageArchitecture: "Package architecture",
+  ...packageTitles, operations: serverSettings.operations,
+};
+type Page = keyof typeof titles;
+type Panel = { page: Page } | { page: "runtime"; target: RuntimeTarget } | { page: "module"; id: string };
+
+export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, owner, disabled, unitControl, hasChoices, serverRuntime, packageSettings, onSelect, configurationTarget, children }: {
+  initialCategory: "project" | "seed";
+  configurationTarget?: ConfigurationProps["configurationTarget"];
   scopeControl: ReactNode;
   saveStatus: ReactNode;
   owner?: WorkspaceOwner;
   disabled: boolean;
   unitControl?: ReactNode;
   hasChoices: boolean;
-  serverRuntime?: ServerRuntimeProps;
+  serverRuntime?: ServerRuntimeProps & Required<Pick<ServerRuntimeProps, "config">>;
   packageSettings?: { value: RepositoryPackage; onSave: (value: RepositoryPackage) => string | null };
+  onSelect: (path: string) => void;
   children: (section: string) => ReactNode;
 }): ReactElement {
-  const pages = !owner ? repositoryPages : owner.kind === "react-client" && hasChoices ? [project, decisions]
-    : owner.kind === "package" ? [project, dependencies] : serverRuntime ? serverPages : [project];
-  const includeTests = owner?.kind !== "unmanaged";
-  const [category, setCategory] = useState("project");
-  const [runtimeTarget, setRuntimeTarget] = useState<RuntimeTarget | null>(null);
-  const [settingsTrigger, setSettingsTrigger] = useState<HTMLButtonElement | null>(null);
-  const restoreFocus = useRef<HTMLButtonElement | null>(null);
-  const architecture = serverRuntime?.application.server?.architecture;
-  const activeRuntimeTarget = runtimeTarget && architecture?.[runtimeTarget.kind] && !disabled && category === "runtime" ? runtimeTarget : null;
-  const packageSection = packageSettings && (category === "project" || category === "dependencies") ? category : null;
-  const clientChoices = owner?.kind === "react-client" && hasChoices && category === "decisions";
-  const settingsOpen = Boolean((packageSection || clientChoices) && settingsTrigger && !disabled);
-  const detailOpen = activeRuntimeTarget !== null || settingsOpen;
+  const [panel, setPanel] = useState<Panel | null>(initialCategory === "seed" ? { page: "seed" } : null);
+  const controls = useRef<HTMLFieldSetElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const previous = useRef(panel);
+  const [request, setRequest] = useState<ConfigurationProps["configurationTarget"]>(null);
+  if (configurationTarget && request !== configurationTarget) {
+    setRequest(configurationTarget);
+    const id = configurationTarget.decisionId;
+    if (serverRuntime && (id === "fastify" || id === "schedule" || id === "workers")) setPanel({ page: "runtime", target: { kind: id } });
+    if ((serverRuntime && id === "operations") || (packageSettings && (id === "contract" || id === "dependencies"))) setPanel({ page: id });
+  }
   useLayoutEffect(() => {
-    if (!detailOpen && restoreFocus.current) {
-      restoreFocus.current.focus({ preventScroll: true });
-      restoreFocus.current = null;
+    if (request) trigger.current = controls.current?.querySelector<HTMLButtonElement>(`[data-setting="${request.decisionId}"]`) ?? null;
+  }, [request]);
+  const active = disabled ? null : panel;
+  const close = () => setPanel(null);
+  const open = (next: Panel, button: HTMLButtonElement) => {
+    trigger.current = button;
+    setPanel(next);
+  };
+  const select = (page: Page, button: HTMLButtonElement) => {
+    if (active?.page === page) close();
+    else open({ page }, button);
+  };
+  useLayoutEffect(() => {
+    if (!active && previous.current) {
+      const fallback = controls.current?.querySelector<HTMLButtonElement>('[data-setting="seed"], [data-setting="project"]');
+      (trigger.current?.isConnected ? trigger.current : fallback)?.focus();
     }
-  }, [detailOpen]);
-  const closeRuntime = (): void => {
-    restoreFocus.current = runtimeTarget?.trigger ?? null;
-    setRuntimeTarget(null);
+    previous.current = active;
+  }, [active]);
+  const unit = serverRuntime && active?.page === "module" && serverRuntime.application.units.find(({ id }) => id === active.id);
+  if (active?.page === "module" && !unit) close();
+  const context = owner ? (packageSettings?.value.name ?? owner.id) : "Whole repository";
+  const operations = Object.values(serverRuntime?.config.system?.operations ?? {}).filter((item) => item.owner === owner?.id);
+  const detail = () => {
+    if (!active) return null;
+    if (active.page === "runtime") return serverRuntime && <ServerRuntimeDetails key={active.target.kind}
+      {...serverRuntime} target={active.target} onClose={close} />;
+    if (active.page === "module") return serverRuntime && unit && <ConfigurationDetail title={unit.id}
+      context={context + " · Module"} mark={<Entity kind="module" size={35} />} onClose={close}>
+      <div className={layout.detailContent} key={unit.id}>
+        <RepositoryUnitDetail {...serverRuntime} unitId={unit.id} />
+      </div>
+    </ConfigurationDetail>;
+    const { page } = active;
+    return <ConfigurationDetail key={page} title={titles[page]} context={context}
+      mark={<Entity kind={page === "decisions" ? "decision" : page} size={35} />} onClose={close}>
+      <div className={layout.detailContent} data-settings-scroll="">
+        {packageSettings && (page === "contract" || page === "dependencies")
+          ? <RepositoryPackageEditor key={JSON.stringify(packageSettings.value)} section={page === "contract" ? "project" : page} {...packageSettings} />
+          : children(page === "operations" ? "api-operations" : page === "packageArchitecture" ? "decisions" : page)}
+      </div>
+    </ConfigurationDetail>;
   };
-  const closeSettings = (): void => {
-    restoreFocus.current = settingsTrigger;
-    setSettingsTrigger(null);
-  };
-  const toggleSettings = (trigger: HTMLButtonElement): void => {
-    if (settingsTrigger) closeSettings();
-    else setSettingsTrigger(trigger);
-  };
-  const selected = (includeTests && category === "tests") || pages.some(({ id }) => id === category) ? category : "project";
-  return <div className={styles["configuration-panels"]} data-detail-open={detailOpen} data-repository-workspace="true">
-    <div className={styles["configuration-shell"]} data-testid="configuration-shell">
-      <PanelHeading className={styles["configuration-panel-heading"]} title="Configuration">{saveStatus}</PanelHeading>
-      {scopeControl}
-      <fieldset className={styles["configuration-body"]} disabled={disabled}>
-        {selected !== "tests" && selected !== "runtime" && selected !== "api-operations" && unitControl}
-        <ConfigurationTabs pages={pages} includeTests={includeTests} value={selected} onChange={(id) => {
-          setRuntimeTarget(null);
-          setSettingsTrigger(null);
-          setCategory(id);
-        }}>
-          {(id) => {
-            if (id === "runtime" && serverRuntime) return <ServerRuntimeOptions {...serverRuntime} target={activeRuntimeTarget}
-              onOpen={(target) => {
-                if (target.kind === activeRuntimeTarget?.kind) closeRuntime();
-                else setRuntimeTarget(target);
-              }} onClose={closeRuntime} />;
-            if (packageSection && packageSettings) return <>
-              {packageSection === "project" && children(id)}
-              <PackageOverview section={packageSection} value={packageSettings.value} open={settingsOpen} onConfigure={toggleSettings} />
-            </>;
-            if (clientChoices) return <ConfigurationItem label="Client decisions" identity={decisions.identity}
-              summary={owner.root} open={settingsOpen} onConfigure={toggleSettings}
-              actions={<EducationHelp label="About client decisions" title="Client decisions" summary={decisions.description}>
-                <p>Decisions set how the architecture is organized. A choice can apply to the entire application or to a selected feature. Disabled choices show which requirements must be met first.</p>
-              </EducationHelp>} />;
-            return children(id);
-          }}
-        </ConfigurationTabs>
-      </fieldset>
-    </div>
-    {packageSettings && packageSection && settingsOpen && <ConfigurationDetail
-      title={`${packageSections[packageSection].label} settings`} context={packageSettings.value.name}
-      identity={packageSections[packageSection].identity} onClose={closeSettings}>
-      <div className={styles.detailContent}><RepositoryPackageEditor section={packageSection} {...packageSettings} /></div>
-    </ConfigurationDetail>}
-    {clientChoices && settingsOpen && <ConfigurationDetail title="Client decision settings"
-      context={owner.id} identity={decisions.identity} onClose={closeSettings}>
-      <div className={styles.detailContent}>{children("decisions")}</div>
-    </ConfigurationDetail>}
-    {serverRuntime && activeRuntimeTarget && <ServerRuntimeDetails {...serverRuntime} target={activeRuntimeTarget} onClose={closeRuntime} />}
-  </div>;
-}
 
-function PackageOverview({ section, value, open, onConfigure }: {
-  section: keyof typeof packageSections;
-  value: RepositoryPackage;
-  open: boolean;
-  onConfigure: (trigger: HTMLButtonElement) => void;
-}): ReactElement {
-  const { label, identity, summary, guide } = packageSections[section];
-  const state = section === "project"
-    ? value.contract ? `${packageResponsibilities[value.contract.kind].label} · ${value.contract.distribution === "source" ? "Private source" : "Built package"}` : "Responsibility required"
-    : `${value.capabilities.length} ${value.capabilities.length === 1 ? "runtime" : "runtimes"} · ${value.policy.allowedDependencies === null ? "Any dependency" : `${value.policy.allowedDependencies.length} allowed`}`;
-  return <ConfigurationItem label={label} identity={identity} summary={state} open={open} onConfigure={onConfigure}
-    actions={<EducationHelp label={`About ${label.toLowerCase()}`} title={label} summary={summary}><p>{guide}</p></EducationHelp>} />;
+  return <ConfigurationShell status={saveStatus} scope={scopeControl} disabled={disabled} controls={controls}
+    shortcuts={!owner ? ["seed", "tests"] : owner.kind === "unmanaged" ? ["project"] : undefined}
+    selected={active?.page} onSelect={select} onDismiss={close} detail={detail()}>
+    {!owner && children("project")}
+    {owner?.kind === "react-client" && <>
+      {unitControl}
+      {hasChoices && <ConfigurationItem id="decision" label="Client decisions" hint="Change the choices available at this location."
+        summary={owner.root} open={active?.page === "decisions"} onConfigure={(button) => select("decisions", button)} />}
+    </>}
+    {serverRuntime && <>
+      <ServerRuntimeOptions {...serverRuntime} target={active?.page === "runtime" ? active.target : null}
+        onOpen={(target) => {
+          if (active?.page === "runtime" && target.kind === active.target.kind) close();
+          else open({ page: "runtime", target }, target.trigger);
+        }} onClose={close} />
+      <button type="button" className={styles.category} data-setting="operations" aria-expanded={active?.page === "operations"}
+        onClick={(event) => select("operations", event.currentTarget)}>
+        <Entity kind="operations" />API operations<small>{operations.length}</small><ChevronRight size={15} />
+      </button>
+      <RepositoryUnitsEditor {...serverRuntime} unitId={null} selectedPath={unit ? unit.path : undefined}
+        onSelect={(path, button) => {
+          const selected = serverRuntime.application.units.find((item) => item.path === path);
+          if (!selected || !button) return;
+          if (unit && unit.id === selected.id) close();
+          else {
+            open({ page: "module", id: selected.id }, button);
+            onSelect(path);
+          }
+        }} />
+    </>}
+    {packageSettings && <>
+      <h2><Entity kind="decision" size={23} />Decisions
+        <HelpButton label="About package decisions" heading="Package decisions">The contract defines what other workspaces can import. Runtimes and dependencies limit where the package runs and what it can import itself.</HelpButton>
+      </h2>
+      <ConfigurationItem id="contract" label={titles.contract} hint="Choose what the package shares and how consumers receive it."
+        summary={packageSettings.value.contract ? packageResponsibilities[packageSettings.value.contract.kind].label + " · " +
+          (packageSettings.value.contract.distribution === "source" ? "Private source" : "Built package") : "Choose a responsibility"}
+        open={active?.page === "contract"} onConfigure={(button) => select("contract", button)} />
+      <ConfigurationItem id="dependencies" label={titles.dependencies} hint="Choose where this code can run and which npm packages it may import."
+        summary={packageSettings.value.policy.allowedDependencies === null ? "Any dependency" :
+          packageSettings.value.policy.allowedDependencies.length + (packageSettings.value.policy.allowedDependencies.length === 1 ? " dependency allowed" : " dependencies allowed")}
+        open={active?.page === "dependencies"} onConfigure={(button) => select("dependencies", button)} />
+      {hasChoices && <ConfigurationItem id="packageArchitecture" label={titles.packageArchitecture} hint="Configure package architecture choices and preview their available options."
+        summary={packageSettings.value.policy.features ? "Feature-first" : packageSettings.value.policy.portsAndAdapters ? `Ports and adapters · ${packageSettings.value.policy.portsAndAdaptersLayout ?? "flat"}` : packageSettings.value.policy.layout}
+        open={active?.page === "packageArchitecture"} onConfigure={(button) => select("packageArchitecture", button)} />}
+      <PackageOverview value={packageSettings.value} />
+    </>}
+  </ConfigurationShell>;
 }

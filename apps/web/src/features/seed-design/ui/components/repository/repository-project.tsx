@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 
 
 import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
-import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+import { Entity } from "@web/shared/ui/components/entity.js";
 
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { JsonContractEditor } from "@web/features/seed-design/ui/components/repository/json-contract-editor.js";
@@ -21,19 +21,21 @@ export function RepositoryProject({ config, owners, onEdit, onSelect }: {
   return <div className={styles.editor}>
     <section className={styles.section} aria-label="Workspaces">
       <h3>Workspaces<span>{owners.size}</span></h3>
+      <p className={styles.note}>Open an app or package to change its design. Use the plus button beside the workspace selector to add another.</p>
       <div className={styles.unitList}>{[...owners.values()].map(({ kind, id, root }) => {
-        const Icon = workspacePresentation[kind].icon;
         return <button type="button" className={styles.unitLink} key={root} onClick={() => onSelect(root)}>
-          <Icon size={15} aria-hidden="true" /><span>{id} · {workspaceKindLabels[kind]}</span><ChevronRight size={14} aria-hidden="true" />
+          <Entity kind={kind} size={26} /><span>{id} · {workspaceKindLabels[kind]}</span><ChevronRight size={14} aria-hidden="true" />
         </button>;
       })}</div>
     </section>
-    <JsonContractEditor label="System API contracts" value={config.system ?? null} onSave={(value) => onEdit((current) => {
+    <div className={styles.advancedLabel}>Advanced configuration</div>
+    <p className={styles.note}>These JSON declarations affect the entire project. Save a section to validate it against the rest of the design.</p>
+    <JsonContractEditor help="Connect server operations to the contracts shared with clients. Use null when there are no shared contracts. The full system example includes a complete declaration." label="System API contracts" value={config.system ?? null} onSave={(value) => onEdit((current) => {
       const next = { ...current };
       if (value === null) delete next.system;
       else next.system = value as RepositorySystemConfig;
       return next;
     })} />
-    <JsonContractEditor label="Tooling configuration" value={config.tooling} onSave={(value) => onEdit((current) => ({ ...current, tooling: value as RepositoryModelConfig["tooling"] }))} />
+    <JsonContractEditor help="Set repository paths and shared tooling. For guided test file selection, open Tests and choose Discovery settings." label="Tooling configuration" value={config.tooling} onSave={(value) => onEdit((current) => ({ ...current, tooling: value as RepositoryModelConfig["tooling"] }))} />
   </div>;
 }

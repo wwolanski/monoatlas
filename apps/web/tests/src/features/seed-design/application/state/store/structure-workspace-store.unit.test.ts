@@ -410,3 +410,21 @@ describe("workspace location edits", () => {
     expect(updated.system?.contracts).toEqual(original.system?.contracts);
   });
 });
+
+describe("Learn project edits", () => {
+  it("enables prerequisites in one edit and returns to a surviving parent on undo", () => {
+    const store = createSeedDesignStore();
+    const { actions, repositoryActions } = store.getState();
+    const start = store.getState().repository.config;
+    actions.updateExtension("server-cache", true);
+    expect(store.getState().document.configuration.options.extensions["backend-integration"]).toBe(true);
+    const cache = "client/src/features/orders/infrastructure/api/cache";
+    expect(store.getState().projection.project.entries.some((node) => node.path === cache)).toBe(true);
+    repositoryActions.selectPath(cache);
+    expect(store.getState().history).toHaveLength(1);
+    store.getState().undo();
+    expect(store.getState().repository.config).toBe(start);
+    expect(store.getState().repository.selectedPath).toBe("client/src/features/orders/infrastructure");
+    expect(store.getState().history).toHaveLength(0);
+  });
+});
