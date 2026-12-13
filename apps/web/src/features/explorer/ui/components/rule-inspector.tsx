@@ -3,6 +3,7 @@ import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { Check, Copy, Lightbulb, ShieldCheck, Wrench } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
+import { byCode } from "@web/shared/ui/architecture/model/rule-catalog.js";
 import { Badge } from "@web/shared/ui/components/badge.js";
 import { IconButton, Row, Sections, TabPanel } from "@web/shared/ui/components/controls.js";
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
@@ -18,6 +19,27 @@ function Template({ text }: { text: string }) {
     part.startsWith("{{") ? <code className="placeholder" key={index}>{part}</code> : part)}</p>;
 }
 
+const profileLabels = { client: "Client", server: "Server", package: "Packages", repository: "Repository" } as const;
+
+function CatalogCoverage({ code }: { code: string }) {
+  const entry = byCode.get(code);
+  if (!entry) return <p>Global profile qualification is unavailable for this rule.</p>;
+  const profiles = [...new Set(entry.targets.flatMap(({ profiles }) => profiles))];
+  return <Sections sections={[
+    { title: "Possible profiles", content: profiles.length
+      ? <p>{profiles.map((profile) => profileLabels[profile]).join(", ")}</p>
+      : <p>No implementation profile is currently qualified.</p> },
+    { title: "Required checks and recognition limits", content: entry.targets.length
+      ? entry.targets.map((target, index) => <div key={`${target.provider}:${target.integration}:${target.rule}:${index}`}>
+        <p><code>{target.element}</code> · {target.profiles.map((profile) => profileLabels[profile]).join(", ")}</p>
+        <p>{target.provider}/{target.integration} · <code>{target.rule}</code></p>
+        <p>{target.recognition}</p>
+      </div>)
+      : <p>No check implementation is mapped to an architecture element.</p> },
+    ...(entry.relatedRules.length ? [{ title: "Related requirements", content: <p>{entry.relatedRules.map((id) => <code key={id}>{id} </code>)}</p> }] : []),
+  ]} />;
+}
+
 function Guidance({ rule, nodes, targets }: { targets?: ReadonlySet<string>; nodes: readonly ArchitectureReferenceNode[]; rule: Inspection["rule"] }) {
   const locations = nodes.filter((node) => targets?.has(node.path) || node.rules.includes(rule.id));
   const inspect = (path: string) => window.location.assign(workspaceRoutes.structure + "?path=" + encodeURIComponent(path));
@@ -25,11 +47,12 @@ function Guidance({ rule, nodes, targets }: { targets?: ReadonlySet<string>; nod
     <h3><Lightbulb />Reason</h3><Template text={rule.reason} />
     {rule.details.length > 0 && <><h3>Guidance</h3>{rule.details.map((text) => <Template key={text} text={text} />)}</>}
     <div className="repair"><h3><Wrench />How to fix</h3><Template text={rule.fix} /></div>
+    <h3>Global qualification</h3><CatalogCoverage code={rule.id} />
     {rule.message.includes("{{") && <small>The checker fills in the highlighted placeholders using your code.</small>}
     <Sections sections={[{ title: "Locations in this project (" + locations.length + ")", content: locations.length ?
       locations.map((node) => <Row key={node.path} onClick={() => inspect(node.path)}>
         <StructureIcon node={node} /><code>{node.path}</code></Row>) :
-      <p>No generated path links directly to this rule. Some checks apply to the entire repository.</p> }]} />
+      <p>No generated project path links directly to this rule. This does not indicate that the project passes; use project applications and analysis evidence to determine its scope.</p> }]} />
   </>;
 }
 

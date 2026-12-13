@@ -52,11 +52,19 @@ function EventList({ events, emptyMessage, filterPrefix }: {
       {filtered.map((item, index) => <li key={`${item.runId}:${item.seq}`} tabIndex={index === 0 ? 0 : -1}>
         <strong>#{item.seq} {item.type}</strong>
         {[item.command, item.rule, item.owner, item.applicationId, item.workId, item.verdict, item.freshness,
+          item.executor ? `Executor reference ${item.executor}` : undefined,
+          item.control ? `Control ${item.control}` : undefined,
+          item.targetSlice ? `Target scope ${item.targetSlice}` : undefined,
+          item.scope ? `Observed scope ${item.scope}` : undefined,
           item.reason, item.reason ? runReasons[item.reason]?.action : undefined, item.from, item.to]
           .filter((value): value is string => typeof value === "string" && value.length > 0)
           .map((value, detailIndex) => <span key={detailIndex}> · {value}</span>)}
         {item.bindingIds?.length ? <span> · Bindings: {item.bindingIds.join(", ")}</span> : null}
+        {item.originIds?.length ? <span> · Activation origins: {item.originIds.join(", ")}</span> : null}
         {item.evidenceIds?.length ? <span> · Evidence references: {item.evidenceIds.join(", ")}</span> : null}
+        {item.gaps?.length ? <span> · Evidence gaps: {item.gaps.join(", ")}</span> : null}
+        {item.referencesOmitted ? <span> · Omitted references: {item.referencesOmitted} of {item.referencesTotal ?? "unknown"}</span> : null}
+        {item.targetSlice === "paths" ? <span> · Exact file paths are not included in this persisted trace event.</span> : null}
       </li>)}
     </ol>
     {filtered.length === 0 && <p>{emptyMessage}</p>}

@@ -1,4 +1,4 @@
-import { packageLayerDefaults, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
+import { packageFeatureRoot, packageLayerDefaults, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
 import { FileCode2, LockKeyhole } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
@@ -40,7 +40,8 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
   const [dependencies, setDependencies] = useState(value.policy.allowedDependencies?.join(", ") ?? "");
   const [unrestricted, setUnrestricted] = useState(value.policy.allowedDependencies === null);
   const [policyEnabled, setPolicyEnabled] = useState(value.policy.enabled);
-  const legacyFeatures = value.policy.layout === "layered" && (value.policy.features || value.policy.layers.application.includes("/{feature}/"));
+  const [sourceLint, setSourceLint] = useState(value.policy.sourceLint ?? value.policy.enabled);
+  const legacyFeatures = value.policy.layout === "layered" && (value.policy.features || packageFeatureRoot(value.policy.layers) !== null);
   const initialLayout = legacyFeatures ? "legacy-features" : value.policy.layout;
   const [packageLayout, setPackageLayout] = useState<RepositoryPackage["policy"]["layout"] | "legacy-features">(initialLayout);
   const savedFeatures = value.policy.features ?? {};
@@ -64,7 +65,7 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
   const portsDirty = portsEligible && (portsAndAdapters !== (value.policy.portsAndAdapters ?? false) ||
     portsAndAdaptersLayout !== (value.policy.portsAndAdaptersLayout ?? null));
   const projectDirty = name !== value.name || changingKind || distribution !== (value.contract?.distribution ?? "publishable") ||
-    policyEnabled !== value.policy.enabled || packageLayout !== initialLayout || featuresDirty || portsDirty;
+    policyEnabled !== value.policy.enabled || sourceLint !== (value.policy.sourceLint ?? value.policy.enabled) || packageLayout !== initialLayout || featuresDirty || portsDirty;
   const requiredBy = (capability: PackageCapability) => Object.values(value.contract?.entries ?? {})
     .filter((entry) => entry.capabilities.includes(capability)).map((entry) => entry.source);
   const allowed = dependencies.split(",").map((entry) => entry.trim()).filter(Boolean);
@@ -89,13 +90,14 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
           const layout = features[id]?.portsAndAdaptersLayout ?? null;
           const additional = publicEntries(id);
           return [id, { portsAndAdapters: layout !== null, portsAndAdaptersLayout: layout,
+            ...(savedFeatures[id]?.portable ? { portable: savedFeatures[id].portable } : {}),
             ...(packageLayout === "feature-layered" && additional.length ? { publicEntries: additional } : {}) }];
         }));
       } else delete nextPolicy.features;
       const issue = onSave(section === "project" ? { ...value, name,
         ...(blueprint ? { capabilities: blueprint.capabilities, contract: blueprint.contract } : value.contract ? { contract: { ...value.contract, distribution } } : {}),
         policy: { ...nextPolicy,
-          enabled: policyEnabled, layout: packageLayout === "legacy-features" ? "layered" : packageLayout,
+          enabled: policyEnabled, sourceLint, layout: packageLayout === "legacy-features" ? "layered" : packageLayout,
           layers: featureLayered === (initialLayout === "feature-layered" || initialLayout === "legacy-features") ? value.policy.layers : packageLayerDefaults(featureLayered),
           ...(blueprint ? { sourceEntrypoints: blueprint.policy.sourceEntrypoints } : {}),
           portsAndAdapters: portsEligible && portsAndAdapters,
@@ -135,6 +137,8 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
         : "Detect layers from the directories present in the repository."}</small></label>}
       {section === "project" && <label className={styles.check}><input type="checkbox" aria-label="Enable package policy" checked={policyEnabled}
         onChange={(event) => setPolicyEnabled(event.target.checked)} />Enable package policy</label>}
+      {section === "project" && <label className={styles.check}><input type="checkbox" aria-label="Lint package sources" checked={sourceLint}
+        onChange={(event) => setSourceLint(event.target.checked)} />Lint package sources</label>}
       {section === "project" && featureLayered && <fieldset className={styles.checks}><legend>Package features</legend>
         <label className={styles.field}>Feature names<input aria-label="Feature names" value={featureNames}
           placeholder="orders, payments" onChange={(event) => setFeatureNames(event.target.value)} />

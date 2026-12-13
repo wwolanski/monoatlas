@@ -25,7 +25,7 @@
   margin-left: auto;
   color: var(--muted);
 }
-.workspaces > span { color: var(--accent); display: grid; place-items: center; width: 22px; height: 24px; }
+.workspaces > span { color: var(--accent); display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 4px; }
 .workspaces svg { width: 16px; height: 16px; }
 .workspaces > span:hover { background: var(--soft); border-radius: 4px; }
 span.workspaces + svg:last-child { margin-left: 0; flex-shrink: 0; }

@@ -1,4 +1,4 @@
-import { renderPackageBlueprint, type RepositoryPackage } from "@monoatlas/analyzer/architecture";
+import { createPortableArchitecture, renderPackageBlueprint, type RepositoryPackage } from "@monoatlas/analyzer/architecture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -37,6 +37,17 @@ describe("repository package editing", () => {
       policy: { allowedDependencies: ["@example/contracts", "@example/core"] } });
     expect(saved?.capabilities).toContain("tooling");
     expect(screen.queryByRole("textbox", { name: "Package name" })).toBeNull();
+  });
+
+  it("edits source lint without losing a feature's workflow selection", () => {
+    const portable = createPortableArchitecture({ "workflow-state": true }, { "workflow-engine": "xstate" });
+    const original = renderPackageBlueprint({ name: "@example/shop", blueprint: "pure", distribution: "source", examples: false,
+      policy: { enabled: true, layout: "feature-layered", features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null, portable } } } });
+    const save = vi.fn<(value: RepositoryPackage) => void>();
+    render(<RepositoryPackageEditor value={{ workspaceId: "shop", name: "@example/shop", ...original }} section="project" onSave={save} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lint package sources" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save package" }));
+    expect(save.mock.calls[0]?.[0].policy).toMatchObject({ enabled: true, sourceLint: false, features: { orders: { portable } } });
   });
 
   it("saves independent feature layouts without changing public entries", () => {

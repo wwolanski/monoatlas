@@ -59,7 +59,7 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
 }
 
 export function repositoryEditor(config: RepositoryModelConfig, selectedPath: string, baseline = config): RepositoryEditorState {
-  const reference = getRepositoryModelReference(config, { ownerConfigurationVersion: 2 });
+  const reference = getRepositoryModelReference(config, { ownerConfigurationVersion: 3 });
   const location = inspectRepositoryModelReference(reference, selectedPath);
   let seedProject: RepositoryEditorState["seedProject"] = null;
   let seedError: string | null = null;

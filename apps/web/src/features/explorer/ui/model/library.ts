@@ -17,7 +17,7 @@ export const applicabilityTargets = ["client", "server", "package", "repository"
 type ApplicabilityTarget = typeof applicabilityTargets[number];
 
 export function ruleTargets(rule: typeof rules[number]): readonly ApplicabilityTarget[] {
-  return rule.possibleWorkspaces.length ? rule.possibleWorkspaces : ["repository"];
+  return [...new Set(rule.targets.flatMap(({ profiles }) => profiles))];
 }
 
 interface Filters {
@@ -68,7 +68,9 @@ function searchableRules() {
   return rules.map((rule) => {
     const { rule: details } = getRuleInspection(rule.code);
     const text = [rule.code, rule.summary, rule.group, rule.reason, rule.fix, rule.categoryLabel, rule.family, details.subject, details.provider,
-      ...details.tags, ...details.executors.map(({ provider, rule: executor }) => provider + " " + executor)].join(" ").toLowerCase();
+      ...details.tags, ...details.executors.map(({ provider, rule: executor }) => provider + " " + executor),
+      ...rule.targets.flatMap(({ element, recognition, provider, integration, rule: executor }) => [element, recognition, provider, integration, executor]),
+      ...rule.relatedRules].join(" ").toLowerCase();
     return { rule, text };
   });
 }

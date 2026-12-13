@@ -74,6 +74,17 @@ test("routes rule inspection links into accepted workspace and provider forms", 
   await expect(page.getByRole("textbox", { name: "--provider-rule" })).toHaveValue(providerRule ?? "");
 });
 
+test("explains global rule qualification and recognition limits in the inspector", async ({ page }) => {
+  await page.goto("/rules?rule=API-001&q=");
+  const inspector = page.getByRole("complementary", { name: "Rule inspector" });
+  await expect(inspector.getByText("Global qualification")).toBeVisible();
+  await inspector.getByText("Possible profiles").click();
+  await expect(inspector.getByText("Client, Server, Packages", { exact: true })).toBeVisible();
+  const checks = inspector.getByText("Required checks and recognition limits");
+  await checks.click();
+  await expect(inspector.locator("code").first()).toBeVisible();
+});
+
 test("filters rules by any selected target and preserves every icon on matching rules", async ({ page }) => {
   await page.goto("/rules?rule=BOUNDARY-039&q=");
   const toggle = page.getByRole("switch", { name: "Show applicability" });
@@ -82,6 +93,7 @@ test("filters rules by any selected target and preserves every icon on matching 
   const shared = rows.filter({ hasText: "BOUNDARY-039" });
   const server = rows.filter({ hasText: "SCHEDULE-001" });
   await expect(toggle).toBeChecked();
+  await expect(shared.getByTitle("Repository only")).toHaveCount(0);
   await expect(server).toBeVisible();
   const count = await rows.count();
   await settings.click();
@@ -91,6 +103,7 @@ test("filters rules by any selected target and preserves every icon on matching 
   expect(await rows.count()).toBeLessThan(count);
   await expect(shared).toHaveAttribute("aria-pressed", "true");
   for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByTitle(label)).toBeVisible();
+  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByText(label, { exact: true })).toBeVisible();
 
   await toggle.click();
   await expect(settings).toBeDisabled();

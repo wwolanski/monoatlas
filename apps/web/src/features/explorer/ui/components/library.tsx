@@ -23,10 +23,13 @@ const workspaceIcons = {
 type Target = keyof typeof workspaceIcons;
 
 function Applicability({ targets }: { targets: readonly Target[] }): ReactElement {
-  return <span className={styles.workspaces}>{targets.map((target) => {
+  return <span className={styles.workspaces} aria-label={targets.length ? `Possible profiles: ${targets.map((target) => workspaceIcons[target].label).join(", ")}` : "Profile qualification unavailable"}>
+    {targets.map((target) => {
     const { label, icon: Icon, tone } = workspaceIcons[target];
-    return <span key={target} role="img" data-tone={tone} aria-label={label} title={label}><Icon aria-hidden="true" /></span>;
-  })}</span>;
+    return <span key={target} data-tone={tone} title={label}><Icon aria-hidden="true" /><span>{label}</span></span>;
+  })}
+    {targets.length === 0 && <span>Profile qualification unavailable</span>}
+  </span>;
 }
 
 export function Library({ nodes, locations }: { locations?: ReadonlyMap<string, ReadonlySet<string>>; nodes: readonly ArchitectureReferenceNode[] }): ReactElement {

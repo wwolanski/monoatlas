@@ -49,7 +49,8 @@ function ApplicationDetails({ application }: { application: RuleApplication }): 
       ? <Dialog.Close key={path}><button className={styles.location} onClick={() => actions.inspect(path)}>{path}<ChevronRight size={14} /></button></Dialog.Close>
       : <code key={path}>{path}</code>)}
     <details><summary>Check settings<ChevronDown size={14} /></summary>
-      <p>{application.controls.enabled ? "Enabled" : "Disabled"} · {application.controls.severity} · No check has run</p>
+      <p>{application.controls.enabled ? "Enabled" : "Disabled"} · {application.controls.severity}</p>
+      <p>This view lists project controls. Execution status and evidence appear in analysis results.</p>
       {application.controls.exceptions.length > 0 && <p>Exceptions · {application.controls.exceptions.join(", ")}</p>}
       {Object.entries(application.controls.options).map(([name, value]) => <p key={name}>{parameterLabel(name)} · {JSON.stringify(value)}</p>)}
     </details>
