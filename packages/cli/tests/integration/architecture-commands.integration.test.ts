@@ -81,7 +81,7 @@ describe("architecture commands", () => {
   it("prints the complete server profile schema and previews current system designs", async () => {
     const root = temporaryRoot();
     const schemaOutput: string[] = [];
-    const schema = await runMonoAtlas({ root, argv: ["decisions", "--schema", "--profile", "node-server"], write: (line) => schemaOutput.push(line) });
+    const schema = await runMonoAtlas({ root, argv: ["decisions", "--schema", "--profile", "node-server", "--full"], write: (line) => schemaOutput.push(line) });
     const parsedSchema: unknown = JSON.parse(schemaOutput[0]);
     expect(schema.ok).toBe(true);
     const http = objectAt(parsedSchema, "properties", "extensions", "properties", "http");
@@ -90,7 +90,7 @@ describe("architecture commands", () => {
     expect(decisions.required).toContain("rate-limit");
     expect(objectAt(decisions, "properties", "rate-limit").anyOf).toEqual(expect.any(Array));
     const packageSchemaOutput: string[] = [];
-    const packageSchema = await runMonoAtlas({ root, argv: ["decisions", "--schema", "--profile", "package"], write: (line) => packageSchemaOutput.push(line) });
+    const packageSchema = await runMonoAtlas({ root, argv: ["decisions", "--schema", "--profile", "package", "--full"], write: (line) => packageSchemaOutput.push(line) });
     expect(packageSchema.ok).toBe(true);
     expect(objectAt(JSON.parse(packageSchemaOutput[0])).$schema).toBe("http://json-schema.org/draft-07/schema#");
 

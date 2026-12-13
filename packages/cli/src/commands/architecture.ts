@@ -26,7 +26,7 @@ interface SeedResultDto {
 }
 interface RepositoryConfigDto {
   parsed?: Record<string, unknown>;
-  authored?: { architectureVersion?: 2 };
+  authored?: { architectureVersion?: 2 | 3 };
 }
 
 const seedWorkspaceTyped = seedWorkspace as (root: string, options: unknown) => unknown;
@@ -51,7 +51,7 @@ function isRepositoryConfigDto(value: unknown): value is RepositoryConfigDto {
   const authored = value.authored;
   const parsed = value.parsed;
   return (parsed === undefined || isRecord(parsed)) && (authored === undefined || isRecord(authored) &&
-    (authored.architectureVersion === undefined || authored.architectureVersion === 2));
+    (authored.architectureVersion === undefined || authored.architectureVersion === 2 || authored.architectureVersion === 3));
 }
 
 const registry: Record<string, Record<string, { code: string }>> = lintMessageRegistry;

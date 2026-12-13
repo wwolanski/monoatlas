@@ -12,12 +12,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createServerSeedDesign } from "@monoatlas/analyzer/architecture";
+import { authorOwnerArchitecture, createServerSeedDesign } from "@monoatlas/analyzer/architecture";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { isRecord } from "#cli/presentation/json-view.js";
 import { runMonoAtlas } from "#cli/run-cli.js";
+
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 function object(value: unknown): Record<string, unknown> {
   if (!isRecord(value) || Array.isArray(value)) throw new Error("Expected a JSON object");
@@ -69,6 +71,42 @@ function tree(root: string): Tree {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true, recursive: true })));
 
 describe("CLI change plans", () => {
+  it("previews and applies portable choices for an authored server module", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-portable-plan-cli-"));
+    roots.push(root);
+    const config = repositoryModelConfig({ apps: [], servers: [
+      { id: "api", workspaceId: "api", root: "services/api", units: ["orders"] },
+    ], packages: [], unmanaged: [] });
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "services/api/src/modules/orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+    const architecture = authorOwnerArchitecture("node-server", config.applications.api.architecture);
+    const modules = object(object(architecture).modules);
+    modules.orders = {
+      ...object(modules.orders),
+      decisions: { ...object(object(modules.orders).decisions), portable: { extensions: { ui: false, react: false, "client-state": false, "server-cache": false,
+        "ui-state": false, "workflow-state": true, "backend-integration": true },
+      decisions: { "workflow-engine": "xstate", "api-operations": "flat", "api-contracts": "colocated" }, sourceRoots: [] } },
+    };
+    fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({ kind: "configure-server", application: "api", architecture }));
+
+    const planned = await run(root, ["plan", "request.json", "--save", "portable.plan.json", "--full"]);
+    expect(planned.result.ok, planned.output).toBe(true);
+    expect(planned.output).toContain(".monoatlas/config.yaml");
+    const preview = await run(root, ["apply", "portable.plan.json", "--dry-run", "--full"]);
+    expect(preview.result.ok, preview.output).toBe(true);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(JSON.stringify(config));
+
+    const applied = await run(root, ["apply", "portable.plan.json", "--full"]);
+    expect(applied.result.ok, applied.output).toBe(true);
+    const options = await run(root, ["options", "services/api/src/modules/orders/application", "--full"]);
+    expect(options.result.ok, options.output).toBe(true);
+    expect(object(object(JSON.parse(options.output)).portableOptions)).toMatchObject({
+      apiVersion: "monoatlas.portable-architecture-options/v1", profile: "node-server", issue: null,
+      extensions: expect.arrayContaining([expect.objectContaining({ id: "workflow-state", current: true })]),
+    });
+  });
+
   it("renders monorepo scope, tasks and verification commands without feature-only fields", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-plan-text-"));
     roots.push(root);

@@ -140,7 +140,7 @@ describe("decision architecture public commands", () => {
     const invalid = await runMonoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(invalid.ok).toBe(false);
     expect(invalid.diagnostics).toContainEqual(expect.objectContaining({
-      ruleId: "STRUCTURE-005", location: { file: "client/src/features/orders" },
+      ruleId: "STRUCTURE-005", location: { file: "client/src/features/orders/index.ts" },
       evidence: expect.objectContaining({ feature: "orders", expectedEntrypoints: expect.arrayContaining(["index.ts"]) }),
     }));
   }, 30000);

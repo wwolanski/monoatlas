@@ -52,7 +52,10 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
   try {
     state = readRepositoryConfig(repositoryRoot ?? root);
   } catch (error) {
-    const result = resultError(command, "CONFIG_READ_ERROR", error instanceof Error ? error.message : String(error));
+    // Versioned owner declarations are validated as part of reading the configuration.
+    const invalidModel = error instanceof TypeError && error.name === "RepositoryModelError";
+    const result = resultError(command, invalidModel ? "CONFIG_PROPOSAL_INVALID" : "CONFIG_READ_ERROR",
+      error instanceof Error ? error.message : String(error));
     if (format === "text") write(formatText(result));
     else writeJson(write, result);
     return result;

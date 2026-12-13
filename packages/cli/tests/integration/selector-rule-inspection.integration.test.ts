@@ -70,14 +70,21 @@ describe("selector pilot CLI rule inspection", () => {
       const listing = record(list(discovery.rules)[0]);
       return { ...listing, id: textField(listing.id), summary: textField(listing.summary) };
     }));
+    expect(list(record(discovered.find(({ id }) => id === "HTTP-013"), "catalog").profiles)).toContain("server");
+    expect(list(record(discovered.find(({ id }) => id === "TYPECHECK-001"), "catalog").profiles)).toContain("repository");
     fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("Temporary repository extension failed");');
     await expect(runMonoAtlas({ root, argv: ["inspect-rule", "--workspace", "PURITY-001"], write() {} }))
       .rejects.toThrow("Temporary repository extension failed");
     for (const listing of discovered) {
       const { id } = listing;
+      const qualification = record(listing, "catalog");
+      expect(list(qualification.profiles).length).toBeGreaterThan(0);
+      expect(list(qualification.targets).length).toBeGreaterThan(0);
+      expect(list(qualification.relatedRules)).toBeDefined();
       const result = await runMonoAtlas({ root, argv: ["inspect-rule", id], write() {} });
       const rule = inspectedRule(result);
-      expect(listing).toEqual({ id: rule.id, summary: rule.summary });
+      expect(listing.id).toBe(rule.id);
+      expect(listing.summary).toBe(rule.summary);
       const text: string[] = [];
       await runMonoAtlas({ root, argv: ["inspect-rule", id, "--format=text", "--full"], write: (line) => text.push(line) });
       for (const value of [rule.summary, rule.reason, rule.fix, rule.subject]) {
@@ -110,9 +117,15 @@ describe("selector pilot CLI rule inspection", () => {
     await runMonoAtlas({ root, argv: ["rules", "--search", "TYPECHECK-001", "--format=text"], write: (line) => text.push(line) });
     const typecheck = discovered.find(({ id }) => id === "TYPECHECK-001");
     if (!typecheck) throw new Error("Missing TYPECHECK-001");
+    const typecheckCatalog = record(typecheck, "catalog");
+    const labels = { client: "Client", server: "Server", package: "Packages", repository: "Repository" } as const;
+    const profiles = list(typecheckCatalog.profiles).map((profile) => labels[String(profile) as keyof typeof labels]).join(", ");
+    const target = record(list(typecheckCatalog.targets)[0]);
     expect(text[0].split("\n")).toEqual([
       "Showing rules 1–1 of 1.",
       `TYPECHECK-001 — ${typecheck.summary}`,
+      `  Profiles: ${profiles}`,
+      `  Recognition: ${String(target.element)} [${String(target.provider)}/${String(target.integration)}:${String(target.rule)}]: ${String(target.recognition)}`,
       "Inspect built-in rules with matlas inspect-rule <ID> and repository rules with matlas inspect-rule --workspace <ID>.",
     ]);
   });

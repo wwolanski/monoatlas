@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runMonoAtlas } from "#cli/run-cli.js";
@@ -79,6 +80,19 @@ describe("matlas config --proposal", () => {
     expect(objectAt(result, "proposal")).not.toHaveProperty("configVersion");
     expect(objectAt(result, "proposal").catalogVersion).toBe(1);
     expect(arrayAt(result, "model", "applications")).toHaveLength(1);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(source);
+  });
+
+  it("reports invalid versioned declarations as proposal errors without writing", async () => {
+    const authored = authorRepositoryConfiguration(repositoryModelConfig({
+      apps: [{ id: "client", workspaceId: "client", root: "client", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    }));
+    const { root, source } = repository({ ...authored, unknownPolicy: true });
+    const result = await runMonoAtlas({ root, argv: ["config", "--proposal"], write: () => {} });
+    expect(result).toMatchObject({ ok: false, proposal: null, errors: [
+      { code: "CONFIG_PROPOSAL_INVALID", message: expect.stringContaining("unknownPolicy") },
+    ] });
     expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(source);
   });
 

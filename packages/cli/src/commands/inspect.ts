@@ -56,8 +56,41 @@ function inspectionText(inspection: Inspection) {
   for (const extension of extensionOptions ?? []) {
     for (const option of extension.options) lines.push(`Extension option: ${displayValue(extension.id)}=${displayValue(option.value)}: ${option.available ? "available" : "unavailable"}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
   }
+  if (inspection.portableOptions) {
+    const portable = inspection.portableOptions;
+    lines.push(`Portable architecture: ${portable.profile}; layout: ${portable.layout}; current: ${portable.current ? "declared" : "not declared"}`);
+    if (portable.issue) lines.push(`Portable selection issue: ${portable.issue}`);
+    for (const extension of portable.extensions) {
+      lines.push(`Portable extension: ${extension.id}=${extension.current ? "on" : "off"}`);
+      for (const option of extension.options) lines.push(`  ${option.value ? "on" : "off"}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => reason.message).join("; ")}` : ""}`);
+    }
+    for (const decision of portable.decisions) {
+      lines.push(`Portable decision: ${decision.id}=${decision.current} (module: ${decision.module})`);
+      for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => reason.message).join("; ")}` : ""}`);
+    }
+    if (portable.sourceRoots.required) lines.push(`Portable source roots: ${portable.sourceRoots.current.join(", ") || "not declared"}${portable.sourceRoots.reason ? ` — ${portable.sourceRoots.reason}` : ""}`);
+  }
   for (const rule of inspection.coverage?.rules ?? []) {
     lines.push(`Control: ${rule.ruleId} — ${rule.status}; configured: ${rule.configuration.enabled}; executor: ${rule.executors.map((executor) => executor.availability).join(", ") || "unavailable"}`);
+    for (const application of rule.applications ?? []) {
+      lines.push(`  Application: ${application.id}; owner: ${application.owner}; scope: ${application.scope}; applicability: ${application.applicability}; assessment: ${application.assessmentStatus}`);
+      lines.push(`    Target paths: ${application.target.paths.join(", ") || "none"}${application.target.excludedPaths?.length
+        ? `; excluded: ${application.target.excludedPaths.join(", ")}` : ""}`);
+      if (application.assessmentStatus === "not-run") lines.push("    Assessment: no persisted run record was supplied.");
+      if (application.assessmentStatus === "not-in-run") lines.push("    Assessment: application is absent from the supplied run record.");
+      if (application.assessmentStatus === "incomplete") lines.push("    Assessment: run evidence is incomplete.");
+      for (const obligation of application.obligations ?? []) {
+        lines.push(`    Obligation: ${obligation.workspaceRoot ?? obligation.kind}; selection: ${obligation.selection ?? "none"}; verdict: ${obligation.assessment?.verdict ?? "no assessment"}`);
+        if (obligation.assessment?.gaps.length) lines.push(`      Gaps: ${obligation.assessment.gaps.join(", ")}`);
+        for (const binding of obligation.bindings) {
+          lines.push(`      Binding: ${binding.executor.provider}/${binding.executor.integration}/${binding.executor.rule}; selected: ${binding.selected ?? "unknown"}; enabled: ${binding.enabled}; available: ${binding.available ?? "unknown"}${binding.reason ? `; reason: ${binding.reason}` : ""}`);
+          for (const evidence of binding.evidence) {
+            lines.push(`        Evidence: ${evidence.status}; freshness: ${evidence.freshness}; recognized: ${evidence.recognized.join(", ") || "none"}; covered: ${evidence.covered.join(", ") || "none"}`);
+            for (const finding of evidence.findings) if (finding.exception) lines.push(`          Exception: ${finding.exception}`);
+          }
+        }
+      }
+    }
   }
   for (const { effect, evaluation, relation } of inspection.policy?.effects ?? []) {
     lines.push(`Effect: ${effect.definitionId} (${relation}; ${evaluation.permission}) — ${evaluation.reason}`,
@@ -92,6 +125,13 @@ function pathSummary(command: string, inspection: Inspection) {
     }
     for (const extension of view.extensions) lines.push(`Extension ${displayValue(extension.id)}: ${displayValue(extension.current ?? "unset")} (available: ${extension.available.join(", ") || "none"})`);
     for (const preset of view.presets) lines.push(`Preset ${displayValue(preset.module)}: ${preset.current ?? "unset"} (available: ${preset.available.join(", ") || "none"})`);
+    if (inspection.portableOptions) {
+      const portable = inspection.portableOptions;
+      lines.push(`Portable architecture (${portable.profile}; ${portable.layout}): ${portable.issue ?? (portable.current ? "valid" : "not declared")}`);
+      for (const extension of portable.extensions) lines.push(`Portable ${extension.id}: ${extension.current ? "on" : "off"} (available: ${extension.options.filter((option) => option.available).map((option) => option.value ? "on" : "off").join(", ") || "none"})`);
+      for (const decision of portable.decisions) lines.push(`Portable ${decision.id}: ${decision.current} (available: ${decision.options.filter((option) => option.available).map((option) => option.value).join(", ") || "none"})`);
+      if (portable.sourceRoots.required) lines.push(`Portable source roots: ${portable.sourceRoots.current.join(", ") || "not declared"}`);
+    }
     lines.push("Inspect unavailable choices and their reasons with --select /options/decisions.");
   } else {
     const view = inspectionOverview({ ...inspection });

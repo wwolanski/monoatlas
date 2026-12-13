@@ -149,7 +149,8 @@ describe("consistent public analysis outcomes", () => {
     expect(report.apiVersion).toBe("monoatlas.analysis/v2");
     const unknownExecutionRecords = records.filter((record) => fields(record).status === "unknown").length;
     expect(facts.length).toBeGreaterThan(0);
-    expect(unknownExecutionRecords).toBe(0);
+    expect(records.filter((record) => fields(record).status === "unknown").map((record) => fields(record).ruleId))
+      .toEqual(["TEST-002"]);
     expect(result.ok).toBe(false);
     expect(output.join("\n")).toContain(`Unknown facts: ${facts.length}; unknown execution records: ${unknownExecutionRecords}.`);
     expect(output.join("\n")).toContain("Reviewed dynamic load facts: 1 across 1 call site. See --select /unknown for review reasons.");

@@ -327,8 +327,12 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     }
     if (!config && !injected) throw new Error("The complete repository configuration could not be loaded.");
   } catch (error) {
+    const issue = commandError(error, "CONFIGURATION_ERROR");
+    if (!loadConfig && !issue.message.includes(".monoatlas/config.yaml")) {
+      issue.message = `.monoatlas/config.yaml — ${issue.message}`;
+    }
     const result = { apiVersion: "monoatlas.test-operation/v1", command: "tests", operation, status: "configuration-error",
-      ok: false, errors: [{ stage: "configuration", ...commandError(error, "CONFIGURATION_ERROR") }] };
+      ok: false, errors: [{ stage: "configuration", ...issue }] };
     writeResult(result);
     return { ...result, exitCode: 2, diagnostics: [] };
   }

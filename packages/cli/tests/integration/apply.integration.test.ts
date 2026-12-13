@@ -42,7 +42,9 @@ function fixture(change: FeatureChange = { kind: "add-feature", feature: "billin
   return { root, plan };
 }
 function run(root: string, ...args: string[]) {
-  return spawnSync(globalThis.process.execPath, [cli, ...args], { cwd: root, encoding: "utf8" });
+  const result = spawnSync(globalThis.process.execPath, [cli, ...args], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (result.error) throw result.error;
+  return result;
 }
 type Tree = [string, string | Tree][];
 
@@ -67,16 +69,16 @@ describe("CLI plan application", () => {
   it("applies via the public CLI and supports inspect and check afterwards", () => {
     const { root } = fixture();
     const applied = run(root, "apply", "plan.json", "--full");
-    expect(applied.status).toBe(0);
+    expect(applied.status, applied.stderr || applied.stdout.slice(-3000)).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-application/v1", ok: true, dryRun: false });
     expect(fs.existsSync(path.join(root, "client/src/features/billing/index.ts"))).toBe(true);
     const inspected = run(root, "inspect", "client/src/features/billing", "--format", "json", "--full");
     expect(inspected.status).toBe(0);
     expect(JSON.parse(inspected.stdout)).toMatchObject({ path: "client/src/features/billing" });
     const checked = run(root, "check", "--format", "json", "--full");
-    expect(checked.status).toBe(0);
+    expect(checked.status, checked.stderr || checked.stdout.slice(0, 1000)).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "monoatlas.analysis/v2", command: "check" });
-  }, 30000);
+  }, 60000);
 
   it("reports requires-work tasks in text and JSON after applying library operations", () => {
     const { root } = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });

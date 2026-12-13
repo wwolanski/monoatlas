@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { type RuleArchitectureMetadata, getRuleArchitectureMetadata } from "@monoatlas/analyzer/architecture";
+import { type RuleArchitectureMetadata, getRuleArchitectureMetadata, getRuleGuide } from "@monoatlas/analyzer/architecture";
 import { inspectEslintRule } from "@monoatlas/analyzer/eslint";
 import {
   collectRuleDefinitions,
@@ -120,8 +120,20 @@ function getRuleDiscovery(registry: RuleRegistry, { terms, limit, offset }: Retu
     return terms.every((term) => keywords.includes(term));
   });
   matches.sort((left, right) => left.definition.code.localeCompare(right.definition.code, "en"));
+  // Keep the paginated v3 listing compact. An exact built-in ID adds its
+  // qualification without projecting repository extensions onto the guide.
+  const entry = exact ? getRuleGuide().find(({ code }) => code === exact.definition.code) : undefined;
+  const catalog = entry && {
+    profiles: [...new Set(entry.targets.flatMap(({ profiles }) => profiles))],
+    targets: entry.targets,
+    relatedRules: entry.relatedRules,
+  };
   const rules = matches.slice(offset, offset + limit)
-    .map(({ definition: { code, summary } }) => ({ id: code, summary: summary.replace(/\s+/g, " ").trim() }));
+    .map(({ definition: { code, summary } }) => ({
+      id: code,
+      summary: summary.replace(/\s+/g, " ").trim(),
+      ...(catalog && { catalog }),
+    }));
   const next = offset + rules.length;
   return {
     apiVersion: "monoatlas.rule-discovery/v3",
@@ -134,7 +146,15 @@ function ruleDiscoveryText({ rules, pagination: { total, offset, nextOffset } }:
   const heading = total === 0 ? "No rules match your search."
     : rules.length === 0 ? `No rules at offset ${offset}. ${total} rules match. Try --offset 0.`
     : `Showing rules ${offset + 1}–${offset + rules.length} of ${total}.`;
-  const lines = [heading, ...rules.map(({ id, summary }) => `${id} — ${summary}`)];
+  const lines = [heading, ...rules.map(({ id, summary, catalog }) => {
+    if (!catalog) return `${id} — ${summary}`;
+    const labels = { client: "Client", server: "Server", package: "Packages", repository: "Repository" } as const;
+    const profiles = catalog.profiles.length ? catalog.profiles.map((profile) => labels[profile]).join(", ") : "no qualified profile";
+    const checks = catalog.targets.length
+      ? catalog.targets.map(({ element, provider, integration, rule, recognition }) => `${element} [${provider}/${integration}:${rule}]: ${recognition}`).join("; ") : "";
+    const related = catalog.relatedRules.length ? `\n  Related requirements: ${catalog.relatedRules.join(", ")}` : "";
+    return `${id} — ${summary}\n  Profiles: ${profiles}${checks ? `\n  Recognition: ${checks}` : ""}${related}`;
+  })];
   if (nextOffset !== null) lines.push(`For the next page, rerun with --offset ${nextOffset} and the same options. Filter with --search QUERY.`);
   lines.push("Inspect built-in rules with matlas inspect-rule <ID> and repository rules with matlas inspect-rule --workspace <ID>.");
   return lines.join("\n");

@@ -253,7 +253,7 @@ describe("inspect command", () => {
 
     const reactSummary: string[] = [];
     const reactDefault = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => reactSummary.push(line) });
-    expect(reactDefault.ok).toBe(true);
+    expect(reactDefault.ok, JSON.stringify(reactDefault.errors)).toBe(true);
     expect(parseDocument(reactSummary[0]).ownerChoices).toMatchObject({
       apiVersion: "monoatlas.owner-architecture-choices/v1",
       owner: { kind: "application", applicationId: "api", workspaceId: "react-api" },
@@ -300,6 +300,57 @@ describe("inspect command", () => {
     const mismatched = await runMonoAtlas({ root, argv: ["options", "--owner", "application:missing"], write() {} });
     expect(mismatched.ok).toBe(false);
     expect(objectAt(mismatched.errors[0]).message).toContain("Application owner application:missing is not declared");
+  });
+  it("reports portable package choices and unavailable options in CLI inspection", async () => {
+    const root = temporaryRoot();
+    const config = repositoryModelConfig({ apps: [], servers: [], packages: [
+      { id: "workflows", workspaceId: "workflows", root: "packages/workflows", name: "@example/workflows", capabilities: ["browser", "node"] },
+    ], unmanaged: [] });
+    const pkg = objectAt(config.packages, "workflows");
+    objectAt(pkg.policy).layout = "flat";
+    objectAt(pkg.policy).portable = { extensions: { ui: false, react: false, "client-state": false, "server-cache": false,
+      "ui-state": false, "workflow-state": true, "backend-integration": false }, decisions: { "workflow-engine": "xstate" }, sourceRoots: ["src/workflows"] };
+    pkg.contract = { kind: "pure", distribution: "source", entries: {
+      ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "runtime" },
+    } };
+    fs.mkdirSync(path.join(root, "packages/workflows/src/workflows"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+
+    const output: string[] = [];
+    const result = await runMonoAtlas({ root, argv: ["options", "packages/workflows/src/workflows", "--format=json", "--full"], write: (line) => output.push(line) });
+    expect(result.ok, JSON.stringify(result.errors)).toBe(true);
+    expect(objectAt(parseDocument(output[0]), "portableOptions")).toMatchObject({
+      apiVersion: "monoatlas.portable-architecture-options/v1", profile: "package", layout: "flat", issue: null,
+      decisions: expect.arrayContaining([expect.objectContaining({ id: "workflow-engine", current: "xstate" })]),
+    });
+
+    const text: string[] = [];
+    await runMonoAtlas({ root, argv: ["options", "packages/workflows/src/workflows", "--format=text"], write: (line) => text.push(line) });
+    expect(text[0]).toContain("Portable architecture (package; flat)");
+    expect(text[0]).toContain("Portable workflow-engine: xstate");
+  });
+  it("reports portable choices for an owner-specific server module", async () => {
+    const root = temporaryRoot();
+    const config = repositoryModelConfig({ apps: [], servers: [
+      { id: "api", workspaceId: "api", root: "services/api", units: ["orders"] },
+    ], packages: [], unmanaged: [] });
+    objectAt(config.applications, "api", "architecture", "modules", "orders").portable = {
+      extensions: { ui: false, react: false, "client-state": false, "server-cache": false,
+        "ui-state": false, "workflow-state": true, "backend-integration": true },
+      decisions: { "workflow-engine": "xstate", "api-operations": "flat", "api-contracts": "colocated" }, sourceRoots: [],
+    };
+    fs.mkdirSync(path.join(root, "services/api/src/modules/orders/application"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+
+    const output: string[] = [];
+    const result = await runMonoAtlas({ root, argv: ["options", "services/api/src/modules/orders/application", "--format=json", "--full"], write: (line) => output.push(line) });
+    expect(result.ok, JSON.stringify(result.errors)).toBe(true);
+    expect(objectAt(parseDocument(output[0]), "portableOptions")).toMatchObject({
+      apiVersion: "monoatlas.portable-architecture-options/v1", profile: "node-server", layout: "layered", issue: null,
+      extensions: expect.arrayContaining([expect.objectContaining({ id: "workflow-state", current: true })]),
+    });
   });
   it("keeps global-state choices discoverable from app/state while the extension is disabled", () => {
     const root = fixture();
