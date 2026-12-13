@@ -19,7 +19,7 @@ interface WorkspaceNode {
   root?: string;
   owner?: Owner | null;
   manifest?: { name?: string };
-  packageContract?: PackageContract;
+  packageContract?: PackageContract | null;
   contract?: PackageContract;
 }
 
@@ -60,7 +60,7 @@ interface Observation {
 }
 
 interface GraphIssue extends Observation {
-  field?: string;
+  field?: string | null;
   code?: string;
   message?: string;
   stage?: string;

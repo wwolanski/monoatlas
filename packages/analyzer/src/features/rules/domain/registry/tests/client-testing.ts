@@ -5,7 +5,7 @@ const make = (code: string, family: string, subject: string, summary: string, re
   capability: code.startsWith("DEPS-") ? "project.dependencies.testing" : "tests.client.layout",
   certainty: "deterministic",
   tags: code.startsWith("DEPS-") ? ["dependencies", "tests", "client"] : ["tests", "repository-structure", "client"],
-  executors: [{ provider: "monoatlas", integration: "native", rule, file: "src/features/analysis/infrastructure/adapters/out/checks/client-testing.js" }],
+  executors: [{ provider: "monoatlas", integration: "native", rule, file: "src/features/analysis/infrastructure/checks/client-testing.js" }],
 });
 
 export const clientTestRules = {

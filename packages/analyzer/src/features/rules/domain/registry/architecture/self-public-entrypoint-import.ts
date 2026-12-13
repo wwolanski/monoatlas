@@ -18,7 +18,7 @@ export const selfPublicEntrypointImport = defineMessage({
       provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-self-public-entrypoint-import",
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-self-public-entrypoint-import.js",
+      file: "src/features/analysis/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js",
     },
   ],
 });

@@ -13,14 +13,14 @@ exports from feature contracts. CLI, browser and server callers use the
 | --- | --- | --- |
 | [analysis](src/features/analysis) | Select stages, run checks and tools, collect execution evidence | [Workspace use case](src/features/analysis/application/analyze-workspace.ts) |
 | [architecture](src/features/architecture) | Define decisions, owners, roles, scopes and effects | [Decision catalog](src/features/architecture/domain/decision-catalog.json) |
-| [changes](src/features/changes) | Compare designs and plan, validate, apply or recover repository changes | [Planner](src/features/changes/application/plan-repository-change.js) |
+| [changes](src/features/changes) | Compare designs and plan, validate, apply or recover repository changes | [Planner](src/features/changes/application/plan-repository-change.ts) |
 | [configuration](src/features/configuration) | Read and validate declared settings | [Config resolver](src/features/configuration/domain/resolve-config.ts) |
 | [diagnostics](src/features/diagnostics) | Normalize and deduplicate findings | [Diagnostic model](src/features/diagnostics/domain/diagnostic.ts) |
-| [inspection](src/features/inspection) | Explain paths, controls, review results and symbol context | [Path inspection](src/features/inspection/application/inspect-repository-path.js) |
-| [repository](src/features/repository) | Observe files, workspaces, packages and imports for multiple use cases | [Workspace inventory](src/features/repository/infrastructure/adapters/out/workspace-inventory.js) |
+| [inspection](src/features/inspection) | Explain paths, controls, review results and symbol context | [Path inspection](src/features/inspection/application/inspect-repository-path.ts) |
+| [repository](src/features/repository) | Observe files, workspaces, packages and imports for multiple use cases | [Workspace inventory](src/features/repository/infrastructure/observation/workspace-inventory.ts) |
 | [rules](src/features/rules) | Define requirements, applications, controls and exceptions | [Rule registry](src/features/rules/domain/registry) |
-| [seed](src/features/seed) | Plan and render new projects and workspaces | [Seed plan](src/features/seed/application/seed-plan.js) |
-| [testing](src/features/testing) | Discover and run suites, store evidence and verify gates | [Testing use cases](src/features/testing/application/use-cases.js) |
+| [seed](src/features/seed) | Plan and render new projects and workspaces | [Seed plan](src/features/seed/application/seed-plan.ts) |
+| [testing](src/features/testing) | Discover and run suites, store evidence and verify gates | [Testing use cases](src/features/testing/application/use-cases.ts) |
 
 ## Layers and dependencies
 
@@ -46,8 +46,8 @@ src/
 ```
 
 - **Domain** defines contracts and evaluates recognized facts. Local imports can only target domain modules.
-- **Application** orchestrates use cases and owns the ports. An inbound port exposes an operation. An outbound port describes the capabilities that operation needs. Pass functions or small objects into a use case. Inbound ports can depend on outbound ports. Outbound ports cannot depend on inbound ports. Keep Node and concrete tools outside both inner layers.
-- **Infrastructure** translates external input and implements capabilities. Inbound and outbound adapters are independent. Shared repository observations live in `repository`, while a tool or renderer used by a single feature stays in that feature.
+- **Application** orchestrates use cases and owns the ports. An inbound port exposes an operation. An outbound port describes the capabilities that operation needs. Pass functions or small objects into a use case. Keep the two directions independent. Connect the ports in the use case. Keep Node and concrete tools outside both inner layers.
+- **Infrastructure** translates external input and implements capabilities. Name concrete adapters `*-adapter.ts` and their ports `*-port.ts`. Put supporting parsers and tool helpers in their own infrastructure directories. Shared repository observations live in `repository`, while a tool or renderer used by a single feature stays in that feature.
 - **Composition** chooses implementations and connects them to use cases. Keep browser-reachable composition free of Node dependencies, including transitive ones.
 - **Public** re-exports supported symbols and declares their types. Keep access to these facades at the package boundary.
 
@@ -60,7 +60,7 @@ This contract exposes only lexical path normalization. Importing the complete
 configuration resolver here would introduce a cycle through rule controls.
 
 Each feature owns exactly one `index.ts`. Restrict additional entries to a
-layer, host or adapter boundary. Declare the importing layers and owners
+layer, host or adapter boundary. List additional filenames in `architecture.features.<feature>.decisions.public-entries` in [packages.yaml](../../.monoatlas/config/packages.yaml). Declare the importing layers and owners
 (including outbound adapter groups) or package facades in the matrix.
 A browser entry must have a browser-safe runtime closure. Each binding must
 also satisfy the owner and layer rules at its defining module, including
@@ -83,12 +83,12 @@ layer with the current entry, usage, environment and verification test.
 ### Follow one provider request
 
 The [worker composition](src/features/analysis/composition/workspace-provider-worker.ts)
-passes a configured [run operation](src/features/analysis/application/ports/in/run-provider.ts)
-to the [Node IPC adapter](src/features/analysis/infrastructure/adapters/in/provider-worker.js).
+passes a configured [run operation](src/features/analysis/application/run-provider.ts)
+to the [Node IPC adapter](src/features/analysis/infrastructure/adapters/in/provider-worker-adapter.ts).
 The adapter reads the message and sends back the result. The application maps
-the provider ID to an injected function. The [workspace provider list](src/features/analysis/application/ports/out/workspace-providers.ts)
+the provider ID to an injected function. The [workspace provider list](src/features/analysis/application/ports/out/workspace-providers-port.ts)
 defines the ordinary analysis operations. Worker composition loads the selected
-implementation lazily. [Local execution](src/features/analysis/composition/workspace-analysis.js)
+implementation lazily. [Local execution](src/features/analysis/composition/workspace-analysis.ts)
 uses the same dispatch with functions already available in the process.
 
 When adding a provider, test selection with a fake function, implement the
@@ -101,21 +101,18 @@ The [owner matrix](../../.monoatlas/rules/architecture/analyzer-layers.js)
 declares allowed features, adapter groups and same-layer dependencies.
 Register each new feature, layer owner or outbound adapter group there.
 [Package policy](../../.monoatlas/config/packages.yaml) uses
-`src/features/{feature}/<layer>` for this package. In an explicit layered
-layout, `{feature}` matches exactly one directory between fixed path segments.
-Inspection returns the concrete boundary. Package rule applications group
-all matching roots for one role and exclude nested packages.
+`src/features/{feature}/<layer>` for the analyzer's `feature-layered` layout.
+The placeholder matches a single declared feature directory. Each feature
+needs an `index.ts` with a named export. Public entries can forward symbols
+from that feature. Import another feature through one of its declared entries.
 
-The package declares its features in `architecture.features`. Inspection
-also opts into the shared directional contract. Its
-[observation ports](src/features/inspection/application/ports/out/inspection-port.js)
-describe the capabilities provided by the outbound adapters. The local
-owner matrix continues to enforce feature placement and direction across
-the whole analyzer. Enable the shared checks per feature as its exported
-adapter contracts and recursive filenames satisfy the public rules.
+Analysis, inspection and testing enable directional ports and adapters.
+For example, the [inspection port](src/features/inspection/application/ports/out/inspection-port.ts)
+describes the operations provided by the outbound adapters. The local
+owner matrix adds checks for allowed peers, adapter groups and environments.
 
-For a new package use the **Feature-first** choice or generate
-`packageLayerDefaults(true)` and set `layout` to `layered`. The package
+For a new package choose **Feature layered** or use
+`packageLayerDefaults(true)` with `layout: feature-layered`. The package
 owns public entrypoints and dependencies. A package feature configures its
 own ports within the layer templates. For example, the following section
 belongs under `packages.<id>.architecture` alongside the complete
@@ -147,11 +144,12 @@ reviewed dynamic loads and the installed consumer as well as static imports.
 
 Run `npm ci` and `npm run build:packages` before using the workspace CLI.
 The compiler emits both packages from a clean staging directory. TypeScript
-checks include the migrated tests. The checked launcher remains in
-`packages/cli/bin`. The [migration inventory](../../scripts/baselines/package-migration.json)
-records the remaining JavaScript and authored declaration files by owner.
-When converting a module, remove its inventory entry and the matching
-declaration together. Step 6 ends when that inventory is empty.
+checks cover package sources, tests and helpers. The executable launcher in
+`packages/cli/bin` has its own checked JavaScript project. The
+[package project tests](../../tests/scripts/package-migration.unit.test.js)
+guard against untyped implementations and handwritten declaration shadows.
+The build generates the validator declaration. Negative ESLint fixture
+projects have their own intentionally invalid inputs.
 
 Use `npm run check:analysis-inventory` to verify stage and command selection
 against the recorded baseline. For installed-package changes, run

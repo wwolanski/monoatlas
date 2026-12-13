@@ -14,7 +14,7 @@ describe("QUERY-006 defined query data", () => {
         provider: "@tanstack/eslint-plugin-query",
         integration: "eslint-plugin",
         rule: "@tanstack/query/no-void-query-fn",
-        file: "src/features/analysis/infrastructure/adapters/out/eslint/query-eslint-config.js",
+        file: "src/features/analysis/infrastructure/eslint/query-eslint-config.js",
       }],
     });
     expect(noVoidQueryFn.fix).toMatch(/return the fetched or computed data/i);

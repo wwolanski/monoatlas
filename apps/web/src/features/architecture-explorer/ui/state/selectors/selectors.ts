@@ -13,6 +13,15 @@ export function selectActiveReference(project: ExplorerProject, activeFeatureNam
 export function selectProjectTreeEntries(project: ExplorerProject): ArchitectureReferenceNode[] {
   return project.entries.map((entry) => ({
     ...entry,
+    nodeId: entry.nodeId ?? `repository.${entry.path}`,
+    owner: entry.owner ?? "repository",
+    contentKind: entry.contentKind ?? (entry.kind === "directory" ? "structural" : "base"),
+    role: entry.role ?? (entry.kind === "directory" ? "directory" : "tooling"),
+    description: entry.description ?? entry.reason.message,
+    open: entry.open ?? false,
+    required: entry.required ?? false,
+    coverage: entry.coverage ?? "guidance",
+    rules: entry.rules ?? [],
     provenance: entry.provenance?.map((origin) => ({ ...origin })) ?? [],
   }));
 }

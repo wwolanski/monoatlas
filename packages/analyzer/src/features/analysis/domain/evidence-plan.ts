@@ -17,7 +17,7 @@ export interface Owner {
 
 export interface Workspace {
   id: string;
-  owner: Owner;
+  owner?: Owner | null;
   root: string;
   managed?: boolean;
 }
@@ -74,7 +74,7 @@ function ownerKey(owner: Owner): string | null {
   return id ? [owner.kind, id].join(":") : null;
 }
 
-export function workspaceFor(owners: Workspace[], owner?: Owner | string): string | null {
+export function workspaceFor(owners: Workspace[], owner?: Owner | string | null): string | null {
   if (!owner) return null;
   const key = typeof owner === "string" ? owner : ownerKey(owner);
   if (!key) return null;

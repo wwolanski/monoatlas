@@ -15,7 +15,7 @@ describe("IMPORT-001 missingExtension", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "relative-import-extension/require-extension",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/relative-imports/relative-import-extension.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js",
         },
       ],
     });

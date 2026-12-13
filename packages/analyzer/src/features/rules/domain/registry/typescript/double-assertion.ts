@@ -11,7 +11,7 @@ export const doubleAssertion = defineMessage({
       provider: "eslint",
       integration: "core-rule",
       rule: "no-restricted-syntax",
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js",
+      file: "src/features/analysis/infrastructure/eslint/create-config.js",
     },
   ],
 });

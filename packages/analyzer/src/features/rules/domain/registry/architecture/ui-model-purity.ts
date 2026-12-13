@@ -29,7 +29,7 @@ const definition = ({ code, subject, summary, reason, fix, capability, certainty
   capability,
   certainty,
   tags: ["architecture", "ui", "model"],
-  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule, messageIds: [messageId], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule, messageIds: [messageId], file: "src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js" }],
 });
 
 export const uiModelRuntimeBoundary = definition({

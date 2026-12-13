@@ -4,7 +4,6 @@
     "target": "ES2024",
     "strict": true,
     "types": ["node"],
-    "allowJs": true,
     "noEmit": true,
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
@@ -20,12 +19,10 @@
       ]
     }
   },
-  "exclude": ["tests/fixtures"],
+  "exclude": ["tests/fixtures/eslint-rules", "tests/fixtures/shared/eslint-project"],
   "include": [
     "src/**/*",
     "tests/**/*.ts",
-    "tests/**/*.mts",
-    "tests/**/*.js",
-    "tests/**/*.mjs"
+    "tests/**/*.mts"
   ]
 }

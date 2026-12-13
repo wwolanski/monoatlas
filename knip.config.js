@@ -5,15 +5,18 @@ export default {
       // eslint-import-context declarations also need the type-fest peer at build time.
       "ignoreDependencies": ["@arethetypeswrong/cli", "publint", "type-fest"],
       "project": [
-        "scripts/**/*.{mjs,css}",
-        "tests/**/*.js"
+        "scripts/**/*.{mjs,mts,css}",
+        "tests/**/*.{js,mjs,ts,mts}"
       ],
       "entry": [
+        // TypeScript resolves the declarations alongside JS helpers imported by package tests.
+        "scripts/**/*.d.mts",
+        "tests/support/**/*.d.ts",
         "scripts/check-*.mjs",
         "scripts/baselines/*.mjs",
         "scripts/restructuring/*.mjs",
-        "tests/scripts/**/*.unit.test.js",
-        "tests/integration/**/*.integration.test.js"
+        "tests/scripts/**/*.unit.test.{js,mjs,ts,mts}",
+        "tests/integration/**/*.integration.test.{js,mjs,ts,mts}"
       ]
     },
     ".monoatlas": {
@@ -27,30 +30,38 @@ export default {
     "packages/analyzer": {
       "paths": { "#src/*": ["./src/*"], "#tests/*": ["./tests/*"] },
       "project": [
-        "src/**/*.{js,mjs,ts,mts,css}",
-        "tests/**/*.{js,mjs,ts,mts}",
-        "!tests/fixtures/**"
+        "src/**/*.{ts,mts,css}",
+        "tests/**/*.{ts,mts}",
+        "!tests/fixtures/eslint-rules/**",
+        "!tests/fixtures/shared/eslint-project/**"
       ],
       "entry": [
         "src/index.ts",
         "scripts/generate-run-events.mjs",
-        "src/features/analysis/infrastructure/adapters/out/eslint/{evidence-formatter,lint-runner}.js",
-        "src/public/*.{ts,js}",
-        "src/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs",
-        "tests/**/*.test.{js,mjs,ts,mts}"
+        "src/features/analysis/infrastructure/eslint/{evidence-formatter,lint-runner}.ts",
+        "src/public/*.ts",
+        "src/features/analysis/infrastructure/extensions/run-extension-check.mts",
+        // Passed to Node as worker entrypoints and runner reporter arguments.
+        "src/features/analysis/composition/workspace-provider-worker.ts",
+        "src/features/analysis/infrastructure/eslint/{workspace-client-lint-worker,workspace-lint-worker}.ts",
+        "src/features/testing/infrastructure/runner/{node-reporter,vitest-attempt-reporter}.ts",
+        "tests/fixtures/provider-pool-worker.ts",
+        "tests/**/*.test.{ts,mts}"
       ]
     },
     "packages/cli": {
       "paths": { "#cli/*": ["./src/*"] },
       "project": [
-        "src/**/*.{js,mjs,ts,mts,css}",
+        "src/**/*.{ts,mts,css}",
         "bin/**/*.js",
-        "tests/**/*.{js,mjs,ts,mts}"
+        "tests/**/*.{ts,mts}"
       ],
       "entry": [
-        "src/run-cli.{js,ts}",
-        "src/browser-operations.{js,ts}",
-        "tests/**/*.test.{js,mjs,ts,mts}"
+        // The executable shim loads this process entry through #cli/run-process.js.
+        "src/run-process.ts",
+        "src/run-cli.ts",
+        "src/browser-operations.ts",
+        "tests/**/*.test.{ts,mts}"
       ]
     },
     "packages/workspace-routes": {

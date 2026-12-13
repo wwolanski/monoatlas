@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { analyzeWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
+import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import {
   availableStageExecutors,
   stageExecutorState,
 } from "#src/features/analysis/application/stages.js";
-import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/workspace-contracts.js";
 import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
 import {
   createExecutionRecord,
@@ -17,17 +17,8 @@ import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { explicitFixtureConfig } from "../../../../../../../tests/support/explicit-fixture-config.js";
 
-interface StageModel {
-  applications?: readonly { profile?: { id: string } | null }[];
-  packages?: readonly { policy: unknown }[];
-  system?: unknown;
-  testingSystem?: unknown;
-}
-
-interface StageConfig {
-  tools: Record<string, { enabled: boolean }>;
-  model: StageModel;
-}
+type StageConfig = Parameters<typeof stageExecutorState>[1]["config"];
+type PackageLayerPolicy = NonNullable<NonNullable<NonNullable<StageConfig["model"]>["packages"]>[number]["policy"]>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -119,9 +110,9 @@ describe("analysis stages", () => {
 
   it("discovers package ports-and-adapters executors and selects only enabled layered packages", () => {
     const executor: Executor = { provider: "monoatlas", integration: "native", rule: "package-ports-and-adapters" };
-    const features = { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } };
+    const features: NonNullable<PackageLayerPolicy["features"]> = { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } };
     const configWithFeatures: StageConfig = {
-      tools: {}, model: { packages: [{ policy: { enabled: true, layout: "layered", features } }] },
+      tools: {}, model: { packages: [{ policy: { enabled: true, layout: "layered", layers: {}, features } }] },
     };
     expect(stageExecutorState(executor, { config: configWithFeatures, command: "lint", eslintArgs: ["--checks-only"] }))
       .toMatchObject({ enabled: true, selected: true });
@@ -131,13 +122,13 @@ describe("analysis stages", () => {
 
     const baseConfig = configFor();
     expect(stageExecutorState(executor, { config: {
-      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: false, layout: "layered", portsAndAdapters: true } }] },
+      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: false, layout: "layered", layers: {}, portsAndAdapters: true } }] },
     }, command: "check" })).toEqual({ enabled: true, selected: false });
     expect(stageExecutorState(executor, { config: {
-      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: true, layout: "layered", portsAndAdapters: true } }] },
+      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: true, layout: "layered", layers: {}, portsAndAdapters: true } }] },
     }, command: "check" })).toEqual({ enabled: true, selected: true });
     expect(stageExecutorState(executor, { config: {
-      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: true, layout: "flat", portsAndAdapters: true } }] },
+      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: true, layout: "flat", layers: {}, portsAndAdapters: true } }] },
     }, command: "check" })).toEqual({ enabled: true, selected: false });
   });
 

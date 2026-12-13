@@ -26,17 +26,15 @@ type AnalysisInput = Pick<Parsed, "command" | "detailed" | "forwarded" | "scope"
 
 type Resources = Parameters<NonNullable<AnalysisOptions["onCheckResources"]>>[0];
 
-interface AnalysisScope {
-  mode?: string;
-  requested?: unknown;
-  selectedWorkspaceIds?: string[];
-  selected?: string[];
-  fallbackReasons?: (string | { message?: string })[];
-  fallbackFacts?: { path?: string | null; specifier?: string | null; reason?: string }[];
-}
+type AnalysisResult = Awaited<ReturnType<typeof analyzeRepository>>;
+type AnalysisScope = NonNullable<AnalysisResult["scope"]>;
 
-function fallbackMessage(reason: string | { message?: string }) {
-  return typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason);
+function fallbackMessage(reason: unknown): string {
+  if (typeof reason === "string") return reason;
+  if (!isRecord(reason)) return JSON.stringify(reason);
+  if (typeof reason.message === "string") return reason.message;
+  const details = [reason.code, reason.ruleId, reason.reason].filter((part): part is string => typeof part === "string");
+  return details.length ? details.join(": ") : JSON.stringify(reason);
 }
 
 function outputScope(analysisScope: AnalysisScope | null | undefined, limit: number, write: AnalysisInput["write"]) {
@@ -44,7 +42,7 @@ function outputScope(analysisScope: AnalysisScope | null | undefined, limit: num
   else if (analysisScope.mode === "full" && analysisScope.requested == null) {
     write("Analysis scope: full (scope omitted)");
   } else {
-    const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
+    const selected = analysisScope.selectedWorkspaceIds;
     const owners = selected.slice(0, limit).join(", ");
     const selection = owners ? `; selected owners: ${owners}` : "";
     const scope = `Analysis scope: ${analysisScope.mode ?? "unknown"}${selection}`;
@@ -115,9 +113,9 @@ export async function runAnalysisCommand({
   if (gitBase && scope?.mode === "affected" && scope.paths.length === 0) {
     const skipped = { apiVersion: "monoatlas.analysis-skip/v1", command, status: "not-run", reason: "no-changed-paths",
       baseRevision: gitBase, paths: [], ok: true, diagnostics: [], errors: [] };
-    const state: { parsed?: { tooling?: { tools?: { output?: { format?: string } } } } } | undefined =
-      requestedFormat ? undefined : readRepositoryConfig(repositoryRoot);
-    const format = requestedFormat ?? state?.parsed?.tooling?.tools?.output?.format;
+    const parsed = requestedFormat ? undefined : readRepositoryConfig(repositoryRoot).parsed;
+    const tools = isRecord(parsed) && isRecord(parsed.tooling) ? parsed.tooling.tools : undefined;
+    const format = requestedFormat ?? (isRecord(tools) && isRecord(tools.output) ? tools.output.format : undefined);
     if (format === "json") writeJson(write, skipped);
     else write(`No changed paths since ${gitBase}. Analysis skipped.`);
     return skipped;

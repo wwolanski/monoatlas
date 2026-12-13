@@ -14,7 +14,7 @@ describe("QUERY-001 exhaustive query dependencies", () => {
         provider: "@tanstack/eslint-plugin-query",
         integration: "eslint-plugin",
         rule: "@tanstack/query/exhaustive-deps",
-        file: "src/features/analysis/infrastructure/adapters/out/eslint/query-eslint-config.js",
+        file: "src/features/analysis/infrastructure/eslint/query-eslint-config.js",
       }],
     });
     expect(exhaustiveDeps.fix).toMatch(/add each value read by queryFn to queryKey/i);

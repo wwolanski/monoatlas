@@ -1,7 +1,7 @@
 import { identity, subjectKey, workspaceFor } from "#src/features/analysis/domain/evidence-plan.js";
 import type { Owner, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
-import { matchPackageLayer } from "#src/features/architecture/index.js";
-import type { RepositoryModel } from "#src/features/architecture/index.js";
+import { matchPackageLayer, packageFeaturePolicy } from "#src/features/architecture/index.js";
+import type { RepositoryModel, RepositoryModelReference } from "#src/features/architecture/index.js";
 import { projectModelReference } from "#src/features/architecture/inspection.js";
 import { resolveRuleApplications } from "#src/features/rules/applications.js";
 import type { RuleApplication } from "#src/features/rules/index.js";
@@ -13,7 +13,7 @@ export interface EvidenceConfig {
 }
 export interface Inventory {
   nodes: Workspace[];
-  files: { workspaceId: string; path: string }[];
+  files: { workspaceId: string; path: string; testOnly?: boolean; toolingConfig?: boolean }[];
 }
 
 export function contains(root: string, file: string): boolean {
@@ -23,7 +23,9 @@ export function contains(root: string, file: string): boolean {
 function packageRoleInputs(model: RepositoryModel, inventory: Inventory) {
   return model.packages.flatMap((pkg) => {
     if (!pkg.policy.enabled || pkg.policy.layout === "flat") return [];
-    const roles = Object.entries(pkg.policy.layers);
+    const roles = pkg.policy.layout === "feature-layered"
+      ? Object.keys(pkg.policy.features ?? {}).flatMap((name) => Object.entries(packageFeaturePolicy(pkg.policy, name).layers))
+      : Object.entries(pkg.policy.layers);
     const entries = new Map<string, {path:string; packagePath:string; owner:string; role:string; layout:string; excludedPaths:string[]}>();
     for (const file of inventory.files) {
       if (file.workspaceId !== pkg.workspaceId) continue;
@@ -50,15 +52,25 @@ interface PolicyProjection {
   operationApplications?: readonly (RuleApplication & { repositoryOwner: Owner })[];
 }
 
-const project: (config: EvidenceConfig, model: RepositoryModel, version?: number, target?: string) =>
-  PolicyProjection = projectModelReference;
+function isProjection(value: RepositoryModelReference): value is RepositoryModelReference & PolicyProjection {
+  const policies: unknown[] = [...value.applications, ...value.packages].flatMap(owner => owner.ruleApplications);
+  if ("operationApplications" in value) {
+    if (!Array.isArray(value.operationApplications)) return false;
+    const operations: unknown[] = value.operationApplications;
+    policies.push(...operations);
+  }
+  return policies.every(policy => !!policy && typeof policy === "object" &&
+    "origins" in policy && Array.isArray(policy.origins) && "controls" in policy && "target" in policy);
+}
 
 export function policyApplications(config: EvidenceConfig, inventory: Inventory): {
   applications: RuleApplication[];
   owners: Map<string, string | null>;
 } {
   const { model, tooling } = config;
-  const projected = project(config, model, config.ownerConfigurationVersion, undefined);
+  const reference = projectModelReference(config, model, config.ownerConfigurationVersion);
+  if (!isProjection(reference)) throw new TypeError("Expected complete rule applications in the repository projection.");
+  const projected: PolicyProjection = reference;
   const owners = new Map<string, string | null>();
   const applications = new Map<string, RuleApplication>();
   function add(application: RuleApplication, workspaceId: string | null) {

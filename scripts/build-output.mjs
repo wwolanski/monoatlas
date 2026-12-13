@@ -3,15 +3,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 
 export const validator = "features/analysis/domain/run-validators.js";
-const typeOnly = new Set(["features/architecture/domain/model.d.ts", "features/rules/domain/registry/model.d.ts"]);
-
-// Retire each obligation when its JS implementation and declaration become one TS file.
-const ownedContracts = [
-  "features/architecture/domain/http-runtime-options", "features/architecture/domain/owner-architecture-config",
-  "features/architecture/domain/repository-model", "features/architecture/domain/testing-system",
-  "features/changes/composition/decision-preview", "features/rules/domain/rule-applications",
-  "features/testing/domain/test-evidence", "public/architecture", "public/http", "public/testing",
-];
+export const validatorDeclaration = validator.replace(/\.js$/, ".d.ts");
 
 export function inventory(root) {
   return readdirSync(root, { recursive: true, withFileTypes: true })
@@ -25,32 +17,17 @@ export function inventory(root) {
 export function outputs(files, analyzer) {
   const sources = new Map();
   if (analyzer) sources.set(validator, null);
-  const declarations = [];
   for (const file of files) {
-    if (/\.d\.m?ts$/.test(file)) {
-      declarations.push(file);
-      continue;
+    if (analyzer && file === validatorDeclaration) continue;
+    if (/\.d\.m?ts$/.test(file) || !/\.(?:m?ts|json)$/.test(file)) {
+      throw new Error(`Unknown package source: ${file}. Expected TypeScript or JSON.`);
     }
-    if (!/\.(?:m?[jt]s|json)$/.test(file)) throw new Error(`Unknown package source: ${file}`);
     const target = file.replace(/\.(m?)ts$/, ".$1js");
     if (sources.has(target)) throw new Error(`Multiple producers for ${target}`);
     sources.set(target, file);
   }
-  for (const file of declarations) {
-    const target = file.replace(/\.d\.(m?)ts$/, ".$1js");
-    if (!sources.has(target) && analyzer && typeOnly.has(file)) continue;
-    if (!sources.has(target) || (sources.get(target) && sources.get(target) !== target)) {
-      throw new Error(`Orphan or shadowing declaration: ${file}`);
-    }
-  }
-  if (analyzer) {
-    for (const name of ownedContracts) {
-      if (sources.get(name + ".js") === name + ".js" && !declarations.includes(name + ".d.ts")) {
-        throw new Error(`Missing owned JS declaration: ${name}.d.ts`);
-      }
-    }
-  }
-  return { sources, declarations };
+  if (analyzer && !files.includes(validatorDeclaration)) throw new Error(`Missing ${validatorDeclaration}`);
+  return sources;
 }
 
 function check(diagnostics) {
@@ -90,7 +67,7 @@ export function emit(root, outDir, paths = {}, generate) {
   const src = join(root, "src");
   const files = inventory(src);
   const analyzer = root.endsWith(sep + "analyzer");
-  const { sources, declarations } = outputs(files, analyzer);
+  const sources = outputs(files, analyzer);
   compile(root, outDir, files, paths);
   generate?.();
   for (const [target, file] of sources) {
@@ -105,22 +82,16 @@ export function emit(root, outDir, paths = {}, generate) {
       if (!readFileSync(join(outDir, target)).length || !map.sourcesContent?.[0]) {
         throw new Error(`Missing generated module or inline source: ${target}`);
       }
-      if (!declarations.includes(declaration)) throw new Error(`Missing ${declaration}`);
+      copyFileSync(join(src, validatorDeclaration), join(outDir, validatorDeclaration));
       continue;
     }
     validateMap(outDir, target, join(src, file));
-    if (!declarations.includes(declaration)) validateMap(outDir, declaration, join(src, file));
-  }
-  // Existing JS contracts win over candidate declarations inferred by TypeScript.
-  for (const file of declarations) {
-    mkdirSync(dirname(join(outDir, file)), { recursive: true });
-    copyFileSync(join(src, file), join(outDir, file));
-    rmSync(join(outDir, file + ".map"), { force: true });
+    validateMap(outDir, declaration, join(src, file));
   }
   if (analyzer) writeFileSync(join(outDir, "runtime-files.json"), JSON.stringify([...sources.keys()].sort()));
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const exports = {};
-  const contracts = declarations.map((file) => join(outDir, file));
+  const contracts = analyzer ? [join(outDir, validatorDeclaration)] : [];
   function verify(target) {
     if (typeof target === "object") return Object.values(target).forEach(verify);
     if (!target.startsWith("./dist/") || target.includes("..")) throw new Error(`Invalid target ${target}`);

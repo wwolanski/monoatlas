@@ -39,7 +39,7 @@ describe("CSS ownership rule registry", () => {
           provider: "monoatlas",
           integration: "native",
           rule: "style-policy",
-          file: "src/features/analysis/infrastructure/adapters/out/checks/styles.js",
+          file: "src/features/analysis/infrastructure/checks/styles.js",
         }],
       });
     }

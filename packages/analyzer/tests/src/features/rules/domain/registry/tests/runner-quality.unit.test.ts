@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runnerQualityMessages } from "#src/features/rules/domain/registry/tests/runner-quality.js";
-import { analyzeTestQuality, type TestQualityOptions } from "#src/features/testing/infrastructure/adapters/out/repository/testing-quality.js";
+import { analyzeTestQuality, type TestQualityOptions } from "#src/features/testing/infrastructure/repository/testing-quality.js";
 
 type Controls = Record<string, { enabled?: boolean; severity?: "warn"; exceptions?: string[] }>;
 
@@ -484,6 +484,6 @@ describe("runner test quality recognition", () => {
     expect(runnerQualityMessages.nodePlaywrightAsyncAssertion.code).toBe("TEST-035");
     expect(runnerQualityMessages.playwrightBrowserOperation.code).toBe("TEST-036");
     expect(runnerQualityMessages.nodePlaywrightAsyncAssertion.summary).not.toBe(runnerQualityMessages.playwrightBrowserOperation.summary);
-    expect(runnerQualityMessages.nodePlaywrightAsyncAssertion.executors[0].file).toBe("src/features/testing/infrastructure/adapters/out/repository/testing-quality.js");
+    expect(runnerQualityMessages.nodePlaywrightAsyncAssertion.executors[0].file).toBe("src/features/testing/infrastructure/repository/testing-quality.js");
   });
 });

@@ -9,7 +9,7 @@ export {
   withConfigurationInputs,
 } from "#src/features/rules/domain/registry/define-message.js";
 export { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-export type { RuleArchitectureMapping, RuleInspectionRule } from "#src/features/rules/domain/registry/model.js";
+export type { RuleExecutor, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
 export {
   architectureOperations, suppressionJustification, yamlAnchorNames,
 } from "#src/features/rules/domain/registry/operation-contracts.js";
@@ -20,7 +20,7 @@ export { queryMessages } from "#src/features/rules/domain/registry/query/index.j
 export { reactMessages } from "#src/features/rules/domain/registry/react/index.js";
 export { relativeImportMessages } from "#src/features/rules/domain/registry/relative-imports/index.js";
 export { assertRuleContext } from "#src/features/rules/domain/registry/rule-contract.js";
-export { getRepositoryRuleLocations, getRuleGuide, getRuleInspection } from "#src/features/rules/domain/registry/rule-guide.js";
+export { getRepositoryRuleLocations, getRuleInspection } from "#src/features/rules/domain/registry/rule-guide.js";
 export { INSPECTION_API_VERSION } from "#src/features/rules/domain/registry/static-inspection.js";
 export { testsMessages } from "#src/features/rules/domain/registry/tests/index.js";
 export { typesMessages } from "#src/features/rules/domain/registry/type-rules/index.js";
@@ -31,3 +31,6 @@ export { zustandMessages } from "#src/features/rules/domain/registry/zustand/ind
 export { compareRuleApplications, composeRuleApplications } from "#src/features/rules/domain/rule-applications.js";
 export type { RuleApplication, RuleApplicationComparison, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.js";
 export { evaluateTypeLocality, sharedTypeSignatureMembers } from "#src/features/rules/domain/type-locality.js";
+export {
+  publicGetRuleInspection, getRuleGuide,
+} from "#src/features/rules/domain/registry/public-contract.js";

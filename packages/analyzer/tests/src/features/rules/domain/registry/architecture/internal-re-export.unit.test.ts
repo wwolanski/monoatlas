@@ -15,7 +15,7 @@ describe("API-005 internalReExport", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-internal-reexports",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-internal-reexports.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js",
         },
       ],
     });

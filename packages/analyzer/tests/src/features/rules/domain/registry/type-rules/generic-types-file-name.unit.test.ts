@@ -15,7 +15,7 @@ describe("TYPE-006 genericTypesFileName", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-types-types-file",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/types/no-types-types-file.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/type-rules/no-types-types-file.js",
         },
       ],
     });

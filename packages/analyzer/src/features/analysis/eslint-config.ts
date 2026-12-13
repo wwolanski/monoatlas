@@ -1,1 +1,1 @@
-export { default as eslintConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/config.js";
+export { eslintConfig } from "#src/features/analysis/infrastructure/eslint/config.js";

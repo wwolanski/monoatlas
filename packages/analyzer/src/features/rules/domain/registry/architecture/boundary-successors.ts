@@ -32,7 +32,7 @@ const coreBoundary = ({ activationValues, ...definition }: CoreBoundary) => boun
     integration: "custom-eslint-rule",
     rule: `local/${definition.executor}`,
     messageIds: ["violation"],
-    file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/core-boundaries.js",
+    file: "src/features/analysis/infrastructure/eslint/rules/architecture/core-boundaries.js",
   }],
   ...definition,
 });
@@ -42,7 +42,7 @@ export const domainStateFramework = boundary({
   summary: "Domain and pure shared code must not depend on state or workflow libraries.",
   reason: "State and workflow runtimes belong to application-facing modules; importing them into domain or pure shared code couples core logic to execution frameworks.",
   fix: "Keep domain and pure shared modules framework-independent. Pass required behavior through a small contract and use state or workflow libraries in the owning application or composition layer.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js" }],
+  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
 });
 
 export const domainApplicationStore = boundary({
@@ -50,7 +50,7 @@ export const domainApplicationStore = boundary({
   summary: "Domain and pure shared code must not depend on an application store.",
   reason: "An application store owns application state and must not become a dependency of reusable domain or pure shared logic.",
   fix: "Pass the needed value or operation into the domain code through a framework-independent contract. Keep store access in application, UI, or composition code.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js" }],
+  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
 });
 
 export const featureAppComposition = boundary({
@@ -58,7 +58,7 @@ export const featureAppComposition = boundary({
   summary: "Feature modules must not depend on application composition.",
   reason: "Application composition owns repository-wide wiring. Feature modules need stable contracts that the application can assemble.",
   fix: "Move the wiring into the application and pass the required capability into the feature through its public contract.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js" }],
+  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
 });
 
 export const pureCodeSharedUi = boundary({
@@ -66,7 +66,7 @@ export const pureCodeSharedUi = boundary({
   summary: "Domain, application and pure shared code must not depend on shared UI.",
   reason: "Shared UI is presentation code. Core and application logic must remain usable without importing presentation components.",
   fix: "Move shared behavior into a framework-independent module and let UI consume its public contract.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js" }],
+  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
 });
 
 export const uiTransport = boundary({
@@ -74,7 +74,7 @@ export const uiTransport = boundary({
   summary: "Domain, application, pure shared code and UI must not depend on shared transport.",
   reason: "Transport code performs infrastructure work. Keep network and transport operations behind application or infrastructure boundaries.",
   fix: "Move transport calls behind an application operation or infrastructure adapter, then pass the required data through a framework-independent contract.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js" }],
+  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
 });
 
 export const selectedIntegration = boundary({
@@ -82,7 +82,7 @@ export const selectedIntegration = boundary({
   summary: "Import an integration only when it is selected for the actual owner.",
   reason: "An integration package is available only to owners whose effective architecture selects it.",
   fix: "Select the integration for this owner or replace the import with the integration already selected in its architecture contract.",
-  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-selected", messageIds: ["BOUNDARY-024"], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/library-boundaries.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-selected", messageIds: ["BOUNDARY-024"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
 });
 
 export const integrationRole = boundary({
@@ -90,7 +90,7 @@ export const integrationRole = boundary({
   summary: "Import an active integration only from an allowed architecture role.",
   reason: "Each integration is restricted to the modules and roles that own its use and lifecycle.",
   fix: "Move the integration import into an allowed module or role and expose the needed capability through that owner's contract.",
-  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-role", messageIds: ["BOUNDARY-025"], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/library-boundaries.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-role", messageIds: ["BOUNDARY-025"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
 });
 
 export const applicationPresentationBoundary = coreBoundary({

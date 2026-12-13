@@ -1,8 +1,8 @@
-import { createRunProvider } from "#src/features/analysis/application/ports/in/run-provider.js";
-import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers.js";
-import type { WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceProject, WorkspaceScope } from "#src/features/analysis/application/workspace-contracts.js";
-import { listenForProviderTasks } from "#src/features/analysis/infrastructure/adapters/in/provider-worker.js";
-import type { runWorkspaceTypecheckProject as runProject } from "#src/features/analysis/infrastructure/adapters/out/typescript/typecheck-project.js";
+import type { WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceProject, WorkspaceScope } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
+import { createRunProvider } from "#src/features/analysis/application/run-provider.js";
+import { listenForProviderTasks } from "#src/features/analysis/infrastructure/adapters/in/provider-worker-adapter.js";
+import type { runWorkspaceTypecheckProject as runProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
 
 interface WorkerContext extends WorkspaceContext {
   inventory: WorkspaceInventory;
@@ -61,10 +61,10 @@ listenForProviderTasks(createRunProvider<WorkerContext, WorkerResult>({
   runSystem: withResolver(async () => (await import("#src/features/analysis/composition/workspace-system-analysis.js")).runWorkspaceSystemAnalysis),
   async runTesting(context) {
     const { runWorkspaceTestingProvider } = await import("#src/features/testing/workspace.js");
-    return runWorkspaceTestingProvider(context);
+    return runWorkspaceTestingProvider(context as WorkerContext & Parameters<typeof runWorkspaceTestingProvider>[0]);
   },
   async runTypecheckProject({ root, job, timeoutMs, compiler, cold }) {
-    const { runWorkspaceTypecheckProject } = await import("#src/features/analysis/infrastructure/adapters/out/typescript/typecheck-project.js");
+    const { runWorkspaceTypecheckProject } = await import("#src/features/analysis/infrastructure/typescript/typecheck-project.js");
     if (!isTypecheckJob(job) || compiler !== undefined && !isTypeScriptCompiler(compiler)) {
       throw new TypeError("TypeScript project worker requires a complete project plan and compiler.");
     }

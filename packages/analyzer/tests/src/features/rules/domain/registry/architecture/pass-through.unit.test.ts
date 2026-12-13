@@ -15,7 +15,7 @@ describe("API-002 passThrough", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-pass-through-public-api",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-pass-through-public-api.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js",
         },
       ],
     });

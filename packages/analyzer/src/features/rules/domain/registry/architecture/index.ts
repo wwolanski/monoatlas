@@ -27,6 +27,7 @@ import { infrastructureToUi } from "#src/features/rules/domain/registry/architec
 import { innerLayerToComposition } from "#src/features/rules/domain/registry/architecture/inner-layer-to-composition.js";
 import { internalReExport } from "#src/features/rules/domain/registry/architecture/internal-re-export.js";
 import { browserPackageBoundary, productionToolingPackageBoundary, publicContractTypeBoundary } from "#src/features/rules/domain/registry/architecture/package-contract-boundaries.js";
+import { packageFeatureMessages } from "#src/features/rules/domain/registry/architecture/package-feature-boundaries.js";
 import { passThrough } from "#src/features/rules/domain/registry/architecture/pass-through.js";
 import {
   portApplicationDependencies,
@@ -165,7 +166,7 @@ export const architectureMessages: Record<string, RuleDefinition> = {
   privateInfrastructure: configured(privateInfrastructure),
   infrastructureToUi: configured(infrastructureToUi),
   productionToTests: configuredWithInputs({ ...productionToTests, executors: [...productionToTests.executors, {
-    provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js",
+    provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/checks/workspace-graph.js",
   }] }, [
     { path: "workspaceGraph.packageContractFacts.productionRoots[]", role: "production-scope", description: "Production application source files seed native value-dependency traversal." },
     { path: "workspaceGraph.packageContractFacts.testOnlyPaths[]", role: "test-classification", description: "Recognized test-only source targets are reused for this existing production-to-test requirement." },
@@ -210,6 +211,7 @@ export const architectureMessages: Record<string, RuleDefinition> = {
     },
     ...workspaceGraphInputs,
   ]),
+  ...packageFeatureMessages,
   applicationWorkspaceBoundary: withProjectionLimitation(applicationWorkspaceBoundary,
     "This fixed application ownership boundary is evaluated from resolved workspace import edges; it has no feature-layer architecture effect.", workspaceGraphInputs),
   packageApplicationBoundary: withProjectionLimitation(packageApplicationBoundary,
@@ -280,7 +282,7 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
       integration: "custom-eslint-rule",
       rule: `local/${definition.code.toLowerCase()}`,
       messageIds: [definition.code],
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/package-boundaries.js",
+      file: "src/features/analysis/infrastructure/eslint/rules/architecture/package-boundaries.js",
     }],
   };
 }
@@ -344,7 +346,7 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
       provider: "monoatlas",
       integration: "native",
       rule: "style-policy",
-      file: "src/features/analysis/infrastructure/adapters/out/checks/styles.js",
+      file: "src/features/analysis/infrastructure/checks/styles.js",
     }],
   };
 }

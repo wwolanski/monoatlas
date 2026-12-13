@@ -4,7 +4,7 @@ interface PortSymbol {
   owner: string;
   file: string;
   name: string;
-  responsibilities: string[];
+  responsibilities: readonly string[];
 }
 
 interface Binding {
@@ -13,22 +13,22 @@ interface Binding {
   operation: string;
   parameter: number;
   dependency?: string;
-  ports?: string[];
+  ports?: readonly string[];
   status: string;
   location?: Location;
   reason?: string;
-  candidates?: { kind: string; symbolId: string; location?: Location }[];
+  candidates?: readonly { kind: string; symbolId: string; location?: Location }[];
 }
 
 interface PortsGraph {
   apiVersion: string;
   status: string;
-  boundaries?: { owner: string; path: string; responsibility: string; provenance?: { id: string }[] }[];
-  symbols?: PortSymbol[];
-  relations?: { source: string; target: string; kind: string; recognition: string; provenance: string; location: Location }[];
-  bindings?: Binding[];
-  adapterPoints?: { file: string; name: string; status: string; ports: string[]; reason: string }[];
-  unknown?: unknown[];
+  boundaries?: readonly { owner: string; path: string; responsibility: string; provenance?: readonly { id: string }[] }[];
+  symbols?: readonly PortSymbol[];
+  relations?: readonly { source: string; target: string; kind: string; recognition: string; provenance: string; location: Location }[];
+  bindings?: readonly Binding[];
+  adapterPoints?: readonly { file: string; name: string; status: string; ports: readonly string[]; reason?: string }[];
+  unknown?: readonly unknown[];
 }
 
 /** Render a single consumer slot with its provider candidates and their locations. */

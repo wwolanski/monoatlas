@@ -15,7 +15,7 @@ describe("BOUNDARY-009 infrastructureToUi", () => {
           provider: "eslint-plugin-boundaries",
           integration: "eslint-plugin",
           rule: "boundaries/dependencies",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/create-config.js",
+          file: "src/features/analysis/infrastructure/eslint/create-config.js",
         },
       ],
     });

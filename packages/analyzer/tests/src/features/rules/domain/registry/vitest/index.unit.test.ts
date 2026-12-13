@@ -1,7 +1,7 @@
 import vitest from "@vitest/eslint-plugin";
 import { describe, expect, it } from "vitest";
 
-import { hasBuiltinEslintExecutor } from "#src/features/analysis/infrastructure/adapters/out/eslint/base-eslint-config.js";
+import { hasBuiltinEslintExecutor } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
 import { inspectRule } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 

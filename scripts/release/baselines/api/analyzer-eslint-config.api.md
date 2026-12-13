@@ -4,9 +4,14 @@
 
 ```ts
 
+import { Linter } from 'eslint';
+import { RulesConfig } from '@eslint/core';
+
+// Warning: (ae-missing-release-tag) "eslintConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
 // @public (undocumented)
-const _default: any;
-export default _default;
+const eslintConfig: Linter.Config<RulesConfig>[];
+export default eslintConfig;
 
 // (No @packageDocumentation comment for this package)
 

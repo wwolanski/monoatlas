@@ -15,6 +15,33 @@ function configFixture() {
 }
 
 describe("analysis evidence", () => {
+  it("plans declared feature entries even when the inventory lacks their files", () => {
+    const config = configFixture();
+    const pkg = config.model.packages[0];
+    const { workspaceId, owner, root } = pkg;
+    const policy = { ...pkg.policy, enabled: true, layout: "feature-layered" as const,
+      layers: { domain: "src/features/{feature}/domain", application: "src/features/{feature}/application",
+        infrastructure: "src/features/{feature}/infrastructure", composition: "src/features/{feature}/composition", ui: "src/features/{feature}/ui" },
+      features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null, publicEntries: ["pricing.ts"] } } };
+    const model = { ...config.model, packages: [{ ...pkg, policy }] };
+    const present = root + "/src/features/orders/index.ts";
+    const source = root + "/src/features/orders/domain/price.ts";
+    const files = [
+      ...[present, source, root + "/src/index.ts"].map(path => ({ workspaceId, path })),
+      { workspaceId, path: root + "/src/features/orders/price.test.ts", testOnly: true },
+      { workspaceId, path: root + "/src/features/orders/vitest.config.ts", toolingConfig: true },
+    ];
+    const plan = compileAnalysisEvidence({ config: { ...config, model }, command: "check", eslintArgs: [],
+      inventory: { nodes: [{ id: workspaceId, root, owner }], files }, projects: [],
+      scope: { full: true, selectedWorkspaceIds: [workspaceId] }, work: [{ id: "repository", workId: "W1" }] });
+    const keys = (ruleId: string) => plan.obligations.find(item => item.ruleId === ruleId && item.workspaceId === workspaceId)?.keys;
+    expect(keys("STRUCTURE-011")).toEqual([present, root + "/src/features/orders/pricing.ts"]);
+    expect(keys("API-020")).toEqual([present]);
+    expect(keys("STRUCTURE-012")).toEqual([source, present]);
+    expect(plan.applications.find(({ target }) => target.id === `package:${root}:domain`)?.target.paths)
+      .toEqual([root + "/src/features/orders/domain"]);
+  });
+
   it("keeps client-only stages and disabled type locality out of package worker expectations", () => {
     const config = configFixture();
     config.tooling.tools.eslint.enabled = false;

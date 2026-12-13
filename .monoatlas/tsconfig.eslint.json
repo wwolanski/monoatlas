@@ -1,6 +1,9 @@
 {
   "extends": "../apps/web/tsconfig.tools.json",
   "include": [
+    "rules/**/*.d.ts",
+    "../scripts/**/*.d.mts",
+    "../tests/support/**/*.d.ts",
     "../apps/server/src/**/*.ts",
     "../apps/server/tests/**/*.ts",
     "../packages/workspace-routes/src/**/*.ts",

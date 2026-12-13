@@ -1,6 +1,6 @@
 export {
   parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports,
-} from "#src/features/repository/infrastructure/adapters/out/style-facts.js";
+} from "#src/features/repository/infrastructure/observation/style-facts.js";
 export {
   isStylesheet, observeStyleInventory, resolveStyleImport,
-} from "#src/features/repository/infrastructure/adapters/out/style-inventory.js";
+} from "#src/features/repository/infrastructure/observation/style-inventory.js";

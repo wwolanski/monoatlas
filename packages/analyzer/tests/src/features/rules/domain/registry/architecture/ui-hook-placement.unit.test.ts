@@ -11,7 +11,7 @@ describe("UI hook placement registry entry", () => {
         provider: "monoatlas",
         integration: "custom-eslint-rule",
         rule: "local/ui-hook-placement",
-        file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-hook-placement.js",
+        file: "src/features/analysis/infrastructure/eslint/rules/architecture/ui-hook-placement.js",
       }],
       fix: expect.stringContaining("ui/hooks directory"),
     });

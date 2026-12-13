@@ -4,335 +4,160 @@
 
 ```ts
 
-import { spawnSync } from 'node:child_process';
+import { SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
 
+// Warning: (ae-forgotten-export) The symbol "Config" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "Options" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "Diagnostic" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function checkClientTesting(config?: {}, options?: {}): any;
+export function checkClientTesting(config?: Config, options?: Options): Diagnostic[];
 
+// Warning: (ae-forgotten-export) The symbol "createDiagnostic" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkFileLines" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function checkFileLines(input?: {
-    root?: string | undefined;
-    ignores?: never[] | undefined;
-    ruleControls?: {} | undefined;
-}): Readonly<{
-    ruleId: string;
-    capability: string;
-    provider: {
-        id: string;
-        rule?: string;
-        version?: string;
-        [key: string]: unknown;
-    };
-    severity?: "error" | "info" | "warning";
-    certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    message: string;
-    location?: {
-        file?: string;
-        line?: number;
-        column?: number;
-        [key: string]: unknown;
-    };
-    measured?: Record<string, unknown>;
-    evidence?: unknown;
-    fix?: Record<string, unknown>;
-} & {
-    severity: "error" | "info" | "warning";
-    certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-}>[];
+    root?: string;
+    ignores?: readonly string[];
+    ruleControls?: object;
+}): ReturnType<typeof createDiagnostic>[];
 
+// Warning: (ae-forgotten-export) The symbol "Config_2" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkLibraryDependencies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function checkLibraryDependencies(config?: {}): Readonly<{
-    ruleId: string;
-    capability: string;
-    provider: {
-        id: string;
-        rule?: string;
-        version?: string;
-        [key: string]: unknown;
-    };
-    severity?: "error" | "info" | "warning";
-    certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    message: string;
-    location?: {
-        file?: string;
-        line?: number;
-        column?: number;
-        [key: string]: unknown;
-    };
-    measured?: Record<string, unknown>;
-    evidence?: unknown;
-    fix?: Record<string, unknown>;
-} & {
-    severity: "error" | "info" | "warning";
-    certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-}>[];
+export function checkLibraryDependencies(config?: Config_2): ReturnType<typeof createDiagnostic>[];
 
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "ReactOptions" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkReactPlatform" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function checkReactPlatform(input?: {
-    root?: string;
-    repositoryRoot?: string;
-    paths?: object;
-    ruleControls?: object;
-}): Readonly<{
-    ruleId: string;
-    capability: string;
-    provider: {
-        id: string;
-        rule?: string;
-        version?: string;
-        [key: string]: unknown;
-    };
-    severity?: "error" | "info" | "warning";
-    certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    message: string;
-    location?: {
-        file?: string;
-        line?: number;
-        column?: number;
-        [key: string]: unknown;
-    };
-    measured?: Record<string, unknown>;
-    evidence?: unknown;
-    fix?: Record<string, unknown>;
-} & {
-    severity: "error" | "info" | "warning";
-    certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-}>[];
+export function checkReactPlatform(input?: ReactOptions): ReturnType<typeof createDiagnostic>[];
 
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "Settings" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkReferenceStructure" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function checkReferenceStructure(config?: object, input?: {
+export function checkReferenceStructure(config?: Settings, input?: {
     onEvidence?: (evidence: {
         paths: string[];
         coverage: string;
     }) => void;
-}): any[];
+}): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-missing-release-tag) "checkSourceDirectory" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function checkSourceDirectory(input?: {
-    root?: string | undefined;
-    defaultDirectory?: string | undefined;
-    ruleControls?: {} | undefined;
-}): Readonly<{
-    ruleId: string;
-    capability: string;
-    provider: {
-        id: string;
-        rule?: string;
-        version?: string;
-        [key: string]: unknown;
-    };
-    severity?: "error" | "info" | "warning";
-    certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    message: string;
-    location?: {
-        file?: string;
-        line?: number;
-        column?: number;
-        [key: string]: unknown;
-    };
-    measured?: Record<string, unknown>;
-    evidence?: unknown;
-    fix?: Record<string, unknown>;
-} & {
-    severity: "error" | "info" | "warning";
-    certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-}>[];
+    root?: string;
+    defaultDirectory?: string;
+    ruleControls?: object;
+}): ReturnType<typeof createDiagnostic>[];
 
+// Warning: (ae-forgotten-export) The symbol "Settings_2" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkTestOnlyPublicExports" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function checkTestOnlyPublicExports(input?: {
-    root?: string | undefined;
-    paths?: {} | undefined;
-    testing?: {} | undefined;
-    alias?: string | undefined;
-    ignores?: never[] | undefined;
-    ruleControls?: {} | undefined;
-    resolverContext?: {
-        cache: (name: string, initialize: () => any) => any;
-    } | undefined;
-}): Readonly<{
-    ruleId: string;
-    capability: string;
-    provider: {
-        id: string;
-        rule?: string;
-        version?: string;
-        [key: string]: unknown;
-    };
-    severity?: "error" | "info" | "warning";
-    certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    message: string;
-    location?: {
-        file?: string;
-        line?: number;
-        column?: number;
-        [key: string]: unknown;
-    };
-    measured?: Record<string, unknown>;
-    evidence?: unknown;
-    fix?: Record<string, unknown>;
-} & {
-    severity: "error" | "info" | "warning";
-    certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-}>[];
+export function checkTestOnlyPublicExports(input?: Settings_2 & {
+    ignores?: readonly string[];
+    ruleControls?: object;
+}): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_FILES_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const CLIENT_TEST_FILES_RULE_ID: "TEST-007";
+export const CLIENT_TEST_FILES_RULE_ID = "TEST-007";
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_LAYOUT_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const CLIENT_TEST_LAYOUT_RULE_ID: "TEST-005";
+export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-005";
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_MIRROR_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const CLIENT_TEST_MIRROR_RULE_ID: "TEST-008";
+export const CLIENT_TEST_MIRROR_RULE_ID = "TEST-008";
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_SYMLINK_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const CLIENT_TEST_SYMLINK_RULE_ID: "STRUCTURE-003";
+export const CLIENT_TEST_SYMLINK_RULE_ID = "STRUCTURE-003";
 
 // Warning: (ae-missing-release-tag) "FILE_LINES_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const FILE_LINES_RULE_ID: "QUALITY-001";
+export const FILE_LINES_RULE_ID = "QUALITY-001";
 
 // Warning: (ae-missing-release-tag) "KNIP_ISSUE_RULES" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const KNIP_ISSUE_RULES: Readonly<{
-    files: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly files: {
+        readonly ruleId: "DEAD-001";
+        readonly capability: "project.dead-code.files";
+        readonly severity: "warning";
     };
-    exports: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly exports: {
+        readonly ruleId: "DEAD-002";
+        readonly capability: "project.dead-code.exports";
+        readonly severity: "warning";
     };
-    types: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly types: {
+        readonly ruleId: "DEAD-003";
+        readonly capability: "project.dead-code.types";
+        readonly severity: "warning";
     };
-    enumMembers: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly enumMembers: {
+        readonly ruleId: "DEAD-004";
+        readonly capability: "project.dead-code.enum-members";
+        readonly severity: "warning";
     };
-    duplicates: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly duplicates: {
+        readonly ruleId: "DEAD-005";
+        readonly capability: "project.exports.duplicates";
+        readonly severity: "warning";
     };
-    dependencies: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly dependencies: {
+        readonly ruleId: "DEPS-001";
+        readonly capability: "project.dependencies.unused";
+        readonly severity: "warning";
     };
-    devDependencies: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly devDependencies: {
+        readonly ruleId: "DEPS-002";
+        readonly capability: "project.dependencies.dev-unused";
+        readonly severity: "warning";
     };
-    unlisted: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly unlisted: {
+        readonly ruleId: "DEPS-003";
+        readonly capability: "project.dependencies.unlisted";
+        readonly severity: "error";
     };
-    unresolved: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly unresolved: {
+        readonly ruleId: "DEPS-004";
+        readonly capability: "project.dependencies.unresolved";
+        readonly severity: "error";
     };
-    cycles: {
-        ruleId: string;
-        capability: string;
-        severity: string;
+    readonly cycles: {
+        readonly ruleId: "DEPS-005";
+        readonly capability: "project.dependencies.cycles";
+        readonly severity: "warning";
     };
 }>;
 
+// Warning: (ae-forgotten-export) The symbol "KnipReport" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "ReportOptions" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "KnipResult" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "normalizeKnipReport" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeKnipReport(report: any, input?: {
-    root?: string | undefined;
-    ruleControls?: {} | undefined;
-    ignores?: never[] | undefined;
-    version?: string | undefined;
-    scaffoldSettings?: null | undefined;
-    includeUnmappedIssues?: boolean | undefined;
-}): {
-    diagnostics: Readonly<{
-        ruleId: string;
-        capability: string;
-        provider: {
-            id: string;
-            rule?: string;
-            version?: string;
-            [key: string]: unknown;
-        };
-        severity?: "error" | "info" | "warning";
-        certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-        message: string;
-        location?: {
-            file?: string;
-            line?: number;
-            column?: number;
-            [key: string]: unknown;
-        };
-        measured?: Record<string, unknown>;
-        evidence?: unknown;
-        fix?: Record<string, unknown>;
-    } & {
-        severity: "error" | "info" | "warning";
-        certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    }>[];
-    scaffoldFiles: {
-        file: string;
-        status: string;
-    }[];
-};
+export function normalizeKnipReport(report: KnipReport, input?: ReportOptions): KnipResult;
 
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
 // Warning: (ae-missing-release-tag) "reactPlatformScope" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function reactPlatformScope(input?: {
-    root?: string;
-    repositoryRoot?: string;
-    paths?: object;
-    ruleControls?: object;
-}): {
+export function reactPlatformScope(input?: ReactOptions): {
     kind: string;
     paths: string[];
     coverage: string;
@@ -342,60 +167,14 @@ export function reactPlatformScope(input?: {
 // Warning: (ae-missing-release-tag) "resolveTypeScriptBin" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveTypeScriptBin(root?: string, fromDirectory?: string): any;
+export function resolveTypeScriptBin(root?: string, fromDirectory?: string): string;
 
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "RunOptions" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "runKnip" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function runKnip(input?: {
-    root?: string;
-    config?: string;
-    directory?: string | null;
-    project?: string;
-    analysis?: object;
-    ruleControls?: object;
-    ignores?: readonly string[];
-    repositoryConfig?: object | null;
-    onEvidence?: (value: unknown) => void;
-    execute?: spawnSync;
-}): {
-    diagnostics: Readonly<{
-        ruleId: string;
-        capability: string;
-        provider: {
-            id: string;
-            rule?: string;
-            version?: string;
-            [key: string]: unknown;
-        };
-        severity?: "error" | "info" | "warning";
-        certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-        message: string;
-        location?: {
-            file?: string;
-            line?: number;
-            column?: number;
-            [key: string]: unknown;
-        };
-        measured?: Record<string, unknown>;
-        evidence?: unknown;
-        fix?: Record<string, unknown>;
-    } & {
-        severity: "error" | "info" | "warning";
-        certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    }>[];
-    scaffoldFiles: {
-        file: string;
-        status: string;
-    }[];
-};
+export function runKnip(input?: RunOptions): KnipResult;
 
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
 // Warning: (ae-missing-release-tag) "runTypecheck" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -404,47 +183,27 @@ export function runTypecheck(input?: {
     project?: string;
     projects?: readonly string[];
     ruleControls?: object;
-    execute?: spawnSync;
-}): (Readonly<{
-    ruleId: string;
-    capability: string;
-    provider: {
-        id: string;
-        rule?: string;
-        version?: string;
-        [key: string]: unknown;
-    };
-    severity?: "error" | "info" | "warning";
-    certainty?: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-    message: string;
-    location?: {
-        file?: string;
-        line?: number;
-        column?: number;
-        [key: string]: unknown;
-    };
-    measured?: Record<string, unknown>;
-    evidence?: unknown;
-    fix?: Record<string, unknown>;
-} & {
-    severity: "error" | "info" | "warning";
-    certainty: "deterministic" | "static-approximation" | "heuristic" | "runtime-measurement" | "external-state" | "semantic-review";
-}> | null)[];
+    execute?: Execute_2;
+}): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-missing-release-tag) "SOURCE_DIRECTORY_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const SOURCE_DIRECTORY_RULE_ID: "STRUCTURE-001";
+export const SOURCE_DIRECTORY_RULE_ID = "STRUCTURE-001";
 
 // Warning: (ae-missing-release-tag) "TEST_ONLY_PUBLIC_EXPORT_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const TEST_ONLY_PUBLIC_EXPORT_RULE_ID: "TEST-002";
+export const TEST_ONLY_PUBLIC_EXPORT_RULE_ID = "TEST-002";
 
 // Warning: (ae-missing-release-tag) "TYPECHECK_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const TYPECHECK_RULE_ID: "TYPECHECK-001";
+export const TYPECHECK_RULE_ID = "TYPECHECK-001";
+
+// Warnings were encountered during analysis:
+//
+// dist/features/analysis/infrastructure/typescript/typecheck.d.ts:17:5 - (ae-forgotten-export) The symbol "Execute_2" needs to be exported by the entry point providers.d.ts
 
 // (No @packageDocumentation comment for this package)
 

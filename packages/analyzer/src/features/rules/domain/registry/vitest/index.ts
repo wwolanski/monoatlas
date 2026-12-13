@@ -56,14 +56,14 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     provider: "@vitest/eslint-plugin",
     integration: "eslint-plugin",
     rule: `vitest/${rule}`,
-    file: "src/features/analysis/infrastructure/adapters/out/eslint/vitest-eslint-config.js",
+    file: "src/features/analysis/infrastructure/eslint/vitest-eslint-config.js",
     ...(ids ? { messageIds: ids.map((messageId) => `${code}::${messageId}`) } : {}),
   }));
   const commonExecutors: RuleExecutor[] = runnerNeutralRules.has(code) ? ["node-test", "playwright"].map((runner) => ({
     provider: "monoatlas",
     integration: "native",
     rule: `testing-quality/${runner}`,
-    file: "src/features/testing/infrastructure/adapters/out/repository/testing-quality.js",
+    file: "src/features/testing/infrastructure/repository/testing-quality.js",
   })) : [];
   const runnerNeutral = runnerNeutralRules.has(code);
   return [code, withProjectionLimitation(defineMessage({

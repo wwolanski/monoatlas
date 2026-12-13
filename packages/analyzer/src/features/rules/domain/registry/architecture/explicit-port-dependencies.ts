@@ -31,6 +31,6 @@ export const explicitPortDependencies = defineMessage({
     integration: "custom-eslint-rule",
     rule: "local/explicit-port-dependencies",
     messageIds: ["violation"],
-    file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/explicit-port-dependencies.js",
+    file: "src/features/analysis/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js",
   }],
 });

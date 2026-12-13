@@ -43,11 +43,11 @@ describe("repository package editing", () => {
     const original = renderPackageBlueprint({ name: "@example/shop", blueprint: "pure", distribution: "publishable", examples: false });
     const save = vi.fn<(value: RepositoryPackage) => void>();
     const view = render(<RepositoryPackageEditor value={{ workspaceId: "shop", name: "@example/shop", ...original }} section="project" onSave={save} />);
-    fireEvent.change(screen.getByLabelText("Package architecture layout"), { target: { value: "feature-first" } });
+    fireEvent.change(screen.getByLabelText("Package architecture layout"), { target: { value: "feature-layered" } });
     fireEvent.change(screen.getByLabelText("Feature names"), { target: { value: "orders, pricing" } });
     fireEvent.change(screen.getByLabelText("Ports and adapters for orders"), { target: { value: "directional" } });
     fireEvent.click(screen.getByRole("button", { name: "Save package" }));
-    expect(save.mock.calls[0]?.[0]).toMatchObject({ contract: original.contract, policy: { layout: "layered",
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ contract: original.contract, policy: { layout: "feature-layered",
       layers: { application: "src/features/{feature}/application" }, features: {
         orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
         pricing: { portsAndAdapters: false, portsAndAdaptersLayout: null },
@@ -59,6 +59,27 @@ describe("repository package editing", () => {
     fireEvent.change(screen.getByLabelText("Ports and adapters for orders"), { target: { value: "flat" } });
     fireEvent.click(screen.getByRole("button", { name: "Save package" }));
     expect(save.mock.calls[1]?.[0].policy.features?.orders?.portsAndAdaptersLayout).toBe("flat");
+  });
+
+  it("round trips feature-relative public entries for feature-layered packages", () => {
+    const original = renderPackageBlueprint({ name: "@example/shop", blueprint: "pure", distribution: "publishable", examples: false });
+    const save = vi.fn<(value: RepositoryPackage) => void>();
+    const view = render(<RepositoryPackageEditor value={{ workspaceId: "shop", name: "@example/shop", ...original }} section="project" onSave={save} />);
+    fireEvent.change(screen.getByLabelText("Package architecture layout"), { target: { value: "feature-layered" } });
+    fireEvent.change(screen.getByLabelText("Feature names"), { target: { value: "orders" } });
+    fireEvent.change(screen.getByLabelText("Public entries for orders"), { target: { value: "api.ts," } });
+    expect(screen.getByLabelText("Public entries for orders")).toHaveValue("api.ts,");
+    fireEvent.change(screen.getByLabelText("Public entries for orders"), { target: { value: "api.ts, model.ts" } });
+    fireEvent.change(screen.getByLabelText("Ports and adapters for orders"), { target: { value: "directional" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save package" }));
+    expect(save.mock.calls[0]?.[0].policy).toMatchObject({ layout: "feature-layered", features: {
+      orders: { publicEntries: ["api.ts", "model.ts"], portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
+    } });
+    const saved = save.mock.calls[0]?.[0];
+    if (!saved) throw new Error("Missing package save");
+    view.rerender(<RepositoryPackageEditor value={structuredClone(saved)} section="project" onSave={save} />);
+    expect(screen.getByLabelText("Public entries for orders")).toHaveValue("api.ts, model.ts");
+    expect(screen.getByRole("button", { name: "Save package" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("round trips package ports and adapters layout and clears it when disabled", () => {

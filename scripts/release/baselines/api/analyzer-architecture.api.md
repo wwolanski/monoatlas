@@ -37,7 +37,7 @@ export interface AddPackageChangeRequest {
 
 // Warning: (ae-missing-release-tag) "aggregateTestRuns" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function aggregateTestRuns(runs: readonly TestExecutionEvidence[], suiteId: string, variantId: string): TestExecutionEvidence | null;
 
 // Warning: (ae-missing-release-tag) "AnalysisReportChanges" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -45,7 +45,10 @@ export function aggregateTestRuns(runs: readonly TestExecutionEvidence[], suiteI
 // @public (undocumented)
 export interface AnalysisReportChanges {
     // (undocumented)
-    readonly changed: readonly { readonly before: Readonly<Record<string, unknown>>; readonly after: Readonly<Record<string, unknown>> }[];
+    readonly changed: readonly {
+        readonly before: Readonly<Record<string, unknown>>;
+        readonly after: Readonly<Record<string, unknown>>;
+    }[];
     // (undocumented)
     readonly introduced: readonly Readonly<Record<string, unknown>>[];
     // (undocumented)
@@ -53,7 +56,10 @@ export interface AnalysisReportChanges {
     // (undocumented)
     readonly status?: string;
     // (undocumented)
-    readonly uncertain?: { readonly introduced: number; readonly resolved: number };
+    readonly uncertain?: {
+        readonly introduced: number;
+        readonly resolved: number;
+    };
     // (undocumented)
     readonly unchangedCount: number;
 }
@@ -79,7 +85,11 @@ export interface AnalysisReportComparison {
     // (undocumented)
     readonly status: "invalid" | "changed" | "unchanged";
     // (undocumented)
-    readonly validation: { readonly status: "valid" | "invalid"; readonly before: readonly unknown[]; readonly after: readonly unknown[] };
+    readonly validation: {
+        readonly status: "valid" | "invalid";
+        readonly before: readonly unknown[];
+        readonly after: readonly unknown[];
+    };
     // (undocumented)
     readonly verification: AnalysisReportChanges & Readonly<Record<string, unknown>>;
 }
@@ -136,7 +146,10 @@ export interface AnalysisReviewGraphs {
     readonly ports: {
         readonly apiVersion: "monoatlas.review-ports-graph/v1";
         readonly status: ReviewEvidenceStatus;
-        readonly sources: readonly { readonly provenance: string; readonly graph: Readonly<Record<string, unknown>> }[];
+        readonly sources: readonly {
+            readonly provenance: string;
+            readonly graph: Readonly<Record<string, unknown>>;
+        }[];
     };
 }
 
@@ -158,9 +171,15 @@ export interface AnalysisReviewProjection {
     // (undocumented)
     readonly apiVersion: "monoatlas.analysis-review/v1";
     // (undocumented)
-    readonly execution: { readonly status: "not-run" };
+    readonly execution: {
+        readonly status: "not-run";
+    };
     // (undocumented)
-    readonly freshness: { readonly status: "current" | "stale" | "unknown"; readonly configuration: AnalysisReviewFingerprintComparison; readonly input: AnalysisReviewFingerprintComparison };
+    readonly freshness: {
+        readonly status: "current" | "stale" | "unknown";
+        readonly configuration: AnalysisReviewFingerprintComparison;
+        readonly input: AnalysisReviewFingerprintComparison;
+    };
     // (undocumented)
     readonly graphs: AnalysisReviewGraphs | null;
     readonly original: unknown;
@@ -176,17 +195,28 @@ export interface AnalysisReviewProjection {
     // (undocumented)
     readonly status: string;
     // (undocumented)
-    readonly validation: { readonly status: "valid" | "invalid"; readonly issues: readonly { readonly code: string; readonly field: string; readonly message: string }[] };
+    readonly validation: {
+        readonly status: "valid" | "invalid";
+        readonly issues: readonly {
+            readonly code: string;
+            readonly field: string;
+            readonly message: string;
+        }[];
+    };
 }
 
-// Warning: (ae-missing-release-tag) "applicationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicApplicationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const applicationCatalog: {
     readonly version: number;
     readonly defaultId: string;
     readonly defaultRoot: string;
-    readonly kinds: Readonly<Record<"react-client", { readonly label: string; readonly description: string; readonly directories: Readonly<Record<"source" | "features" | "tests", string>> }>>;
+    readonly kinds: Readonly<Record<"react-client", {
+        readonly label: string;
+        readonly description: string;
+        readonly directories: Readonly<Record<"source" | "features" | "tests", string>>;
+    }>>;
 };
 
 // Warning: (ae-missing-release-tag) "ApplicationChangeScope" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -272,26 +302,44 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
     // (undocumented)
     readonly apiVersion: "monoatlas.architecture-change/v3";
     // (undocumented)
-    readonly boundaries: readonly { readonly path: string; readonly before: ArchitectureBoundaryShape | null; readonly after: ArchitectureBoundaryShape | null }[];
+    readonly boundaries: readonly {
+        readonly path: string;
+        readonly before: ArchitectureBoundaryShape | null;
+        readonly after: ArchitectureBoundaryShape | null;
+    }[];
     // (undocumented)
     readonly change: ArchitectureContractChangeRequest;
     // (undocumented)
     readonly choices: {
-        readonly explicit: readonly { readonly field: string; readonly before: unknown; readonly after: unknown }[];
+        readonly explicit: readonly {
+            readonly field: string;
+            readonly before: unknown;
+            readonly after: unknown;
+        }[];
         readonly effective: readonly ArchitectureValueChange<ArchitectureDecisionRecord>[];
         readonly extensions: readonly ArchitectureValueChange<ArchitectureExtensionRecord>[];
-        readonly presets: readonly { readonly module: string; readonly before: ArchitecturePresetRecord | null; readonly after: ArchitecturePresetRecord | null }[];
+        readonly presets: readonly {
+            readonly module: string;
+            readonly before: ArchitecturePresetRecord | null;
+            readonly after: ArchitecturePresetRecord | null;
+        }[];
     };
     // (undocumented)
     readonly comparison: TComparison;
     // (undocumented)
     readonly contractTransition?: ArchitectureContractTransition;
     // (undocumented)
-    readonly moduleBoundaries: { readonly before: readonly ArchitectureBoundaryShape[]; readonly after: readonly ArchitectureBoundaryShape[] };
+    readonly moduleBoundaries: {
+        readonly before: readonly ArchitectureBoundaryShape[];
+        readonly after: readonly ArchitectureBoundaryShape[];
+    };
     // (undocumented)
     readonly observation: ArchitectureChangeObservation;
     // (undocumented)
-    readonly policies: { readonly bindings: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[]; readonly analysis: "not-run" };
+    readonly policies: {
+        readonly bindings: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[];
+        readonly analysis: "not-run";
+    };
     // (undocumented)
     readonly portTransition?: ArchitecturePortTransitionPreview;
     // (undocumented)
@@ -299,12 +347,29 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
     // (undocumented)
     readonly requirements: readonly ArchitectureSeedEntry[];
     // (undocumented)
-    readonly scope: { readonly kind: "repository" | "feature" | "application" | "package"; readonly application?: string; readonly feature?: string; readonly packageId?: string; readonly path: string; readonly module: string };
+    readonly scope: {
+        readonly kind: "repository" | "feature" | "application" | "package";
+        readonly application?: string;
+        readonly feature?: string;
+        readonly packageId?: string;
+        readonly path: string;
+        readonly module: string;
+    };
     // (undocumented)
     readonly stateChange?: {
         readonly apiVersion: "monoatlas.state-change/v1";
-        readonly before: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
-        readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
+        readonly before: readonly (ArchitectureStatePolicy & {
+            readonly nodeId: string;
+            readonly path: string;
+            readonly kind: ArchitectureNodeKind;
+            readonly role: string;
+        })[];
+        readonly after: readonly (ArchitectureStatePolicy & {
+            readonly nodeId: string;
+            readonly path: string;
+            readonly kind: ArchitectureNodeKind;
+            readonly role: string;
+        })[];
     };
     // (undocumented)
     readonly supported: boolean;
@@ -317,7 +382,12 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
 // @public (undocumented)
 export interface ArchitectureChangeObservation {
     // (undocumented)
-    readonly entries: readonly { readonly path: string; readonly kind: "file" | "directory" | "missing" | "other" | "blocked"; readonly fingerprint?: string; readonly code?: string }[];
+    readonly entries: readonly {
+        readonly path: string;
+        readonly kind: "file" | "directory" | "missing" | "other" | "blocked";
+        readonly fingerprint?: string;
+        readonly code?: string;
+    }[];
     // (undocumented)
     readonly imports: readonly {
         readonly path: string;
@@ -333,7 +403,12 @@ export interface ArchitectureChangeObservation {
         readonly automatic: false;
     }[];
     // (undocumented)
-    readonly limitations: readonly { readonly code: string; readonly path?: string; readonly message?: string; readonly position?: number }[];
+    readonly limitations: readonly {
+        readonly code: string;
+        readonly path?: string;
+        readonly message?: string;
+        readonly position?: number;
+    }[];
     // (undocumented)
     readonly portsAndAdapters?: PortAdapterGraph;
     // (undocumented)
@@ -350,19 +425,15 @@ export interface ArchitectureChangeObservation {
 // Warning: (ae-missing-release-tag) "ArchitectureChangeRequest" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export type ArchitectureChangeRequest =
-| ConfigurePackagePortsChangeRequest
-| (ArchitectureChangeRequestFields & {
+export type ArchitectureChangeRequest = ConfigurePackagePortsChangeRequest | (ArchitectureChangeRequestFields & {
     readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-ports-and-adapters";
     readonly feature: string;
     readonly scope: ApplicationChangeScope;
-})
-| (ArchitectureChangeRequestFields & {
+}) | (ArchitectureChangeRequestFields & {
     readonly kind: "configure-state" | "configure-architecture";
     readonly feature?: string;
     readonly scope: ApplicationChangeScope;
-})
-| (ArchitectureChangeRequestFields & {
+}) | (ArchitectureChangeRequestFields & {
     readonly kind: "configure-tests";
     readonly feature?: never;
     readonly scope: ApplicationChangeScope;
@@ -388,7 +459,10 @@ export interface ArchitectureChoiceExplanation {
     // (undocumented)
     readonly subject: ArchitectureExplanationNode;
     // (undocumented)
-    readonly technical: readonly { readonly code: string; readonly message: string }[];
+    readonly technical: readonly {
+        readonly code: string;
+        readonly message: string;
+    }[];
 }
 
 // Warning: (ae-missing-release-tag) "ArchitectureChoiceOption" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -434,10 +508,19 @@ export interface ArchitectureChoiceRelationship {
 // Warning: (ae-missing-release-tag) "ArchitectureChoiceRequest" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ArchitectureChoiceRequest =
-| { readonly kind: "decision"; readonly id: string; readonly value: string }
-| { readonly kind: "preset"; readonly id: string; readonly value: string }
-| { readonly kind: "extension"; readonly id: string; readonly value: boolean };
+export type ArchitectureChoiceRequest = {
+    readonly kind: "decision";
+    readonly id: string;
+    readonly value: string;
+} | {
+    readonly kind: "preset";
+    readonly id: string;
+    readonly value: string;
+} | {
+    readonly kind: "extension";
+    readonly id: string;
+    readonly value: boolean;
+};
 
 // Warning: (ae-missing-release-tag) "architectureConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -476,55 +559,16 @@ export type ArchitectureContentKind = "structural" | "base" | "starter" | "examp
 export type ArchitectureContractChangeRequest = ArchitectureChangeRequestFields & {
     readonly kind: string;
     readonly feature?: string;
-    readonly scope?: { readonly kind: "repository" };
+    readonly scope?: {
+        readonly kind: "repository";
+    };
 };
 
+// Warning: (ae-forgotten-export) The symbol "ArchitectureContractComparison_2" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "ArchitectureContractComparison" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export interface ArchitectureContractComparison {
-    // (undocumented)
-    readonly apiVersion: "monoatlas.architecture-contract-comparison/v1";
-    // (undocumented)
-    readonly applications: RuleApplicationComparison;
-    // Warning: (ae-forgotten-export) The symbol "DecisionCandidateModel" needs to be exported by the entry point architecture.d.ts
-    //
-    // (undocumented)
-    readonly candidateModel?: DecisionCandidateModel;
-    // (undocumented)
-    readonly comparedOwners: readonly string[];
-    // (undocumented)
-    readonly configurationChanges: readonly {
-        readonly path: string; readonly operation: "add" | "replace" | "remove";
-        readonly before: unknown; readonly after: unknown; readonly requested: boolean; readonly reason: string;
-    }[];
-    // (undocumented)
-    readonly consequences: {
-        readonly structure: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
-        readonly dependencies: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
-        readonly reviews: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
-    };
-    // (undocumented)
-    readonly counts: { readonly rules: { readonly controls: number; readonly applications: number }; readonly validations: { readonly controls: number; readonly applications: number } };
-    // (undocumented)
-    readonly effects: {
-        readonly apiVersion: string;
-        readonly changes: readonly {
-            readonly instanceId: string; readonly definitionId: string; readonly owner: string; readonly status: string;
-            readonly changed: readonly string[]; readonly before: unknown; readonly after: unknown;
-        }[];
-    };
-    // (undocumented)
-    readonly execution: { readonly status: "not-run" };
-    // (undocumented)
-    readonly limitations: readonly string[];
-    // (undocumented)
-    readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
-    // (undocumented)
-    readonly requirements: RuleApplicationComparison;
-    // (undocumented)
-    readonly validations: RuleApplicationComparison;
-}
+// @public (undocumented)
+export type ArchitectureContractComparison = ArchitectureContractComparison_2<RuleApplication, RuleApplicationComparison>;
 
 // Warning: (ae-missing-release-tag) "ArchitectureContractTransition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -552,7 +596,9 @@ export interface ArchitectureContractTransition {
         readonly path?: string;
         readonly files?: readonly string[];
         readonly relations?: readonly PortAdapterRelation[];
-        readonly locations?: readonly (ArchitectureTransitionLocation & { readonly phase: "before" | "after" })[];
+        readonly locations?: readonly (ArchitectureTransitionLocation & {
+            readonly phase: "before" | "after";
+        })[];
     }[];
 }
 
@@ -615,14 +661,29 @@ export interface ArchitectureDecisionCatalog {
         readonly requires?: ArchitectureRequirement;
         readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
         readonly nodes: readonly ArchitectureNodeContribution[];
-        readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string; readonly requires?: readonly string[]; readonly runtimeView?: boolean }[];
+        readonly publicExports?: readonly {
+            readonly nodeId: string;
+            readonly name: string;
+            readonly targetNodeId: string;
+            readonly requires?: readonly string[];
+            readonly runtimeView?: boolean;
+        }[];
     }>>;
     // (undocumented)
     readonly extensions: Readonly<Record<string, ArchitectureExtensionDefinition>>;
     // (undocumented)
     readonly generationDependencies?: readonly {
-        readonly when: { readonly extension: string; readonly enabled: boolean; readonly decision: string; readonly value: string; readonly requiresDecisions?: Readonly<Record<string, readonly string[]>> };
-        readonly requires: { readonly nodeId: string; readonly owner: ArchitectureScope };
+        readonly when: {
+            readonly extension: string;
+            readonly enabled: boolean;
+            readonly decision: string;
+            readonly value: string;
+            readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
+        };
+        readonly requires: {
+            readonly nodeId: string;
+            readonly owner: ArchitectureScope;
+        };
         readonly message: string;
     }[];
     // (undocumented)
@@ -636,9 +697,18 @@ export interface ArchitectureDecisionCatalog {
     // (undocumented)
     readonly sharedNodes: Readonly<Record<string, ArchitectureNodeContribution>>;
     // (undocumented)
-    readonly stateApis: readonly { readonly package: string; readonly engine: string; readonly kind: "definition" | "binding" | "lifecycle" | "remote"; readonly names?: readonly string[] }[];
+    readonly stateApis: readonly {
+        readonly package: string;
+        readonly engine: string;
+        readonly kind: "definition" | "binding" | "lifecycle" | "remote";
+        readonly names?: readonly string[];
+    }[];
     // (undocumented)
-    readonly stateEngines: Readonly<Record<string, { readonly label: string; readonly status: ArchitectureStatePolicy["status"]; readonly rawWrites: readonly string[] }>>;
+    readonly stateEngines: Readonly<Record<string, {
+        readonly label: string;
+        readonly status: ArchitectureStatePolicy["status"];
+        readonly rawWrites: readonly string[];
+    }>>;
     // (undocumented)
     readonly version: 3;
 }
@@ -664,6 +734,8 @@ export interface ArchitectureDecisionDefinition {
     readonly label: string;
     // (undocumented)
     readonly module: string;
+    // (undocumented)
+    readonly nodes?: readonly ArchitectureNodeContribution[];
     // (undocumented)
     readonly options: Readonly<Record<string, ArchitectureDecisionOption>>;
     // (undocumented)
@@ -702,59 +774,11 @@ export interface ArchitectureDecisionOption {
     readonly requiresNodes?: readonly string[];
 }
 
+// Warning: (ae-forgotten-export) The symbol "ArchitectureDecisionPreview_2" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "ArchitectureDecisionPreview" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface ArchitectureDecisionPreview {
-    // (undocumented)
-    readonly apiVersion: "monoatlas.decision-preview/v1";
-    // (undocumented)
-    readonly applications: RuleApplicationComparison | null;
-    // (undocumented)
-    readonly candidate: ArchitectureInput | null;
-    readonly candidateModel: DecisionCandidateModel | null;
-    // (undocumented)
-    readonly comparedOwners: readonly string[];
-    // (undocumented)
-    readonly configurationChanges: readonly DecisionConfigurationChange[];
-    // (undocumented)
-    readonly conflicts: readonly DecisionPreviewConflict[];
-    // (undocumented)
-    readonly consequences: {
-        readonly structure: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
-        readonly dependencies: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
-        readonly reviews: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
-    } | null;
-    // (undocumented)
-    readonly counts: { readonly rules: { readonly controls: number; readonly applications: number }; readonly validations: { readonly controls: number; readonly applications: number } } | null;
-    // (undocumented)
-    readonly effects: {
-        readonly apiVersion: string;
-        readonly changes: readonly {
-            readonly instanceId: string; readonly definitionId: string; readonly owner: string; readonly status: string;
-            readonly changed: readonly string[];
-            readonly before: unknown; readonly after: unknown;
-        }[];
-    } | null;
-    // (undocumented)
-    readonly execution: { readonly status: "not-run" };
-    // (undocumented)
-    readonly limitations: readonly string[];
-    // (undocumented)
-    readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
-    // (undocumented)
-    readonly request: {
-        readonly decision: string; readonly value: string; readonly before: string | null; readonly after: string;
-        readonly scope: ArchitectureScope | null;
-        readonly module: string | null; readonly owner: string | null; readonly fingerprint: string;
-    };
-    // (undocumented)
-    readonly requirements: RuleApplicationComparison | null;
-    // (undocumented)
-    readonly status: "ready" | "unresolved";
-    // (undocumented)
-    readonly validations: RuleApplicationComparison | null;
-}
+export type ArchitectureDecisionPreview = ArchitectureDecisionPreview_2<RuleApplication, RuleApplicationComparison>;
 
 // Warning: (ae-missing-release-tag) "ArchitectureDecisionRecord" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -773,7 +797,10 @@ export interface ArchitectureDecisionRecord {
     // (undocumented)
     readonly owner: string;
     // (undocumented)
-    readonly preset?: ArchitecturePresetSelection & { readonly module: string; readonly value: string };
+    readonly preset?: ArchitecturePresetSelection & {
+        readonly module: string;
+        readonly value: string;
+    };
     // (undocumented)
     readonly scope: ArchitectureRecordScope;
     // (undocumented)
@@ -806,18 +833,42 @@ export interface ArchitectureExploration {
     readonly architecture: ArchitectureInput;
     // (undocumented)
     readonly choices: readonly {
-        id: string; scope: string; label: string; description: string; group: string; value: string; current: string; requires: readonly string[];
-        options: readonly { value: string; label: string; description: string; requirements: readonly string[]; dependents: readonly string[] }[];
+        id: string;
+        scope: string;
+        label: string;
+        description: string;
+        group: string;
+        value: string;
+        current: string;
+        requires: readonly string[];
+        options: readonly {
+            value: string;
+            label: string;
+            description: string;
+            requirements: readonly string[];
+            dependents: readonly string[];
+        }[];
     }[];
     // (undocumented)
     readonly controls: readonly {
-        id: string; scope: string; label: string; description: string; enabled: boolean; requires: readonly string[];
+        id: string;
+        scope: string;
+        label: string;
+        description: string;
+        enabled: boolean;
+        requires: readonly string[];
     }[];
     // (undocumented)
     readonly featureName: string;
     // (undocumented)
     readonly locations: readonly {
-        node: ArchitectureReferenceNode; decisions: readonly string[]; reviews: readonly { id: string; label: string; description: string }[];
+        node: ArchitectureReferenceNode;
+        decisions: readonly string[];
+        reviews: readonly {
+            id: string;
+            label: string;
+            description: string;
+        }[];
     }[];
     // (undocumented)
     readonly reference: DecisionReferenceArchitecture;
@@ -845,6 +896,8 @@ export interface ArchitectureExtensionDefinition {
     readonly requires?: ArchitectureRequirement;
     // (undocumented)
     readonly requiresLayers?: readonly ArchitectureLayer[];
+    // (undocumented)
+    readonly requiresNodes?: readonly string[];
     // (undocumented)
     readonly scope: ArchitectureScope;
 }
@@ -1088,7 +1141,13 @@ export interface ArchitectureModuleDefinition {
     // (undocumented)
     readonly scope: ArchitectureScope;
     // (undocumented)
-    readonly state?: { readonly engineDecision: string; readonly bindingDecision?: string; readonly accessDecision?: string; readonly selectorDecision?: string; readonly subscriptionDecision?: string };
+    readonly state?: {
+        readonly engineDecision: string;
+        readonly bindingDecision?: string;
+        readonly accessDecision?: string;
+        readonly selectorDecision?: string;
+        readonly subscriptionDecision?: string;
+    };
 }
 
 // Warning: (ae-missing-release-tag) "ArchitectureModuleRecord" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -1129,6 +1188,10 @@ export interface ArchitectureNodeContribution {
     readonly inheritRules?: boolean;
     // (undocumented)
     readonly kind?: ArchitectureNodeKind;
+    // (undocumented)
+    readonly markerTemplateId?: string;
+    // (undocumented)
+    readonly markerTemplateVersion?: number;
     // (undocumented)
     readonly module?: string;
     // (undocumented)
@@ -1173,7 +1236,11 @@ export interface ArchitectureNodeInspection {
     // (undocumented)
     readonly presets: ArchitecturePresetRecord[];
     // (undocumented)
-    readonly reviews: { readonly id: string; readonly label: string; readonly description: string }[];
+    readonly reviews: {
+        readonly id: string;
+        readonly label: string;
+        readonly description: string;
+    }[];
     // (undocumented)
     readonly rules: string[];
 }
@@ -1206,26 +1273,35 @@ export interface ArchitectureOptions {
     readonly apiVersion: "monoatlas.architecture-options/v1";
     // (undocumented)
     readonly decisions: readonly {
-        readonly id: string; readonly label: string; readonly description: string;
-        readonly module: string; readonly scope: ArchitectureScope;
+        readonly id: string;
+        readonly label: string;
+        readonly description: string;
+        readonly module: string;
+        readonly scope: ArchitectureScope;
         readonly current: ArchitectureDecisionRecord;
         readonly affects: readonly string[];
         readonly options: readonly ArchitectureChoiceOption<string>[];
     }[];
     // (undocumented)
     readonly extensions: readonly {
-        readonly id: string; readonly label: string; readonly description: string;
-        readonly module: string; readonly current: ArchitectureExtensionRecord;
+        readonly id: string;
+        readonly label: string;
+        readonly description: string;
+        readonly module: string;
+        readonly current: ArchitectureExtensionRecord;
         readonly options: readonly ArchitectureChoiceOption<boolean>[];
     }[];
     // (undocumented)
     readonly owner: string;
     // (undocumented)
     readonly presets: readonly {
-        readonly module: string; readonly label: string; readonly scope: "feature";
+        readonly module: string;
+        readonly label: string;
+        readonly scope: "feature";
         readonly current: ArchitecturePresetRecord | null;
         readonly options: readonly (ArchitectureChoiceOption<string> & {
-            readonly version: number; readonly decisions: Readonly<Record<string, string>>;
+            readonly version: number;
+            readonly decisions: Readonly<Record<string, string>>;
         })[];
     }[];
     // (undocumented)
@@ -1235,18 +1311,39 @@ export interface ArchitectureOptions {
 // Warning: (ae-missing-release-tag) "ArchitectureOrigin" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ArchitectureOrigin =
-| { readonly kind: "blueprint"; readonly id: string; readonly value?: string | boolean; readonly scope?: string; readonly owner?: string; readonly source?: string }
-| ({ readonly kind: "extension"; readonly value?: string | boolean } & ArchitectureExtensionRecord)
-| ({ readonly kind: "decision" } & ArchitectureDecisionRecord);
+export type ArchitectureOrigin = {
+    readonly kind: "example";
+    readonly id: string;
+    readonly scope: "feature";
+    readonly owner: string;
+    readonly source: "catalog";
+} | {
+    readonly kind: "blueprint";
+    readonly id: string;
+    readonly value?: string | boolean;
+    readonly scope?: string;
+    readonly owner?: string;
+    readonly source?: string;
+} | ({
+    readonly kind: "extension";
+    readonly value?: string | boolean;
+} & ArchitectureExtensionRecord) | ({
+    readonly kind: "decision";
+} & ArchitectureDecisionRecord);
 
 // Warning: (ae-missing-release-tag) "ArchitecturePathResolution" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ArchitecturePathResolution =
-| { readonly kind: "declared"; readonly node: ArchitectureReferenceNode }
-| { readonly kind: "within-boundary"; readonly node: ArchitectureReferenceNode }
-| { readonly kind: "unrecognized"; readonly node: null };
+export type ArchitecturePathResolution = {
+    readonly kind: "declared";
+    readonly node: ArchitectureReferenceNode;
+} | {
+    readonly kind: "within-boundary";
+    readonly node: ArchitectureReferenceNode;
+} | {
+    readonly kind: "unrecognized";
+    readonly node: null;
+};
 
 // Warning: (ae-missing-release-tag) "ArchitecturePolicyBinding" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -1329,7 +1426,10 @@ export interface ArchitecturePolicyModel {
     // (undocumented)
     readonly effects: readonly ResolvedPolicyEffect[];
     // (undocumented)
-    readonly nodes: readonly { readonly path: string; readonly kind: ArchitectureNodeKind }[];
+    readonly nodes: readonly {
+        readonly path: string;
+        readonly kind: ArchitectureNodeKind;
+    }[];
     // (undocumented)
     readonly status: "ready" | "no-profile";
 }
@@ -1343,22 +1443,39 @@ export interface ArchitecturePolicyProjection {
     // (undocumented)
     readonly effects: readonly ResolvedPolicyEffect[];
     // (undocumented)
-    readonly hiddenTargets: readonly { readonly instanceId: string; readonly path: string }[];
+    readonly hiddenTargets: readonly {
+        readonly instanceId: string;
+        readonly path: string;
+    }[];
     // (undocumented)
     readonly limitations: readonly string[];
     // (undocumented)
-    readonly nodes: readonly ({ readonly path: string; readonly kind: ArchitectureNodeKind } & {
+    readonly nodes: readonly ({
+        readonly path: string;
+        readonly kind: ArchitectureNodeKind;
+    } & {
         readonly effects: readonly {
-            readonly instanceId: string; readonly definitionId: string; readonly subject: string;
-            readonly evaluation: PolicyProjectionEvaluation; readonly relation: "local" | "inherited" | "conditional" | "descendant-summary";
+            readonly instanceId: string;
+            readonly definitionId: string;
+            readonly subject: string;
+            readonly evaluation: PolicyProjectionEvaluation;
+            readonly relation: "local" | "inherited" | "conditional" | "descendant-summary";
             readonly recognized: boolean;
         }[];
-        readonly subjects: readonly { readonly subject: string; readonly permission: PolicyEffectPermission; readonly presence: PolicyEffectPresence }[];
+        readonly subjects: readonly {
+            readonly subject: string;
+            readonly permission: PolicyEffectPermission;
+            readonly presence: PolicyEffectPresence;
+        }[];
     })[];
     // (undocumented)
     readonly status: "ready" | "no-profile" | "unsupported";
     // (undocumented)
-    readonly subject: { readonly effectId?: string; readonly policyId?: string; readonly owner?: string };
+    readonly subject: {
+        readonly effectId?: string;
+        readonly policyId?: string;
+        readonly owner?: string;
+    };
 }
 
 // Warning: (ae-missing-release-tag) "ArchitecturePortTransitionPreview" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -1368,26 +1485,48 @@ export interface ArchitecturePortTransitionPreview {
     // (undocumented)
     readonly apiVersion: "monoatlas.ports-and-adapters-transition-preview/v1";
     // (undocumented)
-    readonly boundaryChanges: readonly { readonly path: string; readonly before: ArchitectureBoundaryShape | null; readonly after: ArchitectureBoundaryShape | null }[];
+    readonly boundaryChanges: readonly {
+        readonly path: string;
+        readonly before: ArchitectureBoundaryShape | null;
+        readonly after: ArchitectureBoundaryShape | null;
+    }[];
     // (undocumented)
     readonly direction: "off-to-on" | "on-to-off" | "flat-to-directional" | "directional-to-flat" | "unchanged";
     // (undocumented)
     readonly observation: {
-        readonly before: { readonly files: readonly string[]; readonly imports: ArchitectureChangeObservation["imports"] };
-        readonly after: { readonly files: readonly string[]; readonly imports: ArchitectureChangeObservation["imports"] };
+        readonly before: {
+            readonly files: readonly string[];
+            readonly imports: ArchitectureChangeObservation["imports"];
+        };
+        readonly after: {
+            readonly files: readonly string[];
+            readonly imports: ArchitectureChangeObservation["imports"];
+        };
         readonly afterBasis: "current-filesystem-under-target-contract";
     };
     // (undocumented)
     readonly policyChanges: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[];
     // (undocumented)
-    readonly policyControls?: readonly { readonly field: string; readonly before: unknown; readonly after: unknown; readonly weakening: boolean; readonly reasons: readonly string[] }[];
+    readonly policyControls?: readonly {
+        readonly field: string;
+        readonly before: unknown;
+        readonly after: unknown;
+        readonly weakening: boolean;
+        readonly reasons: readonly string[];
+    }[];
     // (undocumented)
     readonly preservedFiles: readonly string[];
     // (undocumented)
-    readonly relations: { readonly before: PortAdapterGraph; readonly targetAssessment: PortAdapterGraph };
+    readonly relations: {
+        readonly before: PortAdapterGraph;
+        readonly targetAssessment: PortAdapterGraph;
+    };
     // (undocumented)
     readonly targetContract: {
-        readonly extension: { readonly id: "ports-and-adapters"; readonly enabled: boolean };
+        readonly extension: {
+            readonly id: "ports-and-adapters";
+            readonly enabled: boolean;
+        };
         readonly layout: "flat" | "directional" | null;
         readonly portsDirectory: string | null;
         readonly adaptersDirectory: string | null;
@@ -1424,7 +1563,12 @@ export interface ArchitecturePresetDefinition {
 export interface ArchitecturePresetRecord extends ArchitecturePresetSelection {
     readonly decisions: Readonly<Record<string, string>>;
     // (undocumented)
-    readonly deviations: readonly { readonly id: string; readonly presetValue: string; readonly value: string; readonly source: "feature" }[];
+    readonly deviations: readonly {
+        readonly id: string;
+        readonly presetValue: string;
+        readonly value: string;
+        readonly source: "feature";
+    }[];
     // (undocumented)
     readonly module: string;
     // (undocumented)
@@ -1665,8 +1809,13 @@ export interface AuthoredPackageArchitecture {
     };
     // (undocumented)
     readonly features?: Readonly<Record<string, {
-        readonly extensions: { readonly "ports-and-adapters": boolean };
-        readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" | null };
+        readonly extensions: {
+            readonly "ports-and-adapters": boolean;
+        };
+        readonly decisions: {
+            readonly "ports-and-adapters-layout": "flat" | "directional" | null;
+            readonly "public-entries"?: readonly string[];
+        };
     }>>;
 }
 
@@ -1681,13 +1830,1162 @@ export interface AuthoredRepositoryConfig extends Omit<RepositoryModelConfig, "a
     // (undocumented)
     readonly architectureVersion: 2;
     // (undocumented)
-    readonly packages: Readonly<Record<string, Omit<RepositoryPackage, "policy" | "contract"> & { readonly architecture: AuthoredPackageArchitecture }>>;
+    readonly packages: Readonly<Record<string, Omit<RepositoryPackage, "policy" | "contract"> & {
+        readonly architecture: AuthoredPackageArchitecture;
+    }>>;
 }
 
 // Warning: (ae-missing-release-tag) "authoredRepositoryConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const authoredRepositoryConfigSchema: ArchitectureJsonSchema;
+export const authoredRepositoryConfigSchema: {
+    required: string[];
+    properties: {
+        architectureVersion: {
+            const: number;
+        };
+        applications: {
+            additionalProperties: {
+                allOf: {
+                    if: {
+                        properties: {
+                            profile: {
+                                properties: {
+                                    id: {
+                                        const: string;
+                                    };
+                                };
+                            };
+                        };
+                    };
+                    then: {
+                        properties: {
+                            architecture: {
+                                type: string;
+                                additionalProperties: false;
+                                properties: {
+                                    decisions: {
+                                        type: string;
+                                        additionalProperties: false;
+                                        properties: {
+                                            transport: object;
+                                        } & Record<string, object>;
+                                        required: readonly string[];
+                                        if?: object;
+                                        then?: object;
+                                        else?: object;
+                                        allOf?: object[];
+                                    };
+                                    features: {
+                                        patternProperties: {
+                                            "^[a-zA-Z][a-zA-Z0-9_-]*$": {
+                                                properties: {
+                                                    decisions: {
+                                                        required: string[];
+                                                        type: string;
+                                                        additionalProperties: boolean;
+                                                        properties: {
+                                                            [k: string]: {
+                                                                type: string[];
+                                                                enum: (string | null)[];
+                                                                description: string;
+                                                            };
+                                                        };
+                                                    };
+                                                    extensions: {
+                                                        type: string;
+                                                        additionalProperties: boolean;
+                                                        required: string[];
+                                                        properties: {
+                                                            [k: string]: {
+                                                                type: string;
+                                                                description: string;
+                                                            };
+                                                        };
+                                                    };
+                                                    presets: {
+                                                        type: string;
+                                                        additionalProperties: boolean;
+                                                        properties: {
+                                                            [k: string]: {
+                                                                type: string;
+                                                                additionalProperties: boolean;
+                                                                required: string[];
+                                                                properties: {
+                                                                    preset: {
+                                                                        type: string;
+                                                                        enum: string[];
+                                                                    };
+                                                                    version: {
+                                                                        const: number;
+                                                                    };
+                                                                };
+                                                            };
+                                                        };
+                                                    };
+                                                };
+                                                type: string;
+                                                additionalProperties: boolean;
+                                                required: string[];
+                                            };
+                                        };
+                                        type: string;
+                                        additionalProperties: boolean;
+                                        propertyNames: {
+                                            allOf: ({
+                                                pattern: string;
+                                                not?: undefined;
+                                            } | {
+                                                not: {
+                                                    enum: readonly string[];
+                                                };
+                                                pattern?: undefined;
+                                            })[];
+                                        };
+                                    };
+                                } & Record<string, object>;
+                                required: readonly string[];
+                                if?: object;
+                                then?: object;
+                                else?: object;
+                                allOf?: object[];
+                            } | {
+                                type: string;
+                                additionalProperties: false;
+                                properties: {
+                                    directories: {
+                                        type: string;
+                                        additionalProperties: false;
+                                        properties: {
+                                            modules: {
+                                                type: string;
+                                                minLength: number;
+                                            } & object;
+                                        } & Record<string, object>;
+                                        required: readonly string[];
+                                        if?: object;
+                                        then?: object;
+                                        else?: object;
+                                        allOf?: object[];
+                                    };
+                                    extensions: {
+                                        type: string;
+                                        additionalProperties: false;
+                                        properties: {
+                                            http: {
+                                                anyOf: unknown[];
+                                            };
+                                        } & Record<string, object>;
+                                        required: readonly string[];
+                                        if?: object;
+                                        then?: object;
+                                        else?: object;
+                                        allOf?: object[];
+                                    };
+                                    decisions: {
+                                        type: string;
+                                        additionalProperties: false;
+                                        properties: Record<string, object>;
+                                        required: readonly string[];
+                                        if?: object;
+                                        then?: object;
+                                        else?: object;
+                                        allOf?: object[];
+                                    };
+                                    modules: {
+                                        additionalProperties: {
+                                            type: string;
+                                            additionalProperties: false;
+                                            properties: {
+                                                extensions: {
+                                                    type: string;
+                                                    additionalProperties: false;
+                                                    properties: {
+                                                        "ports-and-adapters": {
+                                                            type: string;
+                                                        };
+                                                    } & Record<string, object>;
+                                                    required: readonly string[];
+                                                    if?: object;
+                                                    then?: object;
+                                                    else?: object;
+                                                    allOf?: object[];
+                                                };
+                                                decisions: {
+                                                    type: string;
+                                                    additionalProperties: false;
+                                                    properties: {
+                                                        storage: object;
+                                                        "ports-and-adapters-layout": object;
+                                                    } & Record<string, object>;
+                                                    required: readonly string[];
+                                                    if?: object;
+                                                    then?: object;
+                                                    else?: object;
+                                                    allOf?: object[];
+                                                };
+                                            } & Record<string, object>;
+                                            required: readonly string[];
+                                            if?: object;
+                                            then?: object;
+                                            else?: object;
+                                            allOf?: object[];
+                                        };
+                                        type: string;
+                                    };
+                                } & Record<string, object>;
+                                required: readonly string[];
+                                if?: object;
+                                then?: object;
+                                else?: object;
+                                allOf?: object[];
+                            };
+                        };
+                    };
+                }[];
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    architecture: {
+                        type: string;
+                    };
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+            };
+            type: string;
+            propertyNames: {
+                type: string;
+                pattern: string;
+                not: {
+                    enum: string[];
+                };
+            };
+        };
+        packages: {
+            additionalProperties: {
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    architecture: {
+                        type: string;
+                        additionalProperties: false;
+                        properties: {
+                            features: {
+                                additionalProperties: {
+                                    type: string;
+                                    additionalProperties: false;
+                                    properties: {
+                                        extensions: {
+                                            type: string;
+                                            additionalProperties: false;
+                                            properties: {
+                                                "ports-and-adapters": {
+                                                    type: string;
+                                                };
+                                            } & Record<string, object>;
+                                            required: readonly string[];
+                                            if?: object;
+                                            then?: object;
+                                            else?: object;
+                                            allOf?: object[];
+                                        };
+                                        decisions: {
+                                            type: string;
+                                            additionalProperties: false;
+                                            properties: {
+                                                "ports-and-adapters-layout": {
+                                                    anyOf: ({
+                                                        enum: string[];
+                                                        type?: undefined;
+                                                    } | {
+                                                        type: string;
+                                                        enum?: undefined;
+                                                    })[];
+                                                };
+                                                "public-entries": {
+                                                    type: string;
+                                                    uniqueItems: boolean;
+                                                    items: {
+                                                        type: string;
+                                                        pattern: string;
+                                                        not: {
+                                                            pattern: string;
+                                                        };
+                                                    };
+                                                };
+                                            } & Record<string, object>;
+                                            required: readonly string[];
+                                            if?: object;
+                                            then?: object;
+                                            else?: object;
+                                            allOf?: object[];
+                                        };
+                                    } & Record<string, object>;
+                                    required: readonly string[];
+                                    if?: object;
+                                    then?: object;
+                                    else?: object;
+                                    allOf?: object[];
+                                };
+                                type: string;
+                                propertyNames: {
+                                    pattern: string;
+                                };
+                            };
+                            extensions: {
+                                type: string;
+                                additionalProperties: false;
+                                properties: {
+                                    [k: string]: {
+                                        type: string;
+                                        items: {
+                                            type: string;
+                                            minLength: number;
+                                        };
+                                    } | {
+                                        type: string;
+                                        additionalProperties: boolean;
+                                        required: string[];
+                                        properties: {
+                                            [k: string]: {
+                                                type: string;
+                                                minLength: number;
+                                            };
+                                        };
+                                    } | {
+                                        anyOf: ({
+                                            enum: string[];
+                                            type?: undefined;
+                                        } | {
+                                            type: string;
+                                            enum?: undefined;
+                                        })[];
+                                    } | {
+                                        type: string;
+                                        propertyNames: {
+                                            pattern: string;
+                                        };
+                                        additionalProperties: {
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                publicEntries: {
+                                                    type: string;
+                                                    uniqueItems: boolean;
+                                                    items: {
+                                                        type: string;
+                                                        pattern: string;
+                                                        not: {
+                                                            pattern: string;
+                                                        };
+                                                    };
+                                                };
+                                                portsAndAdapters: {
+                                                    type: string;
+                                                };
+                                                portsAndAdaptersLayout: {
+                                                    anyOf: ({
+                                                        enum: string[];
+                                                        type?: undefined;
+                                                    } | {
+                                                        type: string;
+                                                        enum?: undefined;
+                                                    })[];
+                                                };
+                                            };
+                                            if: {
+                                                properties: {
+                                                    portsAndAdapters: {
+                                                        const: boolean;
+                                                    };
+                                                };
+                                            };
+                                            then: {
+                                                properties: {
+                                                    portsAndAdaptersLayout: {
+                                                        enum: string[];
+                                                    };
+                                                };
+                                            };
+                                            else: {
+                                                properties: {
+                                                    portsAndAdaptersLayout: {
+                                                        type: string;
+                                                    };
+                                                };
+                                            };
+                                        };
+                                    } | {
+                                        type: string;
+                                    } | {
+                                        enum: string[];
+                                    } | {
+                                        anyOf: ({
+                                            type: string;
+                                            items: {
+                                                type: string;
+                                                minLength: number;
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    } | {
+                                        type: string;
+                                    } | {
+                                        type: string;
+                                    } | {
+                                        type: string;
+                                    };
+                                } & Record<string, object>;
+                                required: readonly string[];
+                                if?: object;
+                                then?: object;
+                                else?: object;
+                                allOf?: object[];
+                            };
+                            decisions: {
+                                type: string;
+                                additionalProperties: false;
+                                properties: {
+                                    contract: {
+                                        anyOf: unknown[];
+                                    };
+                                } & Record<string, object>;
+                                required: readonly string[];
+                                if?: object;
+                                then?: object;
+                                else?: object;
+                                allOf?: object[];
+                            };
+                        } & Record<string, object>;
+                        required: readonly string[];
+                        if?: object;
+                        then?: object;
+                        else?: object;
+                        allOf?: object[];
+                    };
+                    scaffolding: object;
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+            type: string;
+            propertyNames: {
+                type: string;
+                pattern: string;
+                not: {
+                    enum: string[];
+                };
+            };
+        };
+        catalogVersion: {
+            const: number;
+        };
+        workspaces: {
+            type: string;
+            propertyNames: {
+                type: string;
+                pattern: string;
+                not: {
+                    enum: string[];
+                };
+            };
+            additionalProperties: {
+                type: string;
+                additionalProperties: boolean;
+                required: string[];
+                properties: {
+                    root: {
+                        type: string;
+                        minLength: number;
+                    };
+                    manifest: {
+                        anyOf: ({
+                            type: string;
+                            minLength: number;
+                        } | {
+                            type: string;
+                        })[];
+                    };
+                } & Record<string, object>;
+            };
+        };
+        unmanaged: {
+            type: string;
+            propertyNames: {
+                type: string;
+                pattern: string;
+                not: {
+                    enum: string[];
+                };
+            };
+            additionalProperties: {
+                type: string;
+                additionalProperties: boolean;
+                required: string[];
+                properties: {
+                    workspaceId: {
+                        type: string;
+                        pattern: string;
+                        not: {
+                            enum: string[];
+                        };
+                    };
+                    reason: {
+                        type: string;
+                        minLength: number;
+                    };
+                } & Record<string, object>;
+            };
+        };
+        tooling: {
+            type: string;
+            additionalProperties: boolean;
+            required: string[];
+            properties: {
+                [k: string]: {
+                    type: string;
+                    items: {
+                        type: string;
+                        minLength: number;
+                    };
+                } | {
+                    type: string;
+                    additionalProperties: boolean;
+                    required: string[];
+                    properties: {
+                        source: {
+                            type: string;
+                            minLength: number;
+                        };
+                        features: {
+                            anyOf: ({
+                                type: string;
+                                minLength: number;
+                            } | {
+                                type: string;
+                                minLength?: undefined;
+                            })[];
+                        };
+                        packages: {
+                            anyOf: ({
+                                type: string;
+                                minLength: number;
+                            } | {
+                                type: string;
+                                minLength?: undefined;
+                            })[];
+                        };
+                        tests: {
+                            anyOf: ({
+                                type: string;
+                                minLength: number;
+                            } | {
+                                type: string;
+                                minLength?: undefined;
+                            })[];
+                        };
+                        tsconfig: {
+                            anyOf: ({
+                                type: string;
+                                minLength: number;
+                            } | {
+                                type: string;
+                                minLength?: undefined;
+                            })[];
+                        };
+                    };
+                } | {
+                    type: string;
+                    additionalProperties: false;
+                    required: string[];
+                    properties: {
+                        packages: {
+                            anyOf: ({
+                                type: string;
+                                items?: undefined;
+                            } | {
+                                type: string;
+                                items: {
+                                    type: string;
+                                    additionalProperties: boolean;
+                                    required: string[];
+                                    properties: {
+                                        path: {
+                                            type: string;
+                                            minLength: number;
+                                        };
+                                        source: {
+                                            type: string;
+                                            minLength: number;
+                                        };
+                                        tests: {
+                                            type: string;
+                                            minLength: number;
+                                        };
+                                        environment: {
+                                            enum: string[];
+                                        };
+                                        coverage: {
+                                            enum: string[];
+                                        };
+                                    };
+                                };
+                            })[];
+                        };
+                        roots: {
+                            type: string;
+                            items: {
+                                type: string;
+                                additionalProperties: boolean;
+                                required: string[];
+                                properties: {
+                                    path: {
+                                        type: string;
+                                        minLength: number;
+                                    };
+                                    ownership: {
+                                        enum: string[];
+                                    };
+                                };
+                            };
+                        };
+                        filePatterns: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                        externalPatterns: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                        supportPatterns: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                    };
+                    allOf?: object[];
+                } | {
+                    type: string;
+                    additionalProperties: false;
+                    required: string[];
+                    properties: {
+                        enabled: {
+                            type: string;
+                        };
+                        defaultLayout: {
+                            enum: string[];
+                        };
+                        typeLocality: {
+                            type: string;
+                        };
+                        packages: {
+                            type: string;
+                            additionalProperties: {
+                                type: string;
+                                additionalProperties: boolean;
+                                required: string[];
+                                properties: {
+                                    enabled: {
+                                        type: string;
+                                    };
+                                    layout: {
+                                        enum: string[];
+                                    };
+                                    layers: {
+                                        type: string;
+                                        additionalProperties: boolean;
+                                        required: string[];
+                                        properties: {
+                                            [k: string]: {
+                                                type: string;
+                                                minLength: number;
+                                            };
+                                        };
+                                    };
+                                    sourceEntrypoints: {
+                                        type: string;
+                                        items: {
+                                            type: string;
+                                            minLength: number;
+                                        };
+                                    };
+                                    allowedDependencies: {
+                                        anyOf: ({
+                                            type: string;
+                                            items: {
+                                                type: string;
+                                                minLength: number;
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    };
+                                    enforcePublicImports: {
+                                        type: string;
+                                    };
+                                    typeLocality: {
+                                        type: string;
+                                    };
+                                    portsAndAdapters: {
+                                        type: string;
+                                    };
+                                    portsAndAdaptersLayout: {
+                                        anyOf: ({
+                                            enum: string[];
+                                            type?: undefined;
+                                        } | {
+                                            type: string;
+                                            enum?: undefined;
+                                        })[];
+                                    };
+                                    features: {
+                                        type: string;
+                                        propertyNames: {
+                                            pattern: string;
+                                        };
+                                        additionalProperties: {
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                publicEntries: {
+                                                    type: string;
+                                                    uniqueItems: boolean;
+                                                    items: {
+                                                        type: string;
+                                                        pattern: string;
+                                                        not: {
+                                                            pattern: string;
+                                                        };
+                                                    };
+                                                };
+                                                portsAndAdapters: {
+                                                    type: string;
+                                                };
+                                                portsAndAdaptersLayout: {
+                                                    anyOf: ({
+                                                        enum: string[];
+                                                        type?: undefined;
+                                                    } | {
+                                                        type: string;
+                                                        enum?: undefined;
+                                                    })[];
+                                                };
+                                            };
+                                            if: {
+                                                properties: {
+                                                    portsAndAdapters: {
+                                                        const: boolean;
+                                                    };
+                                                };
+                                            };
+                                            then: {
+                                                properties: {
+                                                    portsAndAdaptersLayout: {
+                                                        enum: string[];
+                                                    };
+                                                };
+                                            };
+                                            else: {
+                                                properties: {
+                                                    portsAndAdaptersLayout: {
+                                                        type: string;
+                                                    };
+                                                };
+                                            };
+                                        };
+                                    };
+                                };
+                                allOf: {
+                                    if: {
+                                        properties: {
+                                            layout: {
+                                                const: string;
+                                            };
+                                        };
+                                        required: string[];
+                                    };
+                                    then: {
+                                        required: string[];
+                                        properties: {
+                                            enabled: {
+                                                const: boolean;
+                                            };
+                                            layers: {
+                                                properties: {
+                                                    [k: string]: {
+                                                        pattern: string;
+                                                    };
+                                                };
+                                            };
+                                            features: {
+                                                minProperties: number;
+                                            };
+                                        };
+                                    };
+                                    else: {
+                                        properties: {
+                                            features: {
+                                                additionalProperties: {
+                                                    not: {
+                                                        required: string[];
+                                                    };
+                                                };
+                                            };
+                                        };
+                                    };
+                                }[];
+                                if: {
+                                    properties: {
+                                        portsAndAdapters: {
+                                            const: boolean;
+                                        };
+                                    };
+                                    required: string[];
+                                };
+                                then: {
+                                    properties: {
+                                        enabled: {
+                                            const: boolean;
+                                        };
+                                        layout: {
+                                            const: string;
+                                        };
+                                        portsAndAdaptersLayout: {
+                                            enum: string[];
+                                        };
+                                    };
+                                    required: string[];
+                                };
+                                else: {
+                                    properties: {
+                                        portsAndAdaptersLayout: {
+                                            type: string;
+                                        };
+                                    };
+                                };
+                            };
+                        };
+                    };
+                    allOf?: object[];
+                } | {
+                    type: string;
+                    additionalProperties: false;
+                    required: string[];
+                    properties: {
+                        eslint: {
+                            type: string;
+                            additionalProperties: false;
+                            required: string[];
+                            properties: {
+                                enabled: {
+                                    type: string;
+                                };
+                                maxOldSpaceSizeMb: {
+                                    anyOf: ({
+                                        type: string;
+                                        minimum?: undefined;
+                                        maximum?: undefined;
+                                    } | {
+                                        type: string;
+                                        minimum: number;
+                                        maximum: number;
+                                    })[];
+                                };
+                            };
+                            allOf?: object[];
+                        };
+                        typecheck: {
+                            type: string;
+                            additionalProperties: false;
+                            required: string[];
+                            properties: {
+                                enabled: {
+                                    type: string;
+                                };
+                                projects: {
+                                    type: string;
+                                    items: {
+                                        type: string;
+                                        minLength: number;
+                                    };
+                                };
+                            };
+                            allOf?: object[];
+                        };
+                        knip: {
+                            type: string;
+                            additionalProperties: false;
+                            required: string[];
+                            properties: {
+                                enabled: {
+                                    type: string;
+                                };
+                                config: {
+                                    type: string[];
+                                    minLength: number;
+                                };
+                                directory: {
+                                    type: string[];
+                                    minLength: number;
+                                };
+                                project: {
+                                    type: string[];
+                                    minLength: number;
+                                };
+                                treatConfigHintsAsErrors: {
+                                    type: string;
+                                };
+                                includeUnmappedIssues: {
+                                    type: string;
+                                };
+                                analysis: {
+                                    allOf: {
+                                        if: {
+                                            properties: {
+                                                strict: {
+                                                    const: boolean;
+                                                };
+                                            };
+                                            required: string[];
+                                        };
+                                        then: {
+                                            properties: {
+                                                production: {
+                                                    const: boolean;
+                                                };
+                                            };
+                                        };
+                                    }[];
+                                    type: string;
+                                    additionalProperties: false;
+                                    required: string[];
+                                    properties: {
+                                        production: {
+                                            type: string;
+                                        };
+                                        strict: {
+                                            type: string;
+                                        };
+                                    };
+                                };
+                            };
+                            allOf?: object[];
+                        };
+                        output: {
+                            type: string;
+                            additionalProperties: false;
+                            required: string[];
+                            properties: {
+                                format: {
+                                    type: string;
+                                    minLength: number;
+                                };
+                            };
+                            allOf?: object[];
+                        };
+                    };
+                    allOf?: object[];
+                } | {
+                    type: string;
+                    additionalProperties: false;
+                    required: string[];
+                    properties: {
+                        manifest: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                        defaultProjectFiles: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                        projects: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                        lintProject: {
+                            type: string[];
+                            minLength: number;
+                        };
+                    };
+                    allOf?: object[];
+                } | {
+                    type: string;
+                    additionalProperties: false;
+                    required: string[];
+                    properties: {
+                        ignoredPrefixes: {
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                    };
+                    allOf?: object[];
+                } | {
+                    type: string;
+                    minLength: number;
+                } | {
+                    type: string;
+                    items: {
+                        type: string;
+                        additionalProperties: boolean;
+                        required: string[];
+                        properties: {
+                            path: {
+                                type: string;
+                                minLength: number;
+                            };
+                            line: {
+                                type: string;
+                                minimum: number;
+                            };
+                            column: {
+                                type: string;
+                                minimum: number;
+                            };
+                            code: {
+                                type: string;
+                                minLength: number;
+                            };
+                            reason: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                    };
+                } | {
+                    const: string;
+                } | {
+                    type: string;
+                    additionalProperties: {
+                        anyOf: ({
+                            type: string;
+                            additionalProperties?: undefined;
+                            required?: undefined;
+                            properties?: undefined;
+                        } | {
+                            type: string;
+                            additionalProperties: boolean;
+                            required: string[];
+                            properties: {
+                                enabled: {
+                                    type: string;
+                                };
+                                severity: {
+                                    enum: (string | null)[];
+                                };
+                                options: {
+                                    type: string;
+                                };
+                                exceptions: {
+                                    type: string;
+                                    items: {
+                                        type: string;
+                                        minLength: number;
+                                    };
+                                };
+                            };
+                        })[];
+                    };
+                } | {
+                    anyOf: ({
+                        type: string;
+                        additionalProperties: boolean;
+                        required: string[];
+                        properties: {
+                            version: {
+                                const: number;
+                            };
+                            runtime: {
+                                const: string;
+                            };
+                            selection: {
+                                type: string;
+                                additionalProperties: boolean;
+                                required: string[];
+                                properties: {
+                                    starters: {
+                                        type: string;
+                                        default: boolean;
+                                    };
+                                    excluded: {
+                                        type: string;
+                                        items: {
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                nodeId: {
+                                                    type: string;
+                                                    pattern: string;
+                                                };
+                                                owner: {
+                                                    type: string;
+                                                    minLength: number;
+                                                };
+                                            };
+                                        };
+                                    };
+                                    examples: {
+                                        type: string;
+                                        items: {
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                id: {
+                                                    type: string;
+                                                    pattern: string;
+                                                };
+                                                owner: {
+                                                    type: string;
+                                                    minLength: number;
+                                                };
+                                            };
+                                        };
+                                    };
+                                };
+                            };
+                        };
+                    } | {
+                        type: string;
+                    })[];
+                };
+            };
+        };
+    };
+    type: string;
+    additionalProperties: boolean;
+    $schema: string;
+    title: string;
+};
 
 // Warning: (ae-missing-release-tag) "AuthoredServerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -1696,7 +2994,9 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
     // (undocumented)
     readonly decisions: Readonly<Record<string, never>>;
     // (undocumented)
-    readonly directories: Omit<ServerArchitectureConfig["directories"], "units"> & { readonly modules: string };
+    readonly directories: Omit<ServerArchitectureConfig["directories"], "units"> & {
+        readonly modules: string;
+    };
     // (undocumented)
     readonly extensions: {
         readonly http: AuthoredHttpArchitecture | null;
@@ -1706,8 +3006,13 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
     };
     // (undocumented)
     readonly modules: Readonly<Record<string, {
-        readonly extensions: { readonly "ports-and-adapters": boolean };
-        readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "ports-and-adapters-layout"?: "flat" | "directional" };
+        readonly extensions: {
+            readonly "ports-and-adapters": boolean;
+        };
+        readonly decisions: {
+            readonly storage?: "memory" | "postgres";
+            readonly "ports-and-adapters-layout"?: "flat" | "directional";
+        };
     }>>;
 }
 
@@ -1722,12 +3027,12 @@ export function authorOwnerArchitecture(profile: "node-server", architecture: Se
 
 // Warning: (ae-missing-release-tag) "authorRepositoryConfiguration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function authorRepositoryConfiguration(config: RepositoryModelConfig | AuthoredRepositoryConfig): AuthoredRepositoryConfig;
 
 // Warning: (ae-missing-release-tag) "changeExploration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function changeExploration(model: ArchitectureExploration, request: ExplorationRequest): ArchitectureExploration;
 
 // Warning: (ae-missing-release-tag) "choiceLocation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -1735,7 +3040,7 @@ export function changeExploration(model: ArchitectureExploration, request: Explo
 // @public (undocumented)
 export function choiceLocation(scope: string, featureName?: string): string;
 
-// Warning: (ae-missing-release-tag) "clientTestingCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicClientTestingCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const clientTestingCatalog: {
@@ -1745,10 +3050,17 @@ export const clientTestingCatalog: {
     readonly module: "tests";
     readonly scope: "application";
     readonly affects: readonly string[];
-    readonly identity: { readonly icon: string; readonly accent: string };
+    readonly identity: {
+        readonly icon: string;
+        readonly accent: string;
+    };
     readonly decisions: Readonly<Record<keyof ClientTestingOptions, {
-        readonly label: string; readonly description: string;
-        readonly options: Readonly<Record<string, { readonly label: string; readonly description: string }>>;
+        readonly label: string;
+        readonly description: string;
+        readonly options: Readonly<Record<string, {
+            readonly label: string;
+            readonly description: string;
+        }>>;
     }>>;
     readonly defaults: Required<ClientTestingOptions>;
     readonly options: Readonly<Record<keyof ClientTestingOptions, readonly string[]>>;
@@ -1775,7 +3087,12 @@ export interface ClientTestingOptions {
 // @public (undocumented)
 export interface ClientTestingPlan extends Required<ClientTestingOptions> {
     // (undocumented)
-    readonly commands: { readonly test: string; readonly watch: string; readonly coverage?: string; readonly e2e?: string };
+    readonly commands: {
+        readonly test: string;
+        readonly watch: string;
+        readonly coverage?: string;
+        readonly e2e?: string;
+    };
     // (undocumented)
     readonly configFile: string;
     // (undocumented)
@@ -1802,62 +3119,68 @@ export interface ClientTestingPlan extends Required<ClientTestingOptions> {
     readonly supportRoot: string;
 }
 
-// Warning: (ae-missing-release-tag) "collectLibraryIntegrationDependencies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCollectLibraryIntegrationDependencies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function collectLibraryIntegrationDependencies(references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog }): Record<string, string>;
+export const collectLibraryIntegrationDependencies: (references: readonly DecisionReferenceArchitecture[], options?: {
+    readonly catalog?: LibraryIntegrationCatalog;
+}) => Record<string, string>;
 
-// Warning: (ae-missing-release-tag) "compareAnalysisReports" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCompareAnalysisReports" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function compareAnalysisReports(
-before: unknown,
-after: unknown,
-options?: { readonly beforeInputRevision?: string; readonly afterInputRevision?: string },
-): AnalysisReportComparison;
+export const compareAnalysisReports: (before: unknown, after: unknown, options?: {
+    readonly beforeInputRevision?: string;
+    readonly afterInputRevision?: string;
+}) => AnalysisReportComparison;
 
-// Warning: (ae-forgotten-export) The symbol "ArchitectureChangeComparison_2" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-forgotten-export) The symbol "compareArchitectureChange_2" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-forgotten-export) The symbol "PublicComparison" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "compareArchitectureChange" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function compareArchitectureChange(options: {
-    readonly contract: Readonly<Record<string, unknown>>;
-    readonly change: ArchitectureContractChangeRequest;
-    readonly observation?: ArchitectureChangeObservation;
-    readonly featureNames?: readonly string[];
-    readonly paths?: Readonly<Record<string, string | null>>;
-}): ArchitectureChangeComparison_2;
+export function compareArchitectureChange(input: Omit<Parameters<typeof compareArchitectureChange_2>[0], "contract" | "change"> & {
+    contract: Readonly<Record<string, unknown>>;
+    change: ArchitectureContractChangeRequest;
+}): PublicComparison;
 
+// Warning: (ae-forgotten-export) The symbol "compareArchitectureTransitions_2" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "compareArchitectureTransitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function compareArchitectureTransitions(options: {
-    readonly before: Readonly<Record<string, unknown>>;
-    readonly after: Readonly<Record<string, unknown>>;
-    readonly featureNames?: readonly string[];
-    readonly paths?: Readonly<Record<string, string | null>>;
-}): readonly ArchitectureChangeComparison_2[];
+// @public (undocumented)
+export function compareArchitectureTransitions(options: Omit<Parameters<typeof compareArchitectureTransitions_2>[0], "before" | "after"> & {
+    before: Readonly<Record<string, unknown>>;
+    after: Readonly<Record<string, unknown>>;
+}): readonly PublicComparison[];
 
 // Warning: (ae-missing-release-tag) "compareExplorations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function compareExplorations(before: ArchitectureExploration, after: ArchitectureExploration): {
-    changes: { id: string; label: string; before: string; after: string }[]; added: string[]; removed: string[];
+    changes: {
+        id: string;
+        label: string;
+        before: string;
+        after: string;
+    }[];
+    added: string[];
+    removed: string[];
 };
 
 // Warning: (ae-missing-release-tag) "comparePolicyEffects" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function comparePolicyEffects(before: ArchitecturePolicyModel, after: ArchitecturePolicyModel): PolicyEffectComparison;
 
 // Warning: (ae-missing-release-tag) "compareRepositoryDesigns" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function compareRepositoryDesigns(
-before: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign,
-after: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign,
-options?: { readonly beforeReport?: unknown; readonly afterReport?: unknown; readonly beforeInputRevision?: string; readonly afterInputRevision?: string },
-): RepositoryDesignComparison;
+export const compareRepositoryDesigns: (before: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign, after: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign, options?: {
+    readonly beforeReport?: unknown;
+    readonly afterReport?: unknown;
+    readonly beforeInputRevision?: string;
+    readonly afterInputRevision?: string;
+}) => RepositoryDesignComparison;
 
 // Warning: (ae-missing-release-tag) "compareRuleApplications" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -1873,14 +3196,18 @@ export interface ConfigureFastifyRoutesChangeRequest {
     // (undocumented)
     readonly kind: "configure-fastify-routes";
     // (undocumented)
-    readonly routes: readonly { readonly method: string; readonly url: string; readonly allowWeakening?: true }[];
+    readonly routes: readonly {
+        readonly method: string;
+        readonly url: string;
+        readonly allowWeakening?: true;
+    }[];
     // (undocumented)
     readonly scope: ApplicationChangeScope;
 }
 
 // Warning: (ae-missing-release-tag) "configureInventoryReservationExample" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function configureInventoryReservationExample(config: RepositoryModelConfig): RepositoryModelConfig;
 
 // Warning: (ae-missing-release-tag) "ConfigurePackagePortsChangeRequest" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -1888,14 +3215,27 @@ export function configureInventoryReservationExample(config: RepositoryModelConf
 // @public
 export type ConfigurePackagePortsChangeRequest = {
     readonly kind: "configure-ports-and-adapters";
-    readonly scope: { readonly kind: "package"; readonly packageId: string; readonly feature?: string };
+    readonly scope: {
+        readonly kind: "package";
+        readonly packageId: string;
+        readonly feature?: string;
+    };
     readonly feature?: never;
-} & (
-| { readonly extensions: { readonly "ports-and-adapters": true };
-    readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" } }
-| { readonly extensions: { readonly "ports-and-adapters": false };
-    readonly decisions: { readonly "ports-and-adapters-layout": null } }
-);
+} & ({
+    readonly extensions: {
+        readonly "ports-and-adapters": true;
+    };
+    readonly decisions: {
+        readonly "ports-and-adapters-layout": "flat" | "directional";
+    };
+} | {
+    readonly extensions: {
+        readonly "ports-and-adapters": false;
+    };
+    readonly decisions: {
+        readonly "ports-and-adapters-layout": null;
+    };
+});
 
 // Warning: (ae-missing-release-tag) "ConfigurePortsAndAdaptersChangeRequest" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -1903,14 +3243,18 @@ export type ConfigurePackagePortsChangeRequest = {
 export type ConfigurePortsAndAdaptersChangeRequest = ConfigurePackagePortsChangeRequest | {
     readonly kind: "configure-ports-and-adapters";
     readonly feature: string;
-    readonly extensions?: Readonly<{ "ports-and-adapters": boolean }>;
+    readonly extensions?: Readonly<{
+        "ports-and-adapters": boolean;
+    }>;
     readonly scope: ApplicationChangeScope;
-    readonly decisions?: Readonly<{ "ports-and-adapters-layout": "flat" | "directional" }>;
+    readonly decisions?: Readonly<{
+        "ports-and-adapters-layout": "flat" | "directional";
+    }>;
     readonly presets?: never;
     readonly policy?: never;
     readonly moves?: never;
     readonly testing?: never;
-}
+};
 
 // Warning: (ae-missing-release-tag) "CONSUMER_TYPESCRIPT_VERSION" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -1922,23 +3266,53 @@ export const CONSUMER_TYPESCRIPT_VERSION: string;
 // @public (undocumented)
 export interface ControlCoverage {
     // (undocumented)
-    readonly analysis: { readonly status: "recorded" | "not-run" };
+    readonly analysis: {
+        readonly status: "recorded" | "not-run";
+    };
     // (undocumented)
     readonly apiVersion: "monoatlas.control-coverage/v1";
     // (undocumented)
-    readonly reviews: readonly { readonly id: string; readonly label: string; readonly description: string; readonly status: "review" }[];
-    // (undocumented)
-    readonly rules: readonly {
-        readonly ruleId: string; readonly capability: string | null; readonly certainty: string | null;
-        readonly configuration: { readonly enabled: boolean | null; readonly severity: string | null; readonly exceptions: readonly string[]; readonly excepted: boolean | null };
-        readonly status: ControlStatus;
-        readonly executors: readonly { readonly executor: ControlExecutor; readonly availability: "available" | "unavailable" | "unknown";
-            readonly provider: { readonly enabled?: boolean; readonly selected?: boolean }; readonly status: ControlStatus;
-            readonly evidence: ExecutionEvidence["records"]; readonly error?: string }[];
-        readonly findings: readonly { readonly ruleId: string; readonly location?: { readonly file?: string } }[];
+    readonly reviews: readonly {
+        readonly id: string;
+        readonly label: string;
+        readonly description: string;
+        readonly status: "review";
     }[];
     // (undocumented)
-    readonly scope: { readonly kind: "repository" | "path"; readonly path?: string };
+    readonly rules: readonly {
+        readonly ruleId: string;
+        readonly capability: string | null;
+        readonly certainty: string | null;
+        readonly configuration: {
+            readonly enabled: boolean | null;
+            readonly severity: string | null;
+            readonly exceptions: readonly string[];
+            readonly excepted: boolean | null;
+        };
+        readonly status: ControlStatus;
+        readonly executors: readonly {
+            readonly executor: ControlExecutor;
+            readonly availability: "available" | "unavailable" | "unknown";
+            readonly provider: {
+                readonly enabled?: boolean;
+                readonly selected?: boolean;
+            };
+            readonly status: ControlStatus;
+            readonly evidence: ExecutionEvidence["records"];
+            readonly error?: string;
+        }[];
+        readonly findings: readonly {
+            readonly ruleId: string;
+            readonly location?: {
+                readonly file?: string;
+            };
+        }[];
+    }[];
+    // (undocumented)
+    readonly scope: {
+        readonly kind: "repository" | "path";
+        readonly path?: string;
+    };
 }
 
 // Warning: (ae-missing-release-tag) "ControlExecutor" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -1946,22 +3320,25 @@ export interface ControlCoverage {
 // @public (undocumented)
 export interface ControlExecutor {
     // (undocumented)
-    readonly file?: string; // (undocumented)
-    readonly integration: string; // (undocumented)
-    readonly messageIds?: readonly string[]; // (undocumented)
-    readonly provider: string; // (undocumented)
+    readonly file?: string;
+    // (undocumented)
+    readonly integration: string;
+    // (undocumented)
+    readonly messageIds?: readonly string[];
+    // (undocumented)
+    readonly provider: string;
+    // (undocumented)
     readonly rule: string;
 }
 
 // Warning: (ae-missing-release-tag) "ControlStatus" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ControlStatus = "not-run" | "disabled" | "excepted" | "ignored" | "unavailable" |
-"provider-disabled" | "command-excluded" | "failed" | "violations" | "passed" | "unknown" | "review" | "out-of-scope";
+export type ControlStatus = "not-run" | "disabled" | "excepted" | "ignored" | "unavailable" | "provider-disabled" | "command-excluded" | "failed" | "violations" | "passed" | "unknown" | "review" | "out-of-scope";
 
-// Warning: (ae-missing-release-tag) "createGeneratedTestingSuite" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "generatedTestSuite" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function createGeneratedTestingSuite(input: {
     readonly id: string;
     readonly owner: TestingSystemDeclaration["suites"][number]["owner"];
@@ -1973,30 +3350,34 @@ export function createGeneratedTestingSuite(input: {
     readonly environment: TestingSystemDeclaration["suites"][number]["environment"];
     readonly config?: string | null;
     readonly sourceRoots?: readonly string[];
-    readonly prerequisites?: readonly { readonly argv: readonly string[]; readonly cwd: string; readonly timeoutMs: number }[];
+    readonly prerequisites?: readonly {
+        readonly argv: readonly string[];
+        readonly cwd: string;
+        readonly timeoutMs: number;
+    }[];
     readonly environmentVariables?: TestingSystemDeclaration["suites"][number]["environmentVariables"];
     readonly coverage?: boolean;
 }): TestingSystemDeclaration["suites"][number];
 
-// Warning: (ae-missing-release-tag) "createReferenceArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateReferenceArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createReferenceArchitecture(options?: ReferenceArchitectureOptions<ArchitectureInput>): DecisionReferenceArchitecture;
+export const createReferenceArchitecture: (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>) => DecisionReferenceArchitecture;
 
 // Warning: (ae-missing-release-tag) "createRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
 
 // Warning: (ae-missing-release-tag) "createRepositorySeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
+export const createRepositorySeedProject: (design: RepositoryDesign) => RepositorySeedProject;
 
 // Warning: (ae-missing-release-tag) "createSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createSeedDesign(options?: SeedDesignOptions): SeedDesign;
+export const createSeedDesign: (options?: SeedDesignOptions) => SeedDesign;
 
 // Warning: (ae-missing-release-tag) "createSeedDesignFromPreset" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2006,17 +3387,22 @@ export function createSeedDesignFromPreset(id: string, overrides?: SeedDesignOpt
 // Warning: (ae-missing-release-tag) "createSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createSeedProject(design: SeedDesign): SeedProject;
+export const createSeedProject: (design: SeedDesign) => SeedProject;
 
-// Warning: (ae-missing-release-tag) "createServerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateServerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
+export const createServerArchitecture: (input?: {
+    readonly units?: readonly string[];
+    readonly portsAndAdapters?: boolean;
+    readonly modules?: ServerArchitectureConfig["modules"];
+    readonly entries?: Partial<ServerArchitectureConfig["entries"]>;
+}) => ServerArchitectureConfig;
 
 // Warning: (ae-missing-release-tag) "createServerHttp" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createServerHttp(architecture: ServerArchitectureConfig, options?: FastifyRuntimeOptions): FastifyArchitectureConfig;
+export function createServerHttp(input: ServerArchitectureConfig, options?: FastifyRuntimeOptions): FastifyArchitectureConfig;
 
 // Warning: (ae-missing-release-tag) "createServerSchedule" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2026,23 +3412,32 @@ export function createServerSchedule(architecture: ServerArchitectureConfig): Se
 // Warning: (ae-missing-release-tag) "createServerSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createServerSeedDesign(input?: ServerSeedOptions | ServerSeedDesign |
-(Pick<ServerSeedDesign, "architecture"> & Partial<Pick<ServerSeedDesign, "applicationId" | "root" | "starters" | "example" | "exposeHeadRoutes">>)): ServerSeedDesign;
+export const createServerSeedDesign: (input?: ServerSeedOptions | ServerSeedDesign | (Pick<ServerSeedDesign, "architecture"> & Partial<Pick<ServerSeedDesign, "applicationId" | "root" | "starters" | "example" | "exposeHeadRoutes">>)) => ServerSeedDesign;
 
-// Warning: (ae-missing-release-tag) "createServerSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateServerSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createServerSeedProject(input: ServerSeedDesign, declaredRuntime?: {
+export const createServerSeedProject: (input: ServerSeedDesign, declaredRuntime?: {
     readonly fastify?: ServerArchitectureConfig["fastify"] | null;
     readonly schedule?: ServerArchitectureConfig["schedule"] | null;
     readonly workers?: ServerArchitectureConfig["workers"] | null;
     readonly logging?: ServerArchitectureConfig["logging"];
-}): {
-    readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
-    readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
-    readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
-        readonly content?: string; readonly contentKind: ArchitectureContentKind;
-        readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
+}) => {
+    readonly apiVersion: "monoatlas.seed-project/v1";
+    readonly design: ServerSeedDesign;
+    readonly architecture: ServerArchitectureConfig;
+    readonly fingerprint: string;
+    readonly entries: readonly {
+        readonly kind: "file" | "directory";
+        readonly path: string;
+        readonly content?: string;
+        readonly contentKind: ArchitectureContentKind;
+        readonly technical: boolean;
+        readonly reason: {
+            readonly code: string;
+            readonly message: string;
+        };
+    }[];
 };
 
 // Warning: (ae-missing-release-tag) "createServerWorkers" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2053,28 +3448,50 @@ export function createServerWorkers(architecture: ServerArchitectureConfig): Ser
 // Warning: (ae-missing-release-tag) "createSystemIntegrationPlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createSystemIntegrationPlan(before: SystemSeedDesign, after: SystemSeedDesign): {
+export const createSystemIntegrationPlan: (before: SystemSeedDesign, after: SystemSeedDesign) => {
     readonly apiVersion: "monoatlas.system-integration-plan/v1";
-    readonly beforeFingerprint: string; readonly afterFingerprint: string;
+    readonly beforeFingerprint: string;
+    readonly afterFingerprint: string;
     readonly status: "requires-work" | "unchanged";
-    readonly operations: readonly { readonly kind: "create" | "update" | "delete"; readonly path: string; readonly beforeFingerprint: string | null; readonly afterFingerprint: string | null; readonly content?: string }[];
-    readonly tasks: readonly string[]; readonly execution: "not-run"; readonly limitations: readonly string[];
+    readonly operations: readonly {
+        readonly kind: "create" | "update" | "delete";
+        readonly path: string;
+        readonly beforeFingerprint: string | null;
+        readonly afterFingerprint: string | null;
+        readonly content?: string;
+    }[];
+    readonly tasks: readonly string[];
+    readonly execution: "not-run";
+    readonly limitations: readonly string[];
 };
 
 // Warning: (ae-missing-release-tag) "createSystemSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createSystemSeedDesign(input?: SystemSeedOptions | SystemSeedDesign |
-(Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)): SystemSeedDesign;
+export const createSystemSeedDesign: (input?: SystemSeedOptions | SystemSeedDesign | (Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)) => SystemSeedDesign;
 
 // Warning: (ae-missing-release-tag) "createSystemSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createSystemSeedProject(input: SystemSeedDesign): {
-    readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: SystemSeedDesign;
-    readonly architecture: { readonly profile: "full-system"; readonly version: 1 };
+export const createSystemSeedProject: (input: SystemSeedDesign) => {
+    readonly apiVersion: "monoatlas.seed-project/v1";
+    readonly design: SystemSeedDesign;
+    readonly architecture: {
+        readonly profile: "full-system";
+        readonly version: 1;
+    };
     readonly config: AuthoredRepositoryConfig;
-    readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string; readonly content?: string; readonly contentFingerprint?: string; readonly technical: true; readonly reason: { readonly code: string; readonly message: string } }[];
+    readonly entries: readonly {
+        readonly kind: "file" | "directory";
+        readonly path: string;
+        readonly content?: string;
+        readonly contentFingerprint?: string;
+        readonly technical: true;
+        readonly reason: {
+            readonly code: string;
+            readonly message: string;
+        };
+    }[];
     readonly fingerprint: string;
 };
 
@@ -2201,84 +3618,175 @@ export interface DecisionReferenceArchitecture {
 
 // Warning: (ae-missing-release-tag) "evaluateBehaviorRequirements" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function evaluateBehaviorRequirements(input: {
-    readonly requirements: readonly TestingRequirement[];
-    readonly tests: readonly Readonly<Record<string, unknown>>[];
-    readonly runs: readonly Readonly<Record<string, unknown>>[];
-    readonly review?: readonly Readonly<Record<string, unknown>>[];
-    readonly now?: string;
-}): Readonly<Record<string, unknown>>;
+    requirements: readonly (Pick<TestingRequirement, "id"> & Partial<Omit<TestingRequirement, "review">> & {
+        review?: RequirementReview;
+    })[];
+    tests: readonly {
+        id?: string;
+        path?: string;
+        covers?: readonly string[];
+        status?: string;
+        quarantined?: boolean;
+    }[];
+    runs: readonly {
+        id?: string;
+        testId?: string;
+        file?: string | null;
+        status?: string;
+        fresh?: boolean;
+        flaky?: boolean;
+        quarantined?: boolean;
+        variantId?: string;
+    }[];
+    review?: readonly RequirementReview[];
+    now?: string;
+}): {
+    status: "not-declared" | "passed" | "insufficient";
+    passed: boolean;
+    requirements: {
+        id: string;
+        linkedTests: (string | undefined)[];
+        activeTests: (string | undefined)[];
+        freshRuns: (string | undefined)[];
+        reviewed: boolean;
+        critical: boolean;
+        requiredVariants: readonly string[];
+        missingVariants: string[];
+        passed: boolean;
+        reviewRequired: boolean;
+        reviewStatus: string;
+    }[];
+    review?: {
+        status: string;
+        required: string[];
+        missing: string[];
+    };
+    findings: {
+        ruleId: string;
+        status: string;
+        passed: boolean | null;
+        id?: string;
+        reason?: string;
+        linkedTests?: (string | undefined)[];
+        activeTests?: (string | undefined)[];
+        freshRuns?: (string | undefined)[];
+    }[];
+    limitations: string[];
+};
 
 // Warning: (ae-missing-release-tag) "evaluateImportBoundaryPolicies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function evaluateImportBoundaryPolicies(input: {
+export const evaluateImportBoundaryPolicies: (input: {
     readonly from: ImportBoundaryEndpoint;
     readonly to: ImportBoundaryEndpoint;
     readonly dependencyKind?: "import" | "export";
     readonly profile?: boolean;
-}, options?: { readonly catalog?: ImportBoundaryCatalog }): readonly ImportBoundaryPolicy[];
+}, options?: {
+    readonly catalog?: ImportBoundaryCatalog;
+}) => readonly ImportBoundaryPolicy[];
 
 // Warning: (ae-missing-release-tag) "evaluateTestCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function evaluateTestCoverage(input: {
-    readonly policy?: TestingSuiteDeclaration["coverage"];
-    readonly sources: readonly TestCoverageSource[];
-    readonly report: TestCoverageReport;
-    readonly expectedFingerprint?: TestEvidenceFingerprint;
+    policy?: Partial<TestingSuiteDeclaration["coverage"]>;
+    sources?: readonly TestCoverageSource[];
+    report?: TestCoverageReport<RuntimeFingerprint> | null;
+    expectedFingerprint?: RuntimeFingerprint;
 }): TestCoverageEvaluation;
 
 // Warning: (ae-missing-release-tag) "evaluateTestDiscovery" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function evaluateTestDiscovery(input: { readonly suite?: TestingSuiteDeclaration; readonly discovery?: Readonly<Record<string, unknown>>; readonly modeledFiles?: readonly string[] }): Readonly<Record<string, unknown>>;
+// @public
+export function evaluateTestDiscovery(input: {
+    suite?: Partial<TestingSuiteDeclaration>;
+    discovery?: RuntimeEvidence["discovery"];
+    modeledFiles?: readonly string[];
+}): {
+    status: "insufficient" | "observed" | "unknown";
+    findings: {
+        ruleId: string;
+        status: string;
+        suiteId?: string;
+        caseId?: string;
+        file?: string | null;
+        passed: boolean | null;
+        observed?: string | number | boolean | null;
+        capability?: string;
+    }[];
+};
 
 // Warning: (ae-missing-release-tag) "evaluateTestExecution" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function evaluateTestExecution(input: {
-    readonly suite: TestingSuiteDeclaration;
-    readonly variant: TestingVariant;
-    readonly evidence: TestExecutionEvidence | null;
-    readonly expectedFingerprint?: TestEvidenceFingerprint;
-    readonly quarantine?: readonly Readonly<Record<string, unknown>>[];
+    readonly suite?: TestingSuiteDeclaration | null;
+    readonly variant?: TestingVariant | null;
+    readonly evidence?: unknown;
+    readonly expectedFingerprint?: RuntimeFingerprint;
+    readonly quarantine?: readonly QuarantineRecord[];
     readonly allowFlaky?: boolean;
     readonly now?: string;
 }): TestExecutionEvaluation;
 
 // Warning: (ae-missing-release-tag) "evaluateTestingFacts" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function evaluateTestingFacts(system: TestingSystemModel, input?: {
     readonly files?: readonly TestingFileFacts[];
     readonly sourceRoots?: readonly TestingSourceRootFact[];
-    readonly controls?: Readonly<Record<string, { readonly enabled?: boolean; readonly severity?: string | null }>>;
-}): { readonly findings: readonly TestingFinding[]; readonly capabilities: Readonly<Record<string, string>> };
+    readonly controls?: Readonly<Record<string, false | {
+        readonly enabled?: boolean;
+        readonly severity?: string | null;
+    }>>;
+}): {
+    readonly findings: readonly TestingFinding[];
+    readonly capabilities: Readonly<Record<string, string>>;
+};
 
 // Warning: (ae-missing-release-tag) "evaluateTestingGate" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function evaluateTestingGate(input: {
-    readonly system: TestingSystemModel;
-    readonly gateId: string;
-    readonly runs: readonly TestExecutionEvidence[];
-    readonly expectedFingerprint?: TestEvidenceFingerprint;
-    readonly expectedFingerprints?: Readonly<Record<string, TestEvidenceFingerprint>>;
-    readonly selectedScope?: "all" | "selected" | "affected";
-    readonly now?: string;
-}): Readonly<Record<string, unknown>>;
+    system: TestingSystemModel;
+    gateId: string;
+    runs: readonly RuntimeEvidence[];
+    expectedFingerprint?: RuntimeFingerprint;
+    expectedFingerprints?: Readonly<Record<string, RuntimeFingerprint>>;
+    selectedScope?: string;
+    now?: string;
+}): {
+    status: "configuration-error" | "execution-error" | "partial" | "passed" | "insufficient";
+    passed: boolean;
+    reasons?: string[];
+    suites: (TestExecutionEvaluation & {
+        suiteId: string;
+        variantId: string;
+    })[];
+    gateId?: string;
+    fingerprint?: string | null;
+    scopeOwners?: {
+        owner: string;
+        status: string;
+    }[];
+    unavailableCapabilities?: string[];
+    limitations?: string[];
+};
 
 // Warning: (ae-missing-release-tag) "evaluateTestingSourceRoots" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function evaluateTestingSourceRoots(system: TestingSystemModel, sourceRoots?: readonly TestingSourceRootFact[]): TestingFinding[];
 
 // Warning: (ae-missing-release-tag) "evaluateTestingSystemFile" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function evaluateTestingSystemFile(system: TestingSystemModel, file: TestingFileFacts, options?: { readonly allFiles?: readonly TestingFileFacts[] }): TestingFinding[];
+// @public
+export function evaluateTestingSystemFile(system: TestingSystemModel, file: TestingFileFacts, input?: {
+    allFiles?: readonly TestingFileFacts[];
+}): TestingFinding[];
 
 // Warning: (ae-missing-release-tag) "ExecutionEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2291,7 +3799,12 @@ export interface ExecutionEvidence {
         readonly executor: ControlExecutor;
         readonly ruleId?: string;
         readonly status: "completed" | "failed";
-        readonly scope: { readonly kind: "paths" | "repository" | "projects"; readonly paths: readonly string[]; readonly coverage: "observed" | "unknown"; readonly description: string };
+        readonly scope: {
+            readonly kind: "paths" | "repository" | "projects";
+            readonly paths: readonly string[];
+            readonly coverage: "observed" | "unknown";
+            readonly description: string;
+        };
         readonly error?: string;
     }[];
 }
@@ -2299,18 +3812,17 @@ export interface ExecutionEvidence {
 // Warning: (ae-missing-release-tag) "explainArchitectureChoice" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function explainArchitectureChoice(reference: DecisionReferenceArchitecture, featureName: string | undefined,
-request: ArchitectureChoiceRequest, availability: ArchitectureChoiceOption<string | boolean>): ArchitectureChoiceExplanation;
+export function explainArchitectureChoice(reference: ReferenceArchitecture, featureName: string | undefined, request: ArchitectureChoiceRequest, availability: ArchitectureChoiceOption<string | boolean>): ArchitectureChoiceExplanation;
 
 // Warning: (ae-missing-release-tag) "explainArchitectureControl" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function explainArchitectureControl(model: ArchitecturePolicyModel, options: {
+export const explainArchitectureControl: (model: ArchitecturePolicyModel, options: {
     readonly ruleId: string;
     readonly path: string;
     readonly kind?: ArchitectureNodeKind | "unknown";
     readonly coverage?: ControlCoverage | null;
-}): ArchitectureControlExplanation;
+}) => ArchitectureControlExplanation;
 
 // Warning: (ae-missing-release-tag) "ExplicitArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2369,20 +3881,29 @@ export interface ExplicitArchitectureOptions {
 // Warning: (ae-missing-release-tag) "ExplorationRequest" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ExplorationRequest = { kind: "extension"; id: string; value: boolean } | { kind: "decision"; id: string; value: string };
+export type ExplorationRequest = {
+    kind: "extension";
+    id: string;
+    value: boolean;
+} | {
+    kind: "decision";
+    id: string;
+    value: string;
+};
 
 // Warning: (ae-missing-release-tag) "exploreArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function exploreArchitecture(input: {
-    featureName: string; extensions?: Record<string, boolean>; decisions?: Record<string, string>;
+    featureName: string;
+    decisions?: Record<string, string>;
+    extensions?: Record<string, boolean>;
 }): ArchitectureExploration;
 
 // Warning: (ae-missing-release-tag) "extensionRelationships" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function extensionRelationships(reference: DecisionReferenceArchitecture, source: ArchitectureExplanationNode,
-requirement: ArchitectureRequirement | undefined, featureName?: string): ArchitectureChoiceRelationship[];
+export const extensionRelationships: (reference: DecisionReferenceArchitecture, source: ArchitectureExplanationNode, requirement: ArchitectureRequirement | undefined, featureName?: string) => ArchitectureChoiceRelationship[];
 
 // Warning: (ae-missing-release-tag) "ExternalPackageContract" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2401,26 +3922,48 @@ export interface ExternalPackageContract {
 // @public (undocumented)
 export interface FastifyArchitectureConfig {
     // (undocumented)
-    readonly autoloadEntries: readonly string[]; // (undocumented)
-    readonly entry: { readonly file: string; readonly export: string }; // (undocumented)
-    readonly modules: Readonly<Record<string, string>>; // (undocumented)
+    readonly autoloadEntries: readonly string[];
+    // (undocumented)
+    readonly entry: {
+        readonly file: string;
+        readonly export: string;
+    };
+    // (undocumented)
+    readonly modules: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly openapi?: {
         readonly file: string;
         readonly prefix: string;
         readonly operations: readonly (Pick<FastifyArchitectureConfig["routes"][number], "url" | "file" | "kind"> & {
             readonly method: Exclude<FastifyArchitectureConfig["routes"][number]["method"], "ALL">;
         })[];
-    }; // (undocumented)
-    readonly options: FastifyRuntimeOptions; // (undocumented)
-    readonly registration: "explicit" | "autoload"; // (undocumented)
-    readonly routeCoverage?: { readonly paths: readonly string[] }; // (undocumented)
+    };
+    // (undocumented)
+    readonly options: FastifyRuntimeOptions;
+    // (undocumented)
+    readonly registration: "explicit" | "autoload";
+    // (undocumented)
+    readonly routeCoverage?: {
+        readonly paths: readonly string[];
+    };
+    // (undocumented)
     readonly routes: readonly {
-        readonly file: string; readonly kind: "technical" | "business";
+        readonly file: string;
+        readonly kind: "technical" | "business";
         readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" | "PATCH" | "TRACE" | "ALL";
-        readonly url: string; readonly body: boolean; readonly query: boolean;
-        readonly success: readonly { readonly status: number; readonly contentType: string | null }[];
-        readonly errors: readonly { readonly status: number; readonly contentType: string | null }[];
-    }[]; // (undocumented)
+        readonly url: string;
+        readonly body: boolean;
+        readonly query: boolean;
+        readonly success: readonly {
+            readonly status: number;
+            readonly contentType: string | null;
+        }[];
+        readonly errors: readonly {
+            readonly status: number;
+            readonly contentType: string | null;
+        }[];
+    }[];
+    // (undocumented)
     readonly version: 1;
 }
 
@@ -2430,59 +3973,81 @@ export interface FastifyArchitectureConfig {
 export interface FastifyRuntimeOptions {
     // (undocumented)
     readonly cors: {
-        readonly origin: { readonly value: string } | { readonly env: string };
+        readonly origin: {
+            readonly value: string;
+        } | {
+            readonly env: string;
+        };
         readonly credentials: boolean;
         readonly rejectInvalidOrigin: boolean;
     } | null;
     // (undocumented)
     readonly helmet: boolean;
     // (undocumented)
-    readonly jwt: { readonly secretEnv: string } | null;
+    readonly jwt: {
+        readonly secretEnv: string;
+    } | null;
     // (undocumented)
     readonly multipart: Readonly<Record<"fileSize" | "files" | "fields" | "parts" | "fieldSize" | "fieldNameSize", number>> & {
         readonly throwFileSizeLimit: boolean;
     } | null;
     // (undocumented)
-    readonly openapiExport: { readonly artifact: string; readonly entry?: ServerRuntimeEntry } | null;
+    readonly openapiExport: {
+        readonly artifact: string;
+        readonly entry?: ServerRuntimeEntry;
+    } | null;
     // (undocumented)
-    readonly openapiPublication: { readonly route: string } | null;
+    readonly openapiPublication: {
+        readonly route: string;
+    } | null;
     // (undocumented)
-    readonly rateLimit: { readonly max: number; readonly timeWindowMs: number } | null;
+    readonly rateLimit: {
+        readonly max: number;
+        readonly timeWindowMs: number;
+    } | null;
 }
 
 // Warning: (ae-missing-release-tag) "getArchitectureImportProjection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function getArchitectureImportProjection(model: ArchitectureImportModel, sourcePath: string): ArchitectureImportProjection;
 
 // Warning: (ae-missing-release-tag) "getArchitectureOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getArchitectureOptions(reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: { featureName?: string }): ArchitectureOptions;
+export const getArchitectureOptions: (reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: {
+    featureName?: string;
+}) => ArchitectureOptions;
 
 // Warning: (ae-missing-release-tag) "getArchitecturePolicyInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getArchitecturePolicyInspection(model: ArchitecturePolicyModel, options: {
+export const getArchitecturePolicyInspection: (model: ArchitecturePolicyModel, options: {
     readonly path: string;
     readonly kind?: ArchitectureNodeKind | "unknown";
     readonly coverage?: ControlCoverage | null;
-}): ArchitecturePolicyInspection;
+}) => ArchitecturePolicyInspection;
 
 // Warning: (ae-missing-release-tag) "getArchitecturePolicyProjection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getArchitecturePolicyProjection(model: ArchitecturePolicyModel, selector:
-| { readonly effectId: string; readonly policyId?: never; readonly owner?: string }
-| { readonly policyId: string; readonly effectId?: never; readonly owner?: string }): ArchitecturePolicyProjection;
+export const getArchitecturePolicyProjection: (model: ArchitecturePolicyModel, selector: {
+    readonly effectId: string;
+    readonly policyId?: never;
+    readonly owner?: string;
+} | {
+    readonly policyId: string;
+    readonly effectId?: never;
+    readonly owner?: string;
+}) => ArchitecturePolicyProjection;
 
-// Warning: (ae-missing-release-tag) "getArchitectureSeedPlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetArchitectureSeedPlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getArchitectureSeedPlan(reference: ReferenceArchitecture, options?: {
+export const getArchitectureSeedPlan: (reference: ReferenceArchitecture, options?: {
     readonly includeRoots?: readonly ("packages" | "tests")[];
     readonly selection?: Partial<SeedSelection>;
-}): ArchitectureSeedPlan;
+}) => ArchitectureSeedPlan;
 
 // Warning: (ae-missing-release-tag) "getChoiceGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2492,31 +4057,54 @@ export function getChoiceGuide(id: string): string | undefined;
 // Warning: (ae-missing-release-tag) "getChoiceOptionGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getChoiceOptionGuide(id: string, value: string): string | undefined;
+export const getChoiceOptionGuide: (id: string, value: string) => string | undefined;
 
 // Warning: (ae-missing-release-tag) "getControlCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getControlCoverage(options?: {
-    rules?: readonly string[]; reviews?: ArchitectureNodeInspection["reviews"]; path?: string | null;
-    definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;
-        readonly defaultSeverity?: string; readonly executors: readonly ControlExecutor[] }[];
-    controls?: Readonly<Record<string, { readonly enabled: boolean; readonly severity?: string | null; readonly exceptions?: readonly string[] }>> | null;
-    exceptedRules?: readonly string[]; ignored?: boolean; ignoredRules?: readonly string[]; availableExecutors?: readonly ControlExecutor[] | null; unknownExecutors?: readonly ControlExecutor[];
-    providerStates?: Readonly<Record<string, { readonly enabled?: boolean; readonly selected?: boolean }>>;
-    execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
+export const getControlCoverage: (options?: {
+    rules?: readonly string[];
+    reviews?: ArchitectureNodeInspection["reviews"];
+    path?: string | null;
+    definitions?: readonly {
+        readonly code: string;
+        readonly capability?: string | null;
+        readonly certainty?: string;
+        readonly defaultSeverity?: string;
+        readonly executors: readonly ControlExecutor[];
+    }[];
+    controls?: Readonly<Record<string, {
+        readonly enabled: boolean;
+        readonly severity?: string | null;
+        readonly exceptions?: readonly string[];
+    }>> | null;
+    exceptedRules?: readonly string[];
+    ignored?: boolean;
+    ignoredRules?: readonly string[];
+    availableExecutors?: readonly ControlExecutor[] | null;
+    unknownExecutors?: readonly ControlExecutor[];
+    providerStates?: Readonly<Record<string, {
+        readonly enabled?: boolean;
+        readonly selected?: boolean;
+    }>>;
+    execution?: ExecutionEvidence | null;
+    diagnostics?: ControlCoverage["rules"][number]["findings"];
     ruleApplications?: RuleApplicationModel | null;
-}): ControlCoverage;
+}) => ControlCoverage;
 
-// Warning: (ae-missing-release-tag) "getDeclaredPortAdapterRelations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetDeclaredPortAdapterRelations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function getDeclaredPortAdapterRelations(reference: ReferenceArchitecture,
-options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }): PortAdapterGraph;
+// @public (undocumented)
+export const getDeclaredPortAdapterRelations: (reference: ReferenceArchitecture, options?: {
+    readonly examples?: readonly {
+        readonly id: string;
+        readonly owner: string;
+    }[];
+}) => PortAdapterGraph;
 
 // Warning: (ae-missing-release-tag) "getDisabledHttpRuntimeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function getDisabledHttpRuntimeOptions(): FastifyRuntimeOptions;
 
 // Warning: (ae-missing-release-tag) "getHttpRuntimeOptionsDefinition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2524,36 +4112,32 @@ export function getDisabledHttpRuntimeOptions(): FastifyRuntimeOptions;
 // @public (undocumented)
 export function getHttpRuntimeOptionsDefinition(): HttpRuntimeOptionsDefinition;
 
-// Warning: (ae-missing-release-tag) "getNodeInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetNodeInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getNodeInspection(
-node: ArchitectureReferenceNode,
-decisions?: readonly ArchitectureDecisionRecord[],
-policies?: readonly ArchitecturePolicyBinding[],
-flows?: readonly ArchitectureFlow[],
-presets?: readonly ArchitecturePresetRecord[],
-): ArchitectureNodeInspection;
+export const getNodeInspection: (node: ArchitectureReferenceNode, decisions?: readonly ArchitectureDecisionRecord[], policies?: readonly ArchitecturePolicyBinding[], flows?: readonly ArchitectureFlow[], presets?: readonly ArchitecturePresetRecord[]) => ArchitectureNodeInspection;
 
 // Warning: (ae-missing-release-tag) "getPolicyEffectMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getPolicyEffectMetadata(references?: readonly DecisionReferenceArchitecture[]): PolicyEffectMetadata;
+export const getPolicyEffectMetadata: (references?: readonly DecisionReferenceArchitecture[]) => PolicyEffectMetadata;
 
 // Warning: (ae-missing-release-tag) "getRepositoryDesignCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function getRepositoryDesignCoverage(config: RepositoryModelConfig, inspection: RepositoryModelInspection, rules?: readonly string[], reviews?: ArchitectureNodeInspection["reviews"]): ControlCoverage;
 
 // Warning: (ae-missing-release-tag) "getRepositoryDesignGraphs" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function getRepositoryDesignGraphs(config: RepositoryModelConfig): RepositoryDesignGraphs;
 
-// Warning: (ae-missing-release-tag) "getRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getRepositoryModelReference(config: unknown, options?: { readonly ownerConfigurationVersion?: 2 }): RepositoryModelReference;
+export const getRepositoryModelReference: (config: unknown, options?: {
+    readonly ownerConfigurationVersion?: 2;
+}) => RepositoryModelReference;
 
 // Warning: (ae-forgotten-export) The symbol "RuleLocationReference" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "getRepositoryRuleLocations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2564,33 +4148,74 @@ export function getRepositoryRuleLocations(reference: RuleLocationReference): Re
 // Warning: (ae-missing-release-tag) "getRoleGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getRoleGuide(role: string): { label: string; purpose: string; example: string; avoid: string };
+export const getRoleGuide: (role: string) => {
+    label: string;
+    purpose: string;
+    example: string;
+    avoid: string;
+};
 
 // Warning: (ae-missing-release-tag) "getRuleArchitectureMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getRuleArchitectureMetadata(ruleId: string): RuleArchitectureMetadata;
+export const getRuleArchitectureMetadata: (ruleId: string) => RuleArchitectureMetadata;
 
 // Warning: (ae-missing-release-tag) "getRuleGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getRuleGuide(): { code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[];
+export const getRuleGuide: () => {
+    code: string;
+    category: string;
+    categoryLabel: string;
+    groupOrder: number;
+    groupId: string;
+    family: string;
+    kind: "rule" | "project-validation";
+    summary: string;
+    reason: string;
+    fix: string;
+    severity: string;
+    group: string;
+}[];
 
-// Warning: (ae-missing-release-tag) "getRuleInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetRuleInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getRuleInspection(code: string): {
+export const getRuleInspection: (code: string) => {
     apiVersion: string;
     rule: RuleInspectionRule;
     configuration: {
         path: string;
-        defaults: { enabled: boolean; severity: string; exceptions: readonly string[] };
-        options: { supported: boolean; schema: { properties?: Record<string, {
-                    type?: string | readonly string[]; description?: string; default?: unknown; enum?: readonly unknown[]; "x-defaultFrom"?: string;
-                }> } };
-        inputs: readonly { path: string; description: string; role: string }[];
-        examples: readonly { description: string; config: Record<string, unknown> }[];
-        providerOptions: { exposed: boolean; reason: string };
+        defaults: {
+            enabled: boolean;
+            severity: string;
+            exceptions: readonly string[];
+        };
+        options: {
+            supported: boolean;
+            schema: {
+                properties?: Record<string, {
+                    type?: string | readonly string[];
+                    description?: string;
+                    default?: unknown;
+                    enum?: readonly unknown[];
+                    "x-defaultFrom"?: string;
+                }>;
+            };
+        };
+        inputs: readonly {
+            path: string;
+            description: string;
+            role: string;
+        }[];
+        examples: readonly {
+            description: string;
+            config: Record<string, unknown>;
+        }[];
+        providerOptions: {
+            exposed: boolean;
+            reason: string;
+        };
         architecture: RuleArchitectureMapping;
         schema: Record<string, unknown>;
     };
@@ -2601,41 +4226,54 @@ export function getRuleInspection(code: string): {
 // @public (undocumented)
 export function getSeedCatalogFingerprint(): string;
 
-// Warning: (ae-missing-release-tag) "getSeedExampleAvailability" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetSeedExampleAvailability" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function getSeedExampleAvailability(id: string, reference: DecisionReferenceArchitecture): { readonly available: boolean; readonly reasons: readonly string[] };
+export const getSeedExampleAvailability: (id: string, reference: DecisionReferenceArchitecture) => {
+    readonly available: boolean;
+    readonly reasons: readonly string[];
+};
 
-// Warning: (ae-missing-release-tag) "getSeedExclusionReason" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetSeedExclusionReason" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function getSeedExclusionReason(node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture): string | null;
+// @public (undocumented)
+export const getSeedExclusionReason: (node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture) => string | null;
 
 // Warning: (ae-missing-release-tag) "getSeedPresets" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function getSeedPresets(): SeedPresetMetadata[];
 
 // Warning: (ae-missing-release-tag) "getTestingCapabilities" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function getTestingCapabilities(runner: TestingRunner, language: string): {
-    readonly runner: TestingRunner; readonly language: string; readonly capabilities: readonly TestingCapability[]; readonly unavailable: readonly TestingCapability[];
+    readonly runner: TestingRunner;
+    readonly language: string;
+    readonly capabilities: readonly TestingCapability[];
+    readonly unavailable: readonly TestingCapability[];
 };
 
 // Warning: (ae-forgotten-export) The symbol "TestingSystemProjection" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "getTestingSystemProjection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function getTestingSystemProjection(system: TestingSystemModel,
-controls?: Readonly<Record<string, false | { readonly enabled?: boolean; readonly severity?: string | null; readonly exceptions?: readonly string[] }>>): TestingSystemProjection;
+// @public
+export function getTestingSystemProjection(system: TestingSystemModel, controls?: Readonly<Record<string, false | {
+    readonly enabled?: boolean;
+    readonly severity?: string | null;
+    readonly exceptions?: readonly string[];
+}>>): TestingSystemProjection;
 
 // Warning: (ae-missing-release-tag) "HttpRuntimeOptionDefinition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export interface HttpRuntimeOptionDefinition<K extends HttpRuntimeOptionId = HttpRuntimeOptionId> {
     // (undocumented)
-    readonly checks: readonly { readonly rule: string; readonly parameters: readonly string[]; readonly when?: Readonly<Record<string, true>> }[];
+    readonly checks: readonly {
+        readonly rule: string;
+        readonly parameters: readonly string[];
+        readonly when?: Readonly<Record<string, true>>;
+    }[];
     // (undocumented)
     readonly description: string;
     // (undocumented)
@@ -2688,7 +4326,9 @@ export interface HttpRuntimeOptionsDefinition {
     // (undocumented)
     readonly module: "http";
     // (undocumented)
-    readonly options: { readonly [K in HttpRuntimeOptionId]: HttpRuntimeOptionDefinition<K> };
+    readonly options: {
+        readonly [K in HttpRuntimeOptionId]: HttpRuntimeOptionDefinition<K>;
+    };
     // (undocumented)
     readonly scope: "application";
     // (undocumented)
@@ -2749,31 +4389,47 @@ export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;
 // Warning: (ae-missing-release-tag) "inspectRepositoryModelPath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function inspectRepositoryModelPath(config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null; readonly ownerConfigurationVersion?: 2 }): RepositoryModelInspection;
+export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: {
+    readonly directories?: readonly string[] | null;
+    readonly ownerConfigurationVersion?: 2;
+}) => RepositoryModelInspection;
 
-// Warning: (ae-missing-release-tag) "inspectRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicInspectRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function inspectRepositoryModelReference(reference: RepositoryModelReference, path: string, observation?: { readonly directories?: readonly string[] | null }): RepositoryModelInspection;
+export const inspectRepositoryModelReference: (reference: RepositoryModelReference, path: string, observation?: {
+    readonly directories?: readonly string[] | null;
+}) => RepositoryModelInspection;
 
 // Warning: (ae-missing-release-tag) "inspectTestFile" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function inspectTestFile(system: TestingSystemModel, input: {
-    readonly path: string; readonly owner?: TestingOwnerReference | null; readonly level?: TestingLevel;
-    readonly targets?: readonly TestingScenarioTarget[]; readonly responsibility?: string | null; readonly suiteId?: string | null;
-}): { readonly owner: TestingOwnerReference | null; readonly role: string; readonly level: TestingLevel | null;
-    readonly targets: readonly TestingScenarioTarget[]; readonly expectedPath: string | null; readonly location: Readonly<Record<string, unknown>>; readonly suiteId: string | null };
+    readonly path: string;
+    readonly owner?: TestingOwnerReference | null;
+    readonly level?: TestingLevel | null;
+    readonly targets?: readonly TestingScenarioTarget[];
+    readonly responsibility?: string | null;
+    readonly suiteId?: string | null;
+}): {
+    readonly owner: TestingOwnerReference | null;
+    readonly role: string;
+    readonly level: TestingLevel | null;
+    readonly targets: readonly TestingScenarioTarget[];
+    readonly expectedPath: string | null;
+    readonly location: Readonly<Record<string, unknown>>;
+    readonly suiteId: string | null;
+};
 
 // Warning: (ae-missing-release-tag) "isArchitectureDecisionVisible" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function isArchitectureDecisionVisible(reference: DecisionReferenceArchitecture, decisionId: string): boolean;
+export function isArchitectureDecisionVisible(reference: ReferenceArchitecture, decisionId: string): boolean;
 
-// Warning: (ae-missing-release-tag) "isRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicIsRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function isRepositoryDesign(input: unknown): boolean;
+export const isRepositoryDesign: (input: unknown) => boolean;
 
 // Warning: (ae-missing-release-tag) "LibraryIntegrationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2795,7 +4451,11 @@ export const libraryIntegrationCatalog: LibraryIntegrationCatalog;
 // @public (undocumented)
 export interface LibraryIntegrationDefinition {
     // (undocumented)
-    readonly checks: { readonly imports: readonly string[]; readonly dependencies: readonly string[]; readonly usage: readonly string[] };
+    readonly checks: {
+        readonly imports: readonly string[];
+        readonly dependencies: readonly string[];
+        readonly usage: readonly string[];
+    };
     // (undocumented)
     readonly conflicts: readonly string[];
     // (undocumented)
@@ -2815,7 +4475,11 @@ export interface LibraryIntegrationDefinition {
     // (undocumented)
     readonly scope: ArchitectureScope;
     // (undocumented)
-    readonly seed?: { readonly adapter: string; readonly example?: string; readonly requiredNodes: readonly string[] };
+    readonly seed?: {
+        readonly adapter: string;
+        readonly example?: string;
+        readonly requiredNodes: readonly string[];
+    };
     // (undocumented)
     readonly value: string;
 }
@@ -2840,41 +4504,41 @@ export interface LibraryIntegrationPackage {
     readonly version: string;
 }
 
-// Warning: (ae-missing-release-tag) "materializeArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicMaterializeArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function materializeArchitecture(
-input: ArchitectureInput | ExplicitArchitecture | null,
-options?: ExplicitArchitectureOptions,
-): ExplicitArchitecture | null;
+export const materializeArchitecture: (input: ArchitectureInput | ExplicitArchitecture | null, options?: ExplicitArchitectureOptions) => ExplicitArchitecture | null;
 
-// Warning: (ae-missing-release-tag) "materializeRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicMaterializeRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function materializeRepositoryConfig(
-input?: Readonly<Record<string, unknown>>,
-options?: { readonly featureNames?: readonly string[]; readonly includeSeedPackageContracts?: boolean },
-): Record<string, unknown>;
+export const materializeRepositoryConfig: (input?: Readonly<Record<string, unknown>>, options?: {
+    readonly featureNames?: readonly string[];
+    readonly includeSeedPackageContracts?: boolean;
+}) => Record<string, unknown>;
 
 // Warning: (ae-missing-release-tag) "mergeTestCoverageReports" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function mergeTestCoverageReports(reports: readonly TestCoverageReport[]): TestCoverageReport | (Readonly<Record<string, unknown>> & { readonly status: string; readonly files: readonly [] });
+// @public
+export function mergeTestCoverageReports<Fingerprint extends RuntimeFingerprint = TestEvidenceFingerprint>(reports: readonly TestCoverageReport<Fingerprint>[]): TestCoverageReport<Fingerprint> & {
+    readonly status?: string;
+    readonly reason?: string;
+};
 
-// Warning: (ae-missing-release-tag) "normalizeApplications" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicNormalizeApplications" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeApplications(value: Applications): Applications;
+export const normalizeApplications: (value: Applications) => Applications;
 
-// Warning: (ae-missing-release-tag) "normalizeArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicNormalizeArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeArchitecture(value?: ArchitectureInput | null): NormalizedArchitecture | null;
+export const normalizeArchitecture: (value?: ArchitectureInput | ExplicitArchitecture | null) => NormalizedArchitecture | null;
 
-// Warning: (ae-missing-release-tag) "normalizeClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicNormalizeClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeClientTesting(value?: ClientTestingOptions): Required<ClientTestingOptions>;
+export const normalizeClientTesting: (value?: ClientTestingOptions) => Required<ClientTestingOptions>;
 
 // Warning: (ae-missing-release-tag) "NormalizedArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2901,20 +4565,28 @@ export interface NormalizedDecisionArchitecture {
     readonly version: 2;
 }
 
-// Warning: (ae-missing-release-tag) "normalizePackageTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicNormalizePackageTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizePackageTesting(value: PackageTestingOptions): Required<PackageTestingOptions>;
+export const normalizePackageTesting: (value: PackageTestingOptions) => Required<PackageTestingOptions>;
 
-// Warning: (ae-missing-release-tag) "normalizeScaffolding" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicNormalizeScaffolding" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }): { readonly version: 1; readonly selection: SeedSelection; readonly runtime: SeedRuntime };
+export const normalizeScaffolding: (value?: {
+    readonly version: 1;
+    readonly selection?: Partial<SeedSelection>;
+    readonly runtime?: SeedRuntime;
+}) => {
+    readonly version: 1;
+    readonly selection: SeedSelection;
+    readonly runtime: SeedRuntime;
+};
 
-// Warning: (ae-missing-release-tag) "normalizeSeedSelection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicNormalizeSeedSelection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeSeedSelection(selection?: Partial<SeedSelection>): SeedSelection;
+export const normalizeSeedSelection: (selection?: Partial<SeedSelection>) => SeedSelection;
 
 // Warning: (ae-missing-release-tag) "OwnerArchitectureChoice" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2929,7 +4601,11 @@ export interface OwnerArchitectureChoice {
     // (undocumented)
     readonly owner: RepositoryOwner;
     readonly path: string;
-    readonly source: { readonly kind: "repository-configuration"; readonly path: string; readonly declared: boolean };
+    readonly source: {
+        readonly kind: "repository-configuration";
+        readonly path: string;
+        readonly declared: boolean;
+    };
     // (undocumented)
     readonly value: unknown;
 }
@@ -2949,14 +4625,399 @@ export interface OwnerArchitectureChoiceProjection {
 // Warning: (ae-missing-release-tag) "ownerArchitectureSchemas" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const ownerArchitectureSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
+export const ownerArchitectureSchemas: Readonly<{
+    "react-client": {
+        type: string;
+        additionalProperties: false;
+        properties: {
+            decisions: {
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    transport: object;
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+            features: {
+                patternProperties: {
+                    "^[a-zA-Z][a-zA-Z0-9_-]*$": {
+                        properties: {
+                            decisions: {
+                                required: string[];
+                                type: string;
+                                additionalProperties: boolean;
+                                properties: {
+                                    [k: string]: {
+                                        type: string[];
+                                        enum: (string | null)[];
+                                        description: string;
+                                    };
+                                };
+                            };
+                            extensions: {
+                                type: string;
+                                additionalProperties: boolean;
+                                required: string[];
+                                properties: {
+                                    [k: string]: {
+                                        type: string;
+                                        description: string;
+                                    };
+                                };
+                            };
+                            presets: {
+                                type: string;
+                                additionalProperties: boolean;
+                                properties: {
+                                    [k: string]: {
+                                        type: string;
+                                        additionalProperties: boolean;
+                                        required: string[];
+                                        properties: {
+                                            preset: {
+                                                type: string;
+                                                enum: string[];
+                                            };
+                                            version: {
+                                                const: number;
+                                            };
+                                        };
+                                    };
+                                };
+                            };
+                        };
+                        type: string;
+                        additionalProperties: boolean;
+                        required: string[];
+                    };
+                };
+                type: string;
+                additionalProperties: boolean;
+                propertyNames: {
+                    allOf: ({
+                        pattern: string;
+                        not?: undefined;
+                    } | {
+                        not: {
+                            enum: readonly string[];
+                        };
+                        pattern?: undefined;
+                    })[];
+                };
+            };
+        } & Record<string, object>;
+        required: readonly string[];
+        if?: object;
+        then?: object;
+        else?: object;
+        allOf?: object[];
+    };
+    "node-server": {
+        type: string;
+        additionalProperties: false;
+        properties: {
+            directories: {
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    modules: {
+                        type: string;
+                        minLength: number;
+                    } & object;
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+            extensions: {
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    http: {
+                        anyOf: unknown[];
+                    };
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+            decisions: {
+                type: string;
+                additionalProperties: false;
+                properties: Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+            modules: {
+                additionalProperties: {
+                    type: string;
+                    additionalProperties: false;
+                    properties: {
+                        extensions: {
+                            type: string;
+                            additionalProperties: false;
+                            properties: {
+                                "ports-and-adapters": {
+                                    type: string;
+                                };
+                            } & Record<string, object>;
+                            required: readonly string[];
+                            if?: object;
+                            then?: object;
+                            else?: object;
+                            allOf?: object[];
+                        };
+                        decisions: {
+                            type: string;
+                            additionalProperties: false;
+                            properties: {
+                                storage: object;
+                                "ports-and-adapters-layout": object;
+                            } & Record<string, object>;
+                            required: readonly string[];
+                            if?: object;
+                            then?: object;
+                            else?: object;
+                            allOf?: object[];
+                        };
+                    } & Record<string, object>;
+                    required: readonly string[];
+                    if?: object;
+                    then?: object;
+                    else?: object;
+                    allOf?: object[];
+                };
+                type: string;
+            };
+        } & Record<string, object>;
+        required: readonly string[];
+        if?: object;
+        then?: object;
+        else?: object;
+        allOf?: object[];
+    };
+    package: {
+        type: string;
+        additionalProperties: false;
+        properties: {
+            features: {
+                additionalProperties: {
+                    type: string;
+                    additionalProperties: false;
+                    properties: {
+                        extensions: {
+                            type: string;
+                            additionalProperties: false;
+                            properties: {
+                                "ports-and-adapters": {
+                                    type: string;
+                                };
+                            } & Record<string, object>;
+                            required: readonly string[];
+                            if?: object;
+                            then?: object;
+                            else?: object;
+                            allOf?: object[];
+                        };
+                        decisions: {
+                            type: string;
+                            additionalProperties: false;
+                            properties: {
+                                "ports-and-adapters-layout": {
+                                    anyOf: ({
+                                        enum: string[];
+                                        type?: undefined;
+                                    } | {
+                                        type: string;
+                                        enum?: undefined;
+                                    })[];
+                                };
+                                "public-entries": {
+                                    type: string;
+                                    uniqueItems: boolean;
+                                    items: {
+                                        type: string;
+                                        pattern: string;
+                                        not: {
+                                            pattern: string;
+                                        };
+                                    };
+                                };
+                            } & Record<string, object>;
+                            required: readonly string[];
+                            if?: object;
+                            then?: object;
+                            else?: object;
+                            allOf?: object[];
+                        };
+                    } & Record<string, object>;
+                    required: readonly string[];
+                    if?: object;
+                    then?: object;
+                    else?: object;
+                    allOf?: object[];
+                };
+                type: string;
+                propertyNames: {
+                    pattern: string;
+                };
+            };
+            extensions: {
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    [k: string]: {
+                        type: string;
+                        items: {
+                            type: string;
+                            minLength: number;
+                        };
+                    } | {
+                        type: string;
+                        additionalProperties: boolean;
+                        required: string[];
+                        properties: {
+                            [k: string]: {
+                                type: string;
+                                minLength: number;
+                            };
+                        };
+                    } | {
+                        anyOf: ({
+                            enum: string[];
+                            type?: undefined;
+                        } | {
+                            type: string;
+                            enum?: undefined;
+                        })[];
+                    } | {
+                        type: string;
+                        propertyNames: {
+                            pattern: string;
+                        };
+                        additionalProperties: {
+                            type: string;
+                            additionalProperties: boolean;
+                            required: string[];
+                            properties: {
+                                publicEntries: {
+                                    type: string;
+                                    uniqueItems: boolean;
+                                    items: {
+                                        type: string;
+                                        pattern: string;
+                                        not: {
+                                            pattern: string;
+                                        };
+                                    };
+                                };
+                                portsAndAdapters: {
+                                    type: string;
+                                };
+                                portsAndAdaptersLayout: {
+                                    anyOf: ({
+                                        enum: string[];
+                                        type?: undefined;
+                                    } | {
+                                        type: string;
+                                        enum?: undefined;
+                                    })[];
+                                };
+                            };
+                            if: {
+                                properties: {
+                                    portsAndAdapters: {
+                                        const: boolean;
+                                    };
+                                };
+                            };
+                            then: {
+                                properties: {
+                                    portsAndAdaptersLayout: {
+                                        enum: string[];
+                                    };
+                                };
+                            };
+                            else: {
+                                properties: {
+                                    portsAndAdaptersLayout: {
+                                        type: string;
+                                    };
+                                };
+                            };
+                        };
+                    } | {
+                        type: string;
+                    } | {
+                        enum: string[];
+                    } | {
+                        anyOf: ({
+                            type: string;
+                            items: {
+                                type: string;
+                                minLength: number;
+                            };
+                        } | {
+                            type: string;
+                        })[];
+                    } | {
+                        type: string;
+                    } | {
+                        type: string;
+                    } | {
+                        type: string;
+                    };
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+            decisions: {
+                type: string;
+                additionalProperties: false;
+                properties: {
+                    contract: {
+                        anyOf: unknown[];
+                    };
+                } & Record<string, object>;
+                required: readonly string[];
+                if?: object;
+                then?: object;
+                else?: object;
+                allOf?: object[];
+            };
+        } & Record<string, object>;
+        required: readonly string[];
+        if?: object;
+        then?: object;
+        else?: object;
+        allOf?: object[];
+    };
+}>;
 
 // Warning: (ae-missing-release-tag) "OwnerHttpRuntimeOptionDefinition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export interface OwnerHttpRuntimeOptionDefinition {
     // (undocumented)
-    readonly checks: readonly { readonly rule: string; readonly parameters: readonly string[]; readonly when?: Readonly<Record<string, true>> }[];
+    readonly checks: readonly {
+        readonly rule: string;
+        readonly parameters: readonly string[];
+        readonly when?: Readonly<Record<string, true>>;
+    }[];
     // (undocumented)
     readonly description: string;
     // (undocumented)
@@ -2976,7 +5037,11 @@ export interface OwnerHttpRuntimeOptionDefinition {
     // (undocumented)
     readonly suggested: unknown;
     // (undocumented)
-    readonly support: { readonly generation: "managed" | "manual"; readonly planning: "managed" | "manual"; readonly evidence: "static" | "manual" };
+    readonly support: {
+        readonly generation: "managed" | "manual";
+        readonly planning: "managed" | "manual";
+        readonly evidence: "static" | "manual";
+    };
 }
 
 // Warning: (ae-missing-release-tag) "OwnerHttpRuntimeOptionId" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2991,15 +5056,24 @@ export interface OwnerHttpRuntimeOptionPreview {
     // (undocumented)
     readonly apiVersion: "monoatlas.owner-http-runtime-preview/v1";
     // (undocumented)
-    readonly changes: readonly { readonly id: OwnerHttpRuntimeOptionId; readonly path: string;
-        readonly before: unknown; readonly after: unknown; readonly source: "application-declaration" | "explicitly-disabled";
-        readonly definition: OwnerHttpRuntimeOptionDefinition }[];
+    readonly changes: readonly {
+        readonly id: OwnerHttpRuntimeOptionId;
+        readonly path: string;
+        readonly before: unknown;
+        readonly after: unknown;
+        readonly source: "application-declaration" | "explicitly-disabled";
+        readonly definition: OwnerHttpRuntimeOptionDefinition;
+    }[];
     // (undocumented)
     readonly issues: readonly RepositoryModelIssue[];
     // (undocumented)
     readonly ruleApplications: RuleApplicationComparison | null;
     // (undocumented)
-    readonly target: { readonly owner: RepositoryOwner; readonly entry: string; readonly manifest: string | null } | null;
+    readonly target: {
+        readonly owner: RepositoryOwner;
+        readonly entry: string;
+        readonly manifest: string | null;
+    } | null;
     // (undocumented)
     readonly version: 1;
 }
@@ -3009,9 +5083,12 @@ export interface OwnerHttpRuntimeOptionPreview {
 // @public (undocumented)
 export interface OwnerHttpRuntimeOptionsDefinition {
     // (undocumented)
-    readonly module: "http"; // (undocumented)
-    readonly options: Readonly<Record<OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionDefinition>>; // (undocumented)
-    readonly scope: "application"; // (undocumented)
+    readonly module: "http";
+    // (undocumented)
+    readonly options: Readonly<Record<OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionDefinition>>;
+    // (undocumented)
+    readonly scope: "application";
+    // (undocumented)
     readonly version: 1;
 }
 
@@ -3029,11 +5106,14 @@ export interface PackageArchitectureOptions {
     readonly controls: readonly RepositoryRuleApplication[];
     // (undocumented)
     readonly decisions: readonly (Omit<ServerArchitectureOptions["decisions"][number], "scope" | "id"> & {
-        readonly scope: "package"; readonly id: "ports-and-adapters" | "ports-and-adapters-layout";
+        readonly scope: "package";
+        readonly id: "ports-and-adapters" | "ports-and-adapters-layout";
     })[];
     // (undocumented)
     readonly options: {
-        readonly scope: Extract<RepositoryScope, { readonly kind: "package" }>;
+        readonly scope: Extract<RepositoryScope, {
+            readonly kind: "package";
+        }>;
         readonly choices: readonly (Omit<ServerArchitectureOptions["options"]["choices"][number], "id"> & {
             readonly id: "ports-and-adapters" | "ports-and-adapters-layout";
         })[];
@@ -3043,8 +5123,10 @@ export interface PackageArchitectureOptions {
 // Warning: (ae-missing-release-tag) "packageArchitecturePaths" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function packageArchitecturePaths(policy: RepositoryPackage["policy"]): readonly {
-    readonly feature?: string; readonly role: string; readonly path: string;
+export const packageArchitecturePaths: (policy: RepositoryPackage["policy"]) => readonly {
+    readonly feature?: string;
+    readonly role: string;
+    readonly path: string;
 }[];
 
 // Warning: (ae-missing-release-tag) "PackageCapability" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3068,10 +5150,10 @@ export interface PackageContract {
     readonly kind: "contracts" | "pure" | "browser" | "node" | "tooling";
 }
 
-// Warning: (ae-missing-release-tag) "packageLayerDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicPackageLayerDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function packageLayerDefaults(featureFirst?: boolean): RepositoryPackage["policy"]["layers"];
+export const packageLayerDefaults: (featureFirst?: boolean) => RepositoryPackage["policy"]["layers"];
 
 // Warning: (ae-missing-release-tag) "PackageTestingOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3157,30 +5239,44 @@ export interface PolicyEffectContext {
 // Warning: (ae-missing-release-tag) "PolicyEffectContextInput" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type PolicyEffectContextInput = Exclude<PolicyEffectInput, { readonly source: "decision" | "catalog-contract" }> & {
+export type PolicyEffectContextInput = Exclude<PolicyEffectInput, {
+    readonly source: "decision" | "catalog-contract";
+}> & {
     readonly parameter: string;
-} & (
-| { readonly status: "resolved"; readonly value: string | ArchitectureStatePolicy | null; readonly origins: readonly ArchitectureOrigin[] }
-| { readonly status: "context-required"; readonly value?: never }
-);
+} & ({
+    readonly status: "resolved";
+    readonly value: string | ArchitectureStatePolicy | null;
+    readonly origins: readonly ArchitectureOrigin[];
+} | {
+    readonly status: "context-required";
+    readonly value?: never;
+});
 
 // Warning: (ae-missing-release-tag) "PolicyEffectDecisionMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export interface PolicyEffectDecisionMetadata {
     // (undocumented)
-    readonly description: string; // (undocumented)
-    readonly id: string; // (undocumented)
-    readonly label: string; // (undocumented)
-    readonly module: string; // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly module: string;
+    // (undocumented)
     readonly options: readonly {
-        readonly value: string; readonly label: string; readonly description: string;
+        readonly value: string;
+        readonly label: string;
+        readonly description: string;
         readonly requires?: ArchitectureRequirement;
         readonly requiresNodes?: readonly string[];
         readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
         readonly requiresLayers?: readonly ArchitectureLayer[];
-    }[]; // (undocumented)
-    readonly requires: ArchitectureRequirement; // (undocumented)
+    }[];
+    // (undocumented)
+    readonly requires: ArchitectureRequirement;
+    // (undocumented)
     readonly scope: ArchitectureScope;
 }
 
@@ -3192,11 +5288,18 @@ export interface PolicyEffectDefinition {
     // (undocumented)
     readonly area: PolicyEffectSelector;
     // (undocumented)
-    readonly checks: readonly { readonly rule: string; readonly evidence: string; readonly limitations: string }[];
+    readonly checks: readonly {
+        readonly rule: string;
+        readonly evidence: string;
+        readonly limitations: string;
+    }[];
     // (undocumented)
     readonly combination: "all-constraints";
     // (undocumented)
-    readonly conditions: readonly { readonly id: string; readonly description: string }[];
+    readonly conditions: readonly {
+        readonly id: string;
+        readonly description: string;
+    }[];
     // (undocumented)
     readonly description: string;
     // (undocumented)
@@ -3214,7 +5317,10 @@ export interface PolicyEffectDefinition {
     // (undocumented)
     readonly policy: string;
     // (undocumented)
-    readonly projection: { readonly support: "metadata-only"; readonly reason: string };
+    readonly projection: {
+        readonly support: "metadata-only";
+        readonly reason: string;
+    };
     // (undocumented)
     readonly scope: ArchitectureScope;
     // (undocumented)
@@ -3222,7 +5328,10 @@ export interface PolicyEffectDefinition {
     // (undocumented)
     readonly targets: PolicyEffectSelector;
     // (undocumented)
-    readonly when?: readonly { readonly decision: string; readonly values: readonly string[] }[];
+    readonly when?: readonly {
+        readonly decision: string;
+        readonly values: readonly string[];
+    }[];
 }
 
 // Warning: (ae-missing-release-tag) "PolicyEffectEvaluation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3230,7 +5339,10 @@ export interface PolicyEffectDefinition {
 // @public (undocumented)
 export interface PolicyEffectEvaluation {
     // (undocumented)
-    readonly conditions: readonly { readonly id: string; readonly description: string }[];
+    readonly conditions: readonly {
+        readonly id: string;
+        readonly description: string;
+    }[];
     // (undocumented)
     readonly permission: PolicyEffectPermission;
     // (undocumented)
@@ -3245,12 +5357,19 @@ export interface PolicyEffectEvaluation {
 export type PolicyEffectInput = {
     readonly influence: "availability" | "scope" | "context";
     readonly purposes: readonly PolicyEffectPurpose[];
-} & (
-| { readonly source: "decision"; readonly id: string }
-| { readonly source: "catalog-contract"; readonly id: string }
-| { readonly source: "role"; readonly field: "role" | "uiRole" | "stateRole" | "owner" | "module" }
-| { readonly source: "state-contract"; readonly field: "statePolicy" }
-);
+} & ({
+    readonly source: "decision";
+    readonly id: string;
+} | {
+    readonly source: "catalog-contract";
+    readonly id: string;
+} | {
+    readonly source: "role";
+    readonly field: "role" | "uiRole" | "stateRole" | "owner" | "module";
+} | {
+    readonly source: "state-contract";
+    readonly field: "statePolicy";
+});
 
 // Warning: (ae-missing-release-tag) "PolicyEffectInstance" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3280,9 +5399,16 @@ export interface PolicyEffectInstance {
     readonly module: string;
     // (undocumented)
     readonly origins: readonly {
-        readonly parameter: string; readonly purpose: PolicyEffectPurpose;
-        readonly decision?: ArchitectureDecisionRecord & { readonly kind: "decision" };
-        readonly catalog?: { readonly kind: "catalog-contract"; readonly id: string; readonly module: string };
+        readonly parameter: string;
+        readonly purpose: PolicyEffectPurpose;
+        readonly decision?: ArchitectureDecisionRecord & {
+            readonly kind: "decision";
+        };
+        readonly catalog?: {
+            readonly kind: "catalog-contract";
+            readonly id: string;
+            readonly module: string;
+        };
     }[];
     // (undocumented)
     readonly owner: string;
@@ -3299,8 +5425,11 @@ export interface PolicyEffectInstance {
     // (undocumented)
     readonly targets: PolicyEffectSelector;
     // (undocumented)
-    readonly unresolvedInputs: readonly (Exclude<PolicyEffectInput, { readonly source: "decision" | "catalog-contract" }> & {
-        readonly parameter: string; readonly status: "context-required";
+    readonly unresolvedInputs: readonly (Exclude<PolicyEffectInput, {
+        readonly source: "decision" | "catalog-contract";
+    }> & {
+        readonly parameter: string;
+        readonly status: "context-required";
     })[];
 }
 
@@ -3371,9 +5500,7 @@ export interface PolicyEffectSelector {
 // Warning: (ae-missing-release-tag) "PolicyModelBoundary" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type PolicyModelBoundary = Pick<ArchitectureReferenceNode,
-"path" | "kind" | "nodeId" | "owner" | "role" | "module" | "uiRole" | "stateRole" |
-"statePolicy" | "presence" | "open" | "allowFiles" | "provenance">;
+export type PolicyModelBoundary = Pick<ArchitectureReferenceNode, "path" | "kind" | "nodeId" | "owner" | "role" | "module" | "uiRole" | "stateRole" | "statePolicy" | "presence" | "open" | "allowFiles" | "provenance">;
 
 // Warning: (ae-missing-release-tag) "PortAdapterBinding" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3420,19 +5547,37 @@ export interface PortAdapterBinding {
 // @public (undocumented)
 export interface PortAdapterGraph {
     // (undocumented)
-    readonly adapterPoints: readonly { readonly symbolId: string; readonly file: string; readonly name: string;
-        readonly location: PortAdapterLocation; readonly status: "declared" | "missing" | "invalid" | "unknown";
-        readonly ports: readonly string[]; readonly reason?: string;
-        readonly owner?: string; readonly direction?: "in" | "out";
-        readonly portBindings?: readonly { readonly id: string; readonly owner: string; readonly direction: "in" | "out" }[] }[];
+    readonly adapterPoints: readonly {
+        readonly symbolId: string;
+        readonly file: string;
+        readonly name: string;
+        readonly location: PortAdapterLocation;
+        readonly status: "declared" | "missing" | "invalid" | "unknown";
+        readonly ports: readonly string[];
+        readonly reason?: string;
+        readonly owner?: string;
+        readonly direction?: "in" | "out";
+        readonly portBindings?: readonly {
+            readonly id: string;
+            readonly owner: string;
+            readonly direction: "in" | "out";
+        }[];
+    }[];
     // (undocumented)
     readonly apiVersion: "monoatlas.ports-and-adapters/v1";
     // (undocumented)
     readonly bindings?: readonly PortAdapterBinding[];
     // (undocumented)
-    readonly boundaries: readonly { readonly owner: string; readonly repositoryOwner?: RepositoryOwner; readonly nodeId: string; readonly path: string;
-        readonly role: string; readonly responsibility: string; readonly direction?: "in" | "out";
-        readonly provenance: readonly ArchitectureOrigin[] }[];
+    readonly boundaries: readonly {
+        readonly owner: string;
+        readonly repositoryOwner?: RepositoryOwner;
+        readonly nodeId: string;
+        readonly path: string;
+        readonly role: string;
+        readonly responsibility: string;
+        readonly direction?: "in" | "out";
+        readonly provenance: readonly ArchitectureOrigin[];
+    }[];
     // (undocumented)
     readonly relations: readonly PortAdapterRelation[];
     // (undocumented)
@@ -3440,8 +5585,15 @@ export interface PortAdapterGraph {
     // (undocumented)
     readonly symbols: readonly PortAdapterSymbol[];
     // (undocumented)
-    readonly unknown: readonly { readonly code?: string; readonly file?: string; readonly reason?: string;
-        readonly message?: string; readonly line?: number; readonly column?: number; readonly location?: PortAdapterLocation }[];
+    readonly unknown: readonly {
+        readonly code?: string;
+        readonly file?: string;
+        readonly reason?: string;
+        readonly message?: string;
+        readonly line?: number;
+        readonly column?: number;
+        readonly location?: PortAdapterLocation;
+    }[];
 }
 
 // Warning: (ae-missing-release-tag) "PortAdapterLocation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3500,34 +5652,38 @@ export interface PortAdapterSymbol {
 
 // Warning: (ae-missing-release-tag) "previewArchitectureDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;
 
 // Warning: (ae-missing-release-tag) "previewHttpRuntimeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function previewHttpRuntimeOptions(before: unknown, after: unknown): HttpRuntimeOptionPreview;
 
 // Warning: (ae-missing-release-tag) "previewRepositoryHttpRuntimeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function previewRepositoryHttpRuntimeOptions(config: RepositoryModelConfig | AuthoredRepositoryConfig, applicationId: string, proposed: unknown): OwnerHttpRuntimeOptionPreview;
+export const previewRepositoryHttpRuntimeOptions: (config: RepositoryModelConfig | AuthoredRepositoryConfig, applicationId: string, proposed: unknown) => OwnerHttpRuntimeOptionPreview;
 
 // Warning: (ae-missing-release-tag) "projectOwnerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 // Warning: (ae-missing-release-tag) "projectOwnerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function projectOwnerArchitecture(profile: "react-client", architecture: AuthoredClientArchitecture): {
-    readonly architecture: ExplicitArchitecture; readonly transport?: RepositoryApplication["transport"];
+    readonly architecture: ExplicitArchitecture;
+    readonly transport?: RepositoryApplication["transport"];
 };
 
 // @public (undocumented)
-export function projectOwnerArchitecture(profile: "node-server", architecture: AuthoredServerArchitecture): { readonly architecture: ServerArchitectureConfig };
+export function projectOwnerArchitecture(profile: "node-server", architecture: AuthoredServerArchitecture): {
+    readonly architecture: ServerArchitectureConfig;
+};
 
+// Warning: (ae-forgotten-export) The symbol "OwnerInventory" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "proposeTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function proposeTestingSystem(model: RepositoryModel, options?: {
+// @public
+export function proposeTestingSystem(model: OwnerInventory, input?: {
     readonly sourceRootsByOwner?: Readonly<Record<string, readonly string[]>>;
     readonly suites?: readonly TestingSuiteDeclaration[];
     readonly gates?: readonly TestingSystemGate[];
@@ -3536,18 +5692,18 @@ export function proposeTestingSystem(model: RepositoryModel, options?: {
     readonly deviations?: readonly TestingDeviation[];
 }): TestingSystemDeclaration;
 
-// Warning: (ae-missing-release-tag) "readAnalysisReviewReport" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicReadAnalysisReviewReport" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function readAnalysisReviewReport(
-report: unknown,
-expected?: { readonly expectedConfigFingerprint?: string; readonly expectedInputRevision?: string },
-): AnalysisReviewProjection;
+export const readAnalysisReviewReport: (report: unknown, expected?: {
+    readonly expectedConfigFingerprint?: string;
+    readonly expectedInputRevision?: string;
+}) => AnalysisReviewProjection;
 
 // Warning: (ae-missing-release-tag) "readRepositoryConfiguration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function readRepositoryConfiguration(input: unknown): RepositoryModelConfig;
+// @public
+export function readRepositoryConfiguration(config: unknown): RepositoryModelConfig;
 
 // Warning: (ae-missing-release-tag) "readRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3557,7 +5713,7 @@ export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
 // Warning: (ae-missing-release-tag) "reconcileArchitectureDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function reconcileArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionCandidate;
+export const reconcileArchitectureDecision: (input: DecisionPreviewInput) => ArchitectureDecisionCandidate;
 
 // Warning: (ae-missing-release-tag) "ReferenceArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3567,7 +5723,7 @@ export type ReferenceArchitecture = DecisionReferenceArchitecture;
 // Warning: (ae-missing-release-tag) "ReferenceArchitectureOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface ReferenceArchitectureOptions<TArchitecture extends ArchitectureInput | NormalizedArchitecture> {
+export interface ReferenceArchitectureOptions<TArchitecture extends ArchitectureInput | ExplicitArchitecture | NormalizedArchitecture> {
     // (undocumented)
     readonly architecture?: TArchitecture;
     // (undocumented)
@@ -3590,14 +5746,18 @@ export interface ReferenceArchitecturePaths {
     readonly tests?: string | null;
 }
 
-// Warning: (ae-missing-release-tag) "renderPackageBlueprint" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicRenderPackageBlueprint" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">): {
+export const renderPackageBlueprint: (input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">) => {
     readonly capabilities: readonly PackageCapability[];
     readonly contract: PackageContract;
     readonly policy: RepositoryPackage["policy"];
-    readonly files: readonly { readonly path: string; readonly contents: string; readonly contentKind: ArchitectureContentKind }[];
+    readonly files: readonly {
+        readonly path: string;
+        readonly contents: string;
+        readonly contentKind: ArchitectureContentKind;
+    }[];
 };
 
 // Warning: (ae-missing-release-tag) "RepositoryApplication" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3607,7 +5767,10 @@ export interface RepositoryApplication {
     // (undocumented)
     readonly architecture: ExplicitArchitecture | ServerArchitectureConfig | null;
     // (undocumented)
-    readonly profile: { readonly id: "react-client" | "node-server"; readonly version: 1 };
+    readonly profile: {
+        readonly id: "react-client" | "node-server";
+        readonly version: 1;
+    };
     // (undocumented)
     readonly rules: Readonly<Record<string, unknown>>;
     // (undocumented)
@@ -3615,7 +5778,10 @@ export interface RepositoryApplication {
     // (undocumented)
     readonly testing: Required<ClientTestingOptions> | ServerTestingConfig | null;
     // (undocumented)
-    readonly transport?: { readonly api: string; readonly mode: "proxy" | "cors" };
+    readonly transport?: {
+        readonly api: string;
+        readonly mode: "proxy" | "cors";
+    };
     // (undocumented)
     readonly units: readonly string[];
     // (undocumented)
@@ -3627,9 +5793,12 @@ export interface RepositoryApplication {
 // @public (undocumented)
 export interface RepositoryBusinessUnit {
     // (undocumented)
-    readonly id: string; // (undocumented)
-    readonly kind: "feature" | "module"; // (undocumented)
-    readonly owner: RepositoryOwner; // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "feature" | "module";
+    // (undocumented)
+    readonly owner: RepositoryOwner;
+    // (undocumented)
     readonly path: string;
 }
 
@@ -3648,9 +5817,12 @@ export const repositoryConfigurationCatalog: Readonly<Record<string, unknown>>;
 // @public (undocumented)
 export interface RepositoryDesign {
     // (undocumented)
-    readonly apiVersion: "monoatlas.repository-design/v2"; // (undocumented)
-    readonly catalogVersion: 1; // (undocumented)
-    readonly config: AuthoredRepositoryConfig; // (undocumented)
+    readonly apiVersion: "monoatlas.repository-design/v2";
+    // (undocumented)
+    readonly catalogVersion: 1;
+    // (undocumented)
+    readonly config: AuthoredRepositoryConfig;
+    // (undocumented)
     readonly fingerprint: string;
 }
 
@@ -3659,7 +5831,13 @@ export interface RepositoryDesign {
 // @public (undocumented)
 export interface RepositoryDesignComparison {
     // (undocumented)
-    readonly affectedOwners: readonly { readonly kind: string; readonly id: string; readonly owner?: RepositoryOwner; readonly before: RepositoryOwner | null; readonly after: RepositoryOwner | null }[];
+    readonly affectedOwners: readonly {
+        readonly kind: string;
+        readonly id: string;
+        readonly owner?: RepositoryOwner;
+        readonly before: RepositoryOwner | null;
+        readonly after: RepositoryOwner | null;
+    }[];
     // (undocumented)
     readonly afterFingerprint: string;
     // (undocumented)
@@ -3669,17 +5847,46 @@ export interface RepositoryDesignComparison {
     // (undocumented)
     readonly changes: readonly Readonly<Record<string, unknown>>[];
     // (undocumented)
-    readonly consumers: { readonly before: { readonly status: ReviewEvidenceStatus; readonly edges: readonly Readonly<Record<string, unknown>>[] }; readonly after: { readonly status: ReviewEvidenceStatus; readonly edges: readonly Readonly<Record<string, unknown>>[] } };
+    readonly consumers: {
+        readonly before: {
+            readonly status: ReviewEvidenceStatus;
+            readonly edges: readonly Readonly<Record<string, unknown>>[];
+        };
+        readonly after: {
+            readonly status: ReviewEvidenceStatus;
+            readonly edges: readonly Readonly<Record<string, unknown>>[];
+        };
+    };
     // (undocumented)
-    readonly execution: { readonly status: "not-run" };
+    readonly execution: {
+        readonly status: "not-run";
+    };
     // (undocumented)
-    readonly manualTasks: readonly { readonly owner: { readonly kind: string; readonly id?: string; readonly owner?: RepositoryOwner }; readonly status: "planned"; readonly reason: string }[];
+    readonly manualTasks: readonly {
+        readonly owner: {
+            readonly kind: string;
+            readonly id?: string;
+            readonly owner?: RepositoryOwner;
+        };
+        readonly status: "planned";
+        readonly reason: string;
+    }[];
     // (undocumented)
     readonly status: "changed" | "unchanged";
     // (undocumented)
     readonly systemImpact: {
-        readonly before: { readonly side: "before"; readonly status: "declared" | "not-applicable"; readonly operations: readonly Readonly<Record<string, unknown>>[]; readonly consumers: readonly Readonly<Record<string, unknown>>[] };
-        readonly after: { readonly side: "after"; readonly status: "declared" | "not-applicable"; readonly operations: readonly Readonly<Record<string, unknown>>[]; readonly consumers: readonly Readonly<Record<string, unknown>>[] };
+        readonly before: {
+            readonly side: "before";
+            readonly status: "declared" | "not-applicable";
+            readonly operations: readonly Readonly<Record<string, unknown>>[];
+            readonly consumers: readonly Readonly<Record<string, unknown>>[];
+        };
+        readonly after: {
+            readonly side: "after";
+            readonly status: "declared" | "not-applicable";
+            readonly operations: readonly Readonly<Record<string, unknown>>[];
+            readonly consumers: readonly Readonly<Record<string, unknown>>[];
+        };
     };
 }
 
@@ -3688,26 +5895,59 @@ export interface RepositoryDesignComparison {
 // @public (undocumented)
 export interface RepositoryDesignGraphs {
     // (undocumented)
-    readonly allowedDependencies: { readonly status: "declared" | "unknown"; readonly declarations: AnalysisReviewGraphs["allowedDependencies"]["declarations"] };
+    readonly allowedDependencies: {
+        readonly status: "declared" | "unknown";
+        readonly declarations: AnalysisReviewGraphs["allowedDependencies"]["declarations"];
+    };
     // (undocumented)
     readonly api: {
         readonly status: "declared" | "not-applicable";
         readonly nodes: readonly Readonly<Record<string, unknown>>[];
-        readonly edges: readonly { readonly kind: "operation-contract" | "consumer-contract"; readonly source: string; readonly target: string; readonly provenance: string }[];
+        readonly edges: readonly {
+            readonly kind: "operation-contract" | "consumer-contract";
+            readonly source: string;
+            readonly target: string;
+            readonly provenance: string;
+        }[];
         readonly provenance: "config.system" | null;
     };
     // (undocumented)
     readonly apiVersion: "monoatlas.repository-design-graphs/v1";
     // (undocumented)
-    readonly execution: { readonly status: "not-run" };
+    readonly execution: {
+        readonly status: "not-run";
+    };
     // (undocumented)
-    readonly imports: { readonly status: "not-run"; readonly edges: readonly []; readonly unknown: readonly []; readonly provenance: null };
+    readonly imports: {
+        readonly status: "not-run";
+        readonly edges: readonly [];
+        readonly unknown: readonly [];
+        readonly provenance: null;
+    };
     // (undocumented)
     readonly ports: {
         readonly status: "not-run";
-        readonly unitGraphs: readonly { readonly owner: RepositoryOwner; readonly applicationId: string; readonly unitId: string; readonly graph: PortAdapterGraph; readonly provenance: string }[];
-        readonly packageGraphs: readonly { readonly owner: RepositoryOwner; readonly packageId: string; readonly feature?: string; readonly graph: PortAdapterGraph; readonly provenance: string }[];
-        readonly serverDeclarations: readonly { readonly owner: RepositoryOwner; readonly applicationId: string; readonly unitId: string; readonly enabled: boolean; readonly provenance: string }[];
+        readonly unitGraphs: readonly {
+            readonly owner: RepositoryOwner;
+            readonly applicationId: string;
+            readonly unitId: string;
+            readonly graph: PortAdapterGraph;
+            readonly provenance: string;
+        }[];
+        readonly packageGraphs: readonly {
+            readonly owner: RepositoryOwner;
+            readonly packageId: string;
+            readonly feature?: string;
+            readonly graph: PortAdapterGraph;
+            readonly provenance: string;
+        }[];
+        readonly serverDeclarations: readonly {
+            readonly owner: RepositoryOwner;
+            readonly applicationId: string;
+            readonly unitId: string;
+            readonly enabled: boolean;
+            readonly provenance: string;
+        }[];
     };
 }
 
@@ -3732,6 +5972,8 @@ export interface RepositoryLocation {
     // (undocumented)
     readonly status: "declared" | "contract-only" | "repository" | "unmanaged";
     // (undocumented)
+    readonly technicalId?: string;
+    // (undocumented)
     readonly unitId: string | null;
     // (undocumented)
     readonly workspaceId?: string;
@@ -3742,7 +5984,9 @@ export interface RepositoryLocation {
 // @public (undocumented)
 export interface RepositoryModel {
     // (undocumented)
-    readonly analysis: { readonly status: "not-run" };
+    readonly analysis: {
+        readonly status: "not-run";
+    };
     // (undocumented)
     readonly apiVersion: "monoatlas.repository-model/v1";
     // (undocumented)
@@ -3754,25 +5998,43 @@ export interface RepositoryModel {
     // (undocumented)
     readonly fingerprint: string;
     // (undocumented)
-    readonly packages: readonly (RepositoryPackage & { readonly id: string; readonly root: string; readonly owner: RepositoryOwner })[];
+    readonly packages: readonly (RepositoryPackage & {
+        readonly observedRoles?: Readonly<Record<string, string>>;
+        readonly id: string;
+        readonly root: string;
+        readonly owner: RepositoryOwner;
+    })[];
     // (undocumented)
     readonly system?: RepositorySystemConfig;
     // (undocumented)
-    readonly technical: readonly { readonly id: string; readonly workspaceId: string; readonly root: string; readonly language: string; readonly reason: string; readonly owner: RepositoryOwner }[];
+    readonly technical: readonly {
+        readonly id: string;
+        readonly workspaceId: string;
+        readonly root: string;
+        readonly language: string;
+        readonly reason: string;
+        readonly owner: RepositoryOwner;
+    }[];
     // (undocumented)
     readonly testingSystem?: RepositoryModelConfig["testingSystem"];
     // (undocumented)
     readonly tooling: RepositoryModelConfig["tooling"];
     // (undocumented)
-    readonly unmanaged: readonly { readonly id: string; readonly workspaceId: string; readonly root: string; readonly reason: string }[];
+    readonly unmanaged: readonly {
+        readonly id: string;
+        readonly workspaceId: string;
+        readonly root: string;
+        readonly reason: string;
+    }[];
     // (undocumented)
     readonly workspaces: RepositoryModelConfig["workspaces"];
 }
 
+// Warning: (ae-forgotten-export) The symbol "RepositoryCatalog" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "repositoryModelCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
+export const repositoryModelCatalog: RepositoryCatalog;
 
 // Warning: (ae-missing-release-tag) "RepositoryModelConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3789,13 +6051,20 @@ export interface RepositoryModelConfig {
     // (undocumented)
     readonly system?: RepositorySystemConfig;
     // (undocumented)
-    readonly technical?: Readonly<Record<string, { readonly workspaceId: string; readonly language: string; readonly reason: string }>>;
+    readonly technical?: Readonly<Record<string, {
+        readonly workspaceId: string;
+        readonly language: string;
+        readonly reason: string;
+    }>>;
     // (undocumented)
     readonly testingSystem?: TestingSystemDeclaration;
     // Warning: (ae-forgotten-export) The symbol "RepositoryToolingConfig" needs to be exported by the entry point architecture.d.ts
     readonly tooling: RepositoryToolingConfig;
     // (undocumented)
-    readonly unmanaged: Readonly<Record<string, { readonly workspaceId: string; readonly reason: string }>>;
+    readonly unmanaged: Readonly<Record<string, {
+        readonly workspaceId: string;
+        readonly reason: string;
+    }>>;
     // (undocumented)
     readonly workspaces: Readonly<Record<string, RepositoryWorkspace>>;
 }
@@ -3810,7 +6079,9 @@ export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 // @public (undocumented)
 export interface RepositoryModelInspection extends RepositoryLocation {
     // (undocumented)
-    readonly analysis: { readonly status: "not-run" };
+    readonly analysis: {
+        readonly status: "not-run";
+    };
     // (undocumented)
     readonly apiVersion: "monoatlas.repository-path-inspection/v1";
     // (undocumented)
@@ -3826,20 +6097,34 @@ export interface RepositoryModelInspection extends RepositoryLocation {
     // (undocumented)
     readonly module: string | null;
     // (undocumented)
-    readonly node: ArchitectureReferenceNode | ServerInspectionNode | null;
+    readonly node: ArchitectureReferenceNode | ServerInspectionNode | Omit<ArchitectureReferenceNode, "contentKind" | "coverage" | "required"> | null;
     // (undocumented)
     readonly options: ArchitectureOptions | ServerArchitectureOptions | PackageArchitectureOptions | null;
     // (undocumented)
     readonly ownerChoices: OwnerArchitectureChoiceProjection | null;
     // (undocumented)
-    readonly package?: { readonly status: "declared" | "undeclared"; readonly enabled: boolean;
-        readonly portsAndAdapters: boolean; readonly portsAndAdaptersLayout: "flat" | "directional" | null;
-        readonly capabilities: readonly PackageCapability[]; readonly contract: PackageContract | null;
-        readonly layout: RepositoryPackage["policy"]["layout"]; readonly roles: Readonly<Record<string, string>>;
+    readonly package?: {
+        readonly status: "declared" | "undeclared";
+        readonly enabled: boolean;
+        readonly portsAndAdapters: boolean;
+        readonly portsAndAdaptersLayout: "flat" | "directional" | null;
+        readonly capabilities: readonly PackageCapability[];
+        readonly contract: PackageContract | null;
+        readonly layout: RepositoryPackage["policy"]["layout"];
+        readonly roles: Readonly<Record<string, string>>;
         readonly roleActivation: "unobserved" | "observed";
-        readonly roleResolution: { readonly status: "disabled" | "resolved" | "unknown"; readonly layout: RepositoryPackage["policy"]["layout"];
-            readonly roles: Readonly<Record<string, string>>; readonly observedRoles: readonly string[]; readonly reason: string };
-        readonly analysis: { readonly status: "not-run" }; readonly coverage: null };
+        readonly roleResolution: {
+            readonly status: "disabled" | "resolved" | "unknown";
+            readonly layout: RepositoryPackage["policy"]["layout"];
+            readonly roles: Readonly<Record<string, string>>;
+            readonly observedRoles: readonly string[];
+            readonly reason: string;
+        };
+        readonly analysis: {
+            readonly status: "not-run";
+        };
+        readonly coverage: null;
+    };
     // (undocumented)
     readonly policy?: ArchitecturePolicyInspection | null;
     // (undocumented)
@@ -3855,12 +6140,18 @@ export interface RepositoryModelInspection extends RepositoryLocation {
 // Warning: (ae-missing-release-tag) "RepositoryModelIssue" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface RepositoryModelIssue { // (undocumented)
-    readonly code: string; // (undocumented)
-    readonly field: string; // (undocumented)
-    readonly hint?: string; // (undocumented)
-    readonly message: string; // (undocumented)
-    readonly relatedFields?: readonly string[] }
+export interface RepositoryModelIssue {
+    // (undocumented)
+    readonly code: string;
+    // (undocumented)
+    readonly field: string;
+    // (undocumented)
+    readonly hint?: string;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly relatedFields?: readonly string[];
+}
 
 // Warning: (ae-missing-release-tag) "RepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3875,20 +6166,40 @@ export interface RepositoryModelReference extends Omit<RepositoryModel, "applica
         readonly server?: RepositoryServerArchitectureReference;
     })[];
     // (undocumented)
-    readonly packages: readonly (RepositoryModel["packages"][number] & { readonly ownerChoices: OwnerArchitectureChoiceProjection; readonly ruleApplications: readonly RepositoryRuleApplication[] })[];
+    readonly packages: readonly (RepositoryModel["packages"][number] & {
+        readonly ownerChoices: OwnerArchitectureChoiceProjection;
+        readonly ruleApplications: readonly RepositoryRuleApplication[];
+    })[];
     // (undocumented)
-    readonly system?: RepositorySystemConfig & { readonly ruleApplications: readonly RepositoryRuleApplication[] };
+    readonly system?: RepositorySystemConfig & {
+        readonly ruleApplications: readonly RepositoryRuleApplication[];
+    };
 }
 
 // Warning: (ae-missing-release-tag) "RepositoryOwner" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type RepositoryOwner =
-| { readonly kind: "repository" }
-| { readonly kind: "application"; readonly applicationId: string; readonly workspaceId: string }
-| { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string; readonly workspaceId: string }
-| { readonly kind: "package"; readonly packageId: string; readonly workspaceId: string; readonly feature?: string }
-| { readonly kind: "technical"; readonly technicalId: string; readonly workspaceId: string };
+export type RepositoryOwner = {
+    readonly kind: "repository";
+} | {
+    readonly kind: "application";
+    readonly applicationId: string;
+    readonly workspaceId: string;
+} | {
+    readonly kind: "business-unit";
+    readonly applicationId: string;
+    readonly unitId: string;
+    readonly workspaceId: string;
+} | {
+    readonly kind: "package";
+    readonly packageId: string;
+    readonly workspaceId: string;
+    readonly feature?: string;
+} | {
+    readonly kind: "technical";
+    readonly technicalId: string;
+    readonly workspaceId: string;
+};
 
 // Warning: (ae-missing-release-tag) "RepositoryPackage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3902,17 +6213,25 @@ export interface RepositoryPackage {
     readonly name: string;
     // (undocumented)
     readonly policy: {
-        readonly enabled: boolean; readonly layout: "flat" | "layered" | "auto";
+        readonly enabled: boolean;
+        readonly layout: "flat" | "layered" | "feature-layered" | "auto";
         readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>>;
-        readonly sourceEntrypoints: readonly string[]; readonly allowedDependencies: readonly string[] | null;
-        readonly enforcePublicImports: boolean; readonly typeLocality: boolean;
-        readonly portsAndAdapters?: boolean; readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
+        readonly sourceEntrypoints: readonly string[];
+        readonly allowedDependencies: readonly string[] | null;
+        readonly enforcePublicImports: boolean;
+        readonly typeLocality: boolean;
+        readonly portsAndAdapters?: boolean;
+        readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
         readonly features?: Readonly<Record<string, {
-            readonly portsAndAdapters: boolean; readonly portsAndAdaptersLayout: "flat" | "directional" | null;
+            readonly publicEntries?: readonly string[];
+            readonly portsAndAdapters: boolean;
+            readonly portsAndAdaptersLayout: "flat" | "directional" | null;
         }>>;
     };
     // (undocumented)
-    readonly scaffolding?: { readonly examples: boolean };
+    readonly scaffolding?: {
+        readonly examples: boolean;
+    };
     // (undocumented)
     readonly workspaceId: string;
 }
@@ -3920,11 +6239,23 @@ export interface RepositoryPackage {
 // Warning: (ae-missing-release-tag) "RepositoryScope" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type RepositoryScope = { readonly kind: "repository" }
-| { readonly kind: "application"; readonly applicationId: string }
-| { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string }
-| { readonly kind: "package"; readonly packageId: string; readonly feature?: string }
-| { readonly kind: "technical"; readonly technicalId: string };
+export type RepositoryScope = {
+    readonly kind: "repository";
+} | {
+    readonly kind: "application";
+    readonly applicationId: string;
+} | {
+    readonly kind: "business-unit";
+    readonly applicationId: string;
+    readonly unitId: string;
+} | {
+    readonly kind: "package";
+    readonly packageId: string;
+    readonly feature?: string;
+} | {
+    readonly kind: "technical";
+    readonly technicalId: string;
+};
 
 // Warning: (ae-missing-release-tag) "RepositorySeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3933,18 +6264,33 @@ export interface RepositorySeedProject {
     // (undocumented)
     readonly apiVersion: "monoatlas.seed-project/v1";
     // (undocumented)
-    readonly architecture: { readonly profile: "repository-model" } | { readonly profile: "full-system" };
+    readonly architecture: {
+        readonly profile: "repository-model";
+    } | {
+        readonly profile: "full-system";
+    };
     // (undocumented)
     readonly config: AuthoredRepositoryConfig;
     // (undocumented)
     readonly design: RepositoryDesign;
     // (undocumented)
     readonly entries: readonly {
-        readonly kind: "file" | "directory"; readonly path: string; readonly content?: string;
-        readonly contentFingerprint?: string; readonly technical?: boolean;
-        readonly contentKind?: ArchitectureContentKind; readonly exampleSet?: string;
-        readonly repositoryOwners?: readonly { readonly kind: "application" | "server" | "package"; readonly id: string; readonly workspaceId: string }[];
-        readonly reason: { readonly code: string; readonly message: string };
+        readonly kind: "file" | "directory";
+        readonly path: string;
+        readonly content?: string;
+        readonly contentFingerprint?: string;
+        readonly technical?: boolean;
+        readonly contentKind?: ArchitectureContentKind;
+        readonly exampleSet?: string;
+        readonly repositoryOwners?: readonly {
+            readonly kind: "application" | "server" | "package";
+            readonly id: string;
+            readonly workspaceId: string;
+        }[];
+        readonly reason: {
+            readonly code: string;
+            readonly message: string;
+        };
     }[];
     // (undocumented)
     readonly fingerprint: string;
@@ -3955,13 +6301,24 @@ export interface RepositorySeedProject {
 // @public (undocumented)
 export interface RepositoryServerArchitectureReference {
     // (undocumented)
-    readonly activations: readonly { readonly ruleId: string; readonly paths: readonly string[]; readonly activation: string;
-        readonly repositoryOwner: RepositoryOwner; readonly repositoryScope: RepositoryScope }[]; // (undocumented)
-    readonly architecture: ServerArchitectureConfig; // (undocumented)
-    readonly effects: readonly ServerArchitectureEffect[]; // (undocumented)
-    readonly profile: "module-layered"; // (undocumented)
-    readonly requirements: readonly RepositoryRuleApplication[]; // (undocumented)
-    readonly roles: ServerArchitectureConfig["layers"]; // (undocumented)
+    readonly activations: readonly {
+        readonly ruleId: string;
+        readonly paths: readonly string[];
+        readonly activation: string;
+        readonly repositoryOwner: RepositoryOwner;
+        readonly repositoryScope: RepositoryScope;
+    }[];
+    // (undocumented)
+    readonly architecture: ServerArchitectureConfig;
+    // (undocumented)
+    readonly effects: readonly ServerArchitectureEffect[];
+    // (undocumented)
+    readonly profile: "module-layered";
+    // (undocumented)
+    readonly requirements: readonly RepositoryRuleApplication[];
+    // (undocumented)
+    readonly roles: ServerArchitectureConfig["layers"];
+    // (undocumented)
     readonly version: 1;
 }
 
@@ -3970,24 +6327,62 @@ export interface RepositoryServerArchitectureReference {
 // @public (undocumented)
 export interface RepositorySystemConfig {
     // (undocumented)
-    readonly artifacts: Readonly<Record<string, { readonly owner: { readonly kind: "application" | "package"; readonly id: string };
-        readonly path: string; readonly sources: readonly string[]; readonly sourceFingerprint: string }>>;
+    readonly artifacts: Readonly<Record<string, {
+        readonly owner: {
+            readonly kind: "application" | "package";
+            readonly id: string;
+        };
+        readonly path: string;
+        readonly sources: readonly string[];
+        readonly sourceFingerprint: string;
+    }>>;
     // (undocumented)
-    readonly authentication: { readonly applications: Readonly<Record<string, { readonly active: boolean }>>;
-        readonly routes: Readonly<Record<string, { readonly access: "public" | "authenticated" | "role-based" }>> };
+    readonly authentication: {
+        readonly applications: Readonly<Record<string, {
+            readonly active: boolean;
+        }>>;
+        readonly routes: Readonly<Record<string, {
+            readonly access: "public" | "authenticated" | "role-based";
+        }>>;
+    };
     // (undocumented)
-    readonly consumers: Readonly<Record<string, { readonly owner: string; readonly contract: string; readonly publicEntry: string; readonly version: string }>>;
+    readonly consumers: Readonly<Record<string, {
+        readonly owner: string;
+        readonly contract: string;
+        readonly publicEntry: string;
+        readonly version: string;
+    }>>;
     // (undocumented)
-    readonly contracts: Readonly<Record<string, { readonly owner: string; readonly publicEntry: string; readonly version: string;
-        readonly schemas: Readonly<Record<string, { readonly export: string; readonly source: string }>> }>>;
+    readonly contracts: Readonly<Record<string, {
+        readonly owner: string;
+        readonly publicEntry: string;
+        readonly version: string;
+        readonly schemas: Readonly<Record<string, {
+            readonly export: string;
+            readonly source: string;
+        }>>;
+    }>>;
     // (undocumented)
-    readonly environment: { readonly keys: Readonly<Record<string, { readonly classification: "public" | "private" | "secret";
-            readonly browserExports: readonly string[]; readonly browserUses: readonly string[] }>> };
+    readonly environment: {
+        readonly keys: Readonly<Record<string, {
+            readonly classification: "public" | "private" | "secret";
+            readonly browserExports: readonly string[];
+            readonly browserUses: readonly string[];
+        }>>;
+    };
     // (undocumented)
-    readonly operations: Readonly<Record<string, { readonly owner: string; readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "HEAD";
-        readonly path: string; readonly source: string; readonly routeExport: string;
-        readonly contract: { readonly id: string; readonly responseStatuses: readonly number[];
-            readonly schemas: Partial<Readonly<Record<"body" | "response", string>>> } }>>;
+    readonly operations: Readonly<Record<string, {
+        readonly owner: string;
+        readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "HEAD";
+        readonly path: string;
+        readonly source: string;
+        readonly routeExport: string;
+        readonly contract: {
+            readonly id: string;
+            readonly responseStatuses: readonly number[];
+            readonly schemas: Partial<Readonly<Record<"body" | "response", string>>>;
+        };
+    }>>;
     // (undocumented)
     readonly version: 1;
 }
@@ -4004,45 +6399,43 @@ export interface RepositoryWorkspace {
     readonly toolingEntries?: readonly string[];
 }
 
-// Warning: (ae-missing-release-tag) "resolveApplicationPaths" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveApplicationPaths" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveApplicationPaths(value: Applications, paths?: Partial<ReferenceArchitecturePaths>, options?: { readonly allowResolved?: boolean }): ReferenceArchitecturePaths;
+export const resolveApplicationPaths: (value: Applications, paths?: Partial<ReferenceArchitecturePaths>, options?: {
+    readonly allowResolved?: boolean;
+}) => ReferenceArchitecturePaths;
 
 // Warning: (ae-missing-release-tag) "resolveArchitectureImportModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveArchitectureImportModel(options?: {
+export const resolveArchitectureImportModel: (options?: {
     readonly references?: readonly DecisionReferenceArchitecture[];
-    readonly nodes?: readonly ArchitectureReferenceNode[];
-}): ArchitectureImportModel;
+    readonly nodes?: readonly (Pick<ArchitectureReferenceNode, "path" | "kind"> & Partial<ArchitectureReferenceNode>)[];
+}) => ArchitectureImportModel;
 
-// Warning: (ae-missing-release-tag) "resolveArchitecturePath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveArchitecturePath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveArchitecturePath(
-reference: DecisionReferenceArchitecture,
-path: string,
-kind?: ArchitectureNodeKind | "unknown",
-): ArchitecturePathResolution;
+export const resolveArchitecturePath: (reference: DecisionReferenceArchitecture, path: string, kind?: ArchitectureNodeKind | "unknown") => ArchitecturePathResolution;
 
-// Warning: (ae-missing-release-tag) "resolveArchitecturePolicyModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveArchitecturePolicyModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveArchitecturePolicyModel(options?: {
+export const resolveArchitecturePolicyModel: (options?: {
     readonly references?: readonly DecisionReferenceArchitecture[];
     readonly nodes?: readonly Pick<ArchitectureReferenceNode, "path" | "kind">[];
-}): ArchitecturePolicyModel;
+}) => ArchitecturePolicyModel;
 
-// Warning: (ae-missing-release-tag) "resolveClientApplication" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveClientApplication" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveClientApplication(value: Applications): ResolvedClientApplication;
+export const resolveClientApplication: (value: Applications) => ResolvedClientApplication;
 
-// Warning: (ae-missing-release-tag) "resolveClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveClientTesting(paths: ReferenceArchitecturePaths, client?: ClientTestingOptions): ClientTestingPlan;
+export const resolveClientTesting: (paths: ReferenceArchitecturePaths, client?: ClientTestingOptions) => ClientTestingPlan;
 
 // Warning: (ae-missing-release-tag) "ResolvedClientApplication" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4051,7 +6444,11 @@ export interface ResolvedClientApplication extends ApplicationDeclaration {
     // (undocumented)
     readonly id: string;
     // (undocumented)
-    readonly paths: { readonly source: string; readonly features: string; readonly tests: string };
+    readonly paths: {
+        readonly source: string;
+        readonly features: string;
+        readonly tests: string;
+    };
 }
 
 // Warning: (ae-missing-release-tag) "ResolvedLibraryIntegration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4083,60 +6480,83 @@ export interface ResolvedPolicyEffect extends Omit<PolicyEffectInstance, "projec
 // @public (undocumented)
 export interface ResolvedRepositoryApplication extends Omit<RepositoryApplication, "units"> {
     // (undocumented)
-    readonly id: string; // (undocumented)
-    readonly owner: RepositoryOwner; // (undocumented)
-    readonly paths: Readonly<Record<"source" | "units" | "tests", string> & Partial<Record<"shared" | "bootstrap" | "assembly" | "plugins", string>>>; // (undocumented)
-    readonly roles: Readonly<Record<string, string>>; // (undocumented)
-    readonly root: string; // (undocumented)
-    readonly support: "architecture" | "contract-only"; // (undocumented)
-    readonly unitKind: "feature" | "module"; // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly owner: RepositoryOwner;
+    // (undocumented)
+    readonly paths: Readonly<Record<"source" | "units" | "tests", string> & Partial<Record<"shared" | "bootstrap" | "assembly" | "plugins", string>>>;
+    // (undocumented)
+    readonly roles: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly root: string;
+    // (undocumented)
+    readonly support: "architecture" | "contract-only";
+    // (undocumented)
+    readonly unitKind: "feature" | "module";
+    // (undocumented)
     readonly units: readonly RepositoryBusinessUnit[];
 }
 
-// Warning: (ae-missing-release-tag) "resolveLibraryIntegrations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveLibraryIntegrations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveLibraryIntegrations(reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog }): ResolvedLibraryIntegration[];
+export const resolveLibraryIntegrations: (reference: DecisionReferenceArchitecture, options?: {
+    readonly catalog?: LibraryIntegrationCatalog;
+}) => ResolvedLibraryIntegration[];
 
-// Warning: (ae-missing-release-tag) "resolvePackageTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolvePackageTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolvePackageTesting(paths: ReferenceArchitecturePaths, entry: PackageTestingOptions): Omit<ClientTestingPlan, "environment" | "setupFile" | "e2eRoot"> & {
+export const resolvePackageTesting: (paths: ReferenceArchitecturePaths, entry: PackageTestingOptions) => Omit<ClientTestingPlan, "environment" | "setupFile" | "e2eRoot"> & {
     readonly environment: "node" | "jsdom";
     readonly setupFile: string | null;
-    readonly e2eRoot: null;
+    readonly e2eRoot: string;
 };
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function resolveRepositoryModel(config: unknown): RepositoryModel;
+// @public
+export function resolveRepositoryModel(declaration: unknown): RepositoryModel;
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryOwner" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
 
-// Warning: (ae-missing-release-tag) "resolveRuleApplications" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveRuleApplications" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function resolveRuleApplications(input?: {
+export const resolveRuleApplications: (input?: {
     readonly references?: readonly DecisionReferenceArchitecture[];
-    readonly packageRoles?: readonly { readonly owner: string; readonly packagePath: string; readonly path: string; readonly excludedPaths?: readonly string[]; readonly role: string; readonly layout: "layered" | "auto" }[];
+    readonly packageRoles?: readonly {
+        readonly owner: string;
+        readonly packagePath: string;
+        readonly path: string;
+        readonly excludedPaths?: readonly string[];
+        readonly role: string;
+        readonly layout: "layered" | "feature-layered" | "auto";
+    }[];
     readonly rules?: Readonly<Record<string, unknown>>;
     readonly registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-}): RuleApplicationModel;
+}) => RuleApplicationModel;
 
 // Warning: (ae-missing-release-tag) "resolveTestingFileOwner" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function resolveTestingFileOwner(system: TestingSystemModel, path: string, options?: {
-    readonly suiteId?: string | null; readonly preferredOwner?: TestingOwnerReference | null;
-}): { readonly status: "resolved" | "ambiguous" | "unmanaged" | "unknown"; readonly owner: TestingOwnerReference | null; readonly candidates: readonly TestingOwnerReference[]; readonly source?: "suite" | "explicit" | "path"; readonly reason?: string };
+// @public
+export function resolveTestingFileOwner(system: TestingSystemModel, path: string, input?: {
+    readonly suiteId?: string | null;
+    readonly preferredOwner?: TestingOwnerReference | null;
+}): {
+    readonly status: "resolved" | "ambiguous" | "unmanaged" | "unknown";
+    readonly owner: TestingOwnerReference | null;
+    readonly candidates: readonly TestingOwnerReference[];
+    readonly source?: "suite" | "explicit" | "path";
+    readonly reason?: string;
+};
 
 // Warning: (ae-missing-release-tag) "resolveTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function resolveTestingSystem(model: RepositoryModel, declaration: TestingSystemDeclaration): TestingSystemModel;
 
 // Warning: (ae-missing-release-tag) "ReviewEvidenceStatus" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4241,7 +6661,9 @@ export interface RuleArchitectureMetadata {
             readonly parameter: string;
             readonly decision?: PolicyEffectDecisionMetadata;
             readonly contracts?: readonly {
-                readonly module: string; readonly scope: ArchitectureScope; readonly extension: string | null;
+                readonly module: string;
+                readonly scope: ArchitectureScope;
+                readonly extension: string | null;
                 readonly decisions: Readonly<Record<string, PolicyEffectDecisionMetadata>>;
             }[];
         })[];
@@ -4292,7 +6714,9 @@ export interface SeedDesignOptions {
     // (undocumented)
     readonly featureNames?: readonly string[];
     // (undocumented)
-    readonly paths?: { readonly packages?: string | null };
+    readonly paths?: {
+        readonly packages?: string | null;
+    };
     // (undocumented)
     readonly runtime?: SeedRuntime;
     // (undocumented)
@@ -4340,7 +6764,7 @@ export interface SeedProject {
     // (undocumented)
     readonly apiVersion: "monoatlas.seed-project/v1";
     // (undocumented)
-    readonly architecture: NormalizedDecisionArchitecture;
+    readonly architecture: SeedDesign["architecture"];
     // (undocumented)
     readonly design: SeedDesign;
     // (undocumented)
@@ -4353,10 +6777,22 @@ export interface SeedProject {
 
 // Warning: (ae-missing-release-tag) "SeedProjectEntry" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export interface SeedProjectEntry extends ArchitectureSeedEntry {
+// @public
+export interface SeedProjectEntry extends Partial<ArchitectureSeedEntry> {
     // (undocumented)
     readonly contentFingerprint?: string;
+    // (undocumented)
+    readonly kind: ArchitectureNodeKind;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly reason: ArchitectureSeedEntry["reason"];
+    // (undocumented)
+    readonly repositoryOwners?: readonly {
+        readonly kind: "application" | "server" | "package";
+        readonly id: string;
+        readonly workspaceId: string;
+    }[];
     // (undocumented)
     readonly technical: boolean;
 }
@@ -4371,21 +6807,32 @@ export type SeedRuntime = "react-vite";
 // @public (undocumented)
 export interface SeedRuntimeAdapter {
     // (undocumented)
-    readonly applicationEntrypoints: readonly string[]; // (undocumented)
-    readonly dependencies: Readonly<Record<string, string>>; // (undocumented)
-    readonly description: string; // (undocumented)
-    readonly devDependencies: Readonly<Record<string, string>>; // (undocumented)
-    readonly engines: Readonly<Record<string, string>>; // (undocumented)
-    readonly label: string; // (undocumented)
-    readonly requiredNodes: readonly string[]; // (undocumented)
-    readonly reservedPathSegments: readonly string[]; // (undocumented)
-    readonly reservedRoots: readonly string[]; // (undocumented)
-    readonly review: readonly string[]; // (undocumented)
-    readonly roles: Readonly<Record<string, string>>; // (undocumented)
+    readonly applicationEntrypoints: readonly string[];
+    // (undocumented)
+    readonly dependencies: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly devDependencies: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly engines: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly requiredNodes: readonly string[];
+    // (undocumented)
+    readonly reservedPathSegments: readonly string[];
+    // (undocumented)
+    readonly reservedRoots: readonly string[];
+    // (undocumented)
+    readonly review: readonly string[];
+    // (undocumented)
+    readonly roles: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly version: number;
 }
 
-// Warning: (ae-missing-release-tag) "seedRuntimeCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicSeedRuntimeCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const seedRuntimeCatalog: Readonly<Record<SeedRuntime, SeedRuntimeAdapter>>;
@@ -4395,9 +6842,15 @@ export const seedRuntimeCatalog: Readonly<Record<SeedRuntime, SeedRuntimeAdapter
 // @public (undocumented)
 export interface SeedSelection {
     // (undocumented)
-    readonly examples: readonly { readonly id: string; readonly owner: string }[];
+    readonly examples: readonly {
+        readonly id: string;
+        readonly owner: string;
+    }[];
     // (undocumented)
-    readonly excluded: readonly { readonly nodeId: string; readonly owner: string }[];
+    readonly excluded: readonly {
+        readonly nodeId: string;
+        readonly owner: string;
+    }[];
     readonly starters?: boolean;
 }
 
@@ -4416,16 +6869,32 @@ export interface SemanticIdentity {
 // @public (undocumented)
 export interface ServerArchitectureConfig {
     // (undocumented)
-    readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>; // (undocumented)
-    readonly entries: Readonly<Record<"public", string>>; // (undocumented)
-    readonly fastify?: FastifyArchitectureConfig; // (undocumented)
-    readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>; // (undocumented)
-    readonly logging?: { readonly requests: boolean; readonly redact: readonly string[]; readonly bootstrap?: string }; // (undocumented)
-    readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean;
-        readonly portsAndAdaptersLayout?: "flat" | "directional"; readonly storage?: "memory" | "postgres" }>>; // (undocumented)
-    readonly profile: "module-layered"; // (undocumented)
-    readonly schedule?: ServerScheduleConfig; // (undocumented)
-    readonly version: 1; // (undocumented)
+    readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>;
+    // (undocumented)
+    readonly entries: Readonly<Record<"public", string>>;
+    // (undocumented)
+    readonly fastify?: FastifyArchitectureConfig;
+    // (undocumented)
+    readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
+    // (undocumented)
+    readonly logging?: {
+        readonly requests: boolean;
+        readonly redact: readonly string[];
+        readonly bootstrap?: string;
+    };
+    // (undocumented)
+    readonly modules: Readonly<Record<string, {
+        readonly portsAndAdapters: boolean;
+        readonly portsAndAdaptersLayout?: "flat" | "directional";
+        readonly storage?: "memory" | "postgres";
+    }>>;
+    // (undocumented)
+    readonly profile: "module-layered";
+    // (undocumented)
+    readonly schedule?: ServerScheduleConfig;
+    // (undocumented)
+    readonly version: 1;
+    // (undocumented)
     readonly workers?: ServerWorkersConfig;
 }
 
@@ -4434,19 +6903,36 @@ export interface ServerArchitectureConfig {
 // @public (undocumented)
 export interface ServerArchitectureEffect {
     // (undocumented)
-    readonly activation: string; // (undocumented)
-    readonly affects: readonly string[]; // (undocumented)
-    readonly checks: readonly { readonly rule: string }[]; // (undocumented)
-    readonly definitionId: string; // (undocumented)
-    readonly execution: { readonly status: "not-run" }; // (undocumented)
-    readonly id: string; // (undocumented)
-    readonly module: string; // (undocumented)
-    readonly origins: readonly Readonly<Record<string, unknown>>[]; // (undocumented)
-    readonly owner: RepositoryOwner; // (undocumented)
-    readonly parameters: Readonly<Record<string, unknown>>; // (undocumented)
-    readonly paths: readonly string[]; // (undocumented)
-    readonly ruleApplicationId: string; // (undocumented)
-    readonly ruleId: string; // (undocumented)
+    readonly activation: string;
+    // (undocumented)
+    readonly affects: readonly string[];
+    // (undocumented)
+    readonly checks: readonly {
+        readonly rule: string;
+    }[];
+    // (undocumented)
+    readonly definitionId: string;
+    // (undocumented)
+    readonly execution: {
+        readonly status: "not-run";
+    };
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly module: string;
+    // (undocumented)
+    readonly origins: readonly Readonly<Record<string, unknown>>[];
+    // (undocumented)
+    readonly owner: RepositoryOwner;
+    // (undocumented)
+    readonly parameters: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly paths: readonly string[];
+    // (undocumented)
+    readonly ruleApplicationId: string;
+    // (undocumented)
+    readonly ruleId: string;
+    // (undocumented)
     readonly scope: RepositoryScope;
 }
 
@@ -4457,14 +6943,34 @@ export interface ServerArchitectureOptions {
     // (undocumented)
     readonly apiVersion: "monoatlas.server-architecture-options/v1";
     // (undocumented)
-    readonly context: { readonly path: string; readonly role: string | null; readonly module: string | null };
+    readonly context: {
+        readonly path: string;
+        readonly role: string | null;
+        readonly module: string | null;
+    };
     // (undocumented)
     readonly controls: readonly RepositoryRuleApplication[];
     // (undocumented)
-    readonly decisions: readonly { readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
-        readonly module: string; readonly scope: "business-unit" | "application"; readonly current: { readonly value: boolean | "flat" | "directional" | null; readonly source: "architecture" };
-        readonly affects: readonly string[]; readonly options: readonly { readonly value: boolean | "flat" | "directional"; readonly available: boolean;
-            readonly reasons: readonly { readonly code: string; readonly message: string }[] }[] }[];
+    readonly decisions: readonly {
+        readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers";
+        readonly label: string;
+        readonly description: string;
+        readonly module: string;
+        readonly scope: "business-unit" | "application";
+        readonly current: {
+            readonly value: boolean | "flat" | "directional" | null;
+            readonly source: "architecture";
+        };
+        readonly affects: readonly string[];
+        readonly options: readonly {
+            readonly value: boolean | "flat" | "directional";
+            readonly available: boolean;
+            readonly reasons: readonly {
+                readonly code: string;
+                readonly message: string;
+            }[];
+        }[];
+    }[];
     // (undocumented)
     readonly options: {
         readonly scope: RepositoryScope;
@@ -4473,10 +6979,19 @@ export interface ServerArchitectureOptions {
             readonly current: Readonly<Record<OwnerHttpRuntimeOptionId, unknown>> | null;
             readonly source: "application-declaration" | "http-inactive";
         };
-        readonly choices: readonly { readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
-            readonly current: boolean | "flat" | "directional" | null; readonly source: "architecture";
-            readonly options: readonly { readonly value: boolean | "flat" | "directional"; readonly source: "architecture"; readonly description: string;
-                readonly ruleApplications: readonly Pick<RepositoryRuleApplication, "id" | "ruleId" | "controls" | "applicability">[] }[] }[];
+        readonly choices: readonly {
+            readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers";
+            readonly label: string;
+            readonly description: string;
+            readonly current: boolean | "flat" | "directional" | null;
+            readonly source: "architecture";
+            readonly options: readonly {
+                readonly value: boolean | "flat" | "directional";
+                readonly source: "architecture";
+                readonly description: string;
+                readonly ruleApplications: readonly Pick<RepositoryRuleApplication, "id" | "ruleId" | "controls" | "applicability">[];
+            }[];
+        }[];
     };
 }
 
@@ -4485,48 +7000,72 @@ export interface ServerArchitectureOptions {
 // @public (undocumented)
 export interface ServerInspectionNode {
     // (undocumented)
-    readonly id: string; // (undocumented)
-    readonly kind: "directory" | "file"; // (undocumented)
-    readonly module: string | null; // (undocumented)
-    readonly owner: string; // (undocumented)
-    readonly path: string; // (undocumented)
-    readonly role: string | null; // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "directory" | "file";
+    // (undocumented)
+    readonly module: string | null;
+    // (undocumented)
+    readonly owner: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly role: string | null;
+    // (undocumented)
     readonly rules: readonly string[];
 }
 
 // Warning: (ae-missing-release-tag) "ServerJobSchedule" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ServerJobSchedule = { readonly everyMs: number } | { readonly time: string; readonly timeZone: string };
+export type ServerJobSchedule = {
+    readonly everyMs: number;
+} | {
+    readonly time: string;
+    readonly timeZone: string;
+};
 
 // Warning: (ae-missing-release-tag) "serverModuleBoundaryPaths" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): {
-    ports: string; adapters: string;
-    portsIn: string | null; portsOut: string | null; adaptersIn: string | null; adaptersOut: string | null;
+    ports: string;
+    adapters: string;
+    portsIn: string | null;
+    portsOut: string | null;
+    adaptersIn: string | null;
+    adaptersOut: string | null;
 };
 
 // Warning: (ae-missing-release-tag) "ServerRuntimeBootstrap" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface ServerRuntimeBootstrap { // (undocumented)
-    readonly export: string | null // (undocumented)
-    readonly file: string; }
+export interface ServerRuntimeBootstrap {
+    // (undocumented)
+    readonly export: string | null;
+    // (undocumented)
+    readonly file: string;
+}
 
 // Warning: (ae-missing-release-tag) "ServerRuntimeEntry" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface ServerRuntimeEntry { // (undocumented)
-    readonly export: string // (undocumented)
-    readonly file: string; }
+export interface ServerRuntimeEntry {
+    // (undocumented)
+    readonly export: string;
+    // (undocumented)
+    readonly file: string;
+}
 
 // Warning: (ae-missing-release-tag) "ServerRuntimeHandler" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface ServerRuntimeHandler { // (undocumented)
-    readonly export: string // (undocumented)
-    readonly module: string; }
+export interface ServerRuntimeHandler {
+    // (undocumented)
+    readonly export: string;
+    // (undocumented)
+    readonly module: string;
+}
 
 // Warning: (ae-missing-release-tag) "ServerScheduleConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4537,7 +7076,11 @@ export interface ServerScheduleConfig {
     // (undocumented)
     readonly entry: ServerRuntimeEntry;
     // (undocumented)
-    readonly jobs: readonly { readonly id: string; readonly handler: ServerRuntimeHandler; readonly schedule: ServerJobSchedule }[];
+    readonly jobs: readonly {
+        readonly id: string;
+        readonly handler: ServerRuntimeHandler;
+        readonly schedule: ServerJobSchedule;
+    }[];
     // (undocumented)
     readonly version: 1;
 }
@@ -4597,8 +7140,10 @@ export interface ServerSeedOptions {
 // @public (undocumented)
 export interface ServerTestingConfig {
     // (undocumented)
-    readonly environment: "node"; // (undocumented)
-    readonly files: readonly string[]; // (undocumented)
+    readonly environment: "node";
+    // (undocumented)
+    readonly files: readonly string[];
+    // (undocumented)
     readonly runner: "node-test";
 }
 
@@ -4607,11 +7152,19 @@ export interface ServerTestingConfig {
 // @public (undocumented)
 export interface ServerWorkersConfig {
     // (undocumented)
-    readonly adapter: { readonly kind: "memory" } | ({ readonly kind: "custom" } & ServerRuntimeEntry);
+    readonly adapter: {
+        readonly kind: "memory";
+    } | ({
+        readonly kind: "custom";
+    } & ServerRuntimeEntry);
     // (undocumented)
     readonly bootstrap: ServerRuntimeBootstrap;
     // (undocumented)
-    readonly consumers: readonly { readonly id: string; readonly queue: string; readonly handler: ServerRuntimeHandler }[];
+    readonly consumers: readonly {
+        readonly id: string;
+        readonly queue: string;
+        readonly handler: ServerRuntimeHandler;
+    }[];
     // (undocumented)
     readonly entry: ServerRuntimeEntry;
     // (undocumented)
@@ -4625,13 +7178,9 @@ export interface ServerWorkersConfig {
 // Warning: (ae-missing-release-tag) "setArchitectureExtension" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function setArchitectureExtension<T extends ArchitectureSelections>(
-choices: T,
-id: string,
-enabled: boolean,
-): Omit<T, "decisions" | "extensions"> & Pick<ArchitectureSelections, "decisions" | "extensions">;
+export const setArchitectureExtension: <T extends ArchitectureSelections>(choices: T, id: string, enabled: boolean) => Omit<T, "decisions" | "extensions"> & Pick<ArchitectureSelections, "decisions" | "extensions">;
 
-// Warning: (ae-missing-release-tag) "systemIntegrationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicSystemIntegrationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const systemIntegrationCatalog: Readonly<Record<string, unknown>>;
@@ -4644,8 +7193,12 @@ export interface SystemSeedDesign {
     readonly apiVersion: "monoatlas.system-seed-design/v3";
     // (undocumented)
     readonly applications: {
-        readonly api: { readonly architecture: AuthoredServerArchitecture };
-        readonly client: { readonly architecture: AuthoredClientArchitecture };
+        readonly api: {
+            readonly architecture: AuthoredServerArchitecture;
+        };
+        readonly client: {
+            readonly architecture: AuthoredClientArchitecture;
+        };
     };
     // (undocumented)
     readonly exposeHeadRoutes: boolean;
@@ -4660,7 +7213,9 @@ export type SystemSeedModule = ServerArchitectureConfig["modules"][string];
 //
 // @public (undocumented)
 export type SystemSeedModules = Readonly<Record<string, SystemSeedModule> & {
-    readonly notes: SystemSeedModule & { readonly storage: "memory" | "postgres" };
+    readonly notes: SystemSeedModule & {
+        readonly storage: "memory" | "postgres";
+    };
 }>;
 
 // Warning: (ae-missing-release-tag) "SystemSeedOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4669,9 +7224,23 @@ export type SystemSeedModules = Readonly<Record<string, SystemSeedModule> & {
 export interface SystemSeedOptions {
     // (undocumented)
     readonly applications?: {
-        readonly api?: { readonly architecture?: { readonly fastify?: { readonly options?: FastifyRuntimeOptions };
-                readonly logging?: { readonly requests: boolean; readonly redact: readonly string[] } } };
-        readonly client?: { readonly transport?: { readonly api?: string; readonly mode?: "proxy" | "cors" } };
+        readonly api?: {
+            readonly architecture?: {
+                readonly fastify?: {
+                    readonly options?: FastifyRuntimeOptions;
+                };
+                readonly logging?: {
+                    readonly requests: boolean;
+                    readonly redact: readonly string[];
+                };
+            };
+        };
+        readonly client?: {
+            readonly transport?: {
+                readonly api?: string;
+                readonly mode?: "proxy" | "cors";
+            };
+        };
     };
     // (undocumented)
     readonly exposeHeadRoutes?: boolean;
@@ -4684,9 +7253,18 @@ export interface SystemSeedOptions {
 // @public (undocumented)
 export interface TestCoverageEvaluation {
     // (undocumented)
-    readonly exclusions?: readonly { readonly path: string; readonly reason: string; readonly matched: readonly string[] }[];
+    readonly exclusions?: readonly {
+        readonly path: string;
+        readonly reason: string;
+        readonly matched: readonly string[];
+    }[];
     // (undocumented)
-    readonly findings?: readonly { readonly ruleId: "TEST-032" | "TEST-033"; readonly status: string; readonly passed: boolean | null; readonly missing: readonly string[] }[];
+    readonly findings?: readonly {
+        readonly ruleId: "TEST-032" | "TEST-033";
+        readonly status: string;
+        readonly passed: boolean | null;
+        readonly missing: readonly string[];
+    }[];
     // (undocumented)
     readonly limitations: readonly string[];
     // (undocumented)
@@ -4702,11 +7280,13 @@ export interface TestCoverageEvaluation {
 // Warning: (ae-missing-release-tag) "TestCoverageReport" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestCoverageReport {
+export interface TestCoverageReport<Fingerprint = TestEvidenceFingerprint> {
+    // Warning: (ae-forgotten-export) The symbol "CoverageFile" needs to be exported by the entry point architecture.d.ts
+    //
     // (undocumented)
-    readonly files: readonly (Readonly<Record<string, unknown>> & { readonly path: string })[];
+    readonly files: readonly CoverageFile[];
     // (undocumented)
-    readonly fingerprint?: TestEvidenceFingerprint;
+    readonly fingerprint?: Fingerprint;
     // (undocumented)
     readonly format?: string;
     // (undocumented)
@@ -4716,40 +7296,69 @@ export interface TestCoverageReport {
 // Warning: (ae-missing-release-tag) "TestCoverageSource" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestCoverageSource { // (undocumented)
-    readonly path: string; // (undocumented)
-    readonly role: string; // (undocumented)
-    readonly sha256?: string }
+export interface TestCoverageSource {
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly sha256?: string;
+}
 
 // Warning: (ae-missing-release-tag) "TestEvidenceAttempt" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestEvidenceAttempt { // (undocumented)
-    readonly attempt?: number; // (undocumented)
-    readonly caseId?: string; // (undocumented)
-    readonly file: string; // (undocumented)
-    readonly id?: string; // (undocumented)
-    readonly project?: string | null // (undocumented)
-    readonly status: string; }
+export interface TestEvidenceAttempt {
+    // (undocumented)
+    readonly attempt?: number;
+    // (undocumented)
+    readonly caseId?: string;
+    // (undocumented)
+    readonly file: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly project?: string | null;
+    // (undocumented)
+    readonly status: string;
+}
 
 // Warning: (ae-missing-release-tag) "TestEvidenceCase" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestEvidenceCase { // (undocumented)
-    readonly attempts?: readonly { readonly status: string }[] // (undocumented)
-    readonly file: string; // (undocumented)
-    readonly id: string; // (undocumented)
-    readonly project?: string | null; // (undocumented)
-    readonly status: string; }
+export interface TestEvidenceCase {
+    // (undocumented)
+    readonly attempts?: readonly {
+        readonly status: string;
+        readonly attempt?: number;
+    }[];
+    // (undocumented)
+    readonly file: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly project?: string | null;
+    // (undocumented)
+    readonly status: string;
+}
 
 // Warning: (ae-missing-release-tag) "TestEvidenceFingerprint" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestEvidenceFingerprint { // (undocumented)
-    readonly algorithm?: "sha256"; // (undocumented)
-    readonly inputs?: readonly { readonly path: string; readonly sha256?: string | null; readonly status?: string }[] // (undocumented)
-    readonly sha256?: string; // (undocumented)
-    readonly value?: string; }
+export interface TestEvidenceFingerprint {
+    // (undocumented)
+    readonly algorithm?: "sha256";
+    // (undocumented)
+    readonly inputs?: readonly {
+        readonly path: string;
+        readonly sha256?: string | null;
+        readonly status?: string;
+    }[];
+    // (undocumented)
+    readonly sha256?: string;
+    // (undocumented)
+    readonly value?: string;
+}
 
 // Warning: (ae-missing-release-tag) "TestEvidenceTrustStatus" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4760,8 +7369,10 @@ export type TestEvidenceTrustStatus = "local" | "verified-ci" | "untrusted" | "u
 //
 // @public (undocumented)
 export interface TestExecutionEvaluation {
+    // Warning: (ae-forgotten-export) The symbol "EvidenceError" needs to be exported by the entry point architecture.d.ts
+    //
     // (undocumented)
-    readonly errors: readonly Readonly<Record<string, unknown>>[];
+    readonly errors: readonly EvidenceError[];
     // (undocumented)
     readonly fingerprint?: string | null;
     // (undocumented)
@@ -4793,10 +7404,15 @@ export interface TestExecutionEvidence {
         readonly level: "files" | "cases" | "dynamic" | "unknown";
         readonly selectedFiles: readonly string[];
         readonly expectedFiles?: readonly string[];
-        readonly cases?: readonly { readonly id: string; readonly file: string; readonly project?: string | null; readonly expectedStatus?: string }[];
+        readonly cases?: readonly {
+            readonly id: string;
+            readonly file: string;
+            readonly project?: string | null;
+            readonly expectedStatus?: string;
+        }[];
     };
     // (undocumented)
-    readonly errors?: readonly Readonly<Record<string, unknown>>[];
+    readonly errors?: readonly EvidenceError[];
     // (undocumented)
     readonly fingerprint: TestEvidenceFingerprint;
     // (undocumented)
@@ -4812,9 +7428,15 @@ export interface TestExecutionEvidence {
     // (undocumented)
     readonly runId: string;
     // (undocumented)
-    readonly runner: { readonly id: string; readonly version: string };
+    readonly runner: {
+        readonly id: string;
+        readonly version: string;
+    };
     // (undocumented)
-    readonly shards?: readonly { readonly id: string; readonly status: string }[];
+    readonly shards?: readonly {
+        readonly id: string;
+        readonly status: string;
+    }[];
     // (undocumented)
     readonly startedAt: string;
     // (undocumented)
@@ -4822,7 +7444,9 @@ export interface TestExecutionEvidence {
     // (undocumented)
     readonly suiteId: string;
     // (undocumented)
-    readonly trust?: { readonly status: TestEvidenceTrustStatus };
+    readonly trust?: {
+        readonly status: TestEvidenceTrustStatus;
+    };
     // (undocumented)
     readonly variantId: string;
 }
@@ -4840,16 +7464,22 @@ export type TestingCapability = "inventory" | "imports" | "quality" | "discovery
 // Warning: (ae-missing-release-tag) "TestingCommand" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestingCommand { // (undocumented)
-    readonly args: readonly string[] // (undocumented)
-    readonly executable: string; }
+export interface TestingCommand {
+    // (undocumented)
+    readonly args: readonly string[];
+    // (undocumented)
+    readonly executable: string;
+}
 
 // Warning: (ae-missing-release-tag) "TestingCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export interface TestingCoverage {
     // (undocumented)
-    readonly exclude: readonly { readonly path: string; readonly reason: string }[];
+    readonly exclude: readonly {
+        readonly path: string;
+        readonly reason: string;
+    }[];
     // (undocumented)
     readonly include: readonly string[];
     // (undocumented)
@@ -4899,7 +7529,9 @@ export interface TestingFileFacts {
     // (undocumented)
     readonly role: string;
     // (undocumented)
-    readonly scenario?: { readonly facts: TestingHeaderFacts };
+    readonly scenario?: {
+        readonly facts: TestingHeaderFacts;
+    };
     // (undocumented)
     readonly scenarioFacts?: TestingHeaderFacts;
     // (undocumented)
@@ -4963,11 +7595,19 @@ export type TestingOwnerReference = "repository" | `application:${string}` | `pa
 // @public (undocumented)
 export interface TestingParticipant {
     // (undocumented)
-    readonly deployment: null | { readonly id: string | null; readonly immutable: boolean; readonly reason: string | null };
+    readonly deployment: null | {
+        readonly id: string | null;
+        readonly immutable: boolean;
+        readonly reason: string | null;
+    };
     // (undocumented)
     readonly kind: "real" | "mock" | "resource";
     // (undocumented)
-    readonly lifecycle: { readonly start: TestingCommand | null; readonly readiness: TestingReadiness | null; readonly cleanup: TestingCommand | null };
+    readonly lifecycle: {
+        readonly start: TestingCommand | null;
+        readonly readiness: TestingReadiness | null;
+        readonly cleanup: TestingCommand | null;
+    };
     // (undocumented)
     readonly owner: TestingOwnerReference | null;
     // (undocumented)
@@ -5007,7 +7647,12 @@ export interface TestingRequirement {
     // (undocumented)
     readonly owner: TestingOwnerReference;
     // (undocumented)
-    readonly review: { readonly required: boolean; readonly reviewer: string | null; readonly reviewedAt: string | null; readonly scope: string | null };
+    readonly review: {
+        readonly required: boolean;
+        readonly reviewer: string | null;
+        readonly reviewedAt: string | null;
+        readonly scope: string | null;
+    };
     // (undocumented)
     readonly variants: readonly string[];
 }
@@ -5020,7 +7665,11 @@ export type TestingRunner = "vitest" | "node-test" | "playwright" | "external";
 // Warning: (ae-missing-release-tag) "TestingScenarioTarget" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type TestingScenarioTarget = { readonly owner: TestingOwnerReference; readonly unit?: string; readonly responsibility?: string };
+export type TestingScenarioTarget = {
+    readonly owner: TestingOwnerReference;
+    readonly unit?: string;
+    readonly responsibility?: string;
+};
 
 // Warning: (ae-missing-release-tag) "TestingSourceRootFact" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5058,9 +7707,15 @@ export interface TestingSuiteDeclaration {
     readonly cwd: string;
     // (undocumented)
     readonly environment: "node" | "jsdom" | "browser";
-    readonly environmentVariables?: Readonly<Record<string, { readonly classification: "public" | "private" | "secret"; readonly required: boolean }>>;
+    readonly environmentVariables?: Readonly<Record<string, {
+        readonly classification: "public" | "private" | "secret";
+        readonly required: boolean;
+    }>>;
     // (undocumented)
-    readonly files: { readonly include: readonly string[]; readonly exclude: readonly string[] };
+    readonly files: {
+        readonly include: readonly string[];
+        readonly exclude: readonly string[];
+    };
     // (undocumented)
     readonly id: string;
     // (undocumented)
@@ -5070,11 +7725,17 @@ export interface TestingSuiteDeclaration {
     // (undocumented)
     readonly participants: readonly TestingParticipant[];
     // (undocumented)
-    readonly prerequisites: readonly { readonly argv: readonly string[]; readonly cwd: string; readonly timeoutMs: number }[];
+    readonly prerequisites: readonly {
+        readonly argv: readonly string[];
+        readonly cwd: string;
+        readonly timeoutMs: number;
+    }[];
     // (undocumented)
     readonly requiredCapabilities: readonly TestingCapability[];
     // (undocumented)
-    readonly retryPolicy: { readonly retries: number };
+    readonly retryPolicy: {
+        readonly retries: number;
+    };
     // (undocumented)
     readonly runner: TestingRunner;
     // (undocumented)
@@ -5089,22 +7750,68 @@ export interface TestingSuiteDeclaration {
 //
 // @public (undocumented)
 export const testingSystemCatalog: Readonly<{
-    readonly version: 1;
-    readonly apiVersion: "monoatlas.testing-system/v1";
-    readonly convention: "owner-mirror/v1";
-    readonly runnerVersions: Readonly<Partial<Record<TestingRunner, readonly string[]>>>;
-    readonly bridgeVersions: readonly string[];
-    readonly capabilities: readonly TestingCapability[];
-    readonly runnerProfiles: readonly TestingRunner[];
-    readonly ruleRunners: Readonly<Record<string, Readonly<Record<TestingRunner, TestingRuleRunnerStatus>>>>;
-    readonly profiles: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-    readonly ruleIds: Readonly<Record<string, string | readonly string[] | Readonly<Record<string, string>>>>;
+    version: 1;
+    apiVersion: "monoatlas.testing-system/v1";
+    convention: "owner-mirror/v1";
+    runnerVersions: Readonly<{
+        vitest: string[];
+        "node-test": string[];
+        playwright: string[];
+    }>;
+    bridgeVersions: readonly string[];
+    capabilities: readonly ["inventory", "imports", "quality", "discovery", "results", "coverage"];
+    runnerProfiles: readonly TestingRunner[];
+    ruleRunners: Readonly<Record<string, Readonly<Record<TestingRunner, TestingRuleRunnerStatus>>>>;
+    profiles: Readonly<{
+        "javascript/typescript": Readonly<{
+            requiredSuffixes: string[];
+            extensions: string[];
+        }>;
+        python: Readonly<{
+            discovery: "external-bridge";
+            imports: "unavailable";
+            quality: "unavailable";
+            coverage: "unavailable";
+        }>;
+        csharp: Readonly<{
+            discovery: "external-bridge";
+            imports: "unavailable";
+            quality: "unavailable";
+            coverage: "unavailable";
+        }>;
+    }>;
+    ruleIds: Readonly<{
+        mirror: "TEST-008";
+        name: "TEST-009";
+        owner: "TEST-010";
+        subjectPlace: "TEST-011";
+        directoryLevel: "TEST-012";
+        scenarioHeader: readonly string[];
+        participantConsistency: "TEST-025";
+        suiteAssigned: "TEST-026";
+        suitesOverlap: "TEST-027";
+        declaredDiscovered: "TEST-028";
+        discoveredModeled: "TEST-029";
+        activeCases: "TEST-030";
+        skips: "TEST-031";
+        coverageDenominator: "TEST-032";
+        coverageThreshold: "TEST-033";
+        requirementLinked: "TEST-034";
+        nodePlaywrightAsyncAssertions: "TEST-035";
+        playwrightBrowserOperations: "TEST-036";
+        sourceRootExists: "TEST-037";
+    }>;
 }>;
 
 // Warning: (ae-missing-release-tag) "testingSystemConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export const testingSystemConfigSchema: Readonly<Record<string, unknown>>;
+// @public
+export const testingSystemConfigSchema: {
+    type: string;
+    additionalProperties: boolean;
+    required: string[];
+    properties: Record<string, object>;
+};
 
 // Warning: (ae-missing-release-tag) "TestingSystemDeclaration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5131,8 +7838,11 @@ export interface TestingSystemDeclaration {
 // Warning: (ae-missing-release-tag) "TestingSystemError" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export class TestingSystemError extends TypeError { // (undocumented)
-    readonly issues: readonly TestingSystemIssue[] }
+export class TestingSystemError extends TypeError {
+    constructor(issues: readonly TestingSystemIssue[]);
+    // (undocumented)
+    readonly issues: readonly TestingSystemIssue[];
+}
 
 // Warning: (ae-missing-release-tag) "TestingSystemGate" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5141,11 +7851,18 @@ export interface TestingSystemGate {
     // (undocumented)
     readonly id: string;
     // (undocumented)
-    readonly policy: { readonly allowSkip: boolean; readonly allowFlaky: boolean; readonly allowQuarantine: boolean };
+    readonly policy: {
+        readonly allowSkip: boolean;
+        readonly allowFlaky: boolean;
+        readonly allowQuarantine: boolean;
+    };
     // (undocumented)
     readonly requiredCapabilities: readonly TestingCapability[];
     // (undocumented)
-    readonly requiredSuites: readonly { readonly suite: string; readonly variants: readonly string[] }[];
+    readonly requiredSuites: readonly {
+        readonly suite: string;
+        readonly variants: readonly string[];
+    }[];
     // (undocumented)
     readonly scopeOwners: readonly TestingOwnerReference[];
 }
@@ -5153,11 +7870,16 @@ export interface TestingSystemGate {
 // Warning: (ae-missing-release-tag) "TestingSystemIssue" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface TestingSystemIssue { // (undocumented)
-    readonly code: string; // (undocumented)
-    readonly field: string; // (undocumented)
-    readonly message: string; // (undocumented)
-    readonly relatedFields: readonly string[] }
+export interface TestingSystemIssue {
+    // (undocumented)
+    readonly code: string;
+    // (undocumented)
+    readonly field: string;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly relatedFields: readonly string[];
+}
 
 // Warning: (ae-missing-release-tag) "TestingSystemModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5168,7 +7890,9 @@ export interface TestingSystemModel extends Omit<TestingSystemDeclaration, "owne
     // (undocumented)
     readonly owners: readonly ResolvedTestingOwner[];
     // (undocumented)
-    readonly suites: readonly (TestingSuiteDeclaration & { readonly ownerRoot: string | null })[];
+    readonly suites: readonly (TestingSuiteDeclaration & {
+        readonly ownerRoot: string | null;
+    })[];
 }
 
 // Warning: (ae-missing-release-tag) "TestingVariant" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -5187,51 +7911,54 @@ export interface TestingVariant {
     readonly shards: readonly string[];
 }
 
-// Warning: (ae-missing-release-tag) "validateArchitectureCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicValidateArchitectureCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validateArchitectureCatalog(
-catalog: ArchitectureDecisionCatalog,
-options?: { readonly ruleIds?: readonly string[] },
-): { readonly extensionOrder: readonly string[] };
+export const validateArchitectureCatalog: (catalog: ArchitectureDecisionCatalog, options?: {
+    readonly ruleIds?: readonly string[];
+}) => {
+    readonly extensionOrder: readonly string[];
+};
 
 // Warning: (ae-missing-release-tag) "validateExplicitArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validateExplicitArchitecture(
-value: unknown,
-options?: ExplicitArchitectureOptions,
-): ExplicitArchitectureIssue[];
+export const validateExplicitArchitecture: (value: unknown, options?: ExplicitArchitectureOptions) => ExplicitArchitectureIssue[];
 
 // Warning: (ae-missing-release-tag) "validateHttpRuntimeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validateHttpRuntimeOptions(input: unknown, field?: string): readonly RepositoryModelIssue[];
+export function validateHttpRuntimeOptions(value: unknown, field?: string): RepositoryModelIssue[];
 
-// Warning: (ae-missing-release-tag) "validateImportBoundaryCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicValidateImportBoundaryCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validateImportBoundaryCatalog(catalog?: ImportBoundaryCatalog): ImportBoundaryCatalog;
+export const validateImportBoundaryCatalog: (catalog?: ImportBoundaryCatalog) => ImportBoundaryCatalog;
 
 // Warning: (ae-missing-release-tag) "validateLibraryIntegrationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validateLibraryIntegrationCatalog(catalog?: LibraryIntegrationCatalog, options?: { readonly architectureCatalog?: ArchitectureDecisionCatalog; readonly ruleIds?: readonly string[] }): LibraryIntegrationCatalog;
+export const validateLibraryIntegrationCatalog: (catalog?: LibraryIntegrationCatalog, options?: {
+    readonly architectureCatalog?: ArchitectureDecisionCatalog;
+    readonly ruleIds?: readonly string[];
+}) => LibraryIntegrationCatalog;
 
 // Warning: (ae-missing-release-tag) "validatePolicyEffectDefinitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validatePolicyEffectDefinitions(catalog: ArchitectureDecisionCatalog, options?: { readonly ruleIds?: readonly string[] }): PolicyEffectCatalog;
+export const validatePolicyEffectDefinitions: (catalog: ArchitectureDecisionCatalog, options?: {
+    readonly ruleIds?: readonly string[];
+}) => PolicyEffectCatalog;
 
 // Warning: (ae-missing-release-tag) "validatePolicyEffectInstances" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function validatePolicyEffectInstances(catalog: ArchitectureDecisionCatalog, instances: readonly PolicyEffectInstance[]): readonly PolicyEffectInstance[];
 
-// Warning: (ae-missing-release-tag) "validatePolicyEffectRegistry" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicValidatePolicyEffectRegistry" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function validatePolicyEffectRegistry(catalog?: ArchitectureDecisionCatalog, registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>): PolicyEffectCatalog;
+export const validatePolicyEffectRegistry: (catalog?: ArchitectureDecisionCatalog, registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>) => PolicyEffectCatalog;
 
 // Warning: (ae-missing-release-tag) "validateRepositoryModelConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5240,17 +7967,21 @@ export function validateRepositoryModelConfig(config: unknown): readonly Reposit
 
 // Warning: (ae-missing-release-tag) "validateTestingSystemConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export function validateTestingSystemConfig(value: TestingSystemDeclaration, model?: RepositoryModel | RepositoryModelConfig): TestingSystemIssue[];
 
 // Warnings were encountered during analysis:
 //
-// dist/features/architecture/domain/model.d.ts:327:7 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:40:64 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:158:25 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:256:3 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
-// dist/public/architecture.d.ts:30:3 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
-// dist/public/architecture.d.ts:40:5 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/model.d.ts:380:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.d.ts:21:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.d.ts:229:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.d.ts:381:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
+// dist/features/rules/domain/registry/public-contract.d.ts:4:5 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
+// dist/features/rules/domain/registry/public-contract.d.ts:37:9 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:240:5 - (ae-forgotten-export) The symbol "QuarantineRecord" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:248:5 - (ae-forgotten-export) The symbol "RuntimeFingerprint" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:263:9 - (ae-forgotten-export) The symbol "RequirementReview" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:352:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -40,7 +40,7 @@ export const planRequestTopics: Record<string, {
     notes: ["List the workspace IDs that consume the new package. Use an empty consumers array when there are none.",
       "Choose pure, contracts, browser, node or tooling for blueprint and publishable or source for distribution.",
       "For ports and adapters supply an enabled package policy with layout layered, portsAndAdapters true and portsAndAdaptersLayout flat or directional.",
-      "For feature-first packages use policy.features with portsAndAdapters and portsAndAdaptersLayout for each named feature. The generator suggests src/features/{feature}/<layer>."],
+      "For feature-layered packages use policy.features for each named feature. Set publicEntries to extra feature-relative public paths; the feature index is included automatically. Set portsAndAdapters and portsAndAdaptersLayout per feature when needed. The generator suggests src/features/{feature}/<layer>."],
   },
   "add-subpath": {
     summary: "Declare a public export subpath for an existing package.",
@@ -57,12 +57,27 @@ export const planRequestTopics: Record<string, {
           !defaults.packagePolicy || typeof defaults.packagePolicy !== "object" || !("defaultLayout" in defaults.packagePolicy)) {
         throw new Error("Missing package policy defaults");
       }
-      return [{ packageId: "contracts", capabilities: ["browser", "node", "tooling"], architecture: {
-        extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
-        decisions: { layout: defaults.packagePolicy.defaultLayout, layers: repositoryConfigurationCatalog.packageLayers,
-          "source-entrypoints": [], "allowed-dependencies": null, contract: null },
-      } }];
+      const base = { packageId: "contracts", capabilities: ["browser", "node", "tooling"] };
+      return [
+        { ...base, architecture: {
+          extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
+          decisions: { layout: defaults.packagePolicy.defaultLayout, layers: repositoryConfigurationCatalog.packageLayers,
+            "source-entrypoints": [], "allowed-dependencies": null, contract: null },
+        } },
+        { ...base, architecture: {
+          extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
+          decisions: { layout: "feature-layered", layers: {
+            domain: "src/features/{feature}/domain", application: "src/features/{feature}/application",
+            infrastructure: "src/features/{feature}/infrastructure", ui: "src/features/{feature}/ui",
+            composition: "src/features/{feature}/composition",
+          }, "source-entrypoints": [], "allowed-dependencies": null, contract: null },
+          features: { orders: { extensions: { "ports-and-adapters": false },
+            decisions: { "ports-and-adapters-layout": null, "public-entries": ["api.ts"] } } },
+        } },
+      ];
     },
+    notes: ["Choose layout feature-layered to organize package code under src/features/{feature}/<layer>.",
+      "Declare each feature under architecture.features. Use public-entries for additional feature-relative public files; index.ts is included automatically."],
   },
   "configure-server": {
     summary: "Replace a declared Node server's architecture contract.",

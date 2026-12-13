@@ -14,6 +14,7 @@ function sourceLabel(source?: string): string {
 }
 
 function originLabel(origin: ArchitectureOrigin): string {
+  if (origin.kind === "example") return catalog.examples[origin.id]?.label ?? origin.id;
   if (origin.kind === "blueprint") return catalog.blueprints[origin.id]?.label ?? origin.id;
   if (origin.kind === "extension") return `${catalog.extensions[origin.id]?.label ?? origin.id} enabled`;
   const decision = catalog.decisions[origin.id];

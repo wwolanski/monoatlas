@@ -14,7 +14,7 @@ describe("QUERY-004 stable hook dependencies", () => {
         provider: "@tanstack/eslint-plugin-query",
         integration: "eslint-plugin",
         rule: "@tanstack/query/no-unstable-deps",
-        file: "src/features/analysis/infrastructure/adapters/out/eslint/query-eslint-config.js",
+        file: "src/features/analysis/infrastructure/eslint/query-eslint-config.js",
       }],
     });
     expect(noUnstableDeps.fix).toMatch(/destructure the specific result values or methods/i);

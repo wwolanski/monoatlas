@@ -40,22 +40,27 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
   const [dependencies, setDependencies] = useState(value.policy.allowedDependencies?.join(", ") ?? "");
   const [unrestricted, setUnrestricted] = useState(value.policy.allowedDependencies === null);
   const [policyEnabled, setPolicyEnabled] = useState(value.policy.enabled);
-  const initialLayout = value.policy.features || value.policy.layers.application.includes("/{feature}/") ? "feature-first" : value.policy.layout;
-  const [packageLayout, setPackageLayout] = useState<RepositoryPackage["policy"]["layout"] | "feature-first">(initialLayout);
+  const legacyFeatures = value.policy.layout === "layered" && (value.policy.features || value.policy.layers.application.includes("/{feature}/"));
+  const initialLayout = legacyFeatures ? "legacy-features" : value.policy.layout;
+  const [packageLayout, setPackageLayout] = useState<RepositoryPackage["policy"]["layout"] | "legacy-features">(initialLayout);
   const savedFeatures = value.policy.features ?? {};
   const [featureNames, setFeatureNames] = useState(Object.keys(savedFeatures).join(", "));
   const [features, setFeatures] = useState(savedFeatures);
   const names = featureNames.split(",").map((item) => item.trim()).filter(Boolean);
-  const featureFirst = packageLayout === "feature-first";
+  const featureLayered = packageLayout === "feature-layered" || packageLayout === "legacy-features";
+  const [entryText, setEntryText] = useState<Record<string, string>>({});
+  const publicEntries = (id: string) => (entryText[id] ?? savedFeatures[id]?.publicEntries?.join(", ") ?? "")
+    .split(",").map((entry) => entry.trim()).filter(Boolean);
   const featureList = [...new Set(names)];
   const [portsAndAdapters, setPortsAndAdapters] = useState(value.policy.portsAndAdapters ?? false);
   const [portsAndAdaptersLayout, setPortsAndAdaptersLayout] = useState<"flat" | "directional" | null>(value.policy.portsAndAdaptersLayout ?? null);
   const [error, setError] = useState<string | null>(null);
   const changingKind = Boolean(kind && kind !== value.contract?.kind);
   const portsEligible = policyEnabled && packageLayout === "layered";
-  const featuresDirty = featureFirst && (featureList.length !== names.length || names.length !== Object.keys(savedFeatures).length ||
+  const featuresDirty = featureLayered && (featureList.length !== names.length || names.length !== Object.keys(savedFeatures).length ||
     featureList.some((id) => !Object.hasOwn(savedFeatures, id) ||
-      (features[id]?.portsAndAdaptersLayout ?? null) !== savedFeatures[id]?.portsAndAdaptersLayout));
+      (features[id]?.portsAndAdaptersLayout ?? null) !== savedFeatures[id]?.portsAndAdaptersLayout ||
+      publicEntries(id).join(", ") !== (savedFeatures[id]?.publicEntries ?? []).join(", ")));
   const portsDirty = portsEligible && (portsAndAdapters !== (value.policy.portsAndAdapters ?? false) ||
     portsAndAdaptersLayout !== (value.policy.portsAndAdaptersLayout ?? null));
   const projectDirty = name !== value.name || changingKind || distribution !== (value.contract?.distribution ?? "publishable") ||
@@ -70,23 +75,28 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
     event.preventDefault();
     try {
       const blueprint = section === "project" && changingKind && kind ? blueprintFor(kind) : null;
-      if (section === "project" && featureFirst && (!policyEnabled || (!names.length && (initialLayout !== "feature-first" || value.policy.features)))) {
+      if (section === "project" && featureLayered && (!policyEnabled || (!names.length && (packageLayout !== "legacy-features" || value.policy.features)))) {
         setError("Enable package policy and enter at least one feature name.");
         return;
       }
-      if (section === "project" && featureFirst && featureList.length !== names.length) {
+      if (section === "project" && featureLayered && featureList.length !== names.length) {
         setError("Each package feature needs a unique name.");
         return;
       }
       const nextPolicy = { ...value.policy };
-      if (featureFirst && names.length) {
-        nextPolicy.features = Object.fromEntries(names.map((id) => [id, Object.hasOwn(features, id) ? features[id] : { portsAndAdapters: false, portsAndAdaptersLayout: null }]));
+      if (featureLayered && names.length) {
+        nextPolicy.features = Object.fromEntries(names.map((id) => {
+          const layout = features[id]?.portsAndAdaptersLayout ?? null;
+          const additional = publicEntries(id);
+          return [id, { portsAndAdapters: layout !== null, portsAndAdaptersLayout: layout,
+            ...(packageLayout === "feature-layered" && additional.length ? { publicEntries: additional } : {}) }];
+        }));
       } else delete nextPolicy.features;
       const issue = onSave(section === "project" ? { ...value, name,
         ...(blueprint ? { capabilities: blueprint.capabilities, contract: blueprint.contract } : value.contract ? { contract: { ...value.contract, distribution } } : {}),
         policy: { ...nextPolicy,
-          enabled: policyEnabled, layout: packageLayout === "feature-first" ? "layered" : packageLayout,
-          layers: featureFirst === (initialLayout === "feature-first") ? value.policy.layers : packageLayerDefaults(featureFirst),
+          enabled: policyEnabled, layout: packageLayout === "legacy-features" ? "layered" : packageLayout,
+          layers: featureLayered === (initialLayout === "feature-layered" || initialLayout === "legacy-features") ? value.policy.layers : packageLayerDefaults(featureLayered),
           ...(blueprint ? { sourceEntrypoints: blueprint.policy.sourceEntrypoints } : {}),
           portsAndAdapters: portsEligible && portsAndAdapters,
           portsAndAdaptersLayout: portsEligible && portsAndAdapters ? portsAndAdaptersLayout ?? "flat" : null } }
@@ -115,13 +125,14 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
       {section === "project" && <label className={styles.field}>Package architecture layout<select aria-label="Package architecture layout" value={packageLayout}
         onChange={(event) => {
           setPackageLayout(event.target.value as typeof packageLayout);
-          if (event.target.value === "feature-first") setPolicyEnabled(true);
+          if (event.target.value === "feature-layered") setPolicyEnabled(true);
         }}>
-        <option value="flat">Flat</option><option value="layered">Layered</option><option value="feature-first">Feature-first</option><option value="auto">Automatic</option>
+        {legacyFeatures && <option value="legacy-features">Layered with feature templates (legacy)</option>}
+        <option value="flat">Flat</option><option value="layered">Layered</option><option value="feature-layered">Feature layered</option><option value="auto">Automatic</option>
       </select><small>Layered packages organize code by domain, application, infrastructure and composition.</small></label>}
       {section === "project" && <label className={styles.check}><input type="checkbox" aria-label="Enable package policy" checked={policyEnabled}
         onChange={(event) => setPolicyEnabled(event.target.checked)} />Enable package policy</label>}
-      {section === "project" && featureFirst && <fieldset className={styles.checks}><legend>Package features</legend>
+      {section === "project" && featureLayered && <fieldset className={styles.checks}><legend>Package features</legend>
         <label className={styles.field}>Feature names<input aria-label="Feature names" value={featureNames}
           placeholder="orders, payments" onChange={(event) => setFeatureNames(event.target.value)} />
           <small>Separate names with commas. Each feature has its own layers. Editing this list changes the configuration and leaves source files in place.</small>
@@ -130,10 +141,16 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
           <select aria-label={`Ports and adapters for ${id}`} value={features[id]?.portsAndAdaptersLayout ?? "off"}
             onChange={(event) => {
               const layout = event.target.value === "off" ? null : event.target.value as "flat" | "directional";
-              setFeatures({ ...features, [id]: { portsAndAdapters: layout !== null, portsAndAdaptersLayout: layout } });
+              setFeatures({ ...features, [id]: { ...features[id], portsAndAdapters: layout !== null,
+                portsAndAdaptersLayout: layout } });
             }}>
             <option value="off">Off</option><option value="flat">Flat</option><option value="directional">Directional (in/out)</option>
           </select>
+        </label>)}
+        {packageLayout === "feature-layered" && featureList.map((id) => <label key={`${id}-entries`} className={styles.field}>{id} · Public entries
+          <input aria-label={`Public entries for ${id}`} value={entryText[id] ?? savedFeatures[id]?.publicEntries?.join(", ") ?? ""}
+            placeholder="api.ts, model.ts" onChange={(event) => setEntryText({ ...entryText, [id]: event.target.value })} />
+          <small>List optional files beside the required index.ts. Separate names with commas.</small>
         </label>)}
       </fieldset>}
       {section === "project" && portsEligible && <fieldset className={styles.checks}><legend>Ports and adapters</legend>

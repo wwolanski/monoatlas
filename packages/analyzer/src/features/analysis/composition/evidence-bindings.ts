@@ -17,8 +17,8 @@ export interface PlanningInput {
   inventory: Inventory;
   projects: { path: string; workspaceId: string }[];
   scope: { full: boolean; selectedWorkspaceIds: string[] };
-  toolchain?: { providers: { name: string; project?: string; compatible?: boolean; status?: string }[] };
-  projectRecords?: readonly { executor: { project?: string }; status: string }[];
+  toolchain?: { providers: { name: string; project?: string; compatible?: boolean | null; status?: string }[] };
+  projectRecords?: readonly { executor: { provider?: string; project?: string }; status: string }[];
   work: Work[];
 }
 
@@ -28,7 +28,7 @@ function producer(input: PlanningInput, executor: Executor, obligation: Obligati
   const lint = workspaceToolForExecutor(executor);
   const profile = input.config.model.applications.find((app) => app.workspaceId === node?.id)?.profile?.id;
   const client = profile === "react-client";
-  const isPackage = node?.owner.kind === "package";
+  const isPackage = node?.owner?.kind === "package";
   if (provider === "@vitest/eslint-plugin") {
     const testing = input.work.find((task) => task.id === "testing-static");
     if (testing) return testing;
@@ -56,7 +56,7 @@ export function bindExecutor(input: PlanningInput, application: RuleApplication,
   const group = executorKey(executor);
   const { config, command, eslintArgs } = input;
   const state = stageExecutorState(executor, { config: { ...config, ...config.tooling }, command, eslintArgs });
-  if (node?.owner.kind === "package" && rule === "type-locality") {
+  if (node?.owner?.kind === "package" && rule === "type-locality") {
     const policy = config.model.packages.find((pkg) => pkg.workspaceId === node.id)?.policy;
     state.enabled = state.enabled && policy?.enabled === true && policy.typeLocality;
   }

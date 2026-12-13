@@ -7,22 +7,22 @@
 // Warning: (ae-missing-release-tag) "discoverTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function discoverTestingSystem(options?: TestingOperationOptions): Promise<TestingOperationReport>;
+export const discoverTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
 // Warning: (ae-missing-release-tag) "importTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function importTestingEvidence(options?: TestingOperationOptions): Promise<TestingOperationReport>;
+export const importTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
 // Warning: (ae-missing-release-tag) "inspectTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function inspectTestingSystem(options?: TestingOperationOptions): Promise<TestingOperationReport>;
+export const inspectTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
 // Warning: (ae-missing-release-tag) "runTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function runTestingSystem(options?: TestingOperationOptions): Promise<TestingOperationReport>;
+export const runTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
 // Warning: (ae-missing-release-tag) "TestingInputChanges" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -59,7 +59,12 @@ export interface TestingOperationOptions {
     // (undocumented)
     readonly gate?: string;
     // (undocumented)
-    readonly onProgress?: (event: { readonly phase: string; readonly suiteId?: string; readonly variantId?: string; readonly shard?: string }) => void;
+    readonly onProgress?: (event: {
+        readonly phase: string;
+        readonly suiteId?: string;
+        readonly variantId?: string;
+        readonly shard?: string;
+    }) => void;
     // (undocumented)
     readonly root?: string;
     // (undocumented)
@@ -90,7 +95,9 @@ export interface TestingOperationReport {
     // (undocumented)
     readonly fingerprint?: Readonly<Record<string, unknown>>;
     // (undocumented)
-    readonly freshness?: { readonly status: string };
+    readonly freshness?: {
+        readonly status: string;
+    };
     readonly inputChanges?: TestingInputChanges;
     // (undocumented)
     readonly limitations?: readonly unknown[];
@@ -102,7 +109,11 @@ export interface TestingOperationReport {
     // (undocumented)
     readonly runs?: readonly Readonly<Record<string, unknown>>[];
     // (undocumented)
-    readonly session?: { readonly staticAnalyses: number; readonly variants: number; readonly runnerConcurrency: number };
+    readonly session?: {
+        readonly staticAnalyses: number;
+        readonly variants: number;
+        readonly runnerConcurrency: number;
+    };
     // (undocumented)
     readonly status: string;
     // (undocumented)
@@ -112,13 +123,16 @@ export interface TestingOperationReport {
     // (undocumented)
     readonly system?: TestingSystemModel;
     // (undocumented)
-    readonly trust?: { readonly status: string; readonly source?: string };
+    readonly trust?: {
+        readonly status: string;
+        readonly source?: string;
+    };
 }
 
 // Warning: (ae-missing-release-tag) "verifyTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function verifyTestingEvidence(options?: TestingOperationOptions): Promise<TestingOperationReport>;
+export const verifyTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
 // (No @packageDocumentation comment for this package)
 

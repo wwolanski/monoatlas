@@ -49,7 +49,7 @@ describe("testing system registry requirements", () => {
     expect(testingSystemMessages.testingSourceRootExists).toMatchObject({
       code: "TEST-037", capability: "tests.structure", certainty: "deterministic", defaultSeverity: "error",
       executors: [{ provider: "monoatlas", integration: "native", rule: "testing-system",
-        file: "src/features/testing/infrastructure/adapters/out/repository/testing-system.js" }],
+        file: "src/features/testing/infrastructure/repository/testing-system.js" }],
     });
   });
 

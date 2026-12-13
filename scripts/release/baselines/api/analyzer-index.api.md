@@ -4,9 +4,6 @@
 
 ```ts
 
-import { DecisionCandidateModel } from '../../changes/composition/decision-preview.js';
-import { RuleApplicationComparison } from '../../rules/index.js';
-
 // Warning: (ae-missing-release-tag) "AnalysisOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -111,7 +108,15 @@ export interface AnalysisReport {
         fingerprint: string | null;
     };
     // (undocumented)
-    limitations: string[];
+    limitations: (string | {
+        owner: object;
+        code: string;
+        message: string;
+    } | {
+        owner: object;
+        ruleId: string;
+        reason: string;
+    })[];
     // (undocumented)
     ok: boolean;
     // (undocumented)
@@ -159,10 +164,15 @@ export interface AnalysisReport {
 // @public
 export function analyzeRepository(options?: AnalysisOptions): Promise<AnalysisReport>;
 
+// Warning: (ae-forgotten-export) The symbol "ExecutionResult" needs to be exported by the entry point index.d.ts
 // Warning: (ae-missing-release-tag) "applyRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function applyRepositoryChangePlan(options?: {}): Promise<any>;
+export function applyRepositoryChangePlan(options?: {
+    root?: string;
+    plan?: ChangePlan;
+    dryRun?: boolean;
+}): Promise<ExecutionResult>;
 
 // Warning: (ae-forgotten-export) The symbol "ComparisonOptions" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "ReportComparison" needs to be exported by the entry point index.d.ts
@@ -171,232 +181,37 @@ export function applyRepositoryChangePlan(options?: {}): Promise<any>;
 // @public
 export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown, input?: ComparisonOptions): ReportComparison;
 
+// Warning: (ae-forgotten-export) The symbol "getAgentContext_2" needs to be exported by the entry point index.d.ts
 // Warning: (ae-missing-release-tag) "getAgentContext" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function getAgentContext(options?: {}): Promise<{
-    apiVersion: string;
-    status: string;
-    query: {
-        target: any;
-        symbol: never;
-    };
-    candidates: {
-        name: any;
-        qualifiedName: any;
-        path: any;
-        line: any;
-        kind: any;
-    }[];
-    declaration?: undefined;
-    declarations?: undefined;
-    owner?: undefined;
-    boundary?: undefined;
-    publicEntries?: undefined;
-    portsAndAdapters?: undefined;
-    consumers?: undefined;
-    consumerEvidence?: undefined;
-    relatedModules?: undefined;
-    impact?: undefined;
-    verification?: undefined;
-    limitations?: undefined;
-} | {
-    apiVersion: string;
-    status: any;
-    query: {
-        target: any;
-        symbol: null;
-    };
-    declaration: any;
-    declarations: any[];
-    owner: {
-        status: any;
-        owner: any;
-        scope: any;
-        applicationId: any;
-        packageId: any;
-        unitId: any;
-        role: any;
-    } | null;
-    boundary: {
-        path: any;
-        module: any;
-        role: any;
-        context: {
-            rules: any;
-            decisions: any;
-            reviews: any;
-            flows: any;
-            policies: any;
-        } | null;
-    };
-    publicEntries: {
-        key: string;
-        source: any;
-        kind: any;
-        capabilities: any;
-    }[];
-    portsAndAdapters: {
-        status: any;
-        boundaries: any;
-        symbols: any;
-        relations: any;
-        bindings: any;
-        adapterPoints: any;
-        uncertainty: {
-            status: any;
-            unresolvedFacts: any;
-            reasons: any[];
-        };
-    };
-    consumers: any[];
-    consumerEvidence: any[];
-    relatedModules: any[];
-    impact: null;
-    verification: {
-        coverage: any;
-        applicableRules: {
-            enabled: any;
-            severity: any;
-            excepted: any;
-            unresolvedInputs?: any;
-            reason?: string | undefined;
-            importSource?: any;
-            ruleId: any;
-            summary: any;
-            applicability: any;
-        }[];
-        unresolvedRules: {
-            enabled: any;
-            severity: any;
-            excepted: any;
-            unresolvedInputs?: any;
-            reason?: string | undefined;
-            importSource?: any;
-            ruleId: any;
-            summary: any;
-            applicability: any;
-        }[];
-        relatedTests: any[];
-        testing: null;
-        status: string;
-    };
-    limitations: (string | {
-        path: any;
-        reason: any;
-    })[];
-    candidates?: undefined;
-} | {
-    apiVersion: string;
-    status: string;
-    reason: string;
-    query: {
-        target: string;
-        symbol: any;
-    };
-    candidates: never[];
-}>;
+export function getAgentContext(options?: Parameters<typeof getAgentContext_2>[0]): ReturnType<typeof getAgentContext_2>;
 
 // Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
 // Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
 // Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "InspectionOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PathInspection" needs to be exported by the entry point index.d.ts
 // Warning: (ae-missing-release-tag) "inspectRepositoryPath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function inspectRepositoryPath(input?: {
-    root?: string;
-    target: string;
-}): any;
+export function inspectRepositoryPath(input: InspectionOptions): PathInspection;
 
 // Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
 // Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
 // Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "DecisionPreview" needs to be exported by the entry point index.d.ts
 // Warning: (ae-missing-release-tag) "previewRepositoryDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function previewRepositoryDecision(input?: {
-    root?: string;
-    target: string;
+export function previewRepositoryDecision(input: InspectionOptions & {
     decision: string;
-    value: unknown;
-}): {
-    root: string;
-    path: string;
-    repositoryOwner: RepositoryOwner | null;
-    repositoryScope: RepositoryScope;
-    candidate: object | null;
-    candidateModel: DecisionCandidateModel | null;
-    apiVersion: "monoatlas.decision-preview/v1";
-    status: "ready" | "unresolved";
-    outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
-    request: {
-        readonly decision: string;
-        readonly value: string;
-        readonly before: string | null;
-        readonly after: string;
-        readonly scope: ArchitectureScope | null;
-        readonly module: string | null;
-        readonly owner: string | null;
-        readonly fingerprint: string;
-    };
-    configurationChanges: readonly DecisionConfigurationChange[];
-    conflicts: readonly DecisionPreviewConflict[];
-    applications: RuleApplicationComparison | null;
-    requirements: RuleApplicationComparison | null;
-    validations: RuleApplicationComparison | null;
-    counts: {
-        readonly rules: {
-            readonly controls: number;
-            readonly applications: number;
-        };
-        readonly validations: {
-            readonly controls: number;
-            readonly applications: number;
-        };
-    } | null;
-    comparedOwners: readonly string[];
-    effects: {
-        readonly apiVersion: string;
-        readonly changes: readonly {
-            readonly instanceId: string;
-            readonly definitionId: string;
-            readonly owner: string;
-            readonly status: string;
-            readonly changed: readonly string[];
-            readonly before: unknown;
-            readonly after: unknown;
-        }[];
-    } | null;
-    consequences: {
-        readonly structure: readonly {
-            readonly id: string;
-            readonly before: unknown;
-            readonly after: unknown;
-        }[];
-        readonly dependencies: readonly {
-            readonly id: string;
-            readonly before: unknown;
-            readonly after: unknown;
-        }[];
-        readonly reviews: readonly {
-            readonly id: string;
-            readonly before: unknown;
-            readonly after: unknown;
-        }[];
-    } | null;
-    execution: {
-        readonly status: "not-run";
-    };
-    limitations: readonly string[];
-};
+    value: string;
+}): DecisionPreview;
 
 // Warnings were encountered during analysis:
 //
-// dist/features/inspection/composition/inspection.d.ts:21:5 - (ae-forgotten-export) The symbol "RepositoryOwner" needs to be exported by the entry point index.d.ts
-// dist/features/inspection/composition/inspection.d.ts:22:5 - (ae-forgotten-export) The symbol "RepositoryScope" needs to be exported by the entry point index.d.ts
-// dist/features/inspection/composition/inspection.d.ts:33:9 - (ae-forgotten-export) The symbol "ArchitectureScope" needs to be exported by the entry point index.d.ts
-// dist/features/inspection/composition/inspection.d.ts:38:5 - (ae-forgotten-export) The symbol "DecisionConfigurationChange" needs to be exported by the entry point index.d.ts
-// dist/features/inspection/composition/inspection.d.ts:39:5 - (ae-forgotten-export) The symbol "DecisionPreviewConflict" needs to be exported by the entry point index.d.ts
+// dist/features/changes/composition/changes-api.d.ts:6:5 - (ae-forgotten-export) The symbol "ChangePlan" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

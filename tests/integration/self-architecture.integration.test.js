@@ -216,7 +216,7 @@ describe("architecture enforcement", () => {
   });
 
   it("keeps normalizeScaffolding's real dependency closure domain-only and runtime-free", () => {
-    const closure = importClosure("features/architecture/domain/scaffolding.js");
+    const closure = importClosure("features/architecture/domain/scaffolding.ts");
     expect(closure.files.length).toBeGreaterThan(1);
     expect(closure.files.every((file) => file.startsWith(path.join(analyzerSource, "features") + path.sep) && file.includes(`${path.sep}domain${path.sep}`))).toBe(true);
     expect(closure.files.some((file) => /[\\/](?:application|generation|composition)[\\/]/.test(file))).toBe(false);

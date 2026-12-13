@@ -1,1 +1,1 @@
-export { runTestingSystemVitestQuality } from "#src/features/analysis/infrastructure/adapters/out/eslint/testing-system-vitest.js";
+export { runTestingSystemVitestQuality } from "#src/features/analysis/infrastructure/eslint/testing-system-vitest.js";

@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "target": "ES2024",
+    "strict": true,
+    "types": ["node"],
+    "noEmit": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": [
+    ".monoatlas/rules/**/*.d.ts",
+    "scripts/**/*.d.mts",
+    "tests/support/**/*.d.ts"
+  ]
+}

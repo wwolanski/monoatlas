@@ -70,7 +70,7 @@ function RuleReader({ code }: { code: string }): ReactElement {
   const applications = client?.ruleApplications.filter(isClientPolicy).filter(({ ruleId, applicability }) =>
     ruleId === code && applicability === "applicable") ?? [];
   const here = inspection.ruleApplications.filter((entry) => entry.ruleId === code && entry.applicability === "applicable");
-  const locations = project.entries.filter((node) => links?.has(node.path) || node.rules.includes(code) ||
+  const locations = project.entries.filter((node) => links?.has(node.path) || node.rules?.includes(code) ||
     applications.some(({ target }) => target.paths.includes(node.path)));
   return <Dialog.Content maxWidth="578px" className={styles.reader} data-expandable="">
     <header><Entity kind="rule" size={34} /><RuleBadge code={code} />{byCode.get(code)?.group}

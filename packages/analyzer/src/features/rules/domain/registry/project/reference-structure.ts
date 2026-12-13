@@ -14,7 +14,7 @@ const make = (
   tags: ["repository-structure", "architecture"],
   configuration,
   executors: [
-    { provider: "monoatlas", integration: "native", rule, file: "src/features/analysis/infrastructure/adapters/out/checks/reference-structure.js" },
+    { provider: "monoatlas", integration: "native", rule, file: "src/features/analysis/infrastructure/checks/reference-structure.js" },
     ...extraExecutors,
   ],
 });
@@ -24,7 +24,7 @@ export const referenceStructureRules = {
     "Inspected architecture and testing entries must be real repository entries, not symbolic links.",
     "MonoAtlas checks repository entries without following symbolic links, which can point outside the inspected workspace.",
     "Replace the symbolic link with a regular file or directory inside the repository.", "reference-structure", [
-      { provider: "monoatlas", integration: "native", rule: "repository-symlink", file: "src/features/analysis/infrastructure/adapters/out/checks/client-testing.js" },
+      { provider: "monoatlas", integration: "native", rule: "repository-symlink", file: "src/features/analysis/infrastructure/checks/client-testing.js" },
     ]),
   requiredNodeKind: make("STRUCTURE-004", "STRUCTURE", "directory-layout",
     "Required architecture paths must exist with their declared file or directory kind.",

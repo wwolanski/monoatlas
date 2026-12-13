@@ -80,6 +80,79 @@ function checkImports(manifests) {
   assert.match(run([path.join(installed, "cli/bin/matlas.js"), "--help"]), /monoatlas|Usage|Commands/i);
 }
 
+function checkPackageFeatures() {
+  const pkg = { id: "orders", workspaceId: "orders", root: "packages/orders", name: "@example/orders", capabilities: ["node"] };
+  const config = repositoryModelConfig({ apps: [], servers: [], packages: [pkg], unmanaged: [] });
+  const project = "packages/orders/tsconfig.json";
+  config.tooling.typescript.projects = [project];
+  config.tooling.typescript.manifest = ["packages/orders/src/**/*.ts"];
+  config.tooling.tools.typecheck.projects = [project];
+  write("package.json", JSON.stringify({ ...readJson(path.join(consumer, "package.json")), name: "package-feature-consumer", workspaces: ["packages/*"] }));
+  run(["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import path from "node:path";
+    import { execFileSync } from "node:child_process";
+    import { createRequire } from "node:module";
+    import { analyzeRepository } from "@monoatlas/analyzer";
+    import { authorRepositoryConfiguration, inspectRepositoryModelPath, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
+    const config = ${JSON.stringify(config)};
+    const { policy, files } = renderPackageBlueprint({
+      name: "@example/orders", blueprint: "pure", distribution: "publishable", examples: true,
+      policy: { enabled: true, layout: "feature-layered", features: {
+        orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
+        billing: { portsAndAdapters: false, portsAndAdaptersLayout: null, publicEntries: ["types.ts"] },
+        pricing: { portsAndAdapters: false, portsAndAdaptersLayout: null },
+      } },
+    });
+    config.packages.orders.policy = policy;
+    const authored = authorRepositoryConfiguration(config);
+    assert.equal(authored.packages.orders.architecture.decisions.layout, "feature-layered");
+    fs.writeFileSync(".monoatlas/config.yaml", JSON.stringify(authored));
+    const write = (file, contents) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, contents);
+    };
+    for (const file of files) write("packages/orders/" + file.path, file.contents);
+    const compiler = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+    execFileSync(process.execPath, [compiler, "-p", "packages/orders"]);
+    const features = "packages/orders/src/features/";
+    const port = features + "orders/application/ports/out/store.ts";
+    const ids = ["API-012", "API-020", "API-021", "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072",
+      "STRUCTURE-009", "STRUCTURE-010", "STRUCTURE-011", "STRUCTURE-012", "STRUCTURE-013"];
+    const check = async () => {
+      const report = await analyzeRepository({ command: "repo", root: process.cwd() });
+      assert.deepEqual(report.errors, []);
+      return report.diagnostics.map(item => item.ruleId).filter(id => ids.includes(id)).sort();
+    };
+    assert.deepEqual(await check(), []);
+    write(features + "orders/application/ports/out/repository-port.ts", "export interface RepositoryPort { read(): string }");
+    write(features + "orders/application/open.ts",
+      'import type { RepositoryPort } from "./ports/out/repository-port.js"; ' +
+      'export function open(): RepositoryPort { return { read: () => "" }; } ' +
+      'export async function connect(): Promise<RepositoryPort> { return open(); }');
+    execFileSync(process.execPath, [compiler, "-p", "packages/orders"]);
+    for (const operation of ["open", "connect"]) {
+      write(features + "orders/index.ts", 'export { ' + operation + ' } from "./application/open.js";');
+      assert.deepEqual(await check(), ["API-012"], operation + " exposes an outbound port");
+    }
+    write(port, "export interface Store { read(): string }");
+    write(features + "orders/infrastructure/adapters/out/store.ts", "export const store = {};");
+    write(features + "orders/domain/own.ts", 'import "../index.js";');
+    write(features + "orders/domain/facade.ts", 'import "../../../index.js";');
+    write(features + "pricing/index.ts", "export type Rate = number;");
+    write(features + "orders/index.ts", 'export type { Rate } from "../pricing/index.js";');
+    write(features + "unknown/domain/stray.ts", "export const stray = true;");
+    write(features + "orders/helper.ts", 'import type { Price } from "../billing/domain/price.js";');
+    write(features + "billing/domain/price.ts", "export type Price = number;");
+    write(features + "billing/index.ts", "export {};");
+    fs.unlinkSync(features + "billing/types.ts");
+    assert.deepEqual(await check(), ids.filter(id => id !== "API-012").sort());
+    const inspection = inspectRepositoryModelPath(authored, port);
+    assert.ok(inspection.ruleApplications.some(app => app.ruleId === "STRUCTURE-009"));
+  `]);
+}
+
 function checkRuntimeIsolation() {
   const dist = path.join(installed, "analyzer/dist");
   const clone = path.join(scratch, "relocated");
@@ -89,7 +162,7 @@ function checkRuntimeIsolation() {
     import assert from "node:assert/strict";
     import fs from "node:fs";
     import { describeAnalyzerRuntime, computeAnalyzerSourceFingerprint } from
-      "./node_modules/@monoatlas/analyzer/dist/features/repository/infrastructure/adapters/out/analyzer-runtime.js";
+      "./node_modules/@monoatlas/analyzer/dist/features/repository/infrastructure/observation/analyzer-runtime.js";
     import { planningCatalogFingerprint } from
       "./node_modules/@monoatlas/analyzer/dist/features/changes/composition/planning-catalog.js";
     const errors = [];
@@ -101,14 +174,14 @@ function checkRuntimeIsolation() {
     fs.appendFileSync("../relocated/dist/${asset}", " ");
     assert.notEqual(relocated(), analyzer.sourceFingerprint);
     const assets = [
-      "${asset}", "features/analysis/infrastructure/adapters/in/provider-worker.js",
-      "features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs",
-      "features/repository/infrastructure/adapters/out/type-locality.mjs",
+      "${asset}", "features/analysis/infrastructure/adapters/in/provider-worker-adapter.js",
+      "features/analysis/infrastructure/extensions/run-extension-check.mjs",
+      "features/repository/infrastructure/observation/type-locality.mjs",
       ...["workspace-lint-worker", "workspace-client-lint-worker", "evidence-formatter",
           "oxlint-import-x-plugin", "oxlint-plugin", "server-effect-oxlint-plugin"]
-        .map(name => "features/analysis/infrastructure/adapters/out/eslint/" + name + ".js"),
+        .map(name => "features/analysis/infrastructure/eslint/" + name + ".js"),
       ...["node-reporter", "vitest-attempt-reporter"]
-        .map(name => "features/testing/infrastructure/adapters/out/runner/" + name + ".js"),
+        .map(name => "features/testing/infrastructure/runner/" + name + ".js"),
     ];
     for (const asset of assets) {
       const file = "../relocated/dist/" + asset;
@@ -183,6 +256,7 @@ try {
   checkImports(manifests);
   const identity = checkRuntimeIsolation();
   checkConsumers();
+  checkPackageFeatures();
   const reports = reviewDeclarations(consumer, manifests, process.argv.includes("--write-reports"));
   for (const item of pair) fs.writeFileSync(path.join(directory, item.name + "-files.json"), JSON.stringify(item.files));
   const receipt = { identity, consumer: { browserNodeTypes: false, nodeNextTypes: nodeTypes }, artifacts: pair.map(item => item.artifact), reports };

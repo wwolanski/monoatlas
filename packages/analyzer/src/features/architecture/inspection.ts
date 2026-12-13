@@ -1,5 +1,13 @@
 export { projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
 export {
-  getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath,
-  inspectRepositoryModelReference, previewRepositoryHttpRuntimeOptions, projectModelReference,
+  getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelReference, projectModelReference,
 } from "#src/features/architecture/composition/repository-model.js";
+export {
+  previewRepositoryHttpRuntimeOptions,
+  publicGetRepositoryModelReference,
+  inspectRepositoryModelPath,
+  publicInspectRepositoryModelReference,
+} from "#src/features/architecture/composition/inspection-public-contract.js";
+export type {
+  OwnerHttpRuntimeOptionPreview,
+} from "#src/features/architecture/composition/inspection-public-contract.js";

@@ -1,5 +1,5 @@
 import { inspectRepositoryPath, previewRepositoryDecision } from "@monoatlas/analyzer";
-import { previewRepositoryHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
+import { previewRepositoryHttpRuntimeOptions, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import type { CliResult, CommandOptions } from "#cli/cli-contract.js";
@@ -10,59 +10,9 @@ import { displayValue, inspectionOverview, optionsOverview } from "#cli/presenta
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
-interface Reason { code: string; message: string }
-interface Choice { value: unknown; available: boolean; reasons?: Reason[] }
-interface OptionDefinition { options: Record<string, { schema: { type: string }; description: string }> }
-interface HttpInspection {
-  options?: { options?: { httpRuntime?: {
-    definition: OptionDefinition;
-    current?: Record<string, unknown>;
-    source: string;
-  } } };
-}
+interface OptionDefinition { options: Readonly<Record<string, { schema: { type?: string }; description: string }>> }
 
-interface Inspection {
-  analysis?: { status: string };
-  status: string;
-  path: string;
-  owner?: { applicationId?: string; unitId?: string; packageId?: string; technicalId?: string; workspaceId?: string; kind: string };
-  scope: unknown;
-  profile?: { id: string; version: number };
-  role?: string;
-  module?: string;
-  existence?: { exists: boolean; kind: string };
-  node?: { path: string; presence?: string; kind: string };
-  portsAndAdapters?: Parameters<typeof portsAndAdaptersText>[1];
-  ruleApplications: (Parameters<typeof applicationText>[0] & { repositoryOwner?: unknown })[];
-  context?: {
-    decisions?: { id: string; value: unknown; module: string; scope: string; owner: string; source: string }[];
-    presets?: { module: string; preset: string; version: number; scope: string; status: string;
-      deviations?: { id: string; value: unknown; presetValue: unknown; source: string }[] }[];
-    policies?: { id: string; description: string }[];
-    reviews?: { label: string; description: string }[];
-  };
-  options?: {
-    decisions?: { id: string; module: string; scope: string; affects?: string[]; current: { value: unknown; source: string }; options: Choice[] }[];
-    presets?: { module: string; scope: string; current?: { preset: string; version: number; status: string };
-      options: (Choice & { version: number; decisions?: Record<string, unknown> })[] }[];
-    extensions?: { id: string; options: Choice[] }[];
-  };
-  server?: unknown;
-  package?: unknown;
-  coverage?: { rules?: { ruleId: string; status: string; configuration: { enabled: boolean }; executors: { availability: string }[] }[] };
-  policy?: { effects?: {
-    relation: string;
-    effect: { definitionId: string; parameters: unknown; origins: { parameter: string; purpose: string;
-      decision?: { id: string; value: unknown; owner: string; source: string }; catalog?: { id: string; module: string } }[] };
-    evaluation: { permission: string; reason: string; presence?: string; conditions: { id: string; description: string }[] };
-  }[] };
-}
-
-type PathInspection = Inspection & HttpInspection & {
-  ownerChoices?: { choices?: { kind: string; id: string; value: unknown; path: string }[] };
-};
-
-const inspectPath: (input: { root: string; target: string }) => PathInspection = inspectRepositoryPath;
+type Inspection = ReturnType<typeof inspectRepositoryPath>;
 
 function inspectionText(inspection: Inspection) {
   const lines = [
@@ -75,7 +25,7 @@ function inspectionText(inspection: Inspection) {
   if (inspection.existence) lines.push(`Existence: ${inspection.existence.exists ? "present" : "missing"} (${inspection.existence.kind})`);
   if (inspection.node) {
     lines.push(`Boundary: ${inspection.node.path}`);
-    const presence = inspection.node.presence;
+    const presence = "presence" in inspection.node ? inspection.node.presence : undefined;
     lines.push(`${presence ? `Presence: ${presence}; kind` : "Kind"}: ${inspection.node.kind}`);
   }
   lines.push(...portsAndAdaptersText("Declared ports and adapters relations", inspection.portsAndAdapters));
@@ -97,11 +47,13 @@ function inspectionText(inspection: Inspection) {
     if (inspection.server || inspection.package) lines.push(`  Current: ${displayValue(decision.current.value)} (${decision.current.source})`);
     for (const option of decision.options) lines.push(`  ${displayValue(option.value)}: ${option.available ? "available" : "unavailable"}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
   }
-  for (const preset of inspection.options?.presets ?? []) {
+  const presetOptions = inspection.options && "presets" in inspection.options ? inspection.options.presets : undefined;
+  for (const preset of presetOptions ?? []) {
     lines.push(`Preset options: ${displayValue(preset.module)} (scope: ${preset.scope}; current: ${preset.current ? `${preset.current.preset}@${preset.current.version} (${preset.current.status})` : "not selected"})`);
     for (const option of preset.options) lines.push(`  ${displayValue(option.value)}@${option.version}: ${option.available ? "available" : "unavailable"}; maps ${Object.entries(option.decisions ?? {}).map(([id, value]) => `${id}=${displayValue(value)}`).join(", ")}`);
   }
-  for (const extension of inspection.options?.extensions ?? []) {
+  const extensionOptions = inspection.options && "extensions" in inspection.options ? inspection.options.extensions : undefined;
+  for (const extension of extensionOptions ?? []) {
     for (const option of extension.options) lines.push(`Extension option: ${displayValue(extension.id)}=${displayValue(option.value)}: ${option.available ? "available" : "unavailable"}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
   }
   for (const rule of inspection.coverage?.rules ?? []) {
@@ -124,11 +76,11 @@ function inspectionText(inspection: Inspection) {
 
 function pathSummary(command: string, inspection: Inspection) {
   const owner = inspection.owner;
-  const qualifiedOwner = owner?.applicationId
-    ? `application:${owner.applicationId}${owner.unitId ? ` / ${owner.unitId}` : ""}`
-    : owner?.packageId ? `package:${owner.packageId}`
-      : owner?.technicalId ? `technical:${owner.technicalId}`
-        : owner?.workspaceId ? `workspace:${owner.workspaceId}` : owner?.kind;
+  const qualifiedOwner = owner?.kind === "application"
+    ? `application:${owner.applicationId}`
+    : owner?.kind === "package" ? `package:${owner.packageId}`
+      : owner?.kind === "business-unit" ? `application:${owner.applicationId} / ${owner.unitId}`
+        : owner?.kind;
   const lines = [
     `${inspection.path} — ${inspection.status}`,
     `Owner: ${qualifiedOwner || "unassigned"}`,
@@ -191,13 +143,15 @@ function disabledHttpOptions(definition: OptionDefinition) {
 }
 
 function httpRuntimeOptionsResult(state: { parsed: Parameters<typeof previewRepositoryHttpRuntimeOptions>[0] }, owner: string,
-  assignment: ReturnType<typeof parseHttpOptionAssignment> | null, inspection: HttpInspection) {
+  assignment: ReturnType<typeof parseHttpOptionAssignment> | null, inspection: Inspection) {
   const applicationId = owner.slice("application:".length);
-  const runtime = inspection.options?.options?.httpRuntime;
+  const optionConfig = inspection.options;
+  const runtimeOptions = optionConfig && "options" in optionConfig ? optionConfig.options : undefined;
+  const runtime = runtimeOptions && "httpRuntime" in runtimeOptions ? runtimeOptions.httpRuntime : undefined;
   if (!runtime) throw new Error(`Application owner ${owner} has no HTTP runtime option reference.`);
   const { definition } = runtime;
   const disabled = disabledHttpOptions(definition);
-  const declared = runtime.current ?? {};
+  const declared: Record<string, unknown> = runtime.current ?? {};
   const before = runtime.current ?? disabled;
   if (!assignment) {
     return { apiVersion: "monoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
@@ -217,8 +171,9 @@ function httpRuntimeOptionsResult(state: { parsed: Parameters<typeof previewRepo
 }
 
 function repositoryOwnerOptionsResult(repositoryRoot: string, owner: string, assignment: ReturnType<typeof parseHttpOptionAssignment> | null) {
-  const state: { parsed?: Parameters<typeof previewRepositoryHttpRuntimeOptions>[0] } = readRepositoryConfig(repositoryRoot);
-  if (state.parsed === undefined) throw new Error("No .monoatlas/config.yaml exists to inspect.");
+  const { parsed } = readRepositoryConfig(repositoryRoot);
+  if (parsed === undefined) throw new Error("No .monoatlas/config.yaml exists to inspect.");
+  const state = { parsed: readRepositoryConfiguration(parsed) };
   const [kind, id] = owner.split(":");
   if (kind === "application") {
     const application = state.parsed.applications?.[id];
@@ -226,9 +181,10 @@ function repositoryOwnerOptionsResult(repositoryRoot: string, owner: string, ass
     if (application.profile?.id === "node-server") {
       const workspace = state.parsed.workspaces?.[application.workspaceId];
       if (!workspace?.root) throw new Error(`Application owner ${owner} has no declared workspace root.`);
-      const inspection = inspectPath({ root: repositoryRoot, target: workspace.root });
+      const inspection = inspectRepositoryPath({ root: repositoryRoot, target: workspace.root });
       return { type: "http-runtime-options" as const, result: {
-        ...httpRuntimeOptionsResult({ parsed: state.parsed }, owner, assignment, inspection), ownerChoices: inspection.ownerChoices,
+        ...httpRuntimeOptionsResult({ parsed: state.parsed }, owner, assignment, inspection),
+        ...(inspection.ownerChoices ? { ownerChoices: inspection.ownerChoices } : {}),
       } };
     }
     if (application.profile?.id !== "react-client") {
@@ -237,7 +193,7 @@ function repositoryOwnerOptionsResult(repositoryRoot: string, owner: string, ass
     if (assignment) throw new Error(`--set is only supported for HTTP server options; ${owner} is a React client.`);
     const workspace = state.parsed.workspaces?.[application.workspaceId];
     if (!workspace?.root) throw new Error(`Application owner ${owner} has no declared workspace root.`);
-    return { type: "repository-inspection" as const, result: inspectPath({ root: repositoryRoot, target: workspace.root }) };
+    return { type: "repository-inspection" as const, result: inspectRepositoryPath({ root: repositoryRoot, target: workspace.root }) };
   }
 
   const pkg = state.parsed.packages?.[id];
@@ -245,11 +201,11 @@ function repositoryOwnerOptionsResult(repositoryRoot: string, owner: string, ass
   if (assignment) throw new Error(`--set is only supported for HTTP server options; ${owner} is a package.`);
   const workspace = state.parsed.workspaces?.[pkg.workspaceId];
   if (!workspace?.root) throw new Error(`Package owner ${owner} has no declared workspace root.`);
-  return { type: "repository-inspection" as const, result: inspectPath({ root: repositoryRoot, target: workspace.root }) };
+  return { type: "repository-inspection" as const, result: inspectRepositoryPath({ root: repositoryRoot, target: workspace.root }) };
 }
 
 function httpRuntimeOptionsText(result: ReturnType<typeof httpRuntimeOptionsResult> & {
-  ownerChoices?: { choices?: { kind: string; id: string; value: unknown; path: string }[] };
+  ownerChoices?: NonNullable<Inspection["ownerChoices"]>;
 }) {
   const owner = `${result.owner.kind}:${result.owner.id}`;
   const lines = [`HTTP runtime options — ${owner}`];
@@ -262,7 +218,9 @@ function httpRuntimeOptionsText(result: ReturnType<typeof httpRuntimeOptionsResu
   lines.push(`HTTP: ${result.http}`);
   for (const [id, option] of Object.entries(result.definition.options)) {
     const current = Object.hasOwn(result.current, id) ? JSON.stringify(result.current[id]) : "unset";
-    lines.push(`${id}: ${current} — ${option.description}`);
+    const description = option && typeof option === "object" && "description" in option && typeof option.description === "string"
+      ? option.description : "Runtime option";
+    lines.push(`${id}: ${current} — ${description}`);
   }
   const disabled = Object.entries(result.definition.options).filter(([id]) =>
     !Object.hasOwn(result.current, id) || result.current[id] === null || result.current[id] === false).map(([id]) => id);
@@ -311,18 +269,20 @@ export function runInspectCommand({ command = "inspect", root, repositoryRoot, f
       return { ok: false, command, diagnostics: [], errors };
     }
   }
-  if (args.paths.length !== 1 || args.paths[0].startsWith("-")) {
+  const target = args.paths[0];
+  if (args.paths.length !== 1 || target === undefined || target.startsWith("-")) {
     throw new Error(`Usage: matlas ${command} <path> [--format json|text]`);
   }
   let inspection;
   try {
-    if (args.decision) {
-      const preview = previewRepositoryDecision({ root, target: args.paths[0], decision: args.decision, value: args.value });
+    if (args.decision && args.value !== undefined) {
+      const preview = previewRepositoryDecision({ root, target, decision: args.decision, value: args.value });
       if (format === "json") writeJson(write, preview);
       else write(decisionPreviewText(preview));
       return { ok: preview.status === "ready", command, diagnostics: [], errors: preview.conflicts, preview };
     }
-    inspection = inspectPath({ root, target: args.paths[0] });
+    if (args.decision) throw new Error("A decision value is required.");
+    inspection = inspectRepositoryPath({ root, target });
   } catch (error) {
     if (!(error instanceof Error && "stage" in error && error.stage === "inspection")) {
       return configurationFailure({ command, root: repositoryRoot, format,

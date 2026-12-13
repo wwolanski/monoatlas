@@ -144,7 +144,7 @@ export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, 
           packageSettings.value.policy.allowedDependencies.length + (packageSettings.value.policy.allowedDependencies.length === 1 ? " dependency allowed" : " dependencies allowed")}
         open={active?.page === "dependencies"} onConfigure={(button) => select("dependencies", button)} />
       {hasChoices && <ConfigurationItem id="packageArchitecture" label={titles.packageArchitecture} hint="Configure package architecture choices and preview their available options."
-        summary={packageSettings.value.policy.features ? "Feature-first" : packageSettings.value.policy.portsAndAdapters ? `Ports and adapters · ${packageSettings.value.policy.portsAndAdaptersLayout ?? "flat"}` : packageSettings.value.policy.layout}
+        summary={packageSettings.value.policy.layout === "feature-layered" ? "Feature layered" : packageSettings.value.policy.portsAndAdapters ? `Ports and adapters · ${packageSettings.value.policy.portsAndAdaptersLayout ?? "flat"}` : packageSettings.value.policy.layout}
         open={active?.page === "packageArchitecture"} onConfigure={(button) => select("packageArchitecture", button)} />}
       <PackageOverview value={packageSettings.value} />
     </>}

@@ -1,6 +1,6 @@
 import { setup } from "xstate";
 
-import type { ProviderReply } from "#src/features/analysis/application/ports/out/provider-launch.js";
+import type { ProviderReply } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
 
 type WorkEvent =
   | { type: "ready" | "cancel" | "grant" | "expired" }

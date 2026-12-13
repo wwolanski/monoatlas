@@ -15,7 +15,7 @@ describe("QUALITY-002 noControlRegex", () => {
         integration: "core-rule",
         rule: "no-control-regex",
         messageIds: ["unexpected"],
-        file: "src/features/analysis/infrastructure/adapters/out/eslint/base-eslint-config.js",
+        file: "src/features/analysis/infrastructure/eslint/base-eslint-config.js",
       }],
     });
     expect(noControlRegex.configuration.inputs.map(({ path }) => path)).toEqual([

@@ -6,6 +6,7 @@ import {
 
 import type { CliResult, CommandOptions } from "#cli/cli-contract.js";
 import { relativeReportPath } from "#cli/presentation/command-output.js";
+import { isRecord } from "#cli/presentation/json-view.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
 type WorkspaceInput = Omit<CommandOptions, "root"> & { repositoryRoot: string; reportPath?: string };
@@ -90,20 +91,13 @@ function describeInitialization(scaffold: {
   return messages.join("\n");
 }
 
-function formatAdoptionProposal(proposal: {
-  root: string;
-  inventory: { packageManager: { name: string } };
-  suggestedWorkspaces: Record<string, {
-    root: string; packageName?: string | null; workspacePatternMatch?: boolean;
-    assignment?: { kind: string; profile?: string } | null;
-  }>;
-  tasks: { message: string; workspace?: string }[];
-  configCandidate?: unknown;
-}) {
+function formatAdoptionProposal(proposal: ReturnType<typeof proposeWorkspaceAdoption>) {
+  const manager = proposal.inventory.packageManager;
+  const managerName = isRecord(manager) && typeof manager.name === "string" ? manager.name : "unknown";
   const lines = [
     "MonoAtlas workspace adoption proposal",
     `Root: ${proposal.root}`,
-    `Package manager: ${proposal.inventory.packageManager.name}`,
+    `Package manager: ${managerName}`,
     `Discovered workspaces: ${Object.keys(proposal.suggestedWorkspaces).length}`,
     "",
     "Review each workspace assignment before completing configuration:",

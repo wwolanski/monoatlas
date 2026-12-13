@@ -6,45 +6,26 @@
 
 import { ESLint } from 'eslint';
 import { Linter } from 'eslint';
-import { RuleConfiguration } from '../../../../../rules/domain/registry/model.js';
-import { RuleDefinition } from '../../../../../rules/domain/registry/model.js';
-import { RuleExecutor } from '../../../../../rules/domain/registry/model.js';
-import { RuleInput } from '../../../../../rules/domain/registry/model.js';
-import { RuleSchema } from '../../../../../rules/domain/registry/model.js';
+import { Rule } from './rules/rule-context.js';
+import { RuleConfiguration } from '../../../rules/domain/registry/model.js';
+import { RuleDefinition } from '../../../rules/domain/registry/model.js';
+import { RuleInput } from '../../../rules/domain/registry/model.js';
+import { RuleSchema } from '../../../rules/domain/registry/model.js';
 import { RuleTester } from 'eslint';
 
-// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
-// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "ConfigOptions" needs to be exported by the entry point eslint.d.ts
 // Warning: (ae-missing-release-tag) "createConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createConfig(input?: {
-    config?: object;
-    applicationId?: string;
-    packageId?: string;
-    typescriptProject?: string | null;
-    extension?: object | null;
-    clientRuntime?: boolean;
-    packageRuntime?: object | null;
-}): any;
+export function createConfig(input?: ConfigOptions): Linter.Config[];
 
 // Warning: (ae-missing-release-tag) "createExtensionRuleConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function createExtensionRuleConfig(rules?: {}): {
-    config: any[];
-    bindings: Map<any, any>;
-    rules: Readonly<Record<string, Readonly<{
-        oxlintModule?: string | undefined;
-        ruleId: string;
-        rule: Record<string, unknown> & {
-            create(context: unknown): unknown;
-        };
-        files: string[];
-        severity: 0 | "error" | "off" | 2 | 1 | "warn";
-        options: unknown[];
-    }>>>;
+export function createExtensionRuleConfig(rules?: unknown): {
+    config: Linter.Config[];
+    bindings: Map<string, Set<string>>;
+    rules: ReturnType<typeof normalizeExtensionRules>;
 };
 
 export { ESLint }
@@ -52,223 +33,36 @@ export { ESLint }
 // Warning: (ae-missing-release-tag) "eslintPlugin" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export namespace eslintPlugin {
-    // (undocumented)
-    export namespace meta {
-        let // (undocumented)
+export const eslintPlugin: {
+    meta: {
         name: string;
-        let // (undocumented)
         version: string;
-    }
-    let // (undocumented)
-    configs: {};
-    let // (undocumented)
-    rules: {
-        "no-internal-reexports": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    internalReExport: string;
-                };
-            };
-            create(context: any): {
-                Program?: undefined;
-                ExportAllDeclaration?: undefined;
-                ExportNamedDeclaration?: undefined;
-                ExportDefaultDeclaration?: undefined;
-            } | {
-                Program(node: any): void;
-                ExportAllDeclaration(node: any): void;
-                ExportNamedDeclaration(node: any): void;
-                ExportDefaultDeclaration(node: any): void;
-            };
-        };
-        "no-pass-through-public-api": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    passThrough: string;
-                };
-            };
-            create(context: any): {
-                "Program:exit"?: undefined;
-            } | {
-                "Program:exit"(program: any): void;
-            };
-        };
-        "no-public-api-export-alias": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    exportAlias: string;
-                };
-            };
-            create(context: any): {
-                ExportNamedDeclaration?: undefined;
-            } | {
-                ExportNamedDeclaration(node: any): void;
-            };
-        };
-        "no-public-api-wildcard-export": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    wildcardExport: string;
-                };
-            };
-            create(context: any): {
-                ExportAllDeclaration?: undefined;
-            } | {
-                ExportAllDeclaration(node: any): void;
-            };
-        };
-        "no-types-types-file": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    genericTypesFileName: string;
-                };
-            };
-            create(context: any): {
-                Program?: undefined;
-            } | {
-                Program(node: any): void;
-            };
-        };
-        "relative-import-extension": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: {
-                    type: string;
-                    properties: {
-                        extensionMap: {
-                            type: string;
-                            minProperties: number;
-                            propertyNames: {
-                                pattern: string;
-                            };
-                            additionalProperties: {
-                                type: string;
-                                pattern: string;
-                            };
-                        };
-                        assetExtensions: {
-                            const: string;
-                        };
-                    };
-                    additionalProperties: boolean;
-                }[];
-                messages: {
-                    missingExtension: string;
-                };
-            };
-            create(context: any): {
-                ImportDeclaration: (node: any) => void;
-                ExportAllDeclaration: (node: any) => void;
-                ExportNamedDeclaration: (node: any) => void;
-                ImportExpression: (node: any) => void;
-                TSImportType: (node: any) => void;
-            };
-        };
-        "no-relative-internal-imports": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: {
-                    type: string;
-                    properties: {
-                        canonicalAlias: {
-                            type: string;
-                            minLength: number;
-                        };
-                        relativePolicy: {
-                            type: string;
-                            enum: string[];
-                            default: string;
-                        };
-                    };
-                    additionalProperties: boolean;
-                }[];
-                messages: {
-                    relativeSpecifier: string;
-                };
-            };
-            create(context: any): {
-                ImportDeclaration: (node: any) => void;
-                ExportAllDeclaration: (node: any) => void;
-                ExportNamedDeclaration: (node: any) => void;
-                ImportExpression: (node: any) => void;
-                TSImportType: (node: any) => void;
-            };
-        };
-        "type-file-requires-export": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    missingTypeExport: string;
-                };
-            };
-            create(context: any): {
-                Program?: undefined;
-            } | {
-                Program(program: any): void;
-            };
-        };
-        "type-files-only": {
-            meta: {
-                type: string;
-                docs: {
-                    description: string;
-                };
-                schema: never[];
-                messages: {
-                    runtimeConstruct: string;
-                };
-            };
-            create(context: any): {
-                Program?: undefined;
-            } | {
-                Program(program: any): void;
-            };
-        };
     };
-    let // (undocumented)
+    configs: {};
+    rules: {
+        "no-internal-reexports": Rule<"internalReExport">;
+        "no-pass-through-public-api": Rule<"passThrough">;
+        "no-public-api-export-alias": Rule<"exportAlias">;
+        "no-public-api-wildcard-export": Rule<"wildcardExport">;
+        "no-types-types-file": Rule<"genericTypesFileName">;
+        "relative-import-extension": Rule<"missingExtension", [({
+        extensionMap?: Record<string, string>;
+        assetExtensions?: "preserve";
+        } | undefined)?]>;
+        "no-relative-internal-imports": Rule<"relativeSpecifier", [({
+        canonicalAlias?: string;
+        relativePolicy?: "allow-within-module" | "forbid-all";
+        } | undefined)?]>;
+        "type-file-requires-export": Rule<"missingTypeExport">;
+        "type-files-only": Rule<"runtimeConstruct">;
+    };
     processors: {};
-}
+};
 
 // Warning: (ae-missing-release-tag) "inspectEslintRule" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function inspectEslintRule(ruleId: any, input?: {
+export function inspectEslintRule(ruleId: string, input?: {
     registry?: {
         types: {
             [k: string]: RuleDefinition;
@@ -409,25 +203,30 @@ export function inspectEslintRule(ruleId: any, input?: {
     rule: {
         id: string;
         executorRuleId: string;
-        description: any;
-        docsUrl: any;
-        type: any;
-        fixable: any;
+        description: string | null;
+        docsUrl: string | null;
+        type: string | null;
+        fixable: string | null;
         hasSuggestions: boolean;
     };
     provider: {
-        id: any;
-        version: any;
+        id: string;
+        version: string;
     };
-    publicRuleIds: any[];
+    publicRuleIds: string[];
     configuration: {
-        controlsSupported: boolean;
+        controlsSupported: false;
     };
 };
 
 export { Linter }
 
 export { RuleTester }
+
+// Warnings were encountered during analysis:
+//
+// dist/features/analysis/infrastructure/eslint/extension-config.d.ts:11:5 - (ae-forgotten-export) The symbol "normalizeExtensionRules" needs to be exported by the entry point eslint.d.ts
+// dist/features/analysis/infrastructure/eslint/provider-rule-inspection.d.ts:77:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
 
 // (No @packageDocumentation comment for this package)
 

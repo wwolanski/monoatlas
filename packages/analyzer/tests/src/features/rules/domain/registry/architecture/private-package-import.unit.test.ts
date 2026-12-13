@@ -11,8 +11,8 @@ describe("BOUNDARY-017 privatePackageImport", () => {
       certainty: "static-approximation",
       defaultSeverity: "error",
       executors: [
-        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/package-boundaries.js" },
-        { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/features/analysis/infrastructure/eslint/rules/architecture/package-boundaries.js" },
+        { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/checks/workspace-graph.js" },
       ],
     });
   });

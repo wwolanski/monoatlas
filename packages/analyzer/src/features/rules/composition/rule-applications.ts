@@ -1,8 +1,8 @@
-import type { ArchitecturePolicyModel } from "#src/features/architecture/index.js";
+import type { ArchitecturePolicyModel, DecisionReferenceArchitecture } from "#src/features/architecture/index.js";
 import {
   evaluatePolicyEffect, featurePublicEntryPaths, getCorePolicyEffectTargetRootIds,
   getPolicyEffectProjection, importBoundaryPolicyCatalog, isBackendPolicyEffect,
-  packageCoreBoundaryRuleIds, portAdapterOperationBoundaries,
+  packageCoreBoundaryRuleIds, packageFeatureRuleIds, portAdapterOperationBoundaries,
 } from "#src/features/architecture/index.js";
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/features/architecture/policies.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
@@ -57,7 +57,7 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
   };
   const definitions: RuleDefinition[] = Object.values(registry).flatMap(category => Object.values(category));
   if (registry !== lintMessageRegistry) validatePartialPolicyEffectRegistry(registry);
-  const model: Pick<ArchitecturePolicyModel, "effects" | "boundaries"> = resolveArchitecturePolicyModel({ references });
+  const model: Pick<ArchitecturePolicyModel, "effects" | "boundaries"> = resolveArchitecturePolicyModel({ references: references as readonly DecisionReferenceArchitecture[] });
   const owners = new Set(model.boundaries.map(({ owner }) => owner));
   const publicEntries: unknown = optionsFor("BOUNDARY-007")?.entrypoints;
   const entrypoints = Array.isArray(publicEntries) && publicEntries.every((value): value is string => typeof value === "string")
@@ -130,7 +130,7 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     if (mapped.has(definition.code)) continue;
     // Concrete operation declarations, package manifests and YAML documents have
     // file-specific targets. The registry alone never applies them to a client.
-    if (["API-015", "TEST-037"].includes(definition.code) || definition.executors.some(({ rule }) =>
+    if (packageFeatureRuleIds.includes(definition.code) || ["API-015", "TEST-037"].includes(definition.code) || definition.executors.some(({ rule }) =>
       rule === "operation-contracts" || rule === "configuration-anchors")) continue;
     if (definition.executors.length && definition.executors.every((executor) => executor.rule === "server-architecture")) continue;
     const inputs = definition.configuration.inputs.filter(({ path }) => path === "architecture" || path.startsWith("architecture."));

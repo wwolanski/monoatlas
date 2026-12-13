@@ -188,9 +188,9 @@ const materializationEvidence = {
     ? "The seed plan entries and serialized bytes are identical under this choice change. HEAD and working-tree production sources differ, so this run describes the working tree only."
     : "The seed plan entries and serialized bytes are identical under this choice change. HEAD and working-tree production sources are identical, so this does not claim an M6 production-code delta.",
   stalePlanGuard: {
-    existingTest: "packages/analyzer/tests/workspace/change-plan.test.js",
+    existingTest: "packages/analyzer/tests/src/features/changes/application/change-plan.unit.test.ts",
     assertion: "validateRepositoryChangePlan reports catalog-changed when the current catalog fingerprint differs from the saved plan.",
-    command: "rtk proxy npx vitest run --config vitest.config.js packages/analyzer/tests/workspace/change-plan.test.js",
+    command: "rtk proxy npx vitest run --config vitest.config.js packages/analyzer/tests/src/features/changes/application/change-plan.unit.test.ts",
     execution: "Not run by this benchmark. See the M6 report and canonical check log for test execution evidence.",
   },
   limitation: "This isolates policy-read side effects and one seed plan. M5 recorded unchanged planning operations across four representative repository change plans; this benchmark does not rerun workspace planning or apply operations.",

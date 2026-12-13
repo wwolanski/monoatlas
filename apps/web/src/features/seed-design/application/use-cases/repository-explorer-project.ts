@@ -33,7 +33,7 @@ function repositoryContractNodes(reference: RepositoryModelReference, root: stri
 
 /** Keep React resolver inputs scoped to one app; repository paths remain globally unique. */
 export function repositoryExplorerProject(repository: RepositoryExplorerInput, client: SeedProject): {
-  project: Pick<SeedProject, "entries" | "references">;
+  project: { entries: readonly (SeedProjectEntry & ArchitectureReferenceNode)[]; references: SeedProject["references"] };
   contractNodes: readonly ArchitectureReferenceNode[] | undefined;
 } {
   const references = repository.clientEditable ? client.references : [];
@@ -43,7 +43,7 @@ export function repositoryExplorerProject(repository: RepositoryExplorerInput, c
   const root = app?.root ?? pkg?.root ?? (workspaceId && repository.workspaces[workspaceId]?.root) ?? ".";
   const contractNodes = repository.clientEditable ? undefined : repositoryContractNodes(repository.reference, root);
   const activeEntries = new Map((repository.clientEditable ? client.entries : []).map((entry) => [entry.path, entry]));
-  const entries = (repository.seedProject?.entries ?? []).map((entry): SeedProjectEntry => {
+  const entries = (repository.seedProject?.entries ?? []).map((entry): SeedProjectEntry & ArchitectureReferenceNode => {
     const active = activeEntries.get(entry.path);
     const generic = boundaryNode(entry.path, entry.kind === "directory" ? "directory" : "tooling", entry.reason?.message ?? "Generated repository file.");
     return { ...generic, ...active, ...entry,

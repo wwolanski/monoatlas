@@ -1,7 +1,7 @@
 import type {
-  Rules, WorkspaceConfig, WorkspaceError, WorkspaceInventory, WorkspaceProject, WorkspaceRecord, WorkspaceScope, WorkspaceUnknown,
-} from "#src/features/analysis/application/workspace-contracts.js";
-import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
+  Finding, Observation, OperationCheck, OperationCollectorFactory, OperationInput, OperationScope, OperationTarget,
+  Unresolved, WorkspaceConfig, WorkspaceError, WorkspaceRecord, WorkspaceUnknown,
+} from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import { operationRequirements } from "#src/features/architecture/contracts.js";
 import { evaluateYamlAnchors, operationTargets } from "#src/features/architecture/index.js";
 import { checkerCertainties, createDiagnostic } from "#src/features/diagnostics/index.js";
@@ -10,65 +10,6 @@ import { architectureOperations, suppressionJustification, yamlAnchorNames } fro
 import { validateRuleData } from "#src/features/rules/validation.js";
 
 type Diagnostic = ReturnType<typeof createDiagnostic>;
-type OperationScope = Pick<WorkspaceScope, "full" | "selectedWorkspaceIds"> | { full: true };
-
-interface OperationEntry {
-  file: string;
-  [option: string]: unknown;
-}
-
-interface OperationTarget {
-  entry: OperationEntry;
-  ruleId: string;
-  owner: Owner;
-  controls: Rules;
-  location?: { workspaceId?: string };
-}
-
-interface OperationCheck extends OperationTarget {
-  group: string;
-  workspaceId: string;
-  control: ReturnType<typeof getRuleControl>;
-  status: "not-selected" | "disabled" | "excepted" | "completed";
-}
-
-interface IssueLocation {
-  line?: number;
-  column?: number;
-  evidence?: Record<string, unknown>;
-}
-
-interface Finding extends IssueLocation {
-  values: Record<string, string>;
-  unknown?: never;
-}
-
-interface Unresolved extends IssueLocation {
-  unknown: string;
-}
-
-interface AnchorFact {
-  anchor: string;
-  line: number;
-  column: number;
-  documentIndex?: number;
-}
-
-type OperationFacts = Record<string, unknown> | AnchorFact[];
-type Observation = Unresolved | { facts: OperationFacts; unknown?: never };
-
-interface OperationInput {
-  root: string;
-  config: WorkspaceConfig;
-  projects: WorkspaceProject[];
-  inventory?: WorkspaceInventory;
-  selected: boolean;
-  scope: OperationScope;
-}
-
-export type OperationCollectorFactory = (
-  input: Omit<OperationInput, "selected" | "scope"> & { entries: OperationEntry[] }
-) => (check: OperationCheck) => Observation;
 
 interface OperationResult {
   diagnostics: Diagnostic[];
@@ -112,9 +53,7 @@ function evaluate(check: OperationCheck, observation: Observation): (Finding | U
   if (observation.unknown !== undefined) return [observation];
   if (check.group === "yaml" && Array.isArray(observation.facts)) return evaluateYamlAnchors(observation.facts);
   const { ruleId, entry } = check;
-  const evaluateRule: (id: string, source: OperationEntry, facts: OperationFacts) =>
-    (Finding | Unresolved)[] = operationRequirements[ruleId].evaluate;
-  return evaluateRule(ruleId, entry, observation.facts);
+  return operationRequirements[ruleId].evaluate(ruleId, entry, observation.facts);
 }
 
 export function checkOperationContracts(

@@ -3,7 +3,7 @@ import { defaultFileIcon, fileIconKind } from "@web/shared/ui/architecture/model
 import { folderIconArtwork } from "@web/shared/ui/architecture/model/folder-icon-artwork.js";
 import { defaultFolderIcon, folderIconKind } from "@web/shared/ui/architecture/model/folder-icon-registry.js";
 
-import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
+import type { SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 import type { FolderIconKind, StructureIconName, StructureIconOverrides, StructureIconTarget } from "@web/shared/ui/architecture/model/structure-icons.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
@@ -31,13 +31,13 @@ export function structureIconSource(name: StructureIconName): string | undefined
 }
 
 export function structureIconTarget(
-  node: Pick<ArchitectureReferenceNode, "kind" | "path" | "role">,
+  node: Pick<SeedProjectEntry, "kind" | "path" | "role">,
   workspaceKind?: WorkspaceOwner["kind"],
   declaredKind?: FolderIconKind,
 ): StructureIconTarget {
   return node.kind === "file"
     ? { kind: "file", fileType: fileIconKind(node.path) }
-    : { kind: "folder", folder: folderIconKind(node, workspaceKind, declaredKind) };
+    : { kind: "folder", folder: folderIconKind({ path: node.path, role: node.role ?? "directory" }, workspaceKind, declaredKind) };
 }
 
 export function structureIconName(target: StructureIconTarget, overrides?: StructureIconOverrides): StructureIconName {

@@ -1,10 +1,5 @@
-import type { ArchitectureNodeInspection, ArchitecturePathResolution, ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.js";
-import { classifyUiModelFile as classify } from "#src/features/architecture/domain/ui-model-contract.js";
-
-
-const classifyUiModelFile: (
-  node: ArchitectureReferenceNode, path: string, kind: "file" | "directory" | "unknown",
-) => ArchitectureReferenceNode = classify;
+import type { ArchitectureNodeInspection, PolicyModelBoundary, ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.js";
+import { classifyUiModelFile } from "#src/features/architecture/domain/ui-model-contract.js";
 
 /**
  * Return the policy and decision context that applies to one declared node.
@@ -52,7 +47,10 @@ function uniqueById<T extends { id: string }>(values: readonly T[]) {
  * Resolve a normalized repository-relative path against a v2 architecture
  * reference without consulting the filesystem.
  */
-export function resolveArchitecturePath(reference: DecisionReferenceArchitecture, path: string, kind: "file" | "directory" | "unknown" = "unknown"): ArchitecturePathResolution {
+export function resolveArchitecturePath<T extends PolicyModelBoundary>(
+  reference: Pick<DecisionReferenceArchitecture, "profile" | "version"> & { nodes: readonly T[] }, path: string,
+  kind: "file" | "directory" | "unknown" = "unknown",
+): { kind: "declared" | "within-boundary"; node: T } | { kind: "unrecognized"; node: null } {
   if (reference?.profile !== "feature-layered" || reference.version !== 2 ||
       typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") ||
       path.split("/").some((part) => !part || part === "." || part === "..") ||

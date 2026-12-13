@@ -16,7 +16,7 @@ const definition = defineMessage({
     integration: "core-rule",
     rule: "no-control-regex",
     messageIds: ["unexpected"],
-    file: "src/features/analysis/infrastructure/adapters/out/eslint/base-eslint-config.js",
+    file: "src/features/analysis/infrastructure/eslint/base-eslint-config.js",
   }],
 });
 

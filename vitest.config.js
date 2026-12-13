@@ -22,7 +22,7 @@ export default defineConfig({
     server: { deps: { external: [/\/packages\/(?:analyzer|cli)\/dist\//] } },
     projects: [
       { extends: true, test: { name: "packages", environment: "node",
-        include: ["packages/{analyzer,cli}/tests/**/*.{unit,integration}.test.{js,mjs,ts,mts}",
+        include: ["packages/{analyzer,cli}/tests/**/*.{unit,integration}.test.{ts,mts}",
           "tests/{scripts,integration}/**/*.{unit,integration}.test.{js,mjs,ts,mts}"] } },
       { extends: true, test: { name: "workspace-routes", environment: "node",
         include: ["packages/workspace-routes/tests/**/*.unit.test.ts"] } },

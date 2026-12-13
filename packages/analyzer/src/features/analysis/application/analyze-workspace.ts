@@ -1,18 +1,18 @@
 import { checkCodeGraphSourceIndex } from "#src/features/analysis/application/check-codegraph-source-index.js";
 import { checkOperationContracts } from "#src/features/analysis/application/check-operation-contracts.js";
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import { workspaceProviders } from "#src/features/analysis/application/ports/out/workspace-providers.js";
-import { analysisStages } from "#src/features/analysis/application/stages.js";
 import type {
   PreparedProviders, Rules, RulesForPath, TestingReply, TestingResponse, WorkspaceContext, WorkspaceError,
   WorkspaceGraph, WorkspaceInventory, WorkspaceNode, WorkspaceOperations, WorkspacePlan, WorkspaceProvider,
   WorkspaceRecord, WorkspaceReply, WorkspaceReport, WorkspaceScope, WorkspaceTask,
-} from "#src/features/analysis/application/workspace-contracts.js";
+} from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import { workspaceProviders } from "#src/features/analysis/application/ports/out/workspace-providers-port.js";
+import { analysisStages } from "#src/features/analysis/application/stages.js";
 import { analysisEvidenceData } from "#src/features/analysis/domain/analysis-evidence.js";
 import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/features/analysis/domain/analysis-scope.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
 import {
-  packageContractRuleIds, packagePortsEnabled, repositorySystemInputPaths, resolveRepositoryOwner,
+  packageContractRuleIds, packageFeatureRuleIds, packageFeatureRulePaths, packagePortsEnabled, repositorySystemInputPaths, resolveRepositoryOwner,
 } from "#src/features/architecture/index.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
 import { CODEGRAPH_GITIGNORE_PATH, seedDataFingerprint } from "#src/features/architecture/primitives.js";
@@ -78,6 +78,7 @@ const ownerRules = (node: WorkspaceNode, graph: WorkspaceGraph) => nativeRules.f
   if (id === "BOUNDARY-017") return true;
   if (id === "BOUNDARY-018") return node.owner?.kind === "package" && node.packagePolicy?.enabled && node.packagePolicy.allowedDependencies !== null;
   if (id === "BOUNDARY-043") return node.owner?.kind === "application";
+  if (packageFeatureRuleIds.includes(id)) return node.owner?.kind === "package" && node.packagePolicy?.enabled && node.packagePolicy.layout === "feature-layered";
   if (["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016"].includes(id)) {
     if (id === "BOUNDARY-045" && node.owner?.kind !== "package") {
       return graph.packageContractFacts?.browserRoots?.some((entry) => entry.workspaceId === node.id) ?? false;
@@ -112,6 +113,21 @@ function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rul
     const enabled = getRuleControl(rulesForPath(node.root, node.owner), ruleId).enabled;
     const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
     const failed = graph.errors.some((error) => errorBelongsToWorkspace(error, node, configModel, inventory, contractRule));
+    if (packageFeatureRuleIds.includes(ruleId)) {
+      const owned = inventory.files.filter(file => file.workspaceId === node.id && !file.testOnly && !file.toolingConfig).map(file => file.path);
+      const paths = selected ? packageFeatureRulePaths(node, ruleId, owned) : [];
+      const active = paths.filter(path => !isRuleExcepted(rulesForPath(path, node.owner), ruleId, path));
+      const status = !selected ? "not-selected" : !enabled ? "disabled" : failed ? "failed"
+        : !paths.length ? "not-applicable" : !active.length ? "excepted" : "completed";
+      const incomplete = (ruleId.startsWith("BOUNDARY-") || ruleId === "API-021") &&
+        graph.unknown.some(item => item.fromWorkspaceId === node.id);
+      return {
+        executor: { provider: "monoatlas", integration: "native", rule: "workspace-graph" }, ruleId, owner: node.owner, status,
+        scope: { kind: "paths", paths: status === "completed" ? active : paths,
+          coverage: status === "completed" && !incomplete ? "observed" : "unknown",
+          description: "Package feature checks cover inventory source paths, expected entries and resolved local imports." },
+      };
+    }
     const unknown = contractRule
       ? graph.unknown.some((item) => item.rule !== "API-015" && (item.workspaceId === node.id || item.fromWorkspaceId === node.id || item.rule === ruleId))
       : graph.unknown.some((edge) => edge.fromWorkspaceId === node.id);
@@ -438,8 +454,8 @@ export async function planWorkspace(operations: WorkspaceOperations, context: Wo
     } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: errorMessage(error) }); }
     const scopedUnknown = scopedGraphUnknown(scope, workspace, graph).filter((item) => {
       if (item.rule !== "API-015") return true;
-      const rules = rulesForPath(item.field ?? "", item.owner);
-      return selected && getRuleControl(rules, item.rule).enabled && !isRuleExcepted(rules, item.rule, item.field);
+      const rules = rulesForPath(item.field ?? "", typeof item.owner === "string" ? undefined : item.owner);
+      return selected && getRuleControl(rules, item.rule).enabled && !isRuleExcepted(rules, item.rule, item.field ?? undefined);
     });
     result.unknown.push(...scopedUnknown);
     result.execution.records.push(...nativeRecords(workspace, { ...graph, unknown: scopedUnknown }, rulesForPath, selected, scope, config.model));

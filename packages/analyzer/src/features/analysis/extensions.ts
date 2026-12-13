@@ -1,1 +1,1 @@
-export { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/adapters/out/extensions/load-extension.js";
+export { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/extensions/load-extension.js";

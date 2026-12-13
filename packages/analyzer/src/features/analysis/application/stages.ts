@@ -1,14 +1,14 @@
 import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/features/analysis/application/command-selection.js";
 import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
 import { operationRequirements, portAdapterRuleIds, systemRuleIds } from "#src/features/architecture/contracts.js";
-import { packagePortsEnabled, serverRuleIds } from "#src/features/architecture/index.js";
+import { packageFeatureRuleIds, packagePortsEnabled, serverRuleIds } from "#src/features/architecture/index.js";
 import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/features/architecture/primitives.js";
 
 interface StageConfig {
   tools: Record<string, { enabled: boolean }>;
   model?: {
     applications?: readonly { profile?: { id: string } | null }[];
-    packages?: readonly { policy: unknown }[];
+    packages?: readonly { policy: Parameters<typeof packagePortsEnabled>[0] }[];
     system?: unknown;
     testingSystem?: unknown;
   };
@@ -44,7 +44,7 @@ const definitions: AnalysisStage[] = [
     executors: ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => executor("monoatlas", "repository-check", "type-locality", ruleId)) },
   { id: "workspace-graph", commands: ["check", "lint", "repo"],
     executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044",
-      "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
+      "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016", ...packageFeatureRuleIds].map((ruleId) => native("workspace-graph", ruleId)) },
   { id: "operation-contracts", commands: ["check", "lint", "repo"],
     executors: Object.keys(operationRequirements).map((ruleId) => native("operation-contracts", ruleId)) },
   { id: "configuration-anchors", commands: ["check", "lint", "repo"],

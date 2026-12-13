@@ -11,13 +11,14 @@ const analyzerOwnerDependencies = {
   application: { analysis: [], changes: [], inspection: [], seed: [], testing: [] },
   infrastructure: {
     configuration: ["repository"],
-    "analysis/checks": ["repository"],
-    "analysis/eslint": ["analysis/extensions", "configuration", "repository"],
-    "analysis/extensions": ["configuration", "repository"],
-    "analysis/knip": ["repository"],
+    "analysis/checks": ["analysis/json", "repository"],
+    "analysis/eslint": ["analysis/json", "analysis/extensions", "configuration", "repository"],
+    "analysis/extensions": ["analysis/json", "configuration", "repository"],
+    "analysis/json": [],
+    "analysis/knip": ["analysis/json", "repository"],
     "analysis/operation-contracts": ["repository"],
     "analysis/repository": [],
-    "analysis/typescript": ["repository"],
+    "analysis/typescript": ["analysis/json", "repository"],
     "changes/repository": ["configuration", "repository"],
     "changes/workspace": ["changes/repository", "configuration", "repository", "seed/generation"],
     inspection: ["configuration", "repository"],
@@ -69,9 +70,18 @@ export function analyzerLocation(relative, isDirectory = false) {
     return { ...location, portDirection: direction };
   }
   if (layer !== "infrastructure") return location;
+  // Technical modules and adapters in the same group share its exact peer policy.
+  // Reserve adapters/{in,out} for implementations of application ports.
+  if (area !== "adapters") {
+    const direct = (feature === "repository" && area === "observation") || (feature === "configuration" && area === "files");
+    const adapterGroup = direct ? feature : feature + "/" + area;
+    if (Object.hasOwn(analyzerOwnerDependencies.infrastructure, adapterGroup) && (direction || isDirectory)) {
+      return { ...location, adapterGroup, adapterDirection: "out" };
+    }
+  }
   if (area === "adapters" && !direction && isDirectory) return location;
   if (area !== "adapters" || !["in", "out"].includes(direction) || (!group && !isDirectory)) {
-    return { error: `Infrastructure path ${relative} must be under adapters/in or adapters/out with a module path.` };
+    return { error: `Infrastructure path ${relative} must be under adapters/in or adapters/out with a module path, or in a declared technical group.` };
   }
   if (direction === "in" || !group) return { ...location, adapterDirection: direction };
   const groups = analyzerOwnerDependencies.infrastructure;

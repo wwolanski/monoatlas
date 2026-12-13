@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { inventory, outputs } from "../build-output.mjs";
+import { inventory, outputs, validatorDeclaration } from "../build-output.mjs";
 
 export const digest = filename => createHash("sha256").update(fs.readFileSync(filename)).digest("hex");
 export const readJson = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
@@ -42,9 +42,8 @@ export function verifyContents({ name, files }, source, installed) {
     assert.ok(files.find(item => item.path === launcher)?.mode & 0o111, "CLI bin requires executable mode");
     assert.match(fs.readFileSync(path.join(installed, launcher), "utf8"), /^#!\/usr\/bin\/env node/);
   } else assert.equal(manifest.main, "./dist/index.js");
-  const { sources, declarations } = outputs(inventory(path.join(source, "src")), name === "analyzer");
-  if (name === "analyzer") required.push("dist/runtime-files.json");
-  for (const declaration of declarations) required.push("dist/" + declaration);
+  const sources = outputs(inventory(path.join(source, "src")), name === "analyzer");
+  if (name === "analyzer") required.push("dist/runtime-files.json", "dist/" + validatorDeclaration);
   for (const [file, original] of sources) {
     const runtime = "dist/" + file;
     required.push(runtime);
@@ -53,7 +52,7 @@ export function verifyContents({ name, files }, source, installed) {
     } else {
       required.push(runtime + ".map");
       const declaration = file.replace(/\.(m?)js$/, ".d.$1ts");
-      if (!declarations.includes(declaration) && fs.existsSync(path.join(source, "dist", declaration))) required.push("dist/" + declaration, "dist/" + declaration + ".map");
+      if (original && fs.existsSync(path.join(source, "dist", declaration))) required.push("dist/" + declaration, "dist/" + declaration + ".map");
     }
   }
   for (const target of declarationEntries(manifest).keys()) required.push(target.slice(2));

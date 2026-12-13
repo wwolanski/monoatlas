@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch.js";
+import type { ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
 import { workMachine } from "#src/features/analysis/application/work-machine.js";
 import { scheduleProviderWork } from "#src/features/analysis/application/work-scheduler.js";
 import { createRunEmitter } from "#src/features/analysis/composition/run-emitter.js";

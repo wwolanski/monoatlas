@@ -85,20 +85,20 @@ describe("analyzer entry graphs", () => {
     }
   });
 
-  it("resolves source imports only in the owning JS test batches without a TypeScript parser project", async () => {
+  it("resolves runtime specifiers in strict TypeScript package tests", async () => {
     const config = loadConfig();
     const rule = "import-x/no-unresolved";
     for (const [packageId, imports] of [
-      ["analyzer", ['import "#tests/support/registry-rule.js";', 'import "../src/public/config.js";']],
-      ["cli", ['import "../src/run-cli.js";']],
+      ["analyzer", ['import "#tests/support/registry-rule.js";', 'import "#src/public/config.js";']],
+      ["cli", ['import "#cli/run-cli.js";']],
     ]) {
       const eslint = new ESLint({
         overrideConfigFile: true,
-        overrideConfig: createConfig({ config, packageId, extension, typescriptProject: null }),
+        overrideConfig: createConfig({ config, packageId, extension }),
         ruleFilter: ({ ruleId }) => ruleId === rule,
       });
       const base = path.resolve("packages", packageId);
-      const filePath = path.join(base, "tests/example.unit.test.js");
+      const filePath = path.join(base, "tests", fs.readdirSync(path.join(base, "tests"), { recursive: true }).find((name) => name.endsWith(".unit.test.ts")));
       const [result] = await eslint.lintText([...imports, 'import "./missing-helper.js";'].join("\n"), { filePath });
       expect(result.messages).toEqual([expect.objectContaining({ ruleId: rule, line: imports.length + 1 })]);
       const production = await eslint.calculateConfigForFile(path.join(base, "src/example.js"));
@@ -116,12 +116,14 @@ describe("analyzer entry graphs", () => {
     });
     const scoped = lint(extension);
     const filename = (entry) => path.join(analyzer, "src/features", entry + ".ts");
-    const files = [...entries, "analysis/infrastructure/adapters/out/eslint/classes"].map(filename);
+    const files = [...entries, "analysis/infrastructure/eslint/classes"].map(filename);
     const actual = await scoped.lintFiles(files);
     expect(actual).toHaveLength(files.length);
     expect(actual.flatMap((result) => result.messages)).toEqual([]);
+    const builtIn = await lint(null).lintFiles(entries.map(filename));
+    expect(builtIn.flatMap((result) => result.messages)).toEqual([]);
     for (const [eslint, entry] of [[scoped, "diagnostics/extensions"], [scoped, "analysis/domain/run-types"],
-      [lint(null), "analysis/extensions"]]) {
+      [lint(null), "diagnostics/extensions"]]) {
       const [result] = await eslint.lintText('export { example } from "./example.js";', { filePath: filename(entry) });
       expect(result.messages).toContainEqual(expect.objectContaining({ ruleId: rule }));
     }
@@ -144,10 +146,10 @@ describe("analyzer entry graphs", () => {
     const root = closure(source, ["index.js"], { eager: true });
     expect(root.has("features/analysis/composition/analysis.js")).toBe(false);
     expect([...root].filter((id) => id.startsWith("features/analysis/infrastructure/"))).toEqual([
-      "features/analysis/infrastructure/adapters/out/eslint/integration-descriptors.js",
+      "features/analysis/infrastructure/eslint/integration-descriptors.js",
     ]);
     const others = entries.filter((name) => name !== "analysis/eslint-config").map((name) => `features/${name}.js`);
-    expect(closure(source, others).has("features/analysis/infrastructure/adapters/out/eslint/config.js")).toBe(false);
+    expect(closure(source, others).has("features/analysis/infrastructure/eslint/config.js")).toBe(false);
   });
 
   it("emits the same dependency graph without erased type edges", () => {

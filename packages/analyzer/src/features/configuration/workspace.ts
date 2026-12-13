@@ -1,1 +1,1 @@
-export { detectRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/repository-layout.js";
+export { detectRepositoryLayout } from "#src/features/configuration/infrastructure/files/repository-layout.js";

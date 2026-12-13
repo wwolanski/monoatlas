@@ -32,13 +32,13 @@ import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hoo
 import { describeSeedEdit } from "@web/features/seed-design/ui/model/seed-edit-presentation.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
-import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProject } from "@monoatlas/analyzer/architecture";
+import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { ArchitectureEdit } from "@web/shared/ui/architecture/model/architecture-edit.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
 interface SeedWorkspace {
-  project: Pick<SeedProject, "entries" | "references">;
+  project: ReturnType<typeof repositoryExplorerProject>["project"];
   contractNodes?: readonly ArchitectureReferenceNode[];
   contextId: string;
   workspaceOwners: ReadonlyMap<string, WorkspaceOwner>;

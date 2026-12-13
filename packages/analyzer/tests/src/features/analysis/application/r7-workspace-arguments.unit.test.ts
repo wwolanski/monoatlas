@@ -7,7 +7,7 @@ import type {
   WorkspaceGraph,
   WorkspaceInventory,
   WorkspaceOperations,
-} from "#src/features/analysis/application/workspace-contracts.js";
+} from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";

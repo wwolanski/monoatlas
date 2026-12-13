@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { testingSystemConfigSchema } from "@monoatlas/analyzer/architecture";
+import { readRepositoryConfiguration, testingSystemConfigSchema } from "@monoatlas/analyzer/architecture";
 import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { formatDiagnostic } from "@monoatlas/analyzer/core";
 
@@ -322,8 +322,8 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
       const loaded: { parsed?: unknown } = (loadConfig ?? readRepositoryConfig)(repositoryRoot);
       if (loaded.parsed) injected = bindOperations(api, loaded.parsed);
     } else {
-      const loaded: { parsed?: Config } = (loadConfig ?? readRepositoryConfig)(repositoryRoot);
-      config = loaded.parsed;
+      const { parsed } = (loadConfig ?? readRepositoryConfig)(repositoryRoot);
+      config = parsed === undefined ? undefined : readRepositoryConfiguration(parsed);
     }
     if (!config && !injected) throw new Error("The complete repository configuration could not be loaded.");
   } catch (error) {

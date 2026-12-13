@@ -53,15 +53,19 @@ function ownerLanguage(config: RepositoryModelConfig, owner: TestingOwnerReferen
   return config.technical?.[id]?.language ?? "javascript";
 }
 
+function testingProfile(language: string) {
+  const key = language === "javascript" || language === "typescript" ? "javascript/typescript" : language;
+  return Object.entries(testingSystemCatalog.profiles).find(([name]) => name === key)?.[1];
+}
+
 function runnerDefaults(config: RepositoryModelConfig, owner: TestingOwnerReference, runner: SuiteRunner, environment: SuiteEnvironment) {
   const language = ownerLanguage(config, owner);
   const capabilities = getTestingCapabilities(runner, language).capabilities;
   const supportsCoverage = capabilities.includes("coverage");
   const root = ownerRoot(config, owner);
   const sourceRoots = config.testingSystem?.owners.find((entry) => entry.owner === owner)?.sourceRoots ?? ["src"];
-  const profileKey = ["javascript", "typescript"].includes(language) ? "javascript/typescript" : language;
-  const profile = testingSystemCatalog.profiles[profileKey];
-  const extensions = Array.isArray(profile?.extensions) ? profile.extensions.filter((item): item is string => typeof item === "string") : [];
+  const profile = testingProfile(language);
+  const extensions = profile && "extensions" in profile ? profile.extensions : [];
   const extensionGlob = extensions.length ? `**/*.{${extensions.join(",")}}` : "**/*";
   const atRoot = (path: string): string => root === "." ? path : `${root}/${path}`;
   return {
@@ -82,8 +86,8 @@ function defaultSuite(config: RepositoryModelConfig, owner: TestingOwnerReferenc
   const testRoot = scope?.testRoot ?? "tests";
   const ownerId = owner === "repository" ? "repository" : owner.replace(":", "-");
   const atRoot = (path: string): string => root === "." ? path : `${root}/${path}`;
-  const profileKey = ["javascript", "typescript"].includes(ownerLanguage(config, owner)) ? "javascript/typescript" : ownerLanguage(config, owner);
-  const hasJavaScriptTestConvention = Array.isArray(testingSystemCatalog.profiles[profileKey]?.requiredSuffixes);
+  const profile = testingProfile(ownerLanguage(config, owner));
+  const hasJavaScriptTestConvention = profile && "requiredSuffixes" in profile;
   const defaults = runnerDefaults(config, owner, runner, runner === "playwright" ? "browser" : "node");
   const baseId = `${ownerId}-${kind}-${runner}`;
   const ids = new Set(config.testingSystem?.suites.map((entry) => entry.id));

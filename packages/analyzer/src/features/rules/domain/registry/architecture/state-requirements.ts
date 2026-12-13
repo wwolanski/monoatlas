@@ -83,7 +83,7 @@ const definitions = Object.fromEntries<RuleDefinition>(requirements.map(([code, 
     capability: `architecture.state.${code.toLowerCase()}`,
     certainty: ["STATE-011", "STATE-012", "STATE-013"].includes(code) ? "static-approximation" : "deterministic",
     tags: ["architecture", code.startsWith("BOUNDARY") ? "state-boundary" : "state"],
-    executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `local/${executor}`, ...(messageIds[code] ? { messageIds: [messageIds[code]] } : {}), file: `src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/${executorFile(code)}` }],
+    executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `local/${executor}`, ...(messageIds[code] ? { messageIds: [messageIds[code]] } : {}), file: `src/features/analysis/infrastructure/eslint/rules/architecture/${executorFile(code)}` }],
   }),
 ]));
 

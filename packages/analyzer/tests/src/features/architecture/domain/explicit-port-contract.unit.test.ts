@@ -5,7 +5,7 @@ import {
   getExplicitPortPolicyProjection,
 } from "#src/features/architecture/domain/explicit-port-contract.js";
 
-const effect = (applicability = "applicable") => ({
+const effect = (applicability: "applicable" | "unknown" | "out-of-scope" = "applicable") => ({
   definitionId: "explicit-port-dependencies",
   owner: "orders",
   applicability,

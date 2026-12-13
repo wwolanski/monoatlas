@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "build:packages": "node scripts/build-packages.mjs",
-    "typecheck:packages": "node scripts/build-packages.mjs && node node_modules/typescript/bin/tsc -p packages/analyzer && node node_modules/typescript/bin/tsc -p packages/cli",
+    "typecheck:packages": "node scripts/build-packages.mjs && node node_modules/typescript/bin/tsc -p packages/analyzer && node node_modules/typescript/bin/tsc -p packages/cli && node node_modules/typescript/bin/tsc -p packages/cli/tsconfig.bin.json && node node_modules/typescript/bin/tsc -p tsconfig.tooling.json",
     "check:distribution": "node scripts/build-packages.mjs && node scripts/release/distribution.mjs",
     "dev": "node scripts/build-packages.mjs && npm run dev --workspace @monoatlas/web",
     "workspace:web": "node scripts/build-packages.mjs && node apps/server/src/app/bootstrap/start.ts",

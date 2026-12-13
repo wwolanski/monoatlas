@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { deserialize, serialize } from "node:v8";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+
+import { analysisSnapshot, cacheDigest, resolutionObservations } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
+import { validateCacheDirectory } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
+
+type Pending = Map<string, { kind: string; digest: string; payload: Buffer }>;
+interface Stats {
+  hits: Record<string, number>; misses: Record<string, number>; writes: Record<string, number>;
+  bypassed: Record<string, string>; invalid: number; freshness?: string;
+}
+export type AnalysisCache = ReturnType<typeof analysisSnapshot> & {
+  generation: string;
+  stats: Stats;
+  dynamicInputs: string | null;
+  observeFile(this: void, filename: string, exists: boolean): void;
+  observeScript(this: void, filename: string, fingerprint: string): void;
+  freshness(): "unknown" | "stale-inputs" | "current";
+  get<T = unknown>(kind: string, id: string): T | undefined;
+  put(kind: string, id: string, value: unknown): void;
+  commit(allowWrite?: boolean): boolean;
+  close(): void;
+};
+
+const MAX_ENTRY = 128 * 1024 * 1024;
+const MAX_CACHE = 256 * 1024 * 1024;
+
+function dynamicInputs(root: string) {
+  let declared = process.env.MONOATLAS_CACHE_DYNAMIC;
+  let keys: unknown;
+  if (declared === undefined) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas", "package.json"), "utf8")) as {
+        monoatlasCacheInputs?: string; monoatlasCacheEnvironment?: unknown;
+      };
+      declared = manifest.monoatlasCacheInputs;
+      keys = manifest.monoatlasCacheEnvironment;
+    } catch { return null; }
+  }
+  if (declared !== "repository") return null;
+  if (keys === undefined) keys = Object.keys(process.env);
+  if (!Array.isArray(keys) || !keys.every((key) => typeof key === "string")) return null;
+  const inputs = new Set([...keys, "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "PATH", "CI"]);
+  inputs.delete("MONOATLAS_RUN_TRACE");
+  return cacheDigest(JSON.stringify([...inputs].sort().map((key) => [key, process.env[key]])));
+}
+
+function databaseFile(root: string, override?: string) {
+  const repository = fs.realpathSync(root);
+  const directory = override ? validateCacheDirectory(repository, override) : path.join(repository, ".monoatlas", ".cache");
+  if (!override && !fs.lstatSync(path.dirname(directory)).isDirectory()) return null;
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const physical = fs.realpathSync(directory);
+  if (override ? physical === repository || physical.startsWith(repository + path.sep) : physical !== directory) return null;
+  const filename = path.join(physical, "analysis.sqlite");
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    const stat = fs.lstatSync(filename + suffix, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) return null;
+  }
+  if (!override && !fs.existsSync(path.join(directory, ".gitignore"))) {
+    try { fs.writeFileSync(path.join(directory, ".gitignore"), "/.gitignore\n/analysis.sqlite*\n", { flag: "wx" }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+  }
+  return filename;
+}
+
+function pack(value: unknown) {
+  const raw = serialize(value);
+  if (raw.length > MAX_ENTRY) return null;
+  return raw.length < 4096 ? Buffer.concat([Buffer.from([0]), raw])
+    : Buffer.concat([Buffer.from([1]), deflateRawSync(raw, { level: 1 })]);
+}
+
+function unpack(data: Uint8Array) {
+  const payload = data.subarray(1);
+  return deserialize(data[0] === 0 ? payload : inflateRawSync(payload, { maxOutputLength: MAX_ENTRY })) as {
+    value: unknown; probes?: ReturnType<typeof resolutionObservations>["files"];
+  };
+}
+
+function close(db?: DatabaseSync) {
+  try { db?.close(); } catch { /* Optional cache. */ }
+}
+
+function publish(db: DatabaseSync, pending: Pending) {
+  if (!pending.size) return true;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    const insert = db.prepare("INSERT OR REPLACE INTO entries(kind, key, digest, payload) VALUES(?, ?, ?, ?)");
+    for (const [key, { kind, digest, payload }] of pending) insert.run(kind, key, digest, payload);
+    // Keep recent generations within a shared byte budget. Reclaimed pages
+    // are reused by SQLite without a blocking VACUUM on the read path.
+    db.prepare(`DELETE FROM entries WHERE rowid IN (
+      SELECT id FROM (SELECT rowid AS id, sum(length(payload) + 128)
+        OVER (ORDER BY rowid DESC) AS bytes FROM entries) WHERE bytes > ?
+    )`).run(MAX_CACHE);
+    db.exec("COMMIT");
+    return true;
+  } catch {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    return false;
+  }
+}
+
+/** Short WAL transactions only at publication. No DB lock is held during analysis. */
+export function openAnalysisCache({ root, config, cacheDirectory, providers = false }: Parameters<typeof analysisSnapshot>[0] & { cacheDirectory?: string | null }): AnalysisCache | null {
+  const override = cacheDirectory ?? process.env.MONOATLAS_ANALYSIS_CACHE;
+  if (override === "off") return null;
+  let db: DatabaseSync | undefined;
+  try {
+    const filename = databaseFile(root, override);
+    if (!filename) return null;
+    db = new DatabaseSync(filename, { timeout: 500 });
+    db.exec(`PRAGMA trusted_schema = OFF;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      CREATE TABLE IF NOT EXISTS entries (
+        kind TEXT NOT NULL, key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, payload BLOB NOT NULL
+      ) STRICT`);
+    const read = db.prepare("SELECT digest, payload FROM entries WHERE key = ? AND kind = ? AND length(payload) <= ?");
+    const database = fs.statSync(filename, { bigint: true });
+    function sameDatabase() {
+      try {
+        const current = fs.lstatSync(filename!, { bigint: true });
+        return current.isFile() && current.ino === database.ino && current.dev === database.dev && current.nlink === 1n;
+      } catch { return false; }
+    }
+    const snapshotOptions = { root, config, providers };
+    const before = analysisSnapshot(snapshotOptions);
+    const observations = resolutionObservations(root);
+    const declaredDynamicInputs = providers ? dynamicInputs(root) : null;
+    const generation = cacheDigest(JSON.stringify([before.snapshot, before.installation, process.pid, randomUUID()]));
+    const pending: Pending = new Map();
+    const stats: Stats = { hits: {}, misses: {}, writes: {}, bypassed: {}, invalid: 0 };
+    const count = (group: Record<string, number>, kind: string) => { group[kind] = (group[kind] ?? 0) + 1; };
+    const entryKey = (kind: string, key: string) => cacheDigest(JSON.stringify([before.namespace, kind, key]));
+    const integrity = (key: string, payload: Uint8Array) => cacheDigest(Buffer.concat([Buffer.from(key), payload]));
+    return {
+      ...before, generation, stats, dynamicInputs: declaredDynamicInputs, observeFile: observations.observeFile,
+      observeScript: observations.observeScript,
+      freshness() {
+        try {
+          const after = analysisSnapshot(snapshotOptions);
+          if (before.snapshot !== after.snapshot || before.installation !== after.installation ||
+            !observations.current() || providers && declaredDynamicInputs !== dynamicInputs(root)) return "stale-inputs";
+          return "current";
+        } catch { return "unknown"; }
+      },
+      get<T = unknown>(kind: string, id: string): T | undefined {
+        try {
+          const key = entryKey(kind, id);
+          const row = sameDatabase() && read.get(key, kind, MAX_ENTRY + 1);
+          if (row && row.payload instanceof Uint8Array && integrity(key, row.payload) === row.digest) {
+            const entry = unpack(row.payload);
+            if (!entry.probes || observations.current(entry.probes)) {
+              count(stats.hits, kind);
+              return entry.value as T;
+            }
+          }
+          if (row) stats.invalid++;
+        } catch { stats.invalid++; }
+        count(stats.misses, kind);
+        return undefined;
+      },
+      put(kind: string, id: string, value: unknown) {
+        try {
+          const key = entryKey(kind, id);
+          const payload = pack({ value, probes: ["inventory", "context-index", "graph", "resolutions"].includes(kind) ? observations.files : undefined });
+          if (payload) pending.set(key, { kind, payload, digest: integrity(key, payload) });
+        } catch { stats.invalid++; }
+      },
+      commit(allowWrite = true) {
+        if (!providers && !pending.size) return true;
+        try {
+          const freshness = this.freshness();
+          if (freshness !== "current") {
+            stats.freshness = freshness;
+            return false;
+          }
+          if (!sameDatabase()) {
+            stats.bypassed.storage = "database-replaced";
+            return true;
+          }
+          if (allowWrite) {
+            const kinds = Array.from(pending.values(), ({ kind }) => kind);
+            if (publish(db!, pending)) for (const kind of kinds) count(stats.writes, kind);
+            else stats.invalid++;
+          }
+          return true;
+        } catch { return false; }
+        finally {
+          // A later commit must never resurrect rejected or interrupted work.
+          pending.clear();
+        }
+      },
+      close: () => close(db),
+    };
+  } catch {
+    close(db);
+    return null;
+  }
+}

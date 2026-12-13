@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+
+import { type AuthoredRepositoryConfig, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.js";
+import { authorRepositoryConfiguration, createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner,
+  validateRepositoryModelConfig, getRepositoryModelReference, renderPackageBlueprint,
+  inspectRepositoryModelPath } from "#src/public/architecture.js";
+import { resolveRepositoryConfig } from "#src/public/config.js";
+import { mutableFixture, type MutableFixture } from "#tests/support/mutable-fixture.js";
+
+const seedConfig = (): MutableFixture<AuthoredRepositoryConfig> => {
+  const file = createSeedProject(createSeedDesign()).entries.find((entry) => entry.path === ".monoatlas/config.yaml");
+  if (!file?.content) throw new Error("Seed is missing .monoatlas/config.yaml");
+  const config: unknown = JSON.parse(file.content);
+  expect(validateAuthoredArchitecture(config)).toEqual([]);
+  return config as MutableFixture<AuthoredRepositoryConfig>;
+};
+const addTestingOwner = (config: { testingSystem?: MutableFixture<TestingSystemDeclaration> }, { owner, root }: { owner: TestingSystemDeclaration["owners"][number]["owner"]; root: string }) => {
+  const existing = config.testingSystem!.owners.find(({ owner: id }) => id.startsWith("application:"))!;
+  const ownerDeclaration = { ...structuredClone(existing), owner, sourceRoots: ["src"], testRoot: "tests", management: "managed" as const, reason: null };
+  config.testingSystem!.owners.push(ownerDeclaration);
+  const template = config.testingSystem!.suites.find(({ owner: id, kind }) => id === existing.owner && kind === "unit")!;
+  const suiteId = `${owner.replace(":", "-")}-unit`;
+  const suite = { ...structuredClone(template), id: suiteId, owner,
+    cwd: root, config: root === "." ? null : `${root}/vitest.config.js`,
+    files: { include: [`${root === "." ? "" : `${root}/`}tests/**/*.unit.test.*`], exclude: [] } };
+  config.testingSystem!.suites.push(suite);
+  for (const gate of config.testingSystem!.gates) {
+    gate.scopeOwners.push(owner);
+    gate.requiredSuites.push({ suite: suiteId, variants: suite.variants.map(({ id }) => id) });
+  }
+};
+
+describe("one explicit repository configuration", () => {
+  it("uses the owner model for a single generated application without a format selector", () => {
+    const config = seedConfig();
+    expect(config.architectureVersion).toBe(2);
+    expect(config).not.toHaveProperty("configVersion");
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+    const resolved = resolveRepositoryConfig(config, "/repository");
+    expect(resolved.model.applications.map((app) => app.id)).toEqual(["client"]);
+    expect(resolveRepositoryOwner(resolved.model, "client/src/features/example/ui/view.tsx").owner)
+      .toMatchObject({ kind: "business-unit", applicationId: "client", unitId: "example" });
+  });
+
+  it("activates system requirements only from an explicit system declaration", () => {
+    const reference = getRepositoryModelReference(seedConfig());
+    const ruleIds = reference.applications.flatMap((app) => app.ruleApplications.map((entry) => entry.ruleId));
+    for (const ruleId of ["API-008", "API-009", "ARTIFACT-001", "ENV-001", "ENV-002", "AUTH-001"]) {
+      expect(ruleIds).not.toContain(ruleId);
+    }
+  });
+
+  it("adds only the system declarations for this client to its local check list", () => {
+    const { config } = createSystemSeedProject(createSystemSeedDesign());
+    const location = inspectRepositoryModelPath(config, "apps/client/src");
+    const coverage = getRepositoryDesignCoverage(readRepositoryConfiguration(config), location, ["BOUNDARY-007"]);
+    const ids = coverage.rules.map(({ ruleId }) => ruleId);
+    expect(ids).toEqual(expect.arrayContaining(["BOUNDARY-007", "API-009", "ENV-002"]));
+    expect(ids).not.toContain("API-008");
+    expect(ids).not.toContain("DEAD-001");
+    expect(coverage.analysis.status).toBe("not-run");
+  });
+
+  it.each([1, 2])("rejects configVersion %i rather than selecting a different reader", (configVersion) => {
+    expect(() => resolveRepositoryConfig({ ...seedConfig(), configVersion }, "/repository"))
+      .toThrow(/configVersion/);
+  });
+
+  it("rejects the flat client document and missing configuration before checks", () => {
+    expect(() => resolveRepositoryConfig({ architecture: {}, paths: { source: "src" }, rules: {} }, "/repository"))
+      .toThrow(/incomplete or invalid explicit configuration/);
+    expect(() => resolveRepositoryConfig(undefined, "/repository")).toThrow(/no checks have run/);
+  });
+
+  it("gives an explicitly owned root application normal source paths and respects a deeper workspace", () => {
+    const config = seedConfig();
+    config.workspaces.client = { root: ".", manifest: "package.json" };
+    config.workspaces.tools = { root: "tools", manifest: "tools/package.json" };
+    config.unmanaged.tools = { workspaceId: "tools", reason: "Independent tool outside the application." };
+    const model = resolveRepositoryModel(config);
+    expect(model.applications[0].paths.source).toBe("src");
+    expect(resolveRepositoryOwner(model, "src/features/example/domain/value.ts").owner)
+      .toMatchObject({ applicationId: "client", unitId: "example" });
+    expect(resolveRepositoryOwner(model, "tools/build.js"))
+      .toMatchObject({ status: "unmanaged", workspaceId: "tools", owner: null });
+  });
+
+  it("keeps identical business-unit names distinct across applications", () => {
+    const config = seedConfig();
+    config.workspaces.admin = { root: "admin", manifest: "admin/package.json" };
+    config.applications.admin = { ...structuredClone(config.applications.client), workspaceId: "admin" };
+    addTestingOwner(config, { owner: "application:admin", root: "admin" });
+    const model = resolveRepositoryModel(config);
+    expect(resolveRepositoryOwner(model, "admin/src/features/example/ui/view.tsx").owner)
+      .toMatchObject({ applicationId: "admin", unitId: "example" });
+    expect(resolveRepositoryOwner(model, "client/src/features/example/ui/view.tsx").owner)
+      .toMatchObject({ applicationId: "client", unitId: "example" });
+  });
+
+  it.each(["layered", "auto"] as const)("resolves %s package roles at the repository root without capturing a nested application", (layout) => {
+    const config = mutableFixture(readRepositoryConfiguration(seedConfig()));
+    const blueprint = renderPackageBlueprint({ name: "@example/core", blueprint: "pure", distribution: "source", examples: false });
+    config.workspaces.core = { root: "packages/core", manifest: "packages/core/package.json" };
+    config.packages.core = { workspaceId: "core", name: "@example/core", capabilities: mutableFixture(blueprint.capabilities),
+      contract: mutableFixture(blueprint.contract), policy: { ...mutableFixture(blueprint.policy), layout } };
+    addTestingOwner(config, { owner: "package:core", root: "packages/core" });
+    const authored = authorRepositoryConfiguration(config);
+    expect(validateRepositoryModelConfig(authored)).toEqual([]);
+    const inspection = inspectRepositoryModelPath(authored, "packages/core/src/domain/value.ts", {
+      directories: ["packages/core/src/domain", "packages/core/src/application"],
+    });
+    expect(inspection).toMatchObject({ packageId: "core", role: "domain", boundaryPath: "packages/core" });
+    expect(inspection.node!.path).toBe("packages/core/src/domain");
+    expect(resolveRepositoryOwner(resolveRepositoryModel(config), "client/src/features/example/domain/value.ts").owner)
+      .toMatchObject({ kind: "business-unit", applicationId: "client" });
+  });
+});

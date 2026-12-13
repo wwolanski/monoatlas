@@ -17,13 +17,13 @@ describe("TEST-001 crossModulePrivateImport", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/test-module-boundary",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/tests/test-module-boundary.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/tests/test-module-boundary.js",
         },
         {
           provider: "monoatlas",
           integration: "native",
           rule: "testing-system",
-          file: "src/features/testing/infrastructure/adapters/out/repository/testing-system.js",
+          file: "src/features/testing/infrastructure/repository/testing-system.js",
         },
         {
           provider: "monoatlas",

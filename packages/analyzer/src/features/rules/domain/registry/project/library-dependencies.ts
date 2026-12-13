@@ -11,9 +11,9 @@ const make = (code: string, summary: string, reason: string, fix: string) => def
   certainty: "deterministic",
   tags: ["dependencies", "libraries", "runtime", "tests"],
   executors: [
-    { provider: "monoatlas", integration: "native", rule: "library-dependencies", file: "src/features/analysis/infrastructure/adapters/out/checks/library-dependencies.js" },
-    { provider: "monoatlas", integration: "native", rule: "react-platform", file: "src/features/analysis/infrastructure/adapters/out/checks/react-platform.js" },
-    { provider: "monoatlas", integration: "native", rule: "client-test-tooling", file: "src/features/analysis/infrastructure/adapters/out/checks/client-testing.js" },
+    { provider: "monoatlas", integration: "native", rule: "library-dependencies", file: "src/features/analysis/infrastructure/checks/library-dependencies.js" },
+    { provider: "monoatlas", integration: "native", rule: "react-platform", file: "src/features/analysis/infrastructure/checks/react-platform.js" },
+    { provider: "monoatlas", integration: "native", rule: "client-test-tooling", file: "src/features/analysis/infrastructure/checks/client-testing.js" },
   ],
 });
 

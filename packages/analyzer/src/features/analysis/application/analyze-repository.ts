@@ -1,6 +1,6 @@
 import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
 import type { TypeScriptValidationPort } from "#src/features/analysis/application/ports/out/typescript-validation-port.js";
-import type { WorkspaceConfig, WorkspaceContext } from "#src/features/analysis/application/workspace-contracts.js";
+import type { WorkspaceConfig, WorkspaceContext } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import { createExecutionEvidence } from "#src/features/analysis/domain/execution-evidence.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.js";
 import { createPortAdapterGraph } from "#src/features/architecture/index.js";

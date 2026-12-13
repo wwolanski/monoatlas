@@ -91,7 +91,7 @@ export const noRelativeInternalImports = defineMessage({
       provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "internal-import-alias/no-relative-imports",
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/relative-imports/no-relative-internal-imports.js",
+      file: "src/features/analysis/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js",
     },
   ],
 });

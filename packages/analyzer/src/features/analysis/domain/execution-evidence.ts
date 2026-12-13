@@ -1,7 +1,7 @@
 import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
 
 type ExecutionStatus =
-  | "completed" | "failed" | "unknown" | "disabled" | "not-selected"
+  | "command-excluded" | "completed" | "failed" | "unknown" | "disabled" | "not-selected"
   | "not-applicable" | "excepted" | "prerequisite-missing";
 
 export interface Scope {
@@ -16,7 +16,7 @@ export interface ExecutionRecord {
   ruleId?: string;
   status: ExecutionStatus;
   scope: Scope;
-  error?: unknown;
+  error?: { message: string; kind?: string } | string;
 }
 
 type RecordInput = Omit<ExecutionRecord, "scope"> & {

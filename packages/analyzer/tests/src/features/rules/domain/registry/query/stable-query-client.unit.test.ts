@@ -14,7 +14,7 @@ describe("QUERY-003 stable QueryClient lifetime", () => {
         provider: "@tanstack/eslint-plugin-query",
         integration: "eslint-plugin",
         rule: "@tanstack/query/stable-query-client",
-        file: "src/features/analysis/infrastructure/adapters/out/eslint/query-eslint-config.js",
+        file: "src/features/analysis/infrastructure/eslint/query-eslint-config.js",
       }],
     });
     expect(stableQueryClient.fix).toMatch(/owning application QueryClient once with React\.useState/);

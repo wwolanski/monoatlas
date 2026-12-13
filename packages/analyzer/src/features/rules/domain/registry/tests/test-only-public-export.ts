@@ -27,7 +27,7 @@ export const testOnlyPublicExport = defineMessage({
       provider: "monoatlas",
       integration: "native",
       rule: "test-only-public-export",
-      file: "src/features/analysis/infrastructure/adapters/out/checks/test-only-public-exports.js",
+      file: "src/features/analysis/infrastructure/checks/test-only-public-exports.js",
     },
   ],
 });

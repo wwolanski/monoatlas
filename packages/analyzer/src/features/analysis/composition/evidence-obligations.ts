@@ -3,6 +3,7 @@ import { bindExecutor } from "#src/features/analysis/composition/evidence-bindin
 import type { PlanningInput } from "#src/features/analysis/composition/evidence-bindings.js";
 import { executorKey, freezeEvidencePlan, identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
 import type { EvidencePlan, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
+import { packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
 import type { RuleApplication } from "#src/features/rules/index.js";
@@ -25,7 +26,7 @@ const executors = new Map(definitions.map(({ code, executors }) => [code,
 type Slice = Pick<Obligation, "kind" | "keys"> & { node?: Workspace };
 
 function slices(application: RuleApplication, input: PlanningInput, owners: Workspace[], ownerId: string | null,
-  files: Map<string, string[]>, overrides: Set<string>): Slice[] {
+  files: Map<string, string[]>, nonProduction: ReadonlySet<string>, overrides: Set<string>): Slice[] {
   if (application.kind === "project-validation") {
     const seen = new Map<string, Slice>();
     for (const project of input.projects) {
@@ -46,6 +47,12 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
     const declared = files.get(node.id) ?? [];
+    if (packageFeatureRuleIds.includes(application.ruleId)) {
+      const pkg = input.config.model.packages.find(({ workspaceId }) => node.id === workspaceId);
+      const keys = pkg ? packageFeatureRulePaths({ root: pkg.root, packagePolicy: pkg.policy }, application.ruleId,
+        declared.filter(file => !nonProduction.has(file))) : [];
+      return { node, kind: keys.length ? "paths" : "empty", keys };
+    }
     if (!excludes.length && roots.some((root) => contains(root, node.root))) {
       return { node, kind: declared.length ? "paths" : "empty", keys: declared };
     }
@@ -63,7 +70,12 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
   if (files.size !== owners.length || new Set(input.work.map(({ workId }) => workId)).size !== input.work.length) {
     throw new TypeError("Duplicate workspace or work identity");
   }
-  for (const file of inventory.files) files.get(file.workspaceId)?.push(subjectKey(file.path));
+  const nonProduction = new Set<string>();
+  for (const file of inventory.files) {
+    const key = subjectKey(file.path);
+    files.get(file.workspaceId)?.push(key);
+    if (file.testOnly || file.toolingConfig) nonProduction.add(key);
+  }
   // Registry fallbacks share a workspace slice. Sorting and hashing it per executor
   // would scale with the product of rule count and source size.
   const digests = new Map<readonly string[], string>();
@@ -84,7 +96,7 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
   const plan: EvidencePlan = { fingerprint, applications, owners, bindings: [], obligations: [] };
   for (const application of applications) {
     const { id: applicationId, ruleId } = application;
-    const targets = slices(application, input, owners, ownerIds.get(applicationId) ?? null, files, overrides.get(ruleId) ?? new Set());
+    const targets = slices(application, input, owners, ownerIds.get(applicationId) ?? null, files, nonProduction, overrides.get(ruleId) ?? new Set());
     for (const { kind, keys, node } of targets) {
       const workspaceId = node?.id ?? null;
       const owner = config.model.applications.find((app) => app.workspaceId === workspaceId);

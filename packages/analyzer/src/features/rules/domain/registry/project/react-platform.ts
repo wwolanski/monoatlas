@@ -11,6 +11,6 @@ export const reactPlatformRules = {
     capability: "project.ui.react-runtime",
     certainty: "deterministic",
     tags: ["dependencies", "ui-platform", "react"],
-    executors: [{ provider: "monoatlas", integration: "native", rule: "react-platform", file: "src/features/analysis/infrastructure/adapters/out/checks/react-platform.js" }],
+    executors: [{ provider: "monoatlas", integration: "native", rule: "react-platform", file: "src/features/analysis/infrastructure/checks/react-platform.js" }],
   }),
 };

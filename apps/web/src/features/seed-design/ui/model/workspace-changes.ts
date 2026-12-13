@@ -81,9 +81,10 @@ function workspaceSettings(config: RepositoryModelConfig) {
     if (pkg.contract) add("Distribution", pkg.contract.distribution === "source" ? "Private source" : "Built package");
     add("Supported runtimes", list(pkg.capabilities.map((id) => packageEnvironments[id])));
     add("Allowed dependencies", pkg.policy.allowedDependencies ? list(pkg.policy.allowedDependencies) : "Any");
-    add("Package layout", pkg.policy.features ? "Feature-first" : pkg.policy.layout);
+    add("Package layout", pkg.policy.layout === "feature-layered" ? "Feature layered" : pkg.policy.layout);
     for (const [feature, item] of Object.entries(pkg.policy.features ?? {})) {
       add(`${feature} · Ports and adapters`, item.portsAndAdaptersLayout ?? "Off");
+      if (item.publicEntries?.length) add(`${feature} · Additional entries`, list(item.publicEntries));
     }
     add("Ports and adapters", pkg.policy.portsAndAdapters ? (pkg.policy.portsAndAdaptersLayout ?? "flat") : "Off");
   }

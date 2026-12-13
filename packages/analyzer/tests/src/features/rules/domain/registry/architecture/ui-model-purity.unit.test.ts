@@ -8,15 +8,15 @@ describe("UI model policy successors", () => {
     expectRegistryRule(architectureMessages.selectorInputMutation, {
       code: "PURITY-002", provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-selectors.js" },
-        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
       ],
     });
     expectRegistryRule(architectureMessages.selectorExternalEffects, {
       code: "PURITY-001", provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-selectors.js" },
-        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
       ],
     });
     expect(architectureMessages.uiModelRuntimeBoundary).toMatchObject({ code: "BOUNDARY-033", subject: "dependency-edge" });

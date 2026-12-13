@@ -5,7 +5,7 @@ import type { Contribution } from "#src/features/rules/controls.js";
 
 interface Execution {
   executor: Executor & { project?: string };
-  owner?: Owner | string;
+  owner?: Owner | string | null;
   ruleId?: string;
   ruleApplicationId?: string;
   status: string;
@@ -14,7 +14,7 @@ interface Execution {
 interface Diagnostic {
   ruleId: string;
   provider?: { id: string; rule?: string };
-  evidence?: { project?: string; ruleApplicationId?: string };
+  evidence?: unknown;
   location?: { file?: string; line?: number; column?: number };
   severity: string;
 }
@@ -124,10 +124,12 @@ function matchingFindings(diagnostics: SourceFinding[], obligation: Obligation, 
   covered: Set<string>, bound: Set<number>) {
   return diagnostics.flatMap(({ diagnostic, sourceIndex, diagnosticIndex }) => {
     if (diagnostic.ruleId !== obligation.ruleId || diagnostic.provider?.id !== executor.provider) return [];
-    if (diagnostic.evidence?.ruleApplicationId && diagnostic.evidence.ruleApplicationId !== obligation.applicationId) return [];
+    const evidence = diagnostic.evidence;
+    if (evidence && typeof evidence === "object" && "ruleApplicationId" in evidence &&
+        evidence.ruleApplicationId && evidence.ruleApplicationId !== obligation.applicationId) return [];
     const file = diagnostic.location?.file;
     if (obligation.kind === "project") {
-      if (diagnostic.evidence?.project !== obligation.keys[0]) return [];
+      if (!evidence || typeof evidence !== "object" || !("project" in evidence) || evidence.project !== obligation.keys[0]) return [];
     } else {
       if (diagnostic.provider.rule !== executor.rule) return [];
       if (obligation.kind === "paths" && (!file || !covered.has(file))) return [];

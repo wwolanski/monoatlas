@@ -42,7 +42,8 @@ export interface AnalysisReport {
   execution: { apiVersion: "monoatlas.execution/v2"; records: unknown[] };
   coverage: { apiVersion: "monoatlas.workspace-coverage/v1"; repoWide: false; owners: unknown[] } | null;
   unknown: unknown[];
-  limitations: string[];
+  limitations: (string | { owner: object; code: string; message: string } |
+    { owner: object; ruleId: string; reason: string })[];
   freshness: { status: "current" | "stale" | "unknown"; fingerprint: string | null };
   evidenceFingerprint?: string;
   scope?: {

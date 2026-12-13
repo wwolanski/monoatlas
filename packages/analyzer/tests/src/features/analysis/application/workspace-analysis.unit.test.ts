@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { analyzeWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
-import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations } from "#src/features/analysis/application/workspace-contracts.js";
-import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js";
+import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -79,7 +79,8 @@ describe("R2 analysis orchestration", () => {
     const globalUnknown = { reason: "The provider could not determine ownership." };
     const graph: WorkspaceGraph = { nodes: inventory.nodes, edges: [], errors: [], prerequisites: [], unknown: [omittedUnknown] };
     operations.observe.mockReturnValue(graph);
-    context.config.testingSystem = {};
+    context.config.testingSystem = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [], suites: [], gates: [], requirements: [], quarantine: [], deviations: [] };
     const withTesting: WorkspaceOperations = {
       ...operations,
       runTesting: vi.fn(() => Promise.resolve({
@@ -153,7 +154,7 @@ describe("R2 analysis orchestration", () => {
   it("includes resolved declaration artifacts in public type rule execution scopes", async () => {
     const { operations, context, inventory } = setup();
     const owner = { kind: "package", packageId: "contracts", workspaceId: "contracts" };
-    const contract = { kind: "contracts", distribution: "publishable", entries: { ".": { source: "src/index.ts", capabilities: ["node"], kind: "types" } } };
+    const contract = { kind: "contracts", distribution: "publishable", entries: { ".": { source: "src/index.ts", capabilities: ["node"], kind: "types" } } } as const;
     const pkg = { id: "contracts", root: "packages/contracts", owner, managed: true, packageContract: contract };
     inventory.nodes.push(pkg);
     inventory.files.push({ path: "packages/contracts/src/index.ts", workspaceId: "contracts", owner });

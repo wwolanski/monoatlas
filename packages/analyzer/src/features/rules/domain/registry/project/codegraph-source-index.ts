@@ -20,7 +20,7 @@ export const codeGraphSourceIndexRules = Object.fromEntries(
     ] },
     executors: [{
       provider: "monoatlas", integration: "native", rule: "codegraph-source-index",
-      file: "src/features/repository/infrastructure/adapters/out/checks/codegraph-source-index.js",
+      file: "src/features/repository/infrastructure/observation/checks/codegraph-source-index.js",
     }],
   }), "The root ignore file is a repository-wide tooling input independent of application architecture choices.")]),
 );

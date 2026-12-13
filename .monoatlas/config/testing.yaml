@@ -105,7 +105,7 @@ suites:
     retryPolicy: { retries: 0 }
     requiredCapabilities: *discovery-and-results
     files:
-      include: [ "packages/analyzer/tests/**/*.unit.test.{js,mjs,ts,mts}" ]
+      include: [ "packages/analyzer/tests/**/*.unit.test.{ts,mts}" ]
       exclude: *exclude-fixtures
     timeoutMs: 1800000
     environment: node
@@ -121,7 +121,7 @@ suites:
       mode: report
       metrics: *coverage-metrics
       thresholds: {}
-      include: [ "packages/analyzer/src/**/*.{js,mjs,ts,mts,tsx}" ]
+      include: [ "packages/analyzer/src/**/*.{ts,mts}" ]
       exclude: *exclude-declarations
   - id: web-e2e
     owner: application:web
@@ -165,7 +165,7 @@ suites:
     retryPolicy: { retries: 0 }
     requiredCapabilities: *discovery-and-results
     files:
-      include: [ "packages/analyzer/tests/**/*.integration.test.{js,mjs,ts,mts}" ]
+      include: [ "packages/analyzer/tests/**/*.integration.test.{ts,mts}" ]
       exclude: *exclude-fixtures
     timeoutMs: 1800000
     environment: node
@@ -185,7 +185,7 @@ suites:
     retryPolicy: { retries: 0 }
     requiredCapabilities: *discovery-and-results
     files:
-      include: [ "packages/cli/tests/**/*.unit.test.{js,mjs,ts,mts}" ]
+      include: [ "packages/cli/tests/**/*.unit.test.{ts,mts}" ]
       exclude: *exclude-fixtures
     timeoutMs: 1800000
     environment: node
@@ -196,7 +196,7 @@ suites:
       mode: report
       metrics: *coverage-metrics
       thresholds: {}
-      include: [ "packages/cli/src/**/*.{js,mjs,ts,mts,tsx}" ]
+      include: [ "packages/cli/src/**/*.{ts,mts}" ]
       exclude: *exclude-declarations
   - id: cli-integration
     owner: package:cli
@@ -210,7 +210,7 @@ suites:
     retryPolicy: { retries: 0 }
     requiredCapabilities: *discovery-and-results
     files:
-      include: [ "packages/cli/tests/**/*.integration.test.{js,mjs,ts,mts}" ]
+      include: [ "packages/cli/tests/**/*.integration.test.{ts,mts}" ]
       exclude:
         - "**/fixtures/**"
         - packages/cli/tests/integration/analysis-signal.integration.test.ts

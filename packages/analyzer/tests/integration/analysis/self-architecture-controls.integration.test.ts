@@ -10,9 +10,11 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runWorkspaceExtensionChecks } from "#src/features/analysis/composition/workspace-extension-checks.js";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { inspectRule } from "@monoatlas/analyzer/registry";
 
 import { architectureChecks, architectureRegistry } from "../../../../../.monoatlas/rules/architecture/checks.js";
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { writeSelfRepository } from "../../../../../scripts/acceptance/fixtures/self-architecture.mjs";
 
 const roots: string[] = [];
@@ -34,8 +36,12 @@ function selfRuleId(value: unknown): string {
 describe("workspace SELF rule API", () => {
   const extension = { registry: { architecture: architectureRegistry }, checks: architectureChecks };
   const ids = architectureChecks.map(({ ruleId }) => selfRuleId(ruleId)).sort();
-  const run = (root: string, rules = {}) => {
-    const request = { root, extension, config: { tooling: { rules } }, command: "repo", eslintArgs: [] };
+  const run = (root: string, rules: Record<string, unknown> = {}) => {
+    const configSource = repositoryModelConfig();
+    const request = { root, extension, config: {
+      model: resolveRepositoryModel(configSource),
+      tooling: { rules, tools: { eslint: { enabled: true }, output: { format: "text" } } },
+    }, command: "repo" as const, eslintArgs: [] };
     return runWorkspaceExtensionChecks(request);
   };
 
@@ -53,8 +59,8 @@ describe("workspace SELF rule API", () => {
 
   it("applies severity, disabled controls and path exceptions to every requirement independently", async () => {
     const f = "packages/analyzer/src/features/";
-    const cases: Record<string, [string, (string | null)?]> = {
-      "SELF-001": [f + "analysis/infrastructure/adapters/out/knip/peer.js", 'import "#src/features/analysis/infrastructure/adapters/out/eslint/peer.js";'],
+    const cases: Record<string, readonly [file: string, source?: string | null]> = {
+      "SELF-001": [f + "analysis/infrastructure/knip/peer.js", 'import "#src/features/analysis/infrastructure/eslint/peer.js";'],
       "SELF-002": [f + "analysis/orphan.js", "export {};"],
       "SELF-003": ["packages/analyzer/package.json"],
       "SELF-004": ["packages/analyzer/src/public/core.js", 'export { value } from "#src/features/diagnostics/index.js";'],
@@ -63,7 +69,7 @@ describe("workspace SELF rule API", () => {
       "SELF-007": ["packages/analyzer/src/public/registry.js", 'export { architecture } from "#src/public/architecture.js";'],
       "SELF-008": [f + "analysis/application/use.js", 'import "#src/features/analysis/composition/service.js";'],
       "SELF-009": [f + "analysis/domain/fs.js", 'import "node:fs";'],
-      "SELF-010": [f + "analysis/infrastructure/adapters/out/checks/lint.js", 'import "eslint";'],
+      "SELF-010": [f + "analysis/infrastructure/checks/lint.js", 'import "eslint";'],
       "SELF-011": ["packages/cli/package.json", JSON.stringify({ imports: { "#cli/*": "./src/*", "#tests/*": "./tests/*" }, exports: { ".": "./tests/fixture.js" } })],
       "SELF-012": ["packages/cli/src/test.js", 'import "#tests/data.json" with { type: "json" };'],
       "SELF-013": ["packages/cli/src/cross.js", 'import "../../analyzer/src/index.js";'],
@@ -83,13 +89,15 @@ describe("workspace SELF rule API", () => {
       "SELF-031": [f + "changes/composition/audience.js", 'import { value } from "#src/features/diagnostics/index.js";'],
     };
     expect(Object.keys(cases)).toEqual(ids);
-    const root = writeRepository({
-      ...Object.fromEntries(Object.values(cases).filter(([, source]) => source !== undefined)),
-      [f + "analysis/infrastructure/adapters/out/eslint/peer.js"]: "export {};",
-      [f + "analysis/comparison.ts"]: 'export { value } from "#src/features/analysis/composition/service.js";',
-      "apps/web/src/features/users/ui/model.ts": "export {};",
-      "packages/analyzer/src/public/run-events.js": null,
-    }, [], { "./private": "./src/features/analysis/domain/fixture.js" });
+    const fixtureFiles: Record<string, string | null> = {};
+    for (const [file, source] of Object.values(cases)) {
+      if (source !== undefined) fixtureFiles[file] = source;
+    }
+    fixtureFiles[f + "analysis/infrastructure/eslint/peer.js"] = "export {};";
+    fixtureFiles[f + "analysis/comparison.ts"] = 'export { value } from "#src/features/analysis/composition/service.js";';
+    fixtureFiles["apps/web/src/features/users/ui/model.ts"] = "export {};";
+    fixtureFiles["packages/analyzer/src/public/run-events.js"] = null;
+    const root = writeRepository(fixtureFiles, [], { "./private": "./src/features/analysis/domain/fixture.js" });
     const rules = (control: (file: string) => unknown) => Object.fromEntries(ids.map((id) => [id, control(cases[id][0])] as const));
     const warnings = await run(root, rules(() => ({ enabled: true, severity: "warning", exceptions: ["other.js"], options: {} })));
     expect(warnings.errors).toEqual([]);

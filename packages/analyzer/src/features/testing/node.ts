@@ -1,4 +1,9 @@
 export {
-  discoverTestingSystem, importTestingEvidence, inspectTestingSystem, runTestingSystem,
+  inspectTestingSystem,
+  discoverTestingSystem, runTestingSystem,
   verifyTestingEvidence,
-} from "#src/features/testing/composition/testing-system.js";
+  importTestingEvidence,
+} from "#src/features/testing/composition/node-public-contract.js";
+export type {
+  TestingOperationOptions, TestingInputChanges, TestingOperationReport,
+} from "#src/features/testing/composition/node-public-contract.js";

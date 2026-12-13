@@ -17,7 +17,7 @@ describe("DEPS-016 published declaration dependencies", () => {
     expect(inspection.rule.fix).toContain("dependencies, peerDependencies, or optionalDependencies");
     expect(inspection.rule.details.join(" ")).toContain("Type-only dependencies satisfy this requirement");
     expect(inspection.rule.executors).toEqual(expect.arrayContaining([
-      expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js" }),
+      expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/checks/workspace-graph.js" }),
     ]));
     expect(inspection.configuration.architecture).toMatchObject({ status: "unmapped", effects: [] });
     expect(inspection.configuration.inputs).toEqual(expect.arrayContaining([

@@ -15,7 +15,7 @@ describe("TYPE-004 singleConsumerType", () => {
           provider: "monoatlas",
           integration: "repository-check",
           rule: "type-locality",
-          file: "src/features/repository/infrastructure/adapters/out/type-locality.mjs",
+          file: "src/features/repository/infrastructure/observation/type-locality.mjs",
         },
       ],
     });

@@ -8,7 +8,7 @@ function rule(code: string, name: string, summary: string, reason: string, fix: 
     certainty: "static-approximation",
     tags: ["architecture", "workflow", "xstate"],
     details: ["Checks direct inline machine configurations from imported XState APIs, including setup().createMachine, named aliases and namespaces. Dynamic configuration, cross-file wrappers and whole-program behavior require separate review."],
-    executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `monoatlas-xstate/${name}`, ...(messageIds ? { messageIds: messageIds.map((id) => `${code}::${id}`) } : {}), file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/xstate/index.js" }],
+    executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `monoatlas-xstate/${name}`, ...(messageIds ? { messageIds: messageIds.map((id) => `${code}::${id}`) } : {}), file: "src/features/analysis/infrastructure/eslint/rules/xstate/index.js" }],
   });
 }
 

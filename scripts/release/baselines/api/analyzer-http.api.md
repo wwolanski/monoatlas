@@ -15,15 +15,26 @@ export interface FastifyRouteInspection {
     // (undocumented)
     readonly coveragePaths: readonly string[];
     // (undocumented)
-    readonly errors: readonly { readonly path?: string; readonly field?: string; readonly message: string }[];
+    readonly errors: readonly {
+        readonly path?: string;
+        readonly field?: string;
+        readonly message: string;
+    }[];
     // (undocumented)
     readonly fingerprint: string;
     // (undocumented)
-    readonly inputs: readonly { readonly path: string; readonly fingerprint: string }[];
+    readonly inputs: readonly {
+        readonly path: string;
+        readonly fingerprint: string;
+    }[];
     // (undocumented)
     readonly routes: readonly FastifyRouteInspectionRow[];
     // (undocumented)
-    readonly unknown: readonly { readonly path?: string; readonly line?: number; readonly reason: string }[];
+    readonly unknown: readonly {
+        readonly path?: string;
+        readonly line?: number;
+        readonly reason: string;
+    }[];
 }
 
 // Warning: (ae-missing-release-tag) "FastifyRouteInspectionRow" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -105,10 +116,16 @@ export type FastifyRouteStatus = "unchanged" | "new" | "changed" | "unobserved" 
 // @public (undocumented)
 export type FastifySchemaBinding = "bound" | "missing" | "unknown";
 
+// Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
+// Warning: (tsdoc-param-tag-with-invalid-optional-name) The @param should not include a JSDoc-style optional name; it must not be enclosed in '[ ]' brackets.
+// Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
 // Warning: (ae-missing-release-tag) "inspectFastifyRoutes" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export function inspectFastifyRoutes(options: { readonly root?: string; readonly applicationId: string }): FastifyRouteInspection;
+// @public
+export function inspectFastifyRoutes(input?: {
+    root?: string;
+    applicationId?: string;
+}): FastifyRouteInspection;
 
 // (No @packageDocumentation comment for this package)
 

@@ -20,7 +20,7 @@ describe("DEPS-003 unlistedDependencies", () => {
           provider: "monoatlas",
           integration: "native",
           rule: "workspace-graph",
-          file: "src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js",
+          file: "src/features/analysis/infrastructure/checks/workspace-graph.js",
         },
       ],
     });

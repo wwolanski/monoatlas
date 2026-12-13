@@ -4,6 +4,7 @@ import path from "node:path";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { recoverRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
+import { isChangePlan } from "#cli/change-plan-input.js";
 import type { CommandOptions } from "#cli/cli-contract.js";
 import { commandError } from "#cli/command-error.js";
 import { relativeReportPath } from "#cli/presentation/command-output.js";
@@ -23,21 +24,10 @@ function readPlan(root: string, target: string): unknown {
   }
 }
 
-interface ApplyResult {
-  status: string;
-  ok: boolean;
-  root: string;
-  dryRun?: boolean;
-  planId?: string | null;
-  issues?: { code: string; path?: string; message: string }[];
-  verification?: {
-    status: string;
-    reason?: string;
-    tasks?: { code: string; path?: string; field?: string; message: string }[];
-    summary?: { problems?: number; errors?: number; warnings?: number; info?: number } | null;
-    diagnostics?: { severity?: string; ruleId?: string; message: string }[];
-    errors?: { message: string }[];
-  } | null;
+type ApplyResult = Awaited<ReturnType<typeof applyRepositoryChangePlan>>;
+
+function entries(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
 }
 
 function textResult(label: string, result: ApplyResult) {
@@ -49,20 +39,26 @@ function textResult(label: string, result: ApplyResult) {
     lines.push(`Verification: ${verification.status}`);
     if (verification.reason) lines.push(`Verification reason: ${verification.reason}`);
     for (const task of verification.tasks ?? []) {
-      lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
+      lines.push(`Manual task: ${task.code} ${task.path ?? ("field" in task && typeof task.field === "string" ? task.field : "")} — ${task.message}`);
     }
     if (verification.summary) {
-      const { problems, errors, warnings, info } = verification.summary;
-      lines.push(typeof problems === "number"
+      const { problems, errors, warnings, info } = isRecord(verification.summary) ? verification.summary : {};
+      lines.push(typeof problems === "number" && typeof errors === "number" && typeof warnings === "number" && typeof info === "number"
         ? `Check summary: ${problems} problem${problems === 1 ? "" : "s"} (${errors} errors, ${warnings} warnings, ${info} info)`
         : `Check summary: ${JSON.stringify(verification.summary)}`);
     }
     if (verification.status === "failed") {
-      for (const diagnostic of verification.diagnostics ?? []) {
-        lines.push(`${diagnostic.severity ?? "diagnostic"} ${diagnostic.ruleId ?? ""}: ${diagnostic.message}`.trim());
+      for (const diagnostic of entries(verification.diagnostics)) {
+        if (!isRecord(diagnostic) || typeof diagnostic.message !== "string") continue;
+        const severity = typeof diagnostic.severity === "string" ? diagnostic.severity : "diagnostic";
+        const rule = typeof diagnostic.ruleId === "string" ? diagnostic.ruleId : "";
+        lines.push(`${severity} ${rule}: ${diagnostic.message}`.trim());
       }
     }
-    for (const error of verification.errors ?? []) lines.push(`Verification error: ${error.message ?? error}`);
+    for (const error of entries(verification.errors)) {
+      const message = isRecord(error) ? error.message : error;
+      lines.push(`Verification error: ${typeof message === "string" ? message : JSON.stringify(error)}`);
+    }
   }
   return lines.join("\n");
 }
@@ -95,13 +91,10 @@ export async function runApplyCommand({ command, root, repositoryRoot, reportPat
         throw Object.assign(new Error(`--output conflicts with a plan or recovery path: ${relative}`), { code: "OUTPUT_CONFLICT" });
       }
     }
-    if (command === "apply") {
-      const applied: unknown = await applyRepositoryChangePlan({ root: repositoryRoot, plan, dryRun });
-      result = applied as ApplyResult;
-    } else {
-      const recovered: unknown = recoverRepositoryChangePlan({ root: repositoryRoot, plan, dryRun });
-      result = recovered as ApplyResult;
-    }
+    const options = { root: repositoryRoot, plan: isChangePlan(plan) ? plan : undefined, dryRun };
+    result = command === "apply"
+      ? await applyRepositoryChangePlan(options)
+      : recoverRepositoryChangePlan(options);
   } catch (error) {
     const errors = [commandError(error, "PLAN_APPLICATION_ERROR")];
     if (errors[0].code === "OUTPUT_CONFLICT") throw error;
@@ -111,8 +104,8 @@ export async function runApplyCommand({ command, root, repositoryRoot, reportPat
     return { ok: false, command, diagnostics: [], errors, [label]: output };
   }
 
-  const output = { apiVersion, ...result };
+  const output = result;
   if (format === "json") writeJson(write, output);
   else write(textResult(label, output));
-  return { ok: output.ok, command, diagnostics: output.verification?.diagnostics ?? [], errors: output.verification?.errors ?? [], [label]: output };
+  return { ok: output.ok, command, diagnostics: entries(output.verification.diagnostics), errors: entries(output.verification.errors), [label]: output };
 }

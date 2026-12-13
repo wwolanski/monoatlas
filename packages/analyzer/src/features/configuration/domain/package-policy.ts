@@ -11,9 +11,10 @@ export const DEFAULT_PACKAGE_POLICY = Object.freeze({
   packages: {},
 });
 
-type Layout = "auto" | "flat" | "layered";
+type DefaultLayout = "auto" | "flat" | "layered";
+type Layout = DefaultLayout | "feature-layered";
 type PortsLayout = "flat" | "directional";
-type FeaturePolicies = Record<string, { portsAndAdapters: boolean; portsAndAdaptersLayout: PortsLayout | null }>;
+type FeaturePolicies = Record<string, { publicEntries?: string[]; portsAndAdapters: boolean; portsAndAdaptersLayout: PortsLayout | null }>;
 type Layers = Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>;
 interface PackagePolicyEntry {
   enabled: boolean;
@@ -30,13 +31,13 @@ interface PackagePolicyEntry {
 
 export interface PackagePolicy {
   enabled: boolean;
-  defaultLayout: Layout;
+  defaultLayout: DefaultLayout;
   typeLocality: boolean;
   packages: Record<string, PackagePolicyEntry>;
 }
 
 function layout(value: unknown): value is Layout {
-  return value === "auto" || value === "flat" || value === "layered";
+  return value === "auto" || value === "flat" || value === "layered" || value === "feature-layered";
 }
 
 function validateFeatures(value: unknown, field: string): asserts value is FeaturePolicies {
@@ -135,7 +136,7 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
   const typeLocality = value.typeLocality ?? false;
   if (typeof enabled !== "boolean") throw new TypeError("packagePolicy.enabled must be boolean");
   if (typeof typeLocality !== "boolean") throw new TypeError("packagePolicy.typeLocality must be boolean");
-  if (!layout(defaultLayout)) {
+  if (!layout(defaultLayout) || defaultLayout === "feature-layered") {
     throw new TypeError("packagePolicy.defaultLayout must be auto, flat, or layered");
   }
   const configured = value.packages ?? {};
@@ -170,7 +171,7 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
     if (typeof options.enabled !== "boolean" || typeof options.enforcePublicImports !== "boolean" || typeof options.typeLocality !== "boolean") {
       throw new TypeError(`${prefix}.enabled, enforcePublicImports and typeLocality must be boolean`);
     }
-    if (!layout(options.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, or layered`);
+    if (!layout(options.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, layered, or feature-layered`);
     const item: PackagePolicyEntry = { ...options, enabled: options.enabled, layout: options.layout,
       enforcePublicImports: options.enforcePublicImports, typeLocality: options.typeLocality };
     if (entry.portsAndAdapters !== undefined && typeof entry.portsAndAdapters !== "boolean") {

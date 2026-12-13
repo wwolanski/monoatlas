@@ -18,6 +18,7 @@ function Conditions({ location }: { location?: PolicyEffectLocation }): ReactEle
 }
 
 function sourceLabel(origin: ArchitectureOrigin): string {
+  if (origin.kind === "example") return `${catalog.examples[origin.id]?.label ?? origin.id} · ${origin.source}`;
   const label = origin.kind === "decision" ? catalog.decisions[origin.id]?.label
     : origin.kind === "extension" ? catalog.extensions[origin.id]?.label : catalog.blueprints[origin.id]?.label;
   const value = typeof origin.value === "string" ? readableValue("", origin.value, origin.kind === "decision" ? origin.id : undefined) : String(origin.value ?? "");

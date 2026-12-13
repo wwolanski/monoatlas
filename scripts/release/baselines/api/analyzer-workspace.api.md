@@ -4,8 +4,6 @@
 
 ```ts
 
-import { RuleRegistry } from '../../../../../rules/domain/registry/model.js';
-
 // Warning: (ae-missing-release-tag) "ensureCustomRulesScaffold" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -18,252 +16,67 @@ export function ensureCustomRulesScaffold(root?: string, input?: {
     created: string[];
     updated: string[];
     packageScripts: string[];
-    layout: {
-        source: any;
-        frontendRoot: string;
-        features: any;
-        packages: any;
-        tests: any;
-        testRoots: {
-            path: any;
-            ownership: string;
-        }[];
-        knipDirectory: any;
-        typeRoots: string[];
-        types: any[];
-        primaryTsconfig: any;
-        usesFallbackTsconfig: boolean;
-        frontendProjects: any[];
-        typescriptProjects: any[];
-        typescriptManifest: any[];
-        workspacePatterns: any;
-        workspaceDirectories: any[];
-        unmanagedScopes: string[];
-    };
+    layout: Layout;
 };
 
+// Warning: (ae-forgotten-export) The symbol "WorkspaceCustomization" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "loadWorkspaceCustomization" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function loadWorkspaceCustomization(root?: string): Promise<{
-    extension: Readonly<{
-        name: string;
-        registry: RuleRegistry;
-        rules: Readonly<Record<string, Readonly<{
-            oxlintModule?: string | undefined;
-            ruleId: string;
-            rule: Record<string, unknown> & {
-                create(context: unknown): unknown;
-            };
-            files: string[];
-            severity: 0 | "error" | "off" | 2 | 1 | "warn";
-            options: unknown[];
-        }>>>;
-        checks: readonly {
-            name: string;
-            ruleId: string;
-            run(context: unknown): unknown;
-        }[];
-        extendConfig: ((...args: unknown[]) => unknown) | undefined;
-    }>;
-    directory: string;
-    configPath: string;
-    entryPath: string;
-}>;
+export function loadWorkspaceCustomization(root?: string): Promise<WorkspaceCustomization>;
 
+// Warning: (ae-forgotten-export) The symbol "PlanRequest" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "ChangePlan" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "planRepositoryChange" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function planRepositoryChange(input?: {}): {
-    id: any;
-    policies: any;
-    impact: any;
-    limitations: any[];
-    fingerprints: {
-        configuration: any;
-        catalog: any;
-        files: any;
-    };
-    preconditions: any[];
-    clientTesting?: any;
-    architectureReview?: any;
-    libraryIntegration?: any;
-    portTransition?: any;
-    contractTransition?: any;
-    stateChange?: any;
-    comparison?: any;
-    apiVersion: string;
-    root: any;
-    executable: boolean;
-    change: any;
-    scope: any;
-    targetContract: any;
-    monorepoChange: {
-        apiVersion: string;
-        kind: any;
-        configurationPaths: any;
-        consumers: any[];
-        verification: {
-            commands: any[];
-        };
-    };
-    status: string;
-    operations: any;
-    tasks: any;
-    blockers: any;
-    choices: any;
-    boundaries: any;
-    moduleBoundaries: any;
-} | {
-    id: any;
-    apiVersion: string;
-    root: any;
-    executable: boolean;
-    change: any;
-    scope: {
-        kind: string;
-        packageId: any;
-        workspaceId: any;
-        module: string;
-        path: any;
-    };
-    targetContract: any;
-    packageCreation: {
-        apiVersion: string;
-        packageId: any;
-        workspaceId: any;
-        name: any;
-        root: any;
-        blueprint: any;
-        distribution: any;
-        examples: any;
-        consumers: any[];
-        generatedFiles: {
-            path: string;
-            contentFingerprint: any;
-        }[];
-        generatedDirectories: any[];
-        externalCreates: {
-            path: string;
-            workspaceId: any;
-            ownerKind: string;
-            contentFingerprint: any;
-            reasonCode: string;
-        }[];
-        externalUpdates: any[];
-        configurationPaths: any[];
-    };
-    status: string;
-    operations: ({
-        kind: string;
-        path: string;
-        contents: string;
-        automatic: boolean;
-        contentFingerprint: any;
-        reason: {
-            code: string;
-            message: string;
-        };
-    } | {
-        kind: string;
-        path: any;
-        automatic: boolean;
-        reason: {
-            code: string;
-            message: string;
-        };
-        contents?: undefined;
-        contentFingerprint?: undefined;
-    })[];
-    tasks: any[];
-    blockers: any[];
-    choices: {
-        effective: never[];
-    };
-    boundaries: never[];
-    moduleBoundaries: {
-        before: never[];
-        after: never[];
-    };
-    policies: {
-        controls: never[];
-        requiresSeparateReview: boolean;
-    };
-    impact: {
-        publicEntrypoints: never[];
-        imports: any;
-        consumers: any;
-        analysis: string;
-    };
-    limitations: any;
-    fingerprints: {
-        configuration: any;
-        catalog: any;
-        files: any;
-    };
-    preconditions: any[];
-};
+export function planRepositoryChange<T extends PlanRequest>(input?: {
+    root?: string;
+    change?: T;
+}): ChangePlan;
 
 // Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
 // Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// Warning: (ae-forgotten-export) The symbol "buildWorkspaceAdoptionProposal" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "proposeWorkspaceAdoption" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function proposeWorkspaceAdoption(input?: {
-    root: string;
-    mapping?: object;
-}): {
-    apiVersion: string;
-    root: any;
-    inventory: {
-        packageManager: any;
-        rootPackageName: any;
-        candidates: any;
-        customRoots: any;
-        issues: any;
-    };
-    suggestedWorkspaces: {
-        [k: string]: any;
-    };
-    unknownOrUnmanaged: any;
-    configCandidate: null;
-    tasks: any[];
-};
+    root?: string;
+    mapping?: Mapping;
+}): ReturnType<typeof buildWorkspaceAdoptionProposal>;
 
+// Warning: (ae-forgotten-export) The symbol "executeRepositoryChangePlan" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "ExecutionResult" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "recoverRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function recoverRepositoryChangePlan(options?: {}): any;
+export function recoverRepositoryChangePlan(options?: Omit<Parameters<typeof executeRepositoryChangePlan>[0], "root"> & {
+    root?: string;
+}): ExecutionResult;
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryRoot" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function resolveRepositoryRoot(start?: string): string;
 
+// Warning: (ae-forgotten-export) The symbol "saveRepositoryChangePlan_2" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "saveRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function saveRepositoryChangePlan(input?: {}): {
-    path: any;
-    id: any;
+export function saveRepositoryChangePlan(input?: Parameters<typeof saveRepositoryChangePlan_2>[0]): {
+    path: string;
+    id: string;
 };
 
+// Warning: (ae-forgotten-export) The symbol "SeedWorkspaceOptions" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "Design" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "SeedResult" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "Project" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "seedWorkspace" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function seedWorkspace(root?: string, options?: {}): {
-    apiVersion: string;
-    dryRun: boolean;
-    root: string;
-    files: any[];
-    directories: any[];
-    unchanged: any[];
-    architecture: any;
-    design: any;
-    entries: any[];
-    projection: any;
-    fingerprint: any;
-};
+export function seedWorkspace(root?: string, options?: SeedWorkspaceOptions<Design>): SeedResult<Design, Project>;
 
 // Warning: (ae-missing-release-tag) "syncWorkspace" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -273,43 +86,35 @@ export function syncWorkspace(root?: string, input?: {
 }): {
     root: string;
     dryRun: boolean;
-    changes: ({
-        file: string;
-        field: string;
-        before: any;
-        after: any;
-    } | {
-        file: string;
-        field: string;
-        action: string;
-        after: any;
-    })[];
+    changes: FileChange[];
     files: string[];
-    preserved: ({
-        file: string;
-        field: string;
-        workspace: string;
-        reason: string;
-    } | {
-        file: string;
-        field: string;
-        workspace?: undefined;
-        reason?: undefined;
-    })[];
+    preserved: Preserved[];
     baselineMissing: boolean;
 };
 
+// Warning: (ae-forgotten-export) The symbol "validateRepositoryChangePlan_2" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "validateRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function validateRepositoryChangePlan(input?: {}): {
+export function validateRepositoryChangePlan(input?: Parameters<typeof validateRepositoryChangePlan_2>[0]): {
     apiVersion: string;
     valid: boolean;
     issues: {
         code: string;
-        message: any;
+        message: string;
     }[];
 };
+
+// Warnings were encountered during analysis:
+//
+// dist/features/changes/application/execute-change-plan.d.ts:100:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
+// dist/features/changes/application/execute-change-plan.d.ts:100:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// dist/features/changes/application/execute-change-plan.d.ts:101:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
+// dist/features/changes/application/execute-change-plan.d.ts:101:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// dist/features/changes/composition/workspace-adoption.d.ts:7:5 - (ae-forgotten-export) The symbol "Mapping" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/infrastructure/workspace/scaffold.d.ts:18:5 - (ae-forgotten-export) The symbol "Layout" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/infrastructure/workspace/sync-workspace.d.ts:19:5 - (ae-forgotten-export) The symbol "FileChange" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/infrastructure/workspace/sync-workspace.d.ts:21:5 - (ae-forgotten-export) The symbol "Preserved" needs to be exported by the entry point workspace.d.ts
 
 // (No @packageDocumentation comment for this package)
 

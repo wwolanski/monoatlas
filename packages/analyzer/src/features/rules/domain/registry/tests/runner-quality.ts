@@ -25,7 +25,7 @@ const make = (code: string, summary: string, reason: string, fix: string, capabi
     provider: "monoatlas",
     integration: "native",
     rule: executor,
-    file: "src/features/testing/infrastructure/adapters/out/repository/testing-quality.js",
+    file: "src/features/testing/infrastructure/repository/testing-quality.js",
   }],
 });
 

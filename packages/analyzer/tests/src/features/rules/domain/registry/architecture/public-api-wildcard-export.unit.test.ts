@@ -15,7 +15,7 @@ describe("API-003 publicApiWildcardExport", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-public-api-wildcard-export",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-public-api-wildcard-export.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/architecture/no-public-api-wildcard-export.js",
         },
       ],
     });

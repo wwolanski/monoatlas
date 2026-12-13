@@ -1,0 +1,285 @@
+import { evaluatePackageContractGraph, type ContractEdge, type ContractGraph, type ContractNode } from "#src/features/architecture/domain/package-contract-graph.js";
+import { evaluatePackageFeatureBoundaries } from "#src/features/architecture/domain/package-feature-boundaries.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
+
+type PackagePolicy = Partial<RepositoryPackage["policy"]>;
+interface Owner { kind?: string; applicationId?: string; packageId?: string }
+interface Node extends ContractNode {
+  owner?: Owner | null;
+  manifest?: { name?: string; monoatlas?: { packagePolicy?: PackagePolicy } };
+  packagePolicy?: RepositoryPackage["policy"] | null;
+  packageContract?: RepositoryPackage["contract"] | null;
+  policy?: PackagePolicy;
+  allowedDependencies?: readonly string[] | null;
+}
+interface Edge extends ContractEdge {
+  fromWorkspaceId: string;
+  fromOwner?: Owner;
+  toOwner?: Owner;
+  kind?: string;
+  form?: string;
+  toolingConfig?: boolean;
+  public?: boolean;
+  declarationProvider?: { kind?: string; packageName?: string; installedVersion?: string; installedManifest?: string };
+}
+interface Graph extends ContractGraph {
+  nodes: Node[];
+  edges: Edge[];
+  featureFiles?: { workspaceId: string; path: string; hasNamedExport?: boolean }[];
+}
+interface Finding {
+  ruleId: string; path: string; line?: number; column?: number; details: string; chain?: readonly string[] | readonly object[]; steps?: object[];
+}
+
+const RULE = Object.freeze({
+  unlisted: "DEPS-003",
+  cycles: "DEPS-005",
+  productionDependency: "DEPS-015",
+  privatePackageImport: "BOUNDARY-017",
+  forbiddenPackageDependency: "BOUNDARY-018",
+  applicationDependency: "BOUNDARY-043",
+  packageApplicationDependency: "BOUNDARY-044",
+});
+
+const dependencySections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+const productionSections = ["dependencies", "peerDependencies", "optionalDependencies"];
+const managedOwner = (owner?: Owner | null) => owner?.kind === "application" || owner?.kind === "business-unit" || owner?.kind === "package";
+const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const text = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const runtimeSourcePath = (value: unknown): value is string => text(value) && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(value) && !/\.d\.[cm]?ts$/i.test(value);
+
+function declaredIn(manifest: unknown, sections: string[], packageName: string) {
+  return object(manifest) && sections.some((section) => object(manifest[section]) && Object.hasOwn(manifest[section], packageName));
+}
+
+function hasDeclaredTypeProvider(edge: Edge, manifest: unknown) {
+  const provider = edge.declarationProvider;
+  if (edge.kind !== "type" || edge.runtime !== "erased" || provider?.kind !== "types" || !text(edge.packageName) || !text(provider.packageName)) return false;
+  return provider.packageName === typeDeclarationPackageName(edge.packageName) && text(provider.installedVersion) &&
+    text(provider.installedManifest) && declaredIn(manifest, dependencySections, provider.packageName);
+}
+
+function finding(ruleId: string, edge: Edge, details: string, chain?: string[]) {
+  return {
+    ruleId,
+    path: text(edge?.path) ? edge.path : "",
+    ...(edge.line !== undefined && Number.isInteger(edge.line) && edge.line > 0 ? { line: edge.line } : {}),
+    ...(edge.column !== undefined && Number.isInteger(edge.column) && edge.column > 0 ? { column: edge.column } : {}),
+    details,
+    ...(chain ? { chain } : {}),
+  };
+}
+
+function* cycleWitnesses(adjacency: Map<string, Edge[]>, targetForEdge: (edge: Edge) => string) {
+  const visited = new Set();
+  const activeIndex = new Map<string, number>();
+
+  for (const start of adjacency.keys()) {
+    if (visited.has(start)) continue;
+    visited.add(start);
+    activeIndex.set(start, 0);
+    const stack: { node: string; outgoing: Iterator<Edge, undefined>; incoming: Edge | null }[] = [{ node: start, outgoing: adjacency.get(start)!.values(), incoming: null }];
+
+    while (stack.length) {
+      const current = stack.at(-1)!;
+      const { value: edge, done } = current.outgoing.next();
+      if (done) {
+        activeIndex.delete(current.node);
+        stack.pop();
+        continue;
+      }
+      const target = targetForEdge(edge);
+      if (activeIndex.has(target)) {
+        const cycle = stack.slice(activeIndex.get(target));
+        yield {
+          nodes: [...cycle.map((frame) => frame.node), target],
+          edges: [...cycle.slice(1).map((frame) => frame.incoming!), edge],
+        };
+      } else if (!visited.has(target)) {
+        visited.add(target);
+        activeIndex.set(target, stack.length);
+        stack.push({ node: target, outgoing: adjacency.get(target)!.values(), incoming: edge });
+      }
+    }
+  }
+}
+
+export function runtimeCycles(nodes: ReadonlyMap<string, Pick<Node, "owner" | "managed">>, edges: readonly Edge[]): Finding[] {
+  const selected = new Set([...nodes].filter(([, node]) => node.managed === true && managedOwner(node.owner)).map(([id]) => id));
+  const adjacency = new Map<string, Edge[]>([...selected].map((id) => [id, []]));
+  for (const edge of edges) {
+    if ((edge.runtime ?? edge.kind) !== "value" || edge.status !== "resolved" || edge.fromWorkspaceId === edge.toWorkspaceId ||
+        !adjacency.has(edge.fromWorkspaceId) || !edge.toWorkspaceId || !adjacency.has(edge.toWorkspaceId)) continue;
+    adjacency.get(edge.fromWorkspaceId)!.push(edge);
+  }
+  const findings = [];
+  const seen = new Set();
+  for (const { nodes: cycleNodes, edges: cycleEdges } of cycleWitnesses(adjacency, (edge) => edge.toWorkspaceId!)) {
+    // A DFS back edge closes at its active ancestor. Parallel imports can
+    // repeat this path, but the same traversal cannot rotate its start.
+    const key = JSON.stringify(cycleNodes);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const label = cycleNodes.join(" -> ");
+    const steps = cycleEdges.map((item) => ({ path: item.path, line: item.line, specifier: item.specifier, target: item.target,
+      from: item.fromWorkspaceId, to: item.toWorkspaceId, conditions: item.conditions ?? [] }));
+    findings.push({ ...finding(RULE.cycles, cycleEdges.at(-1)!,
+      `Runtime workspace dependency cycle: ${label}. Move the shared contract or behavior into a lower-level package.`, cycleNodes), steps });
+  }
+  return findings;
+}
+
+function sourceCycleSteps(edges: Edge[], host: string) {
+  return edges.map((edge) => ({
+    path: edge.path,
+    line: edge.line,
+    column: edge.column,
+    specifier: edge.specifier,
+    target: edge.sourceTarget,
+    from: edge.path,
+    to: edge.sourceTarget,
+    host,
+    conditions: edge.conditions ?? [],
+  }));
+}
+
+function runtimeSourceCycles(nodes: Map<string, Node>, edges: Edge[]) {
+  const graphs = new Map<string, { host: string; workspaceId: string; adjacency: Map<string, Edge[]> }>();
+  for (const edge of edges) {
+    const workspaceId = edge.fromWorkspaceId;
+    const workspace = nodes.get(workspaceId);
+    if (edge.runtime !== "value" || edge.status !== "resolved" || edge.testOnly === true || edge.toolingConfig === true ||
+        edge.asset === true || !text(edge.host) || workspaceId !== edge.toWorkspaceId || !workspace?.managed || !managedOwner(workspace.owner) ||
+        !runtimeSourcePath(edge.path) || !runtimeSourcePath(edge.sourceTarget)) continue;
+    const key = `${edge.host}\0${workspaceId}`;
+    if (!graphs.has(key)) graphs.set(key, { host: edge.host, workspaceId, adjacency: new Map() });
+    const graph = graphs.get(key)!.adjacency;
+    if (!graph.has(edge.path)) graph.set(edge.path, []);
+    if (!graph.has(edge.sourceTarget)) graph.set(edge.sourceTarget, []);
+    graph.get(edge.path)!.push(edge);
+  }
+  const findings = [];
+  for (const { host, workspaceId, adjacency } of graphs.values()) {
+    for (const { nodes: chain, edges: edgesInCycle } of cycleWitnesses(adjacency, (edge) => edge.sourceTarget!)) {
+      const label = chain.join(" -> ");
+      const cycleFinding = finding(RULE.cycles, edgesInCycle.at(-1)!,
+        `Runtime source dependency cycle in workspace ${workspaceId} (${host}): ${label}.`, chain);
+      findings.push({ ...cycleFinding, steps: sourceCycleSteps(edgesInCycle, host) });
+    }
+  }
+  return findings;
+}
+
+function packageAllowedDependencies(node: Node) {
+  if (Array.isArray(node?.allowedDependencies) && node.allowedDependencies.every(text)) return node.allowedDependencies;
+  const policy = node?.packagePolicy ?? node?.policy ?? node?.manifest?.monoatlas?.packagePolicy;
+  if (Array.isArray(policy?.allowedDependencies) && policy.allowedDependencies.every(text)) return policy.allowedDependencies;
+  return null;
+}
+
+function packagePolicy(node: Node) {
+  return node?.packagePolicy ?? node?.policy ?? node?.manifest?.monoatlas?.packagePolicy ?? null;
+}
+
+function packagePolicyEnabled(node: Node) {
+  return packagePolicy(node)?.enabled !== false;
+}
+
+function knownManifestEdge(edge: Edge) {
+  return ["resolved", "unresolved", "blocked", "missing-artifact"].includes(edge.status);
+}
+
+function knownOwnedTarget(edge: Edge) {
+  return edge.status === "resolved" || (edge.status === "missing-artifact" && text(edge.sourceTarget));
+}
+
+function runtimeToolingPaths(edges: Edge[]) {
+  const toolingImports = new Map<string, string[]>(edges.filter((edge) => edge.toolingConfig === true).map((edge) => [edge.path, []]));
+  const reachable = new Set<string>();
+  if (!toolingImports.size) return reachable;
+  for (const edge of edges) {
+    const target = edge.sourceTarget ?? edge.target;
+    if (!target || !toolingImports.has(target) || !knownOwnedTarget(edge) || edge.asset === true ||
+        edge.testOnly === true || (edge.runtime ?? edge.kind) !== "value") continue;
+    if (toolingImports.has(edge.path)) toolingImports.get(edge.path)!.push(target);
+    else reachable.add(target);
+  }
+  for (const file of reachable) for (const target of toolingImports.get(file)!) reachable.add(target);
+  return reachable;
+}
+
+function isWorkspaceGraph(input: unknown): input is Graph {
+  return object(input) && Array.isArray(input.nodes) && Array.isArray(input.edges);
+}
+
+/** Evaluate fixed workspace contracts from an already-resolved dependency graph. Unknown facts stay unknown. */
+export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Finding[]; unknown: ReturnType<typeof evaluatePackageContractGraph>["unknown"] } {
+  if (!isWorkspaceGraph(graph)) return { findings: [], unknown: [] };
+  const nodes = new Map(graph.nodes.filter((node) => object(node) && text(node.id)).map((node) => [node.id, node]));
+  const edges = graph.edges.filter((edge) => object(edge));
+  const toolingUsedAtRuntime = runtimeToolingPaths(edges);
+  const findings: Finding[] = [];
+
+  for (const edge of edges) {
+    if (!knownManifestEdge(edge)) continue;
+    const from = nodes.get(edge.fromWorkspaceId);
+    const to = edge.toWorkspaceId ? nodes.get(edge.toWorkspaceId) : undefined;
+    const importerIsManaged = from && from.managed !== false && (edge.fromWorkspaceId === "$root" || managedOwner(from.owner));
+    const sameWorkspaceReference = edge.fromWorkspaceId === edge.toWorkspaceId;
+    if (text(edge.packageName) && importerIsManaged && !sameWorkspaceReference && object(from.manifest) &&
+        !declaredIn(from.manifest, dependencySections, edge.packageName) && !hasDeclaredTypeProvider(edge, from.manifest)) {
+      findings.push(finding(RULE.unlisted, edge, `Package "${edge.packageName}" is imported but is not declared in the importing workspace manifest. Declare it in the manifest section appropriate to its use.`));
+    }
+
+    if (text(edge.packageName) && !sameWorkspaceReference && from?.managed === true && managedOwner(from.owner) &&
+        (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true &&
+        (edge.toolingConfig !== true || toolingUsedAtRuntime.has(edge.path)) && object(from.manifest) &&
+        declaredIn(from.manifest, ["devDependencies"], edge.packageName) &&
+        !declaredIn(from.manifest, productionSections, edge.packageName)) {
+      findings.push(finding(RULE.productionDependency, edge, `Production value import "${edge.packageName}" is declared only as a devDependency. Declare the runtime contract in dependencies, or use a role-appropriate peerDependencies or optionalDependencies entry.`));
+    }
+
+    const targetPackageName = text(edge.packageName) ? edge.packageName : text(to?.manifest?.name) ? to.manifest.name : null;
+    if ((edge.status === "resolved" || edge.status === "blocked") && edge.fromWorkspaceId !== edge.toWorkspaceId &&
+        to?.managed === true && to.owner?.kind === "package" && packagePolicyEnabled(to) &&
+        packagePolicy(to)?.enforcePublicImports !== false && edge.public === false) {
+      findings.push(finding(RULE.privatePackageImport, edge, `Import "${edge.specifier ?? targetPackageName ?? to.owner.packageId ?? edge.toWorkspaceId}" resolves to private source of package "${targetPackageName ?? to.owner.packageId ?? edge.toWorkspaceId}". Use a declared public package entry.`));
+    }
+
+    if (edge.status === "resolved" && targetPackageName && !sameWorkspaceReference && from?.managed === true && from.owner?.kind === "package" &&
+        packagePolicyEnabled(from) && to?.managed === true && to.owner?.kind === "package") {
+      const allowed = packageAllowedDependencies(from);
+      if (allowed && !allowed.includes(targetPackageName)) {
+        findings.push(finding(RULE.forbiddenPackageDependency, edge, `Package "${from.owner.packageId ?? from.manifest?.name ?? edge.fromWorkspaceId}" depends on "${targetPackageName}", which is outside its allowed package dependencies.`));
+      }
+    }
+
+    const fromApp = from?.managed === true && (from.owner?.kind === "application" || from.owner?.kind === "business-unit");
+    const toApp = to?.managed === true && (to.owner?.kind === "application" || to.owner?.kind === "business-unit");
+    const fromApplicationId = from?.owner?.applicationId ?? edge.fromOwner?.applicationId;
+    const toApplicationId = to?.owner?.applicationId ?? edge.toOwner?.applicationId;
+    if (knownOwnedTarget(edge) && fromApp && toApp && fromApplicationId !== toApplicationId) {
+      findings.push(finding(RULE.applicationDependency, edge, `Application source must not depend on source owned by another application (${edge.fromOwner?.applicationId ?? from.owner?.applicationId} → ${edge.toOwner?.applicationId ?? to.owner?.applicationId}). Move shared contracts into a package consumed by both applications.`));
+    }
+
+    if (knownOwnedTarget(edge) && from?.managed === true && from.owner?.kind === "package" && toApp) {
+      findings.push(finding(RULE.packageApplicationDependency, edge, `Package source must not depend on application source (${edge.fromOwner?.packageId ?? from.owner.packageId ?? edge.fromWorkspaceId} → ${edge.toOwner?.applicationId ?? to.owner?.applicationId}). Move reusable contracts or behavior into a package.`));
+    }
+  }
+
+  for (const node of nodes.values()) {
+    if (!node.managed || node.owner?.kind !== "package" || !node.root || node.packagePolicy?.layout !== "feature-layered") continue;
+    const files = graph.featureFiles?.filter(file => file.workspaceId === node.id);
+    const localEdges = edges.filter(edge => edge.fromWorkspaceId === node.id && edge.toWorkspaceId === node.id && !edge.testOnly && !edge.toolingConfig);
+    findings.push(...evaluatePackageFeatureBoundaries({ ...node, root: node.root }, files, localEdges));
+  }
+  findings.push(...runtimeCycles(nodes, edges), ...runtimeSourceCycles(nodes, edges));
+  const packageContracts = evaluatePackageContractGraph(graph);
+  findings.push(...packageContracts.findings);
+  return { findings, unknown: packageContracts.unknown };
+}
+
+export function evaluateWorkspaceGraph(graph: unknown): Finding[] {
+  return evaluateWorkspaceGraphResult(graph).findings;
+}

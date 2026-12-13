@@ -1,4 +1,4 @@
-import type { ProviderError, ProviderHandle, ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch.js";
+import type { ProviderError, ProviderHandle, ProviderLaunch, ProviderReply, ProviderTask } from "#src/features/analysis/application/ports/out/provider-launch-port.js";
 import type { WorkEffects } from "#src/features/analysis/application/work-machine.js";
 import { shouldRetryCompilerCold } from "#src/features/analysis/domain/compiler-retry.js";
 import type { RunObservation } from "#src/features/analysis/domain/run-types.js";

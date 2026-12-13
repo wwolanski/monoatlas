@@ -1,0 +1,33 @@
+import type { ControlCoverage, RepositoryModelConfig } from "#src/features/architecture/index.js";
+import type { InspectionTargetObservation, PackageDirectoriesPort, PathObservation } from "#src/features/inspection/application/ports/out/inspection-port.js";
+
+interface InspectionRequest<Model> {
+  readonly observed: InspectionTargetObservation;
+  readonly model: Model;
+}
+
+interface InspectionPorts<Model, Reference, Result extends object, CoverageInput> {
+  readonly observePackageRoleDirectories?: PackageDirectoriesPort;
+  readonly projectModelReference: (config: RepositoryModelConfig, model: Model,
+    ownerConfigurationVersion?: number, targetPath?: string) => Reference;
+  readonly inspectRepositoryModelReference: (reference: Reference, path: string, options: {
+    readonly directories: string[] | null;
+    readonly resolveCoverage?: (input: CoverageInput) => ControlCoverage | null;
+  }) => Result;
+  readonly resolveCoverage?: (input: CoverageInput & { readonly root: string }) => ControlCoverage | null;
+}
+
+/** Inspect the explicit owner model without executing checks or repository code. */
+export function inspectRepositoryPath<Model, Reference, Result extends object, CoverageInput extends object>({ observed, model }: InspectionRequest<Model>, {
+  observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
+}: InspectionPorts<Model, Reference, Result, CoverageInput>): Result & { readonly root: string; readonly existence: PathObservation["existence"] } {
+  const reference = projectModelReference(observed.parsed, model, observed.ownerConfigurationVersion, observed.relativePath);
+  return {
+    ...inspectRepositoryModelReference(reference, observed.relativePath, {
+      directories: observePackageRoleDirectories?.(observed.repositoryRoot, observed.parsed) ?? null,
+      resolveCoverage: resolveCoverage && ((input) => resolveCoverage({ ...input, root: observed.repositoryRoot })),
+    }),
+    root: observed.repositoryRoot,
+    existence: observed.existence,
+  };
+}

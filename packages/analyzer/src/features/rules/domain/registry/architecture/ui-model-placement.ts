@@ -13,5 +13,5 @@ export const uiModelPlacement = defineMessage({
   capability: "architecture.ui.model-placement",
   certainty: "static-approximation",
   tags: ["architecture", "ui"],
-  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-placement", file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-placement.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-placement", file: "src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-placement.js" }],
 });

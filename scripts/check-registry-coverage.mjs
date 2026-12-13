@@ -17,7 +17,7 @@ function filesBelow(directory, pattern) {
     })) {
       const entryPath = path.join(currentDirectory, entry.name);
       if (entry.isDirectory()) visit(entryPath);
-      if (entry.isFile() && pattern.test(entry.name) && !entry.name.endsWith(".d.ts")) {
+      if (entry.isFile() && pattern.test(entry.name) && !/\.d\.m?ts$/.test(entry.name)) {
         files.push(
           path.relative(directory, entryPath).split(path.sep).join("/"),
         );
@@ -30,14 +30,13 @@ function filesBelow(directory, pattern) {
 }
 
 export function getRegistryCoverage(root = projectRoot) {
-  const sourceFiles = filesBelow(path.join(root, "packages/analyzer/src/features/rules/domain/registry"), /\.[jt]s$/);
-  const testFiles = filesBelow(path.join(root, "packages/analyzer/tests/src/features/rules/domain/registry"), /\.test\.[jt]s$/);
-  const moduleName = (file) => file.replace(/\.[jt]s$/, "");
-  const expectedTestFiles = sourceFiles.map((file) => file.replace(/(\.[jt]s)$/, ".unit.test$1"));
-  const testFileSet = new Set(testFiles.map(moduleName));
-  const expectedTestFileSet = new Set(expectedTestFiles.map(moduleName));
-  const missing = expectedTestFiles.filter((file) => !testFileSet.has(moduleName(file)));
-  const orphan = testFiles.filter((file) => !expectedTestFileSet.has(moduleName(file)));
+  const sourceFiles = filesBelow(path.join(root, "packages/analyzer/src/features/rules/domain/registry"), /\.m?ts$/);
+  const testFiles = filesBelow(path.join(root, "packages/analyzer/tests/src/features/rules/domain/registry"), /\.test\.m?ts$/);
+  const expectedTestFiles = sourceFiles.map((file) => file.replace(/(\.m?ts)$/, ".unit.test$1"));
+  const testFileSet = new Set(testFiles);
+  const expectedTestFileSet = new Set(expectedTestFiles);
+  const missing = expectedTestFiles.filter((file) => !testFileSet.has(file));
+  const orphan = testFiles.filter((file) => !expectedTestFileSet.has(file));
   const covered = sourceFiles.length - missing.length;
 
   return {

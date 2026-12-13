@@ -1,26 +1,26 @@
 import { configurationFailure, loadRepository } from "#src/features/analysis/application/analyze-repository.js";
 import type { ConfigurationFailure } from "#src/features/analysis/application/analyze-repository.js";
+import type { WorkspaceContext, WorkspacePlan } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
 import { runAnalysisLifecycle } from "#src/features/analysis/application/run-machine.js";
-import type { WorkspaceContext, WorkspacePlan } from "#src/features/analysis/application/workspace-contracts.js";
 import { createRunEmitter } from "#src/features/analysis/composition/run-emitter.js";
 import { prepareRepositoryWorkspace } from "#src/features/analysis/composition/workspace-analysis.js";
 import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.js";
 import type { RunObservation } from "#src/features/analysis/domain/run-types.js";
-import { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/adapters/out/extensions/load-extension.js";
 import { validateTypeScriptAdapter } from "#src/features/analysis/infrastructure/adapters/out/typescript/typescript-validation-adapter.js";
+import { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 
-interface WorkspaceRuntime {
+export interface WorkspaceRuntime {
   runId: string;
   signal: AbortSignal;
   deadlineMs?: number;
   supervisor: AnalysisOptions["supervisor"];
   observed: boolean;
   isolated: boolean;
-  emit(event: RunObservation): string | undefined;
+  emit: (event: RunObservation) => string | undefined;
   record(record: AnalysisRunRecord): void;
   cleanupFailures: { code: string; message: string }[];
   close?: () => void;

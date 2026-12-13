@@ -18,6 +18,8 @@ ignores:
   - tmp/**
 typescript:
   manifest:
+    - .monoatlas/rules/**/*.d.ts
+    - scripts/**/*.d.mts
     - apps/web/src/**/*.ts
     - apps/web/src/**/*.tsx
     - apps/web/tests/**/*.ts
@@ -51,6 +53,7 @@ typescript:
     - tests/**/*.cts
   defaultProjectFiles: []
   projects: &typescript-projects
+    - tsconfig.tooling.json
     - apps/web/tsconfig.json
     - apps/web/tsconfig.tools.json
     - apps/server/tsconfig.json

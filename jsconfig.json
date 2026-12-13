@@ -25,10 +25,8 @@
     }
   },
   "include": [
-    "packages/**/*.js",
+    "packages/cli/bin/matlas.js",
     "packages/**/*.mjs",
-    "packages/**/*.ts",
-    "packages/**/*.mts",
     "scripts/**/*.mjs",
     "tests/**/*.js",
     "*.config.js"

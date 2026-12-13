@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
 
-import { runCachedProviders } from "../../../../../src/features/analysis/composition/provider-cache.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+
+import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { runCachedProviders, type ScheduledTask } from "../../../../../src/features/analysis/composition/provider-cache.js";
 
 type Data = Record<string, unknown>;
 type ProviderOutput = Data & {
@@ -11,14 +14,17 @@ type ProviderOutput = Data & {
   record?: Data;
   performance?: Data;
 };
-type ProviderTask = {
-  id: string;
-  workId: string;
-  inputDigest: string;
-  context: Data & { toolPart?: string; expectedRecordIds?: string[]; config?: { model?: Data } };
-};
-type ProviderResponse = { id: string; output: ProviderOutput; error?: Data; cacheHit?: { producerId: string } };
+type ProviderTask = ScheduledTask;
+type ProviderResponse = Awaited<ReturnType<typeof runCachedProviders>>[number];
 type CacheEntry = { schemaVersion: number; producerId: string; inputDigest: string; expectedRecordIds: string[]; output: ProviderOutput };
+type DispatchContext = Parameters<typeof runCachedProviders>[0]["context"];
+type ValidateOutput = Parameters<NonNullable<Parameters<typeof runCachedProviders>[0]["validateExpectedRecords"]>>[1];
+
+type RepositoryPackages = NonNullable<Parameters<typeof repositoryModelConfig>[0]>["packages"];
+
+function resolvedConfig(packages: NonNullable<RepositoryPackages> = []) {
+  return resolveRepositoryConfig(repositoryModelConfig({ apps: [], servers: [], packages, unmanaged: [] }), process.cwd());
+}
 
 function toolOutput(overrides: Partial<ProviderOutput> = {}): ProviderOutput {
   return {
@@ -39,9 +45,7 @@ function fixture(output: ProviderOutput = toolOutput()) {
   };
   const task: ProviderTask = { id: "tools", workId: "work-a", inputDigest: "inputs-a",
     context: { toolPart: "knip", expectedRecordIds: ["binding-a"] } };
-  const context: Data & { command: string; config: { tooling: { tools: { knip: { config?: string } } } } } = {
-    command: "check", config: { tooling: { tools: { knip: {} } } },
-  };
+  const context: DispatchContext = { config: { tooling: { tools: { knip: {} } } } };
   const run = vi.fn((tasks: ProviderTask[]): Promise<ProviderResponse[]> => Promise.resolve(tasks.map(({ id }) => ({ id, output }))));
   return { cache, task, context, run, validateExpectedRecords: () => true };
 }
@@ -64,7 +68,7 @@ it("stores and reuses only complete records with a stable producer reference", a
 it("caches an empty provider group only when the plan proves that it is empty", async () => {
   const { cache, task, context, validateExpectedRecords } = fixture();
   task.id = "servers";
-  task.context = { config: { model: { applications: [] } }, expectedRecordIds: [] };
+  task.context = { config: resolvedConfig(), expectedRecordIds: [] };
   const output: ProviderOutput = { diagnostics: [], errors: [], execution: [], server: { applications: [], portsAndAdapters: {} }, unknown: [], limitations: [] };
   const run = vi.fn((tasks: ProviderTask[]): Promise<ProviderResponse[]> => Promise.resolve(tasks.map(({ id }) => ({ id, output }))));
   await runCachedProviders({ tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords });
@@ -73,7 +77,7 @@ it("caches an empty provider group only when the plan proves that it is empty", 
 
 it("rejects empty records for a selected package even when no rule bindings require evidence", async () => {
   const { cache, task, context, run, validateExpectedRecords } = fixture(toolOutput({ execution: [] }));
-  task.context = { config: { model: { packages: [{ workspaceId: "domain" }] } },
+  task.context = { config: resolvedConfig([{ id: "domain", workspaceId: "domain", root: "packages/domain", name: "@example/domain", capabilities: ["node"] }]),
     ownerWorkspaceIds: ["domain"], toolPart: "packages", expectedRecordIds: [] };
   await runCachedProviders({ tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords });
   expect(cache.put).not.toHaveBeenCalled();
@@ -109,7 +113,9 @@ it.each(incompleteOutputs)("does not cache %s", async (_label, output) => {
 
 it("bypasses dynamic inputs unless the repository declares them", async () => {
   const { cache, task, context, run, validateExpectedRecords } = fixture();
-  context.config.tooling.tools.knip.config = "knip.config.ts";
+  const knip = context.config.tooling.tools.knip;
+  if (!knip) throw new TypeError("Expected the knip tool context.");
+  knip.config = "knip.config.ts";
   await runCachedProviders({ tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords });
   expect(cache.stats.bypassed["tools:knip"]).toBe("undeclared-dynamic-inputs");
   expect(cache.put).not.toHaveBeenCalled();
@@ -118,7 +124,7 @@ it("bypasses dynamic inputs unless the repository declares them", async () => {
 it("keeps a partial provider response uncached when a planned binding record is missing", async () => {
   const { cache, task, context } = fixture();
   task.context.expectedRecordIds = ["binding-a", "binding-b"];
-  const validateExpectedRecords = (_task: ProviderTask, output: ProviderOutput) => output.execution?.length === 2;
+  const validateExpectedRecords = (_task: ProviderTask, output: ValidateOutput) => output.execution?.length === 2;
   const run = vi.fn((tasks: ProviderTask[]): Promise<ProviderResponse[]> => Promise.resolve(tasks.map(({ id }) => ({ id,
     output: toolOutput() }))));
   const first = await runCachedProviders({ tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords });

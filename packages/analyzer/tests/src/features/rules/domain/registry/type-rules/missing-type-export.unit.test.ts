@@ -15,7 +15,7 @@ describe("TYPE-007 missingTypeExport", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/type-file-requires-export",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/types/type-file-requires-export.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-requires-export.js",
         },
       ],
     });

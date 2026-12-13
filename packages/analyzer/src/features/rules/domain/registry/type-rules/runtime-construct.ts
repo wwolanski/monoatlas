@@ -13,7 +13,7 @@ export const runtimeConstruct = defineMessage({
       provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/type-files-only",
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/types/type-files-only.js",
+      file: "src/features/analysis/infrastructure/eslint/rules/type-rules/type-files-only.js",
     },
   ],
 });

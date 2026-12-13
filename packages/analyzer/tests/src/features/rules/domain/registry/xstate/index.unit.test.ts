@@ -24,7 +24,7 @@ describe("XState rule catalog", () => {
     const definition = xstateMessages[name];
     expectRegistryRule(definition, {
       code, provider: "monoatlas", certainty: "static-approximation", defaultSeverity: "error",
-      executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `monoatlas-xstate/${rule}`, ...(messageIds ? { messageIds } : {}), file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/xstate/index.js" }],
+      executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `monoatlas-xstate/${rule}`, ...(messageIds ? { messageIds } : {}), file: "src/features/analysis/infrastructure/eslint/rules/xstate/index.js" }],
     });
     expect(definition.fix.length).toBeGreaterThan(30);
     expect(definition.reason.length).toBeGreaterThan(30);

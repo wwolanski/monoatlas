@@ -4,7 +4,6 @@
     "target": "ES2024",
     "strict": true,
     "types": ["node"],
-    "allowJs": true,
     "noEmit": true,
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
@@ -17,10 +16,8 @@
       ]
     }
   },
-  "exclude": ["tests/fixtures"],
   "include": [
     "src/**/*",
-    "bin/matlas.js",
     "tests/**/*.ts",
     "tests/**/*.mts"
   ]

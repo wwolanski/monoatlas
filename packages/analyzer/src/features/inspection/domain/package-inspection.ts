@@ -1,10 +1,12 @@
-import { getNodeInspection, packageCoreBoundaryRuleIds, type ArchitectureNodeInspection, type ArchitecturePolicyBinding, type ArchitectureReferenceNode } from "#src/features/architecture/index.js";
+import { getNodeInspection, packageCoreBoundaryRuleIds, packageFeatureRuleIds,
+  type ArchitectureNodeInspection, type ArchitecturePolicyBinding, type ArchitectureReferenceNode } from "#src/features/architecture/index.js";
 
 interface PackageContext {
   name: string;
   path: string;
   role: string | null;
   feature?: string | null;
+  layout?: "auto" | "flat" | "layered" | "feature-layered";
   boundary: string | null;
   enabled: boolean;
   enforcePublicImports: boolean;
@@ -37,7 +39,8 @@ export function inspectPackageContext(packageContext: PackageContext, policies: 
     .map((policy) => ({ ...policy, targetOwners: [name] })) : [];
   const rules: string[] = enabled ? ["API-005", ...(enforcePublicImports ? ["BOUNDARY-017"] : []),
     ...(allowedDependencies === null ? [] : ["BOUNDARY-018"]),
-    ...(layerRules[String(role)] ?? []), ...coreRules(role)] : [];
+    ...(layerRules[String(role)] ?? []), ...coreRules(role),
+    ...(packageContext.layout === "feature-layered" ? packageFeatureRuleIds : [])] : [];
   const feature = packageContext.feature;
   const ownerPath = feature || roleResolution?.roles[String(role)]?.includes("{feature}") ? boundary : path;
   const node: PackageInspection["node"] = {

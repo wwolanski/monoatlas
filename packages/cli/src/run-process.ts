@@ -1,4 +1,3 @@
-
 import { parseArguments } from "#cli/arguments.js";
 import type { CliResult } from "#cli/cli-contract.js";
 import type { RunObservation } from "#cli/run-observation.js";
@@ -19,7 +18,7 @@ export function progressEligible({ command, forwarded }: { command: string; forw
 
 // Only the executable owns parent IPC and consumes process environment.
 // Programmatic runMonoAtlas calls never negotiate or inherit a trace sink.
-export async function runCliProcess(argv: string[]): Promise<CliResult> {
+async function execute(argv: string[]): Promise<CliResult> {
   const root = process.cwd();
   const ipc = process.connected && typeof process.send === "function";
   const supervised = ipc && process.env.MONOATLAS_SUPERVISED === "1";
@@ -85,5 +84,17 @@ export async function runCliProcess(argv: string[]): Promise<CliResult> {
     await channel?.close();
     supervisor?.close();
     if (ipc && process.connected) process.disconnect?.();
+  }
+}
+
+export async function runCliProcess(argv: string[]): Promise<void> {
+  try {
+    const result = await execute(argv);
+    process.exitCode = result.exitCode ?? (result.ok ? 0 : 1);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const preview = message.slice(0, 3000).split("\n", 30).join("\n");
+    console.error(`MonoAtlas failed: ${preview}${preview.length < message.length ? "… (error shortened)" : ""}`);
+    process.exitCode = 1;
   }
 }

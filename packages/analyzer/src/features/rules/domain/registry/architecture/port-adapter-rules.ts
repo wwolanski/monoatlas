@@ -22,7 +22,7 @@ const executor = (effect: string) => ({
   integration: "custom-eslint-rule",
   rule: `local/${effect}`,
   messageIds: ["violation"],
-  file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/port-adapter-boundaries.js",
+  file: "src/features/analysis/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js",
 });
 
 const operationExecutor = (rule: string) => ({
@@ -132,7 +132,7 @@ export const adapterPortDeclaration = defineMessage({
     integration: "custom-eslint-rule",
     rule: "local/adapter-port-declaration",
     messageIds: ["violation"],
-    file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/port-adapter-boundaries.js",
+    file: "src/features/analysis/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js",
   }],
 });
 

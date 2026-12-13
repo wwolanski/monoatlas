@@ -1,7 +1,7 @@
 import reactHooks from "eslint-plugin-react-hooks";
 import { describe, expect, it } from "vitest";
 
-import { reactProviderMappings } from "#src/features/analysis/infrastructure/adapters/out/eslint/react-provider-adapter.js";
+import { reactProviderMappings } from "#src/features/analysis/infrastructure/eslint/react-provider-adapter.js";
 import { inspectRule } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 

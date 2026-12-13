@@ -2,12 +2,17 @@ import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture"
 import {
   readRepositoryConfig,
   resolveRepositoryConfig,
+  validateExplicitRepositoryConfig,
 } from "@monoatlas/analyzer/config";
 
 import type { CliResult } from "#cli/cli-contract.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
 const apiVersion = "monoatlas.config-proposal/v1";
+
+function isRepositoryConfig(input: unknown): input is Parameters<typeof authorRepositoryConfiguration>[0] {
+  return validateExplicitRepositoryConfig(input).length === 0;
+}
 
 function resultError(command: string, code: string, message: string, hint?: string) {
   return {
@@ -43,8 +48,7 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
     return result;
   }
 
-  type RepositoryConfig = Parameters<typeof authorRepositoryConfiguration>[0];
-  let state: { parsed?: RepositoryConfig; authored?: RepositoryConfig; directory: string };
+  let state: ReturnType<typeof readRepositoryConfig>;
   try {
     state = readRepositoryConfig(repositoryRoot ?? root);
   } catch (error) {
@@ -61,7 +65,9 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
   }
   try {
     const resolved = resolveRepositoryConfig(state.parsed, state.directory);
-    const proposal = authorRepositoryConfiguration(state.authored ?? state.parsed);
+    const input = state.authored ?? state.parsed;
+    if (!isRepositoryConfig(input)) throw new TypeError("Invalid repository configuration.");
+    const proposal = authorRepositoryConfiguration(input);
     const result = {
       apiVersion,
       command,

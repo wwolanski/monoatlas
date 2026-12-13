@@ -19,7 +19,7 @@ function operation(definition: RuleDefinitionInput): RuleDefinition {
       }],
     },
     executors: [{ provider: "monoatlas", integration: "native", rule: "operation-contracts",
-      file: `src/features/analysis/infrastructure/adapters/out/operation-contracts/${group}.js` }],
+      file: `src/features/analysis/infrastructure/operation-contracts/${group}.js` }],
   }), "The declared file and contract select individual operations. A directory alone cannot establish this requirement.");
 }
 
@@ -206,7 +206,7 @@ export const packageExportCatalog = withProjectionLimitation(defineMessage({
     tags: ["package-contract"],
     configuration: { inputs: [{ path: "packages.<id>.architecture.decisions.contract", role: "package-contract", description: "The package owner’s explicit entrypoint catalog is checked against its manifest." }] },
     executors: [{ provider: "monoatlas", integration: "native", rule: "workspace-graph",
-      file: "src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js" }],
+      file: "src/features/analysis/infrastructure/checks/workspace-graph.js" }],
 }), "The package owner’s explicit entrypoint catalog is checked against its manifest.");
 
 export const yamlAnchorNames = withProjectionLimitation(defineMessage({
@@ -223,5 +223,5 @@ export const yamlAnchorNames = withProjectionLimitation(defineMessage({
     tags: ["configuration-document"],
     configuration: { inputs: [{ path: ".monoatlas/config.yaml", role: "configuration-document", description: "The configuration entrypoint and each included YAML fragment are checked independently." }] },
     executors: [{ provider: "monoatlas", integration: "native", rule: "configuration-anchors",
-      file: "src/features/analysis/infrastructure/adapters/out/operation-contracts/yaml.js" }],
+      file: "src/features/analysis/infrastructure/operation-contracts/yaml.js" }],
 }), "The configuration entrypoint and each included YAML fragment are checked independently.");

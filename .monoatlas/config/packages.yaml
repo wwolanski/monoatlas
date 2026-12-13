@@ -8,29 +8,78 @@ analyzer:
       public-imports: true
       type-locality: false
     features:
-      analysis: &package-feature-without-ports
+      analysis:
+        extensions: { ports-and-adapters: true }
+        decisions:
+          ports-and-adapters-layout: directional
+          public-entries: [ comparison.ts, eslint.ts, eslint-config.ts, executors.ts, extensions.ts, projects.ts, providers.ts, run-events.ts, stages.ts, vitest.ts ]
+      architecture:
         extensions: { ports-and-adapters: false }
-        decisions: { ports-and-adapters-layout: null }
-      architecture: *package-feature-without-ports
-      changes: *package-feature-without-ports
-      configuration: *package-feature-without-ports
-      diagnostics: *package-feature-without-ports
+        decisions:
+          ports-and-adapters-layout: null
+          public-entries: [ catalogs.ts, contracts.ts, inspection.ts, policies.ts, primitives.ts ]
+      changes:
+        extensions: { ports-and-adapters: false }
+        decisions:
+          ports-and-adapters-layout: null
+          public-entries: [ comparison.ts, http.ts, preview.ts, workspace.ts ]
+      configuration:
+        extensions: { ports-and-adapters: false }
+        decisions:
+          ports-and-adapters-layout: null
+          public-entries: [ node.ts, paths.ts, workspace.ts ]
+      diagnostics:
+        extensions: { ports-and-adapters: false }
+        decisions:
+          ports-and-adapters-layout: null
       inspection:
         extensions: { ports-and-adapters: true }
-        decisions: { ports-and-adapters-layout: directional }
-      repository: *package-feature-without-ports
-      rules: *package-feature-without-ports
-      seed: *package-feature-without-ports
-      testing: *package-feature-without-ports
+        decisions:
+          ports-and-adapters-layout: directional
+          public-entries: [ node.ts, review.ts, rules.ts ]
+      repository:
+        extensions: { ports-and-adapters: false }
+        decisions:
+          ports-and-adapters-layout: null
+          public-entries: [ cache.ts, inventory.ts, observations.ts, resolver.ts, styles.ts, typescript.ts, workspace.ts ]
+      rules:
+        extensions: { ports-and-adapters: false }
+        decisions:
+          ports-and-adapters-layout: null
+          public-entries: [ applications.ts, controls.ts, validation.ts ]
+      seed:
+        extensions: { ports-and-adapters: true }
+        decisions:
+          ports-and-adapters-layout: directional
+          public-entries: [ generation.ts, node.ts, presets.ts, workspace.ts ]
+      testing:
+        extensions: { ports-and-adapters: true }
+        decisions:
+          ports-and-adapters-layout: directional
+          public-entries: [ node.ts, operations.ts, workspace.ts ]
     decisions:
-      layout: layered
+      layout: feature-layered
       layers:
         domain: src/features/{feature}/domain
         application: src/features/{feature}/application
         infrastructure: src/features/{feature}/infrastructure
         ui: src/features/{feature}/ui
         composition: src/features/{feature}/composition
-      source-entrypoints: [ src/index.ts, src/public/architecture.d.ts, src/public/testing.d.ts ]
+      source-entrypoints:
+        - src/index.ts
+        - src/public/architecture.ts
+        - src/public/config.ts
+        - src/public/core.ts
+        - src/public/eslint-config.ts
+        - src/public/eslint.ts
+        - src/public/extension.ts
+        - src/public/http.ts
+        - src/public/providers.ts
+        - src/public/registry-browser.ts
+        - src/public/registry.ts
+        - src/public/run-events.ts
+        - src/public/testing.ts
+        - src/public/workspace.ts
       allowed-dependencies: []
       contract: null
 cli:

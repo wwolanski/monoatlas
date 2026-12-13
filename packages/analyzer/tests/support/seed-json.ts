@@ -1,0 +1,20 @@
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Check the generated object before inspecting or mutating a nested fixture. */
+export function seedObject(value: unknown, ...keys: string[]): Record<string, unknown> {
+  if (!isObject(value)) throw new TypeError("Expected an object in generated JSON.");
+  let current = value;
+  for (const key of keys) {
+    const next = current[key];
+    if (!isObject(next)) throw new TypeError(`Expected an object at ${keys.join(".")}.`);
+    current = next;
+  }
+  return current;
+}
+
+export function seedJson(content: string | undefined, ...keys: string[]): Record<string, unknown> {
+  if (content === undefined) throw new TypeError("Expected generated JSON content.");
+  return seedObject(JSON.parse(content), ...keys);
+}

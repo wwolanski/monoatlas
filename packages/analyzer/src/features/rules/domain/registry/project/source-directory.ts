@@ -45,7 +45,7 @@ export const sourceDirectory = defineMessage({
       provider: "monoatlas",
       integration: "native",
       rule: "source-directory",
-      file: "src/features/analysis/infrastructure/adapters/out/checks/source-directory.js",
+      file: "src/features/analysis/infrastructure/checks/source-directory.js",
     },
   ],
 });

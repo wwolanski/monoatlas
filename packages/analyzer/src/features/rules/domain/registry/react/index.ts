@@ -49,7 +49,7 @@ function defineReactRule(code: string, upstreamRule: string, capability: string,
       integration: "eslint-plugin",
       rule: `${sharedExecutor}/${upstreamRule}`,
       messageIds: definition.providerMessageIds ?? [code],
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/react-provider-adapter.js",
+      file: "src/features/analysis/infrastructure/eslint/react-provider-adapter.js",
     }],
   });
 }

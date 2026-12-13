@@ -9,18 +9,18 @@ const summary = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-summary
 const details = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-final.json"), "utf8"));
 const relative = (file) => path.relative(repository, file).split(path.sep).join("/");
 const transactionFiles = new Set([
-  "features/changes/application/execute-change-plan.js",
-  "features/changes/application/change-execution-policy.js",
-  "features/changes/infrastructure/adapters/out/workspace/change-execution.js",
-  "features/changes/infrastructure/adapters/out/workspace/change-execution-lock.js",
-  "features/changes/infrastructure/adapters/out/workspace/change-journal.js",
-  "features/repository/infrastructure/adapters/out/safe-write.js",
+  "features/changes/application/execute-change-plan.ts",
+  "features/changes/application/change-execution-policy.ts",
+  "features/changes/infrastructure/workspace/change-execution.ts",
+  "features/changes/infrastructure/workspace/change-execution-lock.ts",
+  "features/changes/infrastructure/workspace/change-journal.ts",
+  "features/repository/infrastructure/observation/safe-write.ts",
 ]);
 const files = Object.fromEntries(Object.entries(summary).filter(([file]) => file !== "total")
   .map(([file, metrics]) => [relative(file), metrics]).sort(([left], [right]) => left.localeCompare(right)));
 const sourceRoot = "packages/analyzer/src";
 const sources = fs.readdirSync(path.join(repository, sourceRoot), { recursive: true })
-  .filter((file) => /\.m?[jt]s$/.test(file) && !/\.d\.m?ts$/.test(file)).map((file) => `${sourceRoot}/${file.split(path.sep).join("/")}`);
+  .filter((file) => /\.m?ts$/.test(file) && !/\.d\.m?ts$/.test(file)).map((file) => `${sourceRoot}/${file.split(path.sep).join("/")}`);
 if (sources.length !== Object.keys(files).length || sources.some((file) => !Object.hasOwn(files, file))) {
   throw new Error("Coverage must contain every executable analyzer source and no other files. Check coverage include/exclude before recording evidence.");
 }
@@ -40,7 +40,7 @@ fs.writeFileSync(path.join(destination, "coverage-summary.json"), `${JSON.string
   methodology: {
     command: "npm run test:coverage:analyzer",
     provider: "v8",
-    scope: "All packages/analyzer/src/**/*.{js,mjs,ts,mts}, including unimported files; packages project includes analyzer, CLI and structural tests.",
+    scope: "All packages/analyzer/src/**/*.{ts,mts}, including unimported files; packages project includes analyzer, CLI and structural tests.",
     limitations: "Child-process coverage is not collected. JSON catalog data and .d.ts declarations are outside the executable source denominator.",
   },
   total: summary.total,

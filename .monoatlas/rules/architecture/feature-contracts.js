@@ -9,10 +9,10 @@ const eslintBridge = featureDir + "analysis/eslint-config";
 // Reviewed computed loads cross into a configured workspace or an installed
 // provider. Match both the adapter and the expression, never a directory.
 const externalLoads = {
-  "analysis/infrastructure/adapters/out/extensions/load-extension": ["import(moduleUrl.href)"],
-  "analysis/infrastructure/adapters/out/eslint/oxlint-plugin": ["import(pathToFileURL(extensionModules[name]).href)"],
-  "analysis/infrastructure/adapters/out/eslint/workspace-client-lint-worker": ["import(pathToFileURL(filename).href)"],
-  "analysis/infrastructure/adapters/out/eslint/controlled-boundaries": [
+  "analysis/infrastructure/extensions/load-extension": ["import(moduleUrl.href)"],
+  "analysis/infrastructure/eslint/oxlint-plugin": ["import(pathToFileURL(location).href)"],
+  "analysis/infrastructure/eslint/workspace-client-lint-worker": ["import(pathToFileURL(filename).href)"],
+  "analysis/infrastructure/eslint/controlled-boundaries": [
     'require(path.join(providerRoot, "Rules/Dependencies.js"))',
     'require(path.join(providerRoot, "Rules/Support/DependencyRule.js"))',
     'require(path.join(providerRoot, "Elements/Elements.js"))',
@@ -40,7 +40,7 @@ export function featureContracts({ files, read, resolve, location, report }) {
     if (binding.defined) return [file];
     if (!binding.specifier || binding.name === "*") return [];
     // External ESLint classes are owned by the dedicated analysis adapter.
-    if (stripExtension(file) === featureDir + "analysis/infrastructure/adapters/out/eslint/classes" &&
+    if (stripExtension(file) === featureDir + "analysis/infrastructure/eslint/classes" &&
         binding.specifier === "eslint" && ["ESLint", "Linter", "RuleTester"].includes(binding.name)) return [file];
     const targets = resolve(file, binding.specifier, binding.typeOnly);
     if (!targets.length || targets.some((target) => !target)) return [];

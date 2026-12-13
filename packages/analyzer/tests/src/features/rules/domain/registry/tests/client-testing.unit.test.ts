@@ -13,7 +13,7 @@ describe("atomic client testing registry rules", () => {
     expect(clientTestRules[name]).toMatchObject({ family, subject });
     expectRegistryRule(clientTestRules[name], {
       code, provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
-      executors: [{ provider: "monoatlas", integration: "native", rule: executor, file: "src/features/analysis/infrastructure/adapters/out/checks/client-testing.js" }],
+      executors: [{ provider: "monoatlas", integration: "native", rule: executor, file: "src/features/analysis/infrastructure/checks/client-testing.js" }],
     });
   });
 
@@ -21,8 +21,8 @@ describe("atomic client testing registry rules", () => {
     expectRegistryRule(testingSystemMessages.mirroredTestDirectories, {
       code: "TEST-008", provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "monoatlas", integration: "native", rule: "testing-system", file: "src/features/testing/infrastructure/adapters/out/repository/testing-system.js" },
-        { provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/features/analysis/infrastructure/adapters/out/checks/client-testing.js" },
+        { provider: "monoatlas", integration: "native", rule: "testing-system", file: "src/features/testing/infrastructure/repository/testing-system.js" },
+        { provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/features/analysis/infrastructure/checks/client-testing.js" },
       ],
     });
   });

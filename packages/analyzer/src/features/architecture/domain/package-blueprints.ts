@@ -1,0 +1,389 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
+import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
+import type { ArchitectureContentKind } from "#src/features/architecture/domain/model.js";
+import { layerPathForValidation, packageFeatureEntries, packageFeatureIssue, packageFeaturePolicy, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import repositoryCatalog from "#src/features/architecture/domain/repository-config-catalog.json" with { type: "json" };
+import { packageEntrySchema } from "#src/features/architecture/domain/repository-config-schema.js";
+import type { PackageCapability, PackageContract, RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+
+type Blueprint = PackageContract["kind"];
+type Policy = RepositoryPackage["policy"];
+interface SourceFile { path: string; contents: string; contentKind: ArchitectureContentKind }
+interface BlueprintInput {
+  name: string;
+  blueprint: Blueprint;
+  distribution: PackageContract["distribution"];
+  examples: boolean;
+  policy?: Partial<Policy>;
+}
+const blueprintCapabilities: Readonly<Record<Blueprint, PackageCapability[]>> = Object.freeze({
+  pure: ["browser", "node"],
+  contracts: ["browser", "node"],
+  browser: ["browser"],
+  node: ["node"],
+  tooling: ["tooling"],
+});
+const packageNamePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
+
+function sourceFor(name: string, blueprint: Blueprint, examples: boolean) {
+  if (!examples) return "export {};\n";
+  const packageName = JSON.stringify(name);
+  switch (blueprint) {
+    case "pure":
+      return 'export { packageName, formatMoney } from "./money/format-money.js";\nexport { calculateLineTotal } from "./money/line-total.js";\nexport { InsufficientStockError, reserveStock } from "./inventory/reserve-stock.js";\n';
+    case "contracts":
+      return 'export { moneyContractVersion } from "./contracts/money.js";\nexport type { Money, MoneyFormatter } from "./contracts/money.js";\nexport type { Product } from "./contracts/product.js";\nexport { checkoutContractVersion } from "./contracts/checkout.js";\nexport type { CheckoutLine, CheckoutRequest } from "./contracts/checkout.js";\nexport { StockAvailabilitySchema, StockReservationRequestSchema, StockReservationResultSchema } from "./contracts/inventory.js";\nexport type { StockAvailability, StockReservationRequest, StockReservationResult } from "./contracts/inventory.js";\n';
+    case "browser":
+      return `export const packageName = ${packageName};\n\nexport function createMoneyLabel(amount: number, currency = "USD"): string {\n  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);\n}\n`;
+    case "node":
+      return `export const packageName = ${packageName};\n\nexport function createMoneyFormatter(currency = "USD") {\n  return { format: (amount: number) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount) };\n}\n`;
+    case "tooling":
+      return `export const packageName = ${packageName};\n\nexport function normalizePackageName(value: string): string {\n  return value.trim().toLowerCase().replace(/\\s+/g, "-");\n}\n`;
+    default:
+      throw new TypeError(`Unsupported package blueprint: ${String(blueprint)}`);
+  }
+}
+
+function portAdapterExamples({ layers, portsAndAdaptersLayout }: Policy): SourceFile[] {
+  const directional = portsAndAdaptersLayout === "directional";
+  const portPath = `${layers.application}/ports/${directional ? "out/" : ""}greeting-port.types.ts`;
+  const adapterPath = `${layers.infrastructure}/adapters/${directional ? "out/" : ""}greeting-adapter.ts`;
+  const useCasePath = `${layers.application}/use-cases/greeting-service.ts`;
+  const compositionPath = `${layers.composition}/greeting-service.ts`;
+  const interfaceSource = `export interface GreetingPort {\n  greet(name: string): string;\n}\n`;
+  return [{ path: portPath, contents: interfaceSource, contentKind: "example" }, {
+    path: useCasePath,
+    contents: `import type { GreetingPort } from "${relativeImport(useCasePath, portPath)}";\n\nexport function createGreetingService(port: GreetingPort): (name: string) => string {\n  return (name) => port.greet(name);\n}\n`,
+    contentKind: "example",
+  }, {
+    path: adapterPath,
+    contents: `import type { GreetingPort } from "${relativeImport(adapterPath, portPath)}";\n\nexport function createGreetingAdapter(): GreetingPort {\n  return {\n    greet(name: string): string {\n      return \`Hello, \${name}!\`;\n    },\n  };\n}\n`,
+    contentKind: "example",
+  }, {
+    path: compositionPath,
+    contents: `import { createGreetingService as createService } from "${relativeImport(compositionPath, useCasePath)}";\nimport { createGreetingAdapter } from "${relativeImport(compositionPath, adapterPath)}";\n\nexport function createGreetingService(): (name: string) => string {\n  return createService(createGreetingAdapter());\n}\n`,
+    contentKind: "example",
+  }];
+}
+
+function exampleFiles(blueprint: Blueprint, name: string): SourceFile[] {
+  switch (blueprint) {
+    case "pure": return [{
+      path: "src/money/format-money.ts",
+      contents: `export const packageName = ${JSON.stringify(name)};
+
+export function formatMoney(amount: number, currency = "USD"): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
+}
+`,
+      contentKind: "example",
+    }, {
+      path: "src/money/line-total.ts",
+      contents: `export function calculateLineTotal(unitPriceCents: number, quantity: number): number {
+  if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents < 0) throw new RangeError("unitPriceCents must be a non-negative safe integer");
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new RangeError("quantity must be a positive safe integer");
+  const total = unitPriceCents * quantity;
+  if (!Number.isSafeInteger(total)) throw new RangeError("line total exceeds the safe integer range");
+  return total;
+}
+`,
+      contentKind: "example",
+    }, {
+      path: "src/inventory/reserve-stock.ts",
+      contents: `export class InsufficientStockError extends RangeError {
+  constructor() { super("requested stock exceeds availability"); }
+}
+
+export function reserveStock(available: number, requested: number): number {
+  if (!Number.isSafeInteger(available) || available < 0) throw new RangeError("available must be a non-negative safe integer");
+  if (!Number.isSafeInteger(requested) || requested <= 0) throw new RangeError("requested must be a positive safe integer");
+  if (requested > available) throw new InsufficientStockError();
+  return available - requested;
+}
+`,
+      contentKind: "example",
+    }];
+    case "contracts": return [
+      { path: "src/contracts/money.ts", contents: `export const moneyContractVersion = 1 as const;
+
+export interface Money {
+  readonly amount: number;
+  readonly currency: string;
+}
+
+export interface MoneyFormatter {
+  format(value: Money): string;
+}
+`, contentKind: "example" },
+      { path: "src/contracts/product.ts", contents: `export interface Product {
+  readonly sku: string;
+  readonly name: string;
+  readonly unitPriceCents: number;
+}
+`, contentKind: "example" },
+      { path: "src/contracts/checkout.ts", contents: `import type { Product } from "./product.js";
+
+export const checkoutContractVersion = 1 as const;
+
+export interface CheckoutLine {
+  readonly product: Product;
+  readonly quantity: number;
+}
+
+export interface CheckoutRequest {
+  readonly lines: readonly CheckoutLine[];
+}
+`, contentKind: "example" },
+      { path: "src/contracts/inventory.ts", contents: `export interface StockAvailability {
+  readonly sku: string;
+  readonly available: number;
+}
+
+export interface StockReservationRequest {
+  readonly sku: string;
+  readonly quantity: number;
+}
+
+export interface StockReservationResult extends StockAvailability {
+  readonly reserved: number;
+}
+
+export const StockAvailabilitySchema = {
+  type: "object",
+  properties: { sku: { type: "string", minLength: 1 }, available: { type: "integer", minimum: 0 } },
+  required: ["sku", "available"],
+  additionalProperties: false,
+} as const;
+
+export const StockReservationRequestSchema = {
+  type: "object",
+  properties: { sku: { type: "string", minLength: 1 }, quantity: { type: "integer", minimum: 1 } },
+  required: ["sku", "quantity"],
+  additionalProperties: false,
+} as const;
+
+export const StockReservationResultSchema = {
+  type: "object",
+  properties: {
+    sku: { type: "string", minLength: 1 },
+    reserved: { type: "integer", minimum: 1 },
+    available: { type: "integer", minimum: 0 },
+  },
+  required: ["sku", "reserved", "available"],
+  additionalProperties: false,
+} as const;
+`, contentKind: "example" },
+    ];
+    default: return [];
+  }
+}
+
+function relativeImport(from: string, to: string) {
+  const fromParts = from.split("/").slice(0, -1);
+  const toParts = to.split("/");
+  while (fromParts.length && toParts.length && fromParts[0] === toParts[0]) { fromParts.shift(); toParts.shift(); }
+  return `${"../".repeat(fromParts.length)}${toParts.join("/").replace(/\.ts$/, ".js")}`;
+}
+
+function testFor(name: string, blueprint: Blueprint, distribution: string, examples: boolean) {
+  const packageName = JSON.stringify(name);
+  const ownerId = name.split("/").at(-1);
+  const scenario = `/*
+ * @scenario-id ${ownerId}-public-entry
+ * @targets package:${ownerId}
+ * @scenario Consumer imports the package's declared public entry and uses its exported contract.
+ * @flow Import public package entry → verify declared exports and a meaningful behavior.
+ * @expect The workspace exposes the declared public API to a consumer.
+ */\n`;
+  if (distribution === "source") {
+    const assertion = examples ? {
+      pure: "  expect(entry.formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n  expect(entry.calculateLineTotal(1250, 2)).toBe(2500);\n  expect(entry.reserveStock(24, 4)).toBe(20);\n",
+      contracts: "  expect(entry.moneyContractVersion).toBe(1);\n  expect(entry.checkoutContractVersion).toBe(1);\n",
+      browser: "  expect(entry.createMoneyLabel(12, \"USD\")).toMatch(/12\\.00/);\n",
+      node: "  expect(entry.createMoneyFormatter(\"USD\").format(12)).toMatch(/12\\.00/);\n",
+      tooling: "  expect(entry.normalizePackageName(\" Money Tool \")).toBe(\"money-tool\");\n",
+    }[blueprint] : "  expect(Object.keys(entry)).toEqual([]);\n";
+    return `${scenario}import { expect, test } from "vitest";\nimport * as entry from ${packageName};\n\ntest("${name} exposes its source public entry", () => {\n${assertion}});\n`;
+  }
+  const assertions = {
+    pure: "  assert.match(entry.formatMoney(12, \"USD\"), /12\\.00/);\n  assert.equal(entry.calculateLineTotal(1250, 2), 2500);\n  assert.equal(entry.reserveStock(24, 4), 20);\n",
+    contracts: "  assert.equal(entry.moneyContractVersion, 1);\n  assert.equal(entry.checkoutContractVersion, 1);\n",
+    browser: "  assert.match(entry.createMoneyLabel(12, \"USD\"), /12\\.00/);\n",
+    node: "  assert.match(entry.createMoneyFormatter(\"USD\").format(12), /12\\.00/);\n",
+    tooling: "  assert.equal(entry.normalizePackageName(\" Money Tool \"), \"money-tool\");\n",
+  };
+  const moduleLoad = `  return import(${packageName});`;
+  const exportAssertion = examples ? assertions[blueprint] : "  assert.deepEqual(Object.keys(entry), []);\n";
+  return `${scenario}import assert from "node:assert/strict";\nimport { test } from "node:test";\n\nasync function loadPublicEntry() {\n${moduleLoad}\n}\n\ntest("${name} exposes its declared public entry", async () => {\n  const entry = await loadPublicEntry();\n${exportAssertion}});\n`;
+}
+
+/** Suggested paths for new designs. Authored layer paths always take precedence. */
+export function packageLayerDefaults(featureFirst = false): Policy["layers"] {
+  return Object.fromEntries(Object.entries(repositoryCatalog.packageLayers)
+    .map(([role, path]) => [role, featureFirst ? path.replace("src/", "src/features/{feature}/") : path])) as Policy["layers"];
+}
+
+function blueprintPolicy(input: Partial<Policy> = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Package policy must be an object.");
+  const policy: Policy = {
+    enabled: true, layout: "flat", layers: packageLayerDefaults(Boolean(input.features)),
+    sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, enforcePublicImports: true, typeLocality: false,
+    portsAndAdapters: false, portsAndAdaptersLayout: null, ...input,
+  };
+  const [issue] = validateDeclarations(packageEntrySchema, policy, "policy");
+  if (issue) throw new TypeError(`${issue.field}: ${issue.message}`);
+  if (policy.layout === "auto") throw new TypeError("Package blueprints require an explicit flat, layered or feature-layered layout.");
+  const featureIssue = packageFeatureIssue(policy);
+  if (featureIssue) throw new TypeError(featureIssue);
+  if ((policy.portsAndAdapters || policy.features) && input.enabled !== true) throw new TypeError("Enable package policy explicitly for ports-and-adapters.");
+  if (policy.sourceEntrypoints.length !== 1 || policy.sourceEntrypoints[0] !== "src/index.ts") {
+    throw new TypeError("Package policy sourceEntrypoints must contain only src/index.ts.");
+  }
+  const dependencies = policy.allowedDependencies ?? [];
+  if (dependencies.some((name) => !packageNamePattern.test(name)) || new Set(dependencies).size !== dependencies.length) {
+    throw new TypeError("Package policy allowedDependencies must be an array of unique package names or null.");
+  }
+  const roots = Object.values(policy.layers);
+  if (roots.some((root) => !root.startsWith("src/") || layerPathForValidation(root, policy.layout).split("/").some((part) =>
+    !part || part.startsWith(".") || [...part].some((char) => char.charCodeAt(0) < 32 || '\\:*?{}[]"'.includes(char))))) {
+    throw new TypeError("Package policy layers must use visible roots beneath src/.");
+  }
+  if (roots.some((root, index) => roots.some((other, i) => index !== i && packageLayersOverlap(root, other)))) {
+    throw new TypeError("Package policy layer roots must not overlap.");
+  }
+  return policy;
+}
+
+function featureSources(policy: Policy, name: string, blueprint: Blueprint, examples: boolean, features: string[]) {
+  const files: SourceFile[] = [];
+  let entrypoint = "";
+  for (const feature of features) {
+    const [index, ...entries] = packageFeatureEntries(policy, feature);
+    const resolved = packageFeaturePolicy(policy, feature);
+    const entry = JSON.stringify("./" + relativeImport("src/index.ts", index));
+    let contents = "";
+    if (examples && feature === features[0]) {
+      const domain = resolved.layers.domain;
+      const examplesForFeature = exampleFiles(blueprint, name);
+      const source = sourceFor(name, blueprint, true);
+      if (examplesForFeature.length) {
+        for (const file of examplesForFeature) files.push({ ...file, path: domain + file.path.slice(3) });
+        contents = source.replaceAll('from "./', () => `from "./${relativeImport(index, domain)}/`);
+      } else {
+        const path = `${domain}/example.ts`;
+        files.push({ path, contents: source, contentKind: "example" });
+        const operation = blueprint === "browser" ? "createMoneyLabel" : blueprint === "node" ? "createMoneyFormatter" : "normalizePackageName";
+        contents = `export { packageName, ${operation} } from "./${relativeImport(index, path)}";\n`;
+      }
+      entrypoint += contents.replaceAll(/from "[^"]+"/g, () => `from ${entry}`);
+    }
+    if (examples && resolved.portsAndAdapters) {
+      files.push(...portAdapterExamples(resolved));
+      const composition = `${resolved.layers.composition}/greeting-service.ts`;
+      contents += `export { createGreetingService } from "./${relativeImport(index, composition)}";\n`;
+      const alias = feature.replaceAll("_", "__").replaceAll("-", "_h");
+      entrypoint += `export { createGreetingService as createGreetingService_${alias} } from ${entry};\n`;
+    }
+    const identity = `export type FeatureName = ${JSON.stringify(feature)};\n`;
+    files.push({ path: index, contents: contents || identity, contentKind: "base" });
+    for (const path of entries) files.push({ path, contents: identity, contentKind: "base" });
+  }
+  return { entrypoint: entrypoint || "export {};\n", files };
+}
+
+function blueprintSources(policy: Policy, name: string, blueprint: Blueprint, examples: boolean) {
+  const features = Object.keys(policy.features ?? {}).sort();
+  if (policy.layout === "feature-layered") return featureSources(policy, name, blueprint, examples, features);
+  const files = examples ? exampleFiles(blueprint, name) : [];
+  let entrypoint = sourceFor(name, blueprint, examples);
+  if (!examples) return { entrypoint, files };
+  if (features.length) {
+    const { domain } = packageFeaturePolicy(policy, features[0]).layers;
+    if (files.length) {
+      for (const file of files) file.path = domain + file.path.slice(3);
+      entrypoint = entrypoint.replaceAll('from "./', () => `from "./${domain.slice(4)}/`);
+    } else {
+      files.push({ path: `${domain}/example.ts`, contents: entrypoint, contentKind: "example" });
+      entrypoint = `export * from "./${domain.slice(4)}/example.js";\n`;
+    }
+  }
+  for (const feature of features.length ? features : [null]) {
+    const resolved = packageFeaturePolicy(policy, feature);
+    if (!resolved.portsAndAdapters) continue;
+    const composition = `${resolved.layers.composition}/greeting-service.ts`;
+    const alias = feature ? ` as createGreetingService_${feature.replaceAll("_", "__").replaceAll("-", "_h")}` : "";
+    entrypoint += `export { createGreetingService${alias} } from ${JSON.stringify("./" + relativeImport("src/index.ts", composition))};\n`;
+    files.push(...portAdapterExamples(resolved));
+  }
+  return { entrypoint, files };
+}
+
+/** Render an explicit package contract and portable starter files without filesystem access. */
+export function renderPackageBlueprint({ name, blueprint, distribution, examples, policy }: BlueprintInput): {
+  capabilities: PackageCapability[]; contract: PackageContract; policy: Policy; files: SourceFile[];
+} {
+  if (typeof name !== "string" || !packageNamePattern.test(name)) throw new TypeError("Package name must be a valid npm package name.");
+  if (!Object.hasOwn(blueprintCapabilities, blueprint)) throw new TypeError(`Unsupported package blueprint: ${String(blueprint)}`);
+  if (!new Set(["publishable", "source"]).has(distribution)) throw new TypeError(`Unsupported package distribution: ${distribution}`);
+  if (typeof examples !== "boolean") throw new TypeError("Package examples must be a boolean.");
+
+  const generatedPolicy = blueprintPolicy(policy);
+  const sources = blueprintSources(generatedPolicy, name, blueprint, examples);
+  const capabilities = [...blueprintCapabilities[blueprint]];
+  const runtimeKind = blueprint === "tooling" ? "tooling" : "runtime";
+  const importTarget = distribution === "source" ? "./src/index.ts" : "./dist/index.js";
+  const typesTarget = distribution === "source" ? "./src/index.ts" : "./dist/index.d.ts";
+  const packageManifest = {
+    name,
+    version: "0.1.0",
+    type: "module",
+    ...(distribution === "source" ? { private: true } : {}),
+    exports: { ".": { types: typesTarget, import: importTarget, default: importTarget } },
+    files: [distribution === "source" ? "src" : "dist"],
+    scripts: { build: "tsc -p tsconfig.json", test: distribution === "source" ? "vitest run" : "npm run build && node --test" },
+    devDependencies: {
+      ...(blueprint === "node" || blueprint === "tooling" ? { "@types/node": "22.20.5" } : {}),
+      [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER,
+      ...(distribution === "source" ? { vitest: "4.1.12" } : {}),
+    },
+  };
+  const node = blueprint === "node" || blueprint === "tooling";
+  const browser = blueprint === "browser";
+  const tsconfig = {
+    compilerOptions: {
+      target: "ES2022",
+      module: node ? "NodeNext" : "ESNext",
+      moduleResolution: node ? "NodeNext" : "Bundler",
+      rootDir: "src",
+      outDir: "dist",
+      declaration: true,
+      declarationMap: true,
+      composite: true,
+      strict: true,
+      skipLibCheck: true,
+      lib: browser ? ["ES2022", "DOM"] : ["ES2022"],
+      ...(node ? { types: ["node"] } : { types: [] }),
+    },
+    include: ["src/**/*.ts"],
+  };
+  const testCommand = distribution === "source" ? "vitest run" : "npm run build && node --test";
+  const readme = `# ${name}\n\nThis package is a ${blueprint} workspace package. Its public API starts at \`src/index.ts\`.\n\nRun \`npm run build\` to emit the TypeScript project and \`npm test\` to check the public entry with \`${testCommand}\`.\n`;
+  const files: SourceFile[] = [
+    { path: "package.json", contents: `${JSON.stringify(packageManifest, null, 2)}\n`, contentKind: "structural" },
+    { path: "tsconfig.json", contents: `${JSON.stringify(tsconfig, null, 2)}\n`, contentKind: "structural" },
+    { path: "src/index.ts", contents: sources.entrypoint, contentKind: "base" },
+    ...sources.files,
+    { path: "tests/src/public-entry.unit.test.mjs", contents: testFor(name, blueprint, distribution, examples), contentKind: "starter" },
+    { path: "README.md", contents: readme, contentKind: "starter" },
+  ];
+  return {
+    capabilities,
+    contract: {
+      kind: blueprint,
+      distribution,
+      entries: { ".": { source: "src/index.ts", capabilities: [...capabilities], kind: runtimeKind } },
+    },
+    policy: generatedPolicy,
+    files,
+  };
+}

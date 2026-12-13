@@ -10,33 +10,21 @@
 // @public (undocumented)
 export function loadConfig(cwd?: string): ResolvedRepositoryConfig;
 
+// Warning: (ae-forgotten-export) The symbol "RepositoryModelConfig" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "materializeRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function materializeRepositoryConfig(input?: {}, input2?: {
+export function materializeRepositoryConfig(input?: Partial<RepositoryModelConfig>, input2?: {
     includeSeedPackageContracts?: boolean | undefined;
-}): {
-    externalPackages?: any;
-    system?: any;
-    tooling: {
-        [k: string]: any;
-    };
-    testingSystem?: any;
-    technical?: any;
-    catalogVersion: number;
-    workspaces: any;
-    applications: any;
-    packages: any;
-    unmanaged: any;
-};
+}): RepositoryModelConfig & Record<string, unknown>;
 
 // Warning: (ae-missing-release-tag) "readRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function readRepositoryConfig(cwd?: string): {
-    authored?: any;
     directory: string;
-    parsed: any;
+    parsed: unknown;
+    authored?: unknown;
 };
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -62,19 +50,16 @@ export function validateExplicitRepositoryConfig(parsed: unknown): readonly Repo
 // @public (undocumented)
 export function validateRepositoryConfigValues(parsed: unknown): void;
 
+// Warning: (ae-forgotten-export) The symbol "LayoutIssue" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "validateRepositoryLayout" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function validateRepositoryLayout(config: any, input?: {
+export function validateRepositoryLayout(config: RepositoryModelConfig & {
+    root?: string;
+    model?: unknown;
+}, input?: {
     command?: string | undefined;
-}): {
-    severity: string;
-    field: string;
-    value: string;
-    code: string;
-    message: string;
-    hint: string;
-}[];
+}): LayoutIssue[];
 
 // (No @packageDocumentation comment for this package)
 

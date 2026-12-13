@@ -94,13 +94,13 @@ export function captureSourceInventory() {
 function captureDependencies(sources) {
   const byPath = new Map(sources.map((entry) => [entry.source, entry]));
   const imports = [];
-  for (const item of sources.filter((entry) => /\.(?:[cm]?js|tsx?)$/.test(entry.source))) {
+  for (const item of sources.filter((entry) => /\.m?ts$/.test(entry.source))) {
     const parsed = ts.createSourceFile(item.source, fs.readFileSync(path.join(source, item.source), "utf8"), ts.ScriptTarget.Latest, true);
     const record = (node, specifier, typeOnly) => {
       const local = specifier.startsWith("#src/") ? specifier.slice(5)
         : specifier.startsWith(".") ? path.posix.normalize(path.posix.join(path.posix.dirname(item.source), specifier)) : null;
       if (local === null) return;
-      const to = [local, local.replace(/\.js$/, ".ts"), local.replace(/\.js$/, ".tsx"), local.replace(/\.js$/, ".d.ts")].find((candidate) => byPath.has(candidate));
+      const to = [local, local.replace(/\.(m?)js$/, ".$1ts"), local.replace(/\.js$/, ".d.ts")].find((candidate) => byPath.has(candidate));
       if (!to) throw new Error(`Unresolved inventory import ${item.source} -> ${specifier}`);
       imports.push({ from: item.source, to, specifier, line: parsed.getLineAndCharacterOfPosition(node.getStart()).line + 1,
         typeOnly });
@@ -131,8 +131,8 @@ export async function createInventory() {
     imports: captureDependencies(sources),
     publicExports: await capturePublicExports(),
     workers: [
-      { source: "features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs", target: "features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
-      { source: "features/analysis/infrastructure/adapters/out/eslint/config.js", target: "features/analysis/infrastructure/adapters/out/eslint/config.js", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
+      { source: "features/analysis/infrastructure/extensions/run-extension-check.mts", target: "features/analysis/infrastructure/extensions/run-extension-check.mjs", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
+      { source: "public/eslint-config.ts", target: "public/eslint-config.js", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
     ],
     externalRuntimes: [
       { provider: "eslint", protocol: "Node subprocess; package-resolved ESLint bin, owned flat config and JSON formatter" },

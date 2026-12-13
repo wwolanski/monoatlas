@@ -17,7 +17,7 @@ export const stableQueryClient = defineMessage({
       provider: "@tanstack/eslint-plugin-query",
       integration: "eslint-plugin",
       rule: "@tanstack/query/stable-query-client",
-      file: "src/features/analysis/infrastructure/adapters/out/eslint/query-eslint-config.js",
+      file: "src/features/analysis/infrastructure/eslint/query-eslint-config.js",
     },
   ],
 });

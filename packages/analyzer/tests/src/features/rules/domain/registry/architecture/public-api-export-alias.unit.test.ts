@@ -15,7 +15,7 @@ describe("API-004 publicApiExportAlias", () => {
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-public-api-export-alias",
-          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-public-api-export-alias.js",
+          file: "src/features/analysis/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js",
         },
       ],
     });

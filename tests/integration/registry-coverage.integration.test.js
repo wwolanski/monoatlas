@@ -23,13 +23,13 @@ describe("registry completeness gate", () => {
   it("reports missing and orphan contract tests independently", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-registry-coverage-"));
     scratch.push(root);
-    for (const file of ["src/features/rules/domain/registry/new-rule.js", "tests/src/features/rules/domain/registry/orphan.unit.test.js"]) {
+    for (const file of ["src/features/rules/domain/registry/new-rule.ts", "tests/src/features/rules/domain/registry/orphan.unit.test.ts"]) {
       const target = path.join(root, "packages/analyzer", file);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, "");
     }
     expect(getRegistryCoverage(root)).toMatchObject({
-      missing: ["new-rule.unit.test.js"], orphan: ["orphan.unit.test.js"], covered: 0, total: 1, percentage: 0,
+      missing: ["new-rule.unit.test.ts"], orphan: ["orphan.unit.test.ts"], covered: 0, total: 1, percentage: 0,
     });
   });
 

@@ -94,6 +94,6 @@ export const testingSystemMessages = Object.fromEntries(requirements.map(([code,
     },
     executors: [{ provider: "monoatlas", integration: "native",
       rule: usesRunnerEvidence(code) ? "test-evidence" : "testing-system",
-      file: usesRunnerEvidence(code) ? "src/features/testing/composition/testing-system.js" : "src/features/testing/infrastructure/adapters/out/repository/testing-system.js" },
-      ...(code === "TEST-008" ? [{ provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/features/analysis/infrastructure/adapters/out/checks/client-testing.js" }] : [])],
+      file: usesRunnerEvidence(code) ? "src/features/testing/composition/testing-system.js" : "src/features/testing/infrastructure/repository/testing-system.js" },
+      ...(code === "TEST-008" ? [{ provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/features/analysis/infrastructure/checks/client-testing.js" }] : [])],
   })]));

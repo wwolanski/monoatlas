@@ -8,14 +8,14 @@ import { composeRuleApplications, readApplicationControls } from "#src/features/
 interface Route { method: string; url: string }
 interface ServerEntry {
   ruleId: string;
-  repositoryScope: { kind: "business-unit"; applicationId: string; unitId: string } | { kind: "application"; applicationId: string };
+  repositoryScope: { kind: string; applicationId: string; unitId?: string };
   repositoryOwner: RepositoryOwner;
   paths: readonly string[];
   activation: string;
   affects?: readonly string[];
   module?: string;
   filePresence?: boolean;
-  parameters?: Record<string, unknown> & { routes?: Route[] };
+  parameters?: { routes?: Route[] };
 }
 interface ServerGroup extends Omit<ServerEntry, "paths" | "affects"> {
   paths: Set<string>;
@@ -42,7 +42,7 @@ export function composeServerRuleApplications(model: RepositoryModel, app: Resol
   const entries = serverEntries(app);
   const groups = new Map<string, ServerGroup>();
   for (const entry of entries) {
-    const unitId = entry.repositoryScope.kind === "business-unit" ? entry.repositoryScope.unitId : null;
+    const unitId = entry.repositoryScope.kind === "business-unit" ? entry.repositoryScope.unitId ?? null : null;
     const route = routeScopedHttpRules.has(entry.ruleId) && entry.parameters?.routes?.length === 1
       ? entry.parameters.routes[0] : null;
     const routeKey = route ? routeIdentity(route) : null;

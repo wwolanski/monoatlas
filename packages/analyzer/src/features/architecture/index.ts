@@ -1,14 +1,12 @@
 export {
-  applicationCatalog, applicationsConfigSchema, normalizeApplications, resolveApplicationPaths,
-  resolveClientApplication,
+  applicationCatalog, normalizeApplications, resolveApplicationPaths, resolveClientApplication,
 } from "#src/features/architecture/domain/applications.js";
 export { isBackendPolicyEffect } from "#src/features/architecture/domain/backend-policy-contract.js";
 export { profileBoundaryElements } from "#src/features/architecture/domain/boundaries.js";
 export {
-  choiceLocation, decisionExplanationNode, explainArchitectureChoice, extensionRelationships,
-  isArchitectureDecisionVisible,
+  choiceLocation, decisionExplanationNode, explainArchitectureChoice, isArchitectureDecisionVisible,
 } from "#src/features/architecture/domain/choice-explanation.js";
-export { getChoiceGuide, getChoiceOptionGuide } from "#src/features/architecture/domain/choice-guide.js";
+export { getChoiceGuide } from "#src/features/architecture/domain/choice-guide.js";
 export {
   clientTestingCatalog, normalizeClientTesting, normalizePackageTesting, resolveClientTesting,
   resolvePackageTesting,
@@ -18,15 +16,12 @@ export {
   evaluatePackageCoreBoundary, getCorePolicyEffectTargetRootIds, legacyPresentationDependencyPatterns,
   packageCoreBoundaryRuleIds,
 } from "#src/features/architecture/domain/core-boundary-contract.js";
-export { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
 export {
   compareConfigurationChanges, decisionPreviewFingerprint, reconcileArchitectureDecision,
 } from "#src/features/architecture/domain/decision-preview.js";
-export {
-  architectureDecisionCatalog, resolveArchitectureSelections, setArchitectureExtension,
-} from "#src/features/architecture/domain/decisions.js";
+export { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 export { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
-export { materializeArchitecture, validateExplicitArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
+export { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
 export { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
 export { changeExploration, compareExplorations, exploreArchitecture } from "#src/features/architecture/domain/exploration.js";
 export {
@@ -46,15 +41,13 @@ export type {
   HttpRuntimeOptionsDefinition,
 } from "#src/features/architecture/domain/http-runtime-options.js";
 export {
-  evaluateImportBoundaryPolicies, importBoundaryPolicyCatalog, validateImportBoundaryCatalog,
+  importBoundaryPolicyCatalog, validateImportBoundaryCatalog,
 } from "#src/features/architecture/domain/import-boundary-policies.js";
-export { resolveArchitectureImportModel } from "#src/features/architecture/domain/import-model.js";
 export { getArchitectureImportProjection } from "#src/features/architecture/domain/import-projection.js";
 export { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
 export { configureInventoryReservationExample } from "#src/features/architecture/domain/inventory-reservation-system.js";
 export {
-  collectLibraryIntegrationDependencies, libraryIntegrationCatalog, resolveLibraryIntegrationNode,
-  resolveLibraryIntegrations, validateLibraryIntegrationCatalog,
+  collectLibraryIntegrationDependencies, libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations,
 } from "#src/features/architecture/domain/library-integrations.js";
 export type {
   AddFeatureApplicationScope, ApplicationChangeScope, ApplicationDeclaration, Applications,
@@ -111,11 +104,10 @@ export type {
 } from "#src/features/architecture/domain/owner-architecture-config.js";
 export { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
 export { packageContractRuleIds } from "#src/features/architecture/domain/package-contract-graph.js";
+export { packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/domain/package-feature-boundaries.js";
 export { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
 export {
-  isPackageFeatureName, layerPathForValidation, matchPackageLayer, packageArchitecturePaths,
-  packageFeatureIssue, packageFeaturePolicy, packageFeatureRoot, packageLayersOverlap,
-  packagePortsEnabled,
+  isPackageFeatureName, layerPathForValidation, matchPackageLayer, packageFeatureAt, packageFeatureEntries, packageFeatureIssue, packageFeaturePolicy, packageFeatureRoot, packageLayersOverlap, packagePortsEnabled,
 } from "#src/features/architecture/domain/package-layers.js";
 export {
   declaredPackagePorts, evaluatePackagePortFacts, packagePortEntrypoints, packagePortReference,
@@ -124,14 +116,9 @@ export {
 export {
   evaluatePolicyEffect, getPolicyEffectContext, getPolicyEffectProjection,
 } from "#src/features/architecture/domain/policy-contract.js";
-export {
-  validatePolicyEffectDefinitions, validatePolicyEffectInstances,
-} from "#src/features/architecture/domain/policy-effect-definitions.js";
+export { validatePolicyEffectInstances } from "#src/features/architecture/domain/policy-effect-definitions.js";
 export { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 export { assertPolicyModel } from "#src/features/architecture/domain/policy-model.js";
-export {
-  explainArchitectureControl, getArchitecturePolicyInspection, getArchitecturePolicyProjection,
-} from "#src/features/architecture/domain/policy-projection.js";
 export {
   compositionEntriesAt, describePortAdapterBindingFinding, evaluatePortAdapterBindings,
 } from "#src/features/architecture/domain/port-adapter-bindings.js";
@@ -145,10 +132,8 @@ export { createReferenceArchitecture, normalizeArchitecture } from "#src/feature
 export { packageFeaturesSchema } from "#src/features/architecture/domain/repository-config-schema.js";
 export {
   materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling,
-  repositoryConfigurationCatalog,
 } from "#src/features/architecture/domain/repository-configuration.js";
 export { createRepositoryDesign, isRepositoryDesign, readRepositoryDesign } from "#src/features/architecture/domain/repository-design.js";
-export { architectureConfigSchemas, repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
 export {
   readRepositoryConfiguration, repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig,
@@ -165,9 +150,7 @@ export type {
   ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig,
   ServerTestingConfig, ServerWorkersConfig,
 } from "#src/features/architecture/domain/repository-model.js";
-export { getRoleGuide } from "#src/features/architecture/domain/role-guide.js";
 export { featureName, mapping, normalizeScaffolding, normalizeSeedSelection } from "#src/features/architecture/domain/scaffolding.js";
-export { architectureConfigSchema } from "#src/features/architecture/domain/schema.js";
 export { normalizeSeedRuntime } from "#src/features/architecture/domain/seed-runtime.js";
 export {
   getSeedExampleAvailability, getSeedExclusionReason, getSeedGenerationRequirements,
@@ -200,9 +183,7 @@ export {
 } from "#src/features/architecture/domain/style-policy.js";
 export { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
 export { repositorySystemInputPaths } from "#src/features/architecture/domain/system-model.js";
-export {
-  createSystemSeedDesign, normalizeSystemSeedDesign, projectSystemSeedDesign,
-} from "#src/features/architecture/domain/system-seed.js";
+export { normalizeSystemSeedDesign, projectSystemSeedDesign } from "#src/features/architecture/domain/system-seed.js";
 export {
   TESTING_SYSTEM_RULE_IDS, TestingSystemError, evaluateTestingFacts, evaluateTestingSourceRoots,
   evaluateTestingSystemFile, getTestingCapabilities, getTestingSystemProjection, inspectTestFile,
@@ -224,3 +205,66 @@ export {
 export { evaluateUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
 export { extensionRequirements, validateArchitectureCatalog } from "#src/features/architecture/domain/validate-catalog.js";
 export { evaluateWorkspaceGraphResult } from "#src/features/architecture/domain/workspace-graph.js";
+export {
+  getChoiceOptionGuide, getRoleGuide,
+  repositoryModelConfigSchema,
+  architectureConfigSchemas,
+  publicIsRepositoryDesign,
+  publicCreateServerArchitecture,
+  createSystemSeedDesign,
+  packageArchitecturePaths,
+  publicPackageLayerDefaults,
+  publicRenderPackageBlueprint,
+  publicGetDeclaredPortAdapterRelations,
+  publicMaterializeArchitecture,
+  validateExplicitArchitecture,
+  getArchitectureOptions,
+  getArchitecturePolicyProjection,
+  getArchitecturePolicyInspection,
+  explainArchitectureControl,
+  publicValidateImportBoundaryCatalog,
+  evaluateImportBoundaryPolicies,
+  resolveArchitectureImportModel,
+  publicNormalizeSeedSelection,
+  publicNormalizeScaffolding,
+  publicCreateReferenceArchitecture,
+  publicNormalizeArchitecture,
+  setArchitectureExtension,
+  publicValidateArchitectureCatalog,
+  validatePolicyEffectDefinitions,
+  architectureConfigSchema,
+  repositoryConfigSchema,
+  publicApplicationCatalog,
+  applicationsConfigSchema,
+  publicNormalizeApplications,
+  publicResolveClientApplication,
+  publicResolveApplicationPaths,
+  publicClientTestingCatalog,
+  repositoryConfigurationCatalog,
+  publicMaterializeRepositoryConfig,
+  publicNormalizeClientTesting,
+  publicResolveClientTesting,
+  publicNormalizePackageTesting,
+  publicResolvePackageTesting,
+  validateLibraryIntegrationCatalog,
+  publicResolveLibraryIntegrations,
+  publicCollectLibraryIntegrationDependencies,
+  publicGetSeedExampleAvailability,
+  publicGetSeedExclusionReason,
+  publicGetNodeInspection,
+  publicResolveArchitecturePath,
+  extensionRelationships,
+} from "#src/features/architecture/domain/public-contract.js";
+export type {
+  SystemSeedOptions, SystemSeedModule, SystemSeedModules, AddPackageChangeRequest,
+} from "#src/features/architecture/domain/public-contract.js";
+export type {
+  ArchitectureExploration, ExplorationRequest,
+} from "#src/features/architecture/domain/exploration.js";
+export type {
+  ArchitectureExplanationNode, ArchitectureChoiceRelationship, ArchitectureChoiceExplanation,
+  ArchitectureChoiceRequest,
+} from "#src/features/architecture/domain/choice-explanation.js";
+export type {
+  SystemSeedDesign,
+} from "#src/features/architecture/domain/system-seed.js";

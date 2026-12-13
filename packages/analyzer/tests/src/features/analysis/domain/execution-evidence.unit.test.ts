@@ -6,7 +6,7 @@ describe("provider execution records", () => {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
 
   it("preserves command failure without inventing rule or path coverage", () => {
-    const error = { code: "MISSING_TOOL" };
+    const error = { code: "MISSING_TOOL", message: "The CLI tool is unavailable." };
     const scope = repositoryScope("No rule observations.");
     const record = createExecutionRecord({ executor, status: "failed", scope, error });
     expect(createExecutionEvidence([record])).toEqual({

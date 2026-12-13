@@ -112,20 +112,22 @@ describe("choice requirements in configuration", () => {
 
 
   it("keeps a purity row's explanation with its shown target instead of unrelated selector policies", () => {
-    const project = projectFor({ extensions: { "ui-state": true }, features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "colocated" } } } });
+    const architecture: ArchitectureInput = { extensions: { "ui-state": true }, features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "colocated" } } } };
+    const project = projectFor(architecture);
     const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === "orders" && effect.origins.some((origin) => origin.decision?.id === "ui-model-mappers"));
     const applications = resolveRuleApplications({ references: project.references }).applications;
-    const preview = previewArchitectureDecision({ architecture: project.architecture, featureName: "orders", decision: "ui-model-mappers", value: "directory" });
+    const preview = previewArchitectureDecision({ architecture, featureName: "orders", decision: "ui-model-mappers", value: "directory" });
     const row = policyCheckRows(applications, effects, preview).find(({ rule }) => rule === "PURITY-002")!;
     expect(row.effects.map(({ definitionId }) => definitionId)).toEqual(["ui-model-input-purity"]);
     expect(row.effects.some(({ definitionId }) => definitionId.includes("selectors"))).toBe(false);
   });
 
   it("retains the coverage explanation when a candidate removes an old effect", () => {
-    const project = projectFor({ features: { orders: { decisions: { "ui-local-state": "components" } } } });
+    const architecture: ArchitectureInput = { features: { orders: { decisions: { "ui-local-state": "components" } } } };
+    const project = projectFor(architecture);
     const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === "orders" && effect.definitionId === "ui-hook-local-state");
     const applications = resolveRuleApplications({ references: project.references }).applications.filter((application) => application.ruleId === "STATE-012" && application.owner === "orders");
-    const proposal = previewArchitectureDecision({ architecture: project.architecture, featureName: "orders", decision: "ui-local-state", value: "components-and-hooks" });
+    const proposal = previewArchitectureDecision({ architecture, featureName: "orders", decision: "ui-local-state", value: "components-and-hooks" });
     const rows = policyCheckRows(applications, effects, { ...proposal, candidateModel: { applications: [], effects: [] } });
     expect(rows).toHaveLength(1);
     expect(rows[0].state).toBe("inactive");

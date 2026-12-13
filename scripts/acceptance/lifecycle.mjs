@@ -386,15 +386,15 @@ function checkSelfArchitectureExtension() {
 
   const features = "packages/analyzer/src/features/";
   const violations = {
-    "SELF-001": [features + "analysis/infrastructure/adapters/out/knip/peer.js",
-      'import "#src/features/analysis/infrastructure/adapters/out/eslint/peer.js";'],
+    "SELF-001": [features + "analysis/infrastructure/knip/peer.js",
+      'import "#src/features/analysis/infrastructure/eslint/peer.js";'],
     "SELF-028": [features + "seed/index.ts", null],
     "SELF-029": [features + "analysis/composition/bypass.js", 'import { value } from "#src/features/diagnostics/domain/fixture.js";'],
     "SELF-030": [features + "analysis/domain/own.js", 'import { value } from "#src/features/analysis/index.js";'],
     "SELF-031": [features + "changes/composition/audience.js", 'import { value } from "#src/features/diagnostics/index.js";'],
   };
   const ids = Object.keys(violations);
-  write(features + "analysis/infrastructure/adapters/out/eslint/peer.js", "export const peer = 1;");
+  write(features + "analysis/infrastructure/eslint/peer.js", "export const peer = 1;");
   for (const [id, [file, content]] of Object.entries(violations)) {
     assert.equal(command(["inspect-rule", "--workspace", id]).rule.id, id);
     if (content === null) fs.unlinkSync(path.join(root, file));
