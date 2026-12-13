@@ -121,6 +121,7 @@ export async function runAnalysisCommand({
     return skipped;
   }
 
+  let redirectedBanner: string | undefined;
   function onCheckResources(resources: Resources, configuredFormat?: string) {
     if ((requestedFormat ?? configuredFormat) === "json") return;
     const source = (key: string) => resources.automatic.includes(key) ? "auto" : "manual";
@@ -131,7 +132,16 @@ export async function runAnalysisCommand({
     ];
     if (execution?.timeoutMs) settings.push(`--timeout ${execution.timeoutMs} ms (manual)`);
     if (resources.capacity < resources.concurrency) settings.push(`effective worker limit ${resources.capacity}`);
-    write(`Running check | ${settings.join(" | ")}`);
+    const banner = `Running check | ${settings.join(" | ")}`;
+    // A shell redirect into the checkout truncates the report before launch.
+    // Keep that empty input stable until the cache freshness check has finished.
+    try {
+      if (fs.fstatSync(process.stdout.fd).isFile()) {
+        redirectedBanner = banner;
+        return;
+      }
+    } catch { /* An embedded caller may supply its own writer without stdout. */ }
+    write(banner);
   }
 
   const showDetails = command !== "check" || detailed || full;
@@ -182,6 +192,7 @@ export async function runAnalysisCommand({
       process.removeListener("SIGTERM", onSigterm);
     }
   }
+  if (redirectedBanner) write(redirectedBanner);
   const format = requestedFormat ?? result.format;
   if (format === "json") {
     writeJson(write, result);
