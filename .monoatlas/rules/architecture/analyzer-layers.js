@@ -6,7 +6,7 @@ const analyzerOwnerDependencies = {
   domain: {
     analysis: ["architecture", "diagnostics", "inspection", "rules"], architecture: [], changes: ["architecture"],
     configuration: ["architecture", "rules"], diagnostics: [], inspection: ["architecture"],
-    repository: [], rules: ["architecture", "configuration"], testing: ["architecture"],
+    repository: ["architecture"], rules: ["architecture", "configuration"], seed: ["architecture"], testing: ["architecture"],
   },
   application: { analysis: [], changes: [], inspection: [], repository: [], seed: [], testing: [] },
   infrastructure: {
@@ -35,7 +35,7 @@ const layers = {
   domain: Object.keys(analyzerOwnerDependencies.domain),
   application: Object.keys(analyzerOwnerDependencies.application),
   infrastructure: Object.keys(analyzerOwnerDependencies.infrastructure).map((group) => group.split("/")[0]),
-  composition: ["analysis", "architecture", "changes", "inspection", "repository", "rules", "seed", "testing"],
+  composition: ["analysis", "architecture", "changes", "configuration", "inspection", "repository", "rules", "seed", "testing"],
 };
 export const features = new Set(Object.values(layers).flat());
 

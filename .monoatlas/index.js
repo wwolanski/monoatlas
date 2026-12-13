@@ -6,11 +6,11 @@ import { architectureChecks, architectureRegistry } from "./rules/architecture/c
 // The only third-party class bridge preserves ESLint class identity.
 // Feature APIs are resolved from packages.yaml by the built-in package policy.
 const eslintClasses = {
-  files: ["packages/analyzer/src/features/analysis/infrastructure/eslint/classes.ts"],
+  files: ["packages/analyzer/src/features/analysis/composition/operations/eslint-plugin.ts"],
   settings: {
     monoatlas: {
       paths: { features: "packages/analyzer/src/features", packages: null },
-      publicEntrypoints: ["infrastructure/eslint/classes.ts"],
+      publicEntrypoints: ["composition/operations/eslint-plugin.ts"],
     },
   },
 };

@@ -348,7 +348,9 @@ export function collectArchitectureFindings(root) {
           } else if (fromLayered.layer === "application" && fromLayered.portDirection === "out" && toLayered.portDirection === "in") {
             report("analyzer-layer-directions", file, "Outbound application ports cannot depend on inbound ports. Keep port contracts separate and wire them in composition.");
           }
-          if (!allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
+          const publicOperation = fromLayered.layer === "infrastructure" && fromLayered.owner !== toLayered.owner &&
+            destination.entry && toLayered.publicOperation;
+          if (!publicOperation && !allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
             report("analyzer-layer-directions", file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
           }
           if (!allowsAnalyzerPeer(fromLayered, toLayered)) {

@@ -70,14 +70,15 @@ export const featureEntries = {
   "architecture/catalogs": {
     environment: "browser",
     consumers: [
-      "application/changes", "application/seed", "composition/seed", "infrastructure/analysis/checks",
-      "infrastructure/repository", "infrastructure/seed/generation", "public/architecture",
+      "application/changes", "application/seed", "composition/analysis", "composition/seed", "domain/seed",
+      "infrastructure/analysis/checks", "infrastructure/repository", "infrastructure/seed/generation",
+      "public/architecture",
     ],
   },
   "architecture/contracts": {
     environment: "browser",
     consumers: [
-      "application/analysis", "application/seed", "composition/rules", "domain/rules",
+      "application/analysis", "application/seed", "composition/rules", "domain/analysis", "domain/rules",
       "infrastructure/analysis/eslint", "infrastructure/configuration", "infrastructure/repository",
       "infrastructure/seed/generation",
     ],
@@ -85,12 +86,14 @@ export const featureEntries = {
   "architecture/index": {
     environment: "browser",
     consumers: [
-      "application/analysis", "application/changes", "application/inspection", "application/seed", "application/testing", "composition/analysis",
-      "composition/changes", "composition/inspection", "composition/rules", "composition/seed",
-      "composition/testing", "domain/changes", "domain/configuration", "domain/inspection", "domain/testing",
-      "infrastructure/analysis/checks", "infrastructure/analysis/eslint", "infrastructure/analysis/knip",
-      "infrastructure/changes/repository", "infrastructure/changes/workspace", "infrastructure/configuration",
-      "infrastructure/inspection", "infrastructure/repository", "infrastructure/seed/generation", "infrastructure/seed/workspace",
+      "application/analysis", "application/changes", "application/inspection", "application/seed",
+      "application/testing", "composition/analysis", "composition/changes", "composition/configuration",
+      "composition/inspection", "composition/repository", "composition/rules", "composition/seed",
+      "composition/testing", "domain/changes", "domain/configuration", "domain/inspection",
+      "domain/repository", "domain/seed", "domain/testing", "infrastructure/analysis/checks",
+      "infrastructure/analysis/eslint", "infrastructure/analysis/knip", "infrastructure/changes/repository",
+      "infrastructure/changes/workspace", "infrastructure/configuration", "infrastructure/inspection",
+      "infrastructure/repository", "infrastructure/seed/generation", "infrastructure/seed/workspace",
       "infrastructure/testing/evidence", "infrastructure/testing/repository", "infrastructure/testing/runner",
       "public/architecture", "public/config",
     ],
@@ -152,8 +155,8 @@ export const featureEntries = {
     environment: "browser",
     consumers: [
       "application/changes", "composition/analysis", "composition/architecture", "composition/changes",
-      "composition/inspection", "composition/testing", "infrastructure/analysis/checks",
-      "infrastructure/analysis/eslint", "infrastructure/analysis/knip", "infrastructure/analysis/typescript",
+      "composition/inspection", "composition/repository", "composition/testing",
+      "infrastructure/analysis/checks", "infrastructure/analysis/eslint", "infrastructure/analysis/knip",
       "infrastructure/changes/workspace", "infrastructure/repository", "infrastructure/seed/workspace",
       "public/config",
     ],
@@ -161,7 +164,7 @@ export const featureEntries = {
   "configuration/node": {
     environment: "node",
     consumers: [
-      "composition/analysis", "composition/changes", "composition/testing", "infrastructure/analysis/eslint",
+      "composition/analysis", "composition/changes", "composition/testing",
       "infrastructure/analysis/extensions", "infrastructure/changes/workspace", "infrastructure/inspection",
       "infrastructure/seed/workspace", "public/config",
     ],
@@ -175,7 +178,8 @@ export const featureEntries = {
   "configuration/workspace": {
     environment: "node",
     consumers: [
-      "composition/changes", "infrastructure/changes/repository", "infrastructure/seed/workspace",
+      "composition/changes", "composition/seed", "infrastructure/changes/repository",
+      "infrastructure/seed/workspace",
     ],
   },
   "diagnostics/index": {
@@ -219,11 +223,11 @@ export const featureEntries = {
   "repository/index": {
     environment: "node",
     consumers: [
-      "composition/analysis", "composition/changes", "composition/inspection", "infrastructure/analysis/checks",
-      "infrastructure/analysis/eslint", "infrastructure/analysis/extensions", "infrastructure/analysis/knip",
-      "infrastructure/analysis/typescript", "infrastructure/changes/repository",
-      "infrastructure/changes/workspace", "infrastructure/configuration", "infrastructure/inspection",
-      "infrastructure/seed/workspace", "infrastructure/testing/repository", "public/config", "public/extension",
+      "composition/analysis", "composition/changes", "composition/inspection", "composition/seed",
+      "infrastructure/analysis/checks", "infrastructure/analysis/eslint", "infrastructure/analysis/extensions",
+      "infrastructure/analysis/knip", "infrastructure/analysis/typescript",
+      "infrastructure/changes/repository", "infrastructure/changes/workspace", "infrastructure/configuration",
+      "infrastructure/inspection", "infrastructure/testing/repository", "public/config", "public/extension",
       "public/workspace",
     ],
   },
@@ -236,7 +240,7 @@ export const featureEntries = {
   "repository/observations": {
     environment: "node",
     consumers: [
-      "composition/analysis", "composition/changes", "infrastructure/analysis/checks",
+      "composition/analysis", "composition/changes", "composition/seed", "infrastructure/analysis/checks",
       "infrastructure/analysis/eslint", "infrastructure/analysis/knip", "infrastructure/analysis/typescript",
       "infrastructure/changes/repository", "infrastructure/changes/workspace", "infrastructure/configuration",
       "infrastructure/seed/workspace",

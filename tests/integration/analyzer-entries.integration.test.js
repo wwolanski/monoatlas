@@ -78,19 +78,11 @@ describe("analyzer entry graphs", () => {
   const source = graph("src", audiences);
   const browser = entries.filter((entry) => featureEntries[entry].environment === "browser");
 
-  it("binds every infrastructure export to an explicit tooling product at its defining path", () => {
-    const { policy } = loadConfig().model.packages.find(({ id }) => id === "analyzer");
-    const declared = policy.publicProducts.map(({ path, symbol }) => path + "#" + symbol);
-    const exposed = new Set();
+  it("keeps infrastructure implementations private to every feature", () => {
     for (const entry of entries) {
       const file = path.join(analyzer, "src/features", entry + ".ts");
-      for (const { specifier, names } of parseSource(file).imports) {
-        if (!specifier.includes("/infrastructure/")) continue;
-        const source = specifier.replace("#src/", "src/").replace(/js$/, "ts");
-        for (const { name } of names) exposed.add(source + "#" + name);
-      }
+      expect(parseSource(file).imports.filter(({ specifier }) => specifier.includes("/infrastructure/")), entry).toEqual([]);
     }
-    expect(declared.sort()).toEqual([...exposed].sort());
   });
 
   it("preserves the CLI's public type alias while keeping the explicit export list mandatory", async () => {
@@ -145,7 +137,7 @@ describe("analyzer entry graphs", () => {
     });
     const scoped = lint(extension);
     const filename = (entry) => path.join(analyzer, "src/features", entry + ".ts");
-    const files = [...entries, "analysis/infrastructure/eslint/classes"].map(filename);
+    const files = [...entries, "analysis/composition/operations/eslint-plugin"].map(filename);
     const actual = await scoped.lintFiles(files);
     expect(actual).toHaveLength(files.length);
     expect(actual.flatMap((result) => result.messages)).toEqual([]);
@@ -174,11 +166,10 @@ describe("analyzer entry graphs", () => {
     ]);
     const root = closure(source, ["index.js"], { eager: true });
     expect(root.has("features/analysis/composition/analysis.js")).toBe(false);
-    expect([...root].filter((id) => id.startsWith("features/analysis/infrastructure/"))).toEqual([
-      "features/analysis/infrastructure/eslint/integration-descriptors.js",
-    ]);
+    expect(root.has("features/analysis/domain/integration-descriptors.js")).toBe(true);
+    expect([...root].filter((id) => id.startsWith("features/analysis/infrastructure/"))).toEqual([]);
     const others = entries.filter((name) => name !== "analysis/eslint-config").map((name) => `features/${name}.js`);
-    expect(closure(source, others).has("features/analysis/infrastructure/eslint/config.js")).toBe(false);
+    expect(closure(source, others).has("features/analysis/composition/operations/eslint-config.js")).toBe(false);
   });
 
   it("emits the same dependency graph without erased type edges", () => {

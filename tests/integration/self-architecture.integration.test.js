@@ -227,7 +227,8 @@ describe("architecture enforcement", () => {
     expect(repository({
       "packages/analyzer/src/features/analysis/application/use-case.js": 'import semver from "semver"; import { architecture as model } from "#src/features/architecture/index.js"; export const useCase = [semver, model];',
       "packages/analyzer/src/features/repository/infrastructure/adapters/out/store.js": 'import fs from "node:fs"; import { architecture } from "#src/features/architecture/index.js"; export const store = [fs, architecture];',
-      "packages/analyzer/src/features/repository/index.ts": 'export { store } from "#src/features/repository/infrastructure/adapters/out/store.js";',
+      "packages/analyzer/src/features/repository/composition/operations/store.js": 'import { store } from "#src/features/repository/infrastructure/adapters/out/store.js"; export const read = () => store;',
+      "packages/analyzer/src/features/repository/index.ts": 'export { read as store } from "#src/features/repository/composition/operations/store.js";',
       "packages/analyzer/src/features/analysis/composition/wire.js": 'import { store } from "#src/features/repository/index.js"; export const service = store;',
       "packages/analyzer/src/features/analysis/index.ts": 'export { service as value } from "#src/features/analysis/composition/wire.js";',
     })).toEqual([]);
@@ -493,8 +494,8 @@ describe("architecture enforcement", () => {
     expect(issues).toContain("Analyzer infrastructure owner seed/generation cannot depend on infrastructure owner changes/workspace");
     expect(repository({
       "packages/analyzer/src/features/analysis/infrastructure/adapters/out/knip/knip.js": 'import { packageContext } from "#src/features/repository/index.js";',
-      "packages/analyzer/src/features/repository/index.ts": 'export { packageContext } from "#src/features/repository/infrastructure/adapters/out/package-context.js";',
-      "packages/analyzer/src/features/repository/infrastructure/adapters/out/package-context.js": "export const packageContext = {};",
+      "packages/analyzer/src/features/repository/index.ts": 'export { packageContext } from "#src/features/repository/composition/operations/package-context.js";',
+      "packages/analyzer/src/features/repository/composition/operations/package-context.js": "export const packageContext = {};",
     })).toEqual([]);
   });
 

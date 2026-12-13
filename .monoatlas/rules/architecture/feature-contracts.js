@@ -39,14 +39,24 @@ export function featureContracts({ files, read, resolve, location, report }) {
     if (!binding || source.duplicates.has(name)) return [];
     if (binding.defined) return [file];
     if (!binding.specifier || binding.name === "*") return [];
-    // External ESLint classes are owned by the dedicated analysis adapter.
-    if (stripExtension(file) === featureDir + "analysis/infrastructure/eslint/classes" &&
+    // External ESLint classes are owned by the assembled analysis plugin.
+    if (stripExtension(file) === featureDir + "analysis/composition/operations/eslint-plugin" &&
         binding.specifier === "eslint" && ["ESLint", "Linter", "RuleTester"].includes(binding.name)) return [file];
     const targets = resolve(file, binding.specifier, binding.typeOnly);
     if (!targets.length || targets.some((target) => !target)) return [];
     const chain = new Set(seen).add(key);
     const branches = targets.map((target) => definitions(target, binding.name, chain));
     return branches.every((branch) => branch.length) ? branches.flat() : [];
+  }
+
+  // Other features can call an assembled operation through its declared entry.
+  // This marker is never assigned to a direct composition import.
+  function entryDefinition(file) {
+    const target = location(file);
+    if (target?.layer === "composition" && file.startsWith(featureDir + target.owner + "/composition/operations/")) {
+      return { ...target, publicOperation: true };
+    }
+    return target;
   }
 
   // Loading one value also evaluates the other runtime re-exports. Cache
@@ -59,7 +69,7 @@ export function featureContracts({ files, read, resolve, location, report }) {
         if (binding.typeOnly) continue;
         for (const target of definitions(file, name)) targets.add(target);
       }
-      runtimeLayers.set(file, [...targets].map(location).filter(Boolean));
+      runtimeLayers.set(file, [...targets].map(entryDefinition).filter(Boolean));
     }
     return runtimeLayers.get(file);
   }
@@ -91,7 +101,7 @@ export function featureContracts({ files, read, resolve, location, report }) {
       const usable = source.thinFacade && exported.length && exported.every((symbol) => {
         if (symbol === "default" || symbol === "*") return false;
         const targets = definitions(file, symbol);
-        return targets.length && targets.every((target) => location(target)?.owner === owner && !location(target).entry);
+        return targets.length && targets.every((target) => location(target)?.owner === owner && !location(target).entry && location(target).layer !== "infrastructure");
       });
       if (!usable) report(root ? "feature-root" : "thin-facades", file,
         "Feature entry needs resolvable named exports from its owner. Check missing, foreign, ambiguous or circular re-exports.");
@@ -149,7 +159,7 @@ export function featureContracts({ files, read, resolve, location, report }) {
       } else if (!typeOnly && read(target).exports.get(name).typeOnly) {
         report("feature-entry-imports", file, "Use a type-only reference to " + name + " from " + to.entry + ".");
       } else if (typeOnly) {
-        layers.push(...targets.map(location));
+        layers.push(...targets.map(entryDefinition));
       }
     }
     return layers;
