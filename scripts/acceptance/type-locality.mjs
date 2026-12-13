@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-type-locality-"));
@@ -66,9 +67,7 @@ function expectRule(result, relativePath, ruleId, present, message) {
 }
 
 function pack(packageName) {
-  const packagePath = path.join(repository, "packages", packageName);
-  const output = run(npm, ["pack", "--json", "--pack-destination", scratch], packagePath);
-  return path.join(scratch, JSON.parse(output)[0].filename);
+  return packageArchive(packageName, scratch).filename;
 }
 
 function setRuleControl(ruleId, control) {

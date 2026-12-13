@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-repository-review-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
 const npm = path.join(path.dirname(process.execPath), process.platform === "win32" ? "npm.cmd" : "npm");
@@ -60,9 +60,7 @@ function installConsumer() {
   fs.mkdirSync(toolsRoot, { recursive: true });
   jsonFile(toolsRoot, "package.json", { name: "monoatlas-repository-review-consumer", version: "1.0.0", private: true, type: "module" });
   const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
-      path.join(repository, "packages", name)).stdout)[0];
-    const filename = path.join(scratch, packed.filename);
+    const { filename, metadata: packed } = packageArchive(name, scratch);
     assert.ok(fs.existsSync(filename), `npm pack did not create ${name} tarball`);
     return { name, filename, sha256: sha256(filename), size: fs.statSync(filename).size, files: (packed.files ?? []).map(({ path: file }) => file) };
   });

@@ -7,7 +7,9 @@ import { checkOperationContracts, checkPublicExports, checkTestingInputs } from 
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
+import { selfArchitectureSources } from "./fixtures/self-architecture.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
@@ -59,11 +61,7 @@ function installCli() {
   const npm = resolvePackageManager("npm");
   fs.mkdirSync(toolsRoot);
   fs.writeFileSync(path.join(toolsRoot, "package.json"), JSON.stringify({ name: "monoatlas-lifecycle-tools", private: true }));
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm.executable, [...npm.args, "pack", "--json", "--pack-destination", scratch],
-      path.join(repositoryRoot, "packages", name)));
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm.executable, [...npm.args, "install", "--ignore-scripts", "--no-audit", "--no-fund",
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], toolsRoot);
   assert.ok(fs.existsSync(cliPath), `Installed CLI entrypoint not found: ${cliPath}`);
@@ -337,7 +335,11 @@ function checkSelfArchitectureExtension() {
   });
   for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = false;
   config.tooling.tools.typecheck.projects = [];
-  config.tooling.typescript.projects = [];
+  config.tooling.typescript.projects = ["packages/analyzer/tsconfig.json"];
+  write("packages/analyzer/tsconfig.json", {
+    compilerOptions: { rootDir: "src", outDir: "dist", module: "NodeNext", allowJs: true },
+    include: ["src/**/*"],
+  });
   config.tooling.typescript.lintProject = null;
   write("package.json", {
     name: "self-architecture-consumer", private: true, type: "module", workspaces: ["packages/*", "apps/*"],
@@ -345,7 +347,8 @@ function checkSelfArchitectureExtension() {
   });
   write("packages/analyzer/package.json", {
     name: "fixture-analyzer", type: "module", imports: { "#src/*": "./src/*" },
-    exports: { "./architecture": "./src/public/architecture.js", "./registry": "./src/public/registry.js" },
+    exports: { ".": "./src/index.js", "./architecture": "./src/public/architecture.js", "./registry": "./src/public/registry.js",
+      "./run-events": { browser: "./src/public/run-events.js", default: "./src/public/run-events.js" } },
   });
   write("packages/cli/package.json", { name: "fixture-cli", type: "module" });
   write("packages/workspace-routes/package.json", {
@@ -368,32 +371,59 @@ function checkSelfArchitectureExtension() {
   fs.mkdirSync(path.join(toolsRoot, "node_modules/@typescript"), { recursive: true });
   fs.symlinkSync(path.join(repositoryRoot, "node_modules/@typescript/native"), path.join(toolsRoot, "node_modules/@typescript/native"), "junction");
 
-  const model = "packages/analyzer/src/features/architecture/domain/model.js";
-  write(model, "export const model = {};");
-  write("packages/analyzer/src/features/diagnostics/domain/report.js", "export const report = {};");
-  write("packages/analyzer/src/public/architecture.js", 'export { model } from "#src/features/architecture/domain/model.js";');
-  write("packages/analyzer/src/public/registry.js", 'export { model } from "#src/features/architecture/domain/model.js";');
+  const sources = selfArchitectureSources();
+  for (const [file, contents] of Object.entries(sources)) {
+    write(file, contents);
+    // The fixture uses JS-compatible TypeScript. Mirror the emitted peers of its Node imports.
+    if (file.endsWith(".ts")) write(file.replace("/src/", "/dist/").replace(/\.ts$/, ".js"), contents);
+  }
   const result = command(["check"]);
   const rules = result.execution.records.filter(({ ruleId }) => ruleId?.startsWith("SELF-"));
-  assert.ok(rules.length > 1 && rules.every(({ status }) => status === "completed"));
+  assert.equal(new Set(rules.map(({ ruleId }) => ruleId)).size, 27);
+  assert.ok(rules.every(({ status }) => status === "completed"));
   assert.deepEqual(result.errors, []);
-  const inspection = command(["inspect-rule", "--workspace", "SELF-001"]);
-  assert.equal(inspection.rule.id, "SELF-001");
+  assert.deepEqual(result.diagnostics, []);
 
-  write(model, 'import "#src/features/diagnostics/domain/report.js"; export const model = {};');
+  const features = "packages/analyzer/src/features/";
+  const violations = {
+    "SELF-001": [features + "analysis/infrastructure/adapters/out/knip/peer.js",
+      'import "#src/features/analysis/infrastructure/adapters/out/eslint/peer.js";'],
+    "SELF-028": [features + "seed/index.ts", null],
+    "SELF-029": [features + "analysis/composition/bypass.js", 'import { value } from "#src/features/diagnostics/domain/fixture.js";'],
+    "SELF-030": [features + "analysis/domain/own.js", 'import { value } from "#src/features/analysis/index.js";'],
+    "SELF-031": [features + "changes/composition/audience.js", 'import { value } from "#src/features/diagnostics/index.js";'],
+  };
+  const ids = Object.keys(violations);
+  write(features + "analysis/infrastructure/adapters/out/eslint/peer.js", "export const peer = 1;");
+  for (const [id, [file, content]] of Object.entries(violations)) {
+    assert.equal(command(["inspect-rule", "--workspace", id]).rule.id, id);
+    if (content === null) fs.unlinkSync(path.join(root, file));
+    else write(file, content);
+  }
   const violation = command(["check"], 1);
   assert.deepEqual(violation.errors, []);
-  assert.deepEqual(violation.diagnostics.map(({ ruleId }) => ruleId), ["SELF-001"]);
-  assert.match(violation.diagnostics[0].message, /domain owner architecture cannot depend on domain owner diagnostics/);
-
-  config.tooling.rules["SELF-001"] = { enabled: true, severity: null, options: {}, exceptions: [model] };
+  assert.deepEqual(violation.diagnostics.map(({ ruleId }) => ruleId).sort(), ids);
+  for (const { ruleId, message } of violation.diagnostics) assert.ok(message.includes(violations[ruleId][0]), message);
+  const controlled = (makeControl) => {
+    for (const id of ids) config.tooling.rules[id] = makeControl(violations[id][0]);
+    write(".monoatlas/config.yaml", projectInstalledConfiguration(config).authored);
+    return command(["check"]);
+  };
+  const warnings = controlled(() => ({ enabled: true, severity: "warning", options: {}, exceptions: ["other.js"] }));
+  assert.deepEqual(warnings.diagnostics.map(({ ruleId }) => ruleId).sort(), ids);
+  assert.ok(warnings.diagnostics.every(({ severity }) => severity === "warning"));
+  const excepted = controlled((file) => ({ enabled: true, severity: null, options: {}, exceptions: [file] }));
+  assert.deepEqual(excepted.diagnostics, []);
+  const disabled = controlled(() => false);
+  assert.deepEqual(disabled.diagnostics, []);
+  for (const id of ids) assert.ok(disabled.execution.records.some(({ ruleId, status }) => ruleId === id && status === "disabled"));
+  for (const [id, [file, content]] of Object.entries(violations)) {
+    delete config.tooling.rules[id];
+    if (content === null) write(file, sources[file]);
+    else fs.unlinkSync(path.join(root, file));
+  }
   write(".monoatlas/config.yaml", projectInstalledConfiguration(config).authored);
-  assert.deepEqual(command(["check"]).diagnostics, []);
-
-  config.tooling.rules["SELF-001"] = false;
-  write(".monoatlas/config.yaml", projectInstalledConfiguration(config).authored);
-  assert.ok(command(["check"]).execution.records.some(({ ruleId, status }) => ruleId === "SELF-001" && status === "disabled"));
-  console.log("PASS installed check enforces the self-architecture owner matrix and honors rule controls");
+  console.log("PASS installed feature boundaries, inspection and workspace rule controls");
   checkPublicExports({ root, config, write, command, projectInstalledConfiguration });
   checkTestingInputs({ root, config, write, command, projectInstalledConfiguration });
 }

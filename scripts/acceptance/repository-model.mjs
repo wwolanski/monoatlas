@@ -5,11 +5,11 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-repository-model-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -229,17 +229,13 @@ try {
     devDependencies: nativeTypeScriptDevDependencies,
   }));
 
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
-      path.join(repository, "packages", name)).stdout);
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
-  const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js");
+  const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/dist/public/architecture.js");
   assert.equal(architectureEntry, expectedEntry, "the consumer must use the installed analyzer tarball");
   const architecture = await import(pathToFileURL(architectureEntry).href);
   const config = repositoryModelConfig();

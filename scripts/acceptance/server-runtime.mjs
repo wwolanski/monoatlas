@@ -6,9 +6,9 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-runtime-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -75,9 +75,7 @@ function installToolTarballs() {
     type: "module",
   });
   const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
-      path.join(repository, "packages", name)).stdout)[0];
-    const filename = path.join(scratch, packed.filename);
+    const { filename, metadata: packed } = packageArchive(name, scratch);
     return { name, filename, sha256: sha256(filename), size: fs.statSync(filename).size,
       files: (packed.files ?? []).map(({ path: file }) => file).sort() };
   });

@@ -7,13 +7,13 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-readiness-pilot-"));
 const tooling = path.join(scratch, "tooling");
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
 const cleanOnSuccess = process.env.MONOATLAS_PILOT_KEEP !== "1";
 let installedCli;
 let passed = false;
@@ -143,10 +143,7 @@ try {
   fs.mkdirSync(consumer, { recursive: true });
   write(tooling, "package.json", JSON.stringify({ name: "monoatlas-pilot-tooling", private: true, type: "module" }));
 
-  const tarballs = packagePaths.map((directory) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory).stdout);
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   const tarballDigests = tarballs.map((filename) => ({
     file: path.basename(filename),
     sha256: sha256(fs.readFileSync(filename)),

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-query-acceptance-"));
@@ -24,7 +25,6 @@ function run(executable, args, cwd = consumer, status = 0, timeout = 240_000) {
   return result.stdout;
 }
 
-const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
 const installedCli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
 let cli = path.join(repository, "packages/cli/bin/matlas.js");
 function command(args, status = 0) {
@@ -55,14 +55,10 @@ function walk(directory) {
 
 try {
   run("git", ["init", "--quiet"]);
-  const tarballs = packagePaths.map((directory) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory));
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
 
   const installedModules = path.join(consumer, "node_modules");
-  const { createSeedDesign } = await import(pathToFileURL(
-    path.join(repository, "packages/analyzer/src/public/architecture.js")).href);
+  const { createSeedDesign } = await import("@monoatlas/analyzer/architecture");
   const matrixValues = {
     "http-client": ["shared", "feature"],
     "use-case-organization": ["flat", "read-write"],

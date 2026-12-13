@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
@@ -116,8 +117,7 @@ function installConsumer() {
   fs.mkdirSync(consumer, { recursive: true });
   jsonFile(consumer, "package.json", { name: "r7-knip-consumer", version: "1.0.0", private: true, type: "module" });
   const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name));
-    const filename = path.join(scratch, JSON.parse(packed.stdout)[0].filename);
+    const { filename } = packageArchive(name, scratch);
     assert.ok(fs.existsSync(filename), `npm pack did not create the ${name} tarball`);
     return { name, filename };
   });

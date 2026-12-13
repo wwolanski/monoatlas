@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
@@ -96,10 +97,7 @@ try {
   assert.equal((fs.readFileSync(path.join(consumer, bootstrap), "utf8").match(/@\/shared\/ui\/styles\/globals\.css/g) ?? []).length, 1,
     "the selected application bootstrap must import globals.css exactly once");
 
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   const sha256 = (filename) => createHash("sha256").update(fs.readFileSync(filename)).digest("hex");
   console.log(JSON.stringify({ event: "installed-style-acceptance-artifacts",
     analyzerSha256: sha256(tarballs[0]), cliSha256: sha256(tarballs[1]) }));

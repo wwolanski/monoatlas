@@ -19,10 +19,10 @@ const SCENARIO_IDS = Array.from({ length: 164 }, (_, index) => `S-${String(index
 const MUST_IDS = Array.from({ length: 12 }, (_, index) => `MUST-${String(index + 1).padStart(2, "0")}`);
 const REQUIRED_LANES = ["linux-node24", "linux-node26", "macos-node24", "windows-node24"];
 const REQUIRED_LANE_COMMANDS = {
-  "linux-node24": ["check:contract", "check:readiness", "build:web", "check", "test:acceptance"],
-  "linux-node26": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "macos-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "windows-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "linux-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "check", "test:acceptance"],
+  "linux-node26": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "macos-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "windows-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
 };
 const laneScope = (laneId) => laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke";
 const REQUIRED_TRIAGE_IDS = [
@@ -371,6 +371,9 @@ export function validateEvidenceArtifacts(registry, repositoryRoot, { mode = "re
         errors.push(`${label} MUST result/assertion does not match ${owner.id}`);
       }
     } else if (type === "lane") {
+      if (!artifactHashes.analyzer || !artifactHashes.cli) {
+        errors.push(`${label} must identify the verified analyzer and CLI archives`);
+      }
       if (receipt.laneId !== owner.id || item.laneId !== owner.id) errors.push(`${label} must identify the actual lane ${owner.id}`);
       if (receipt.laneResult !== item.result) errors.push(`${label} lane result does not match the registry evidence`);
       if (receipt.scope !== laneScope(owner.id)) errors.push(`${label} scope does not match the required lane scope ${laneScope(owner.id)}`);

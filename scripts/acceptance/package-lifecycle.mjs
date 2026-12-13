@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
@@ -186,8 +187,12 @@ function createTarballs() {
     private: true,
     type: "module",
   });
-  const analyzer = pack(path.join(repository, "packages/analyzer"), path.join(scratch, "repo-tarballs"), "analyzer");
-  const cli = pack(path.join(repository, "packages/cli"), path.join(scratch, "repo-tarballs"), "cli");
+  const [analyzer, cli] = ["analyzer", "cli"].map(name => {
+    const { filename } = packageArchive(name, scratch);
+    const artifact = { label: name, filename: path.basename(filename), sha256: sha256(filename), size: fs.statSync(filename).size };
+    evidence.artifacts.push(artifact);
+    return { filename, artifact };
+  });
   run(npm, npmArgs(["install", "--no-save", "--no-package-lock", analyzer.filename, cli.filename]), apiConsumer);
   assert.ok(fs.existsSync(path.join(apiConsumer, "node_modules/@monoatlas/analyzer/package.json")));
   assert.ok(fs.existsSync(path.join(apiConsumer, "node_modules/@monoatlas/cli/bin/matlas.js")));

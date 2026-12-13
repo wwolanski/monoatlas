@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -15,7 +16,6 @@ const installer = path.join(scratch, "installer");
 const appRoot = path.join(scratch, "generated-app");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const localCli = path.join(repository, "packages/cli/bin/matlas.js");
-const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
 let passed = false;
 
 function run(executable, args, cwd, status = 0, timeout = 240_000) {
@@ -104,15 +104,11 @@ try {
   fs.mkdirSync(installer, { recursive: true });
   run("git", ["init", "--quiet"], installer);
   const designOptions = { runtime: "react-vite", featureNames: ["orders"], architecture, selection };
-  const { createSeedDesign } = await import(pathToFileURL(
-    path.join(repository, "packages/analyzer/src/public/architecture.js")).href);
+  const { createSeedDesign } = await import("@monoatlas/analyzer/architecture");
   write(installer, "design.json", JSON.stringify(createSeedDesign(designOptions), null, 2));
   run(process.execPath, [localCli, "seed", "--design", "design.json", "--format", "json"], installer);
 
-  const tarballs = packagePaths.map((directory) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory));
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
   const installedModules = path.join(installer, "node_modules");

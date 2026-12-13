@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
@@ -98,17 +99,10 @@ function writeJson(root, relative, value) {
   return write(root, relative, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-function pack(sourceDirectory, label) {
+function pack(label) {
   const destination = path.join(scratch, "tarballs");
   fs.mkdirSync(destination, { recursive: true });
-  const result = run(npm, ["pack", "--json", "--pack-destination", destination], sourceDirectory);
-  let metadata;
-  try {
-    metadata = JSON.parse(result.stdout)[0];
-  } catch (error) {
-    throw new Error(`npm pack did not return JSON for ${label}:\n${result.stdout}`, { cause: error });
-  }
-  const filename = path.join(destination, metadata.filename);
+  const { filename, metadata } = packageArchive(label, destination);
   assert.ok(fs.existsSync(filename), `npm pack did not create ${filename}`);
   const artifact = {
     name: label,
@@ -161,8 +155,8 @@ function installPackedConsumer() {
     name: "monoatlas-cs2-remediation-consumer", version: "1.0.0", private: true, type: "module",
     devDependencies: nativeTypeScriptDevDependencies,
   });
-  const analyzer = pack(path.join(repository, "packages/analyzer"), "analyzer");
-  const cliPackage = pack(path.join(repository, "packages/cli"), "cli");
+  const analyzer = pack("analyzer");
+  const cliPackage = pack("cli");
   run(npm, npmArgs(["install", "--ignore-scripts", "--no-save", "--no-package-lock", analyzer, cliPackage]), consumer);
 
   const dependencyTreeResult = run(npm, ["ls", "--all", "--json"], consumer);

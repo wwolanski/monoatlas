@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-consumer-tooling-"));
@@ -81,10 +82,7 @@ try {
   const seedCli = path.join(repository, "packages/cli/bin/matlas.js");
   run(process.execPath, [seedCli, "seed", "--feature", "orders", "--format", "json"]);
 
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", ...npmCacheArgs, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   const cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must execute the packed CLI from its installed consumer");
@@ -254,12 +252,19 @@ try {
       workspaceId: "contracts",
       name: "@example/contracts",
       capabilities: ["browser", "node"],
-      contract: { kind: "contracts", distribution: "publishable", entries: {
-        ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" },
-      } },
-      policy: { enabled: true, layout: "flat", layers: { domain: "src/domain", application: "src/application",
-        infrastructure: "src/infrastructure", ui: "src/ui", composition: "src/composition" },
-      sourceEntrypoints: [], allowedDependencies: null, enforcePublicImports: true, typeLocality: false },
+      architecture: {
+        extensions: { "package-policy": true, "public-imports": true, "type-locality": false },
+        decisions: {
+          layout: "flat",
+          layers: { domain: "src/domain", application: "src/application", infrastructure: "src/infrastructure",
+            ui: "src/ui", composition: "src/composition" },
+          "source-entrypoints": [],
+          "allowed-dependencies": null,
+          contract: { kind: "contracts", distribution: "publishable", entries: {
+            ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" },
+          } },
+        },
+      },
     };
     const testingSystem = config.testingSystem;
     const packageOwner = "package:contracts";
@@ -269,6 +274,7 @@ try {
   });
   const { analyzeRepository } = await import(pathToFileURL(analyzerEntry).href);
   const analysis = await analyzeRepository({ root: consumer, command: "check" });
+  assert.deepEqual(analysis.errors.filter(({ stage }) => stage === "configuration"), []);
   assert.deepEqual(analysis.errors.filter(({ stage }) => stage === "package-contract-declarations"), [],
     "the declaration provider must finish without parse, read or resolution errors");
   assert.deepEqual(analysis.errors.filter(({ code }) => code === "missing-type-dependency"), [],

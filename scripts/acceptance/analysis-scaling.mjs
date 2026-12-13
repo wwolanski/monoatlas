@@ -8,10 +8,10 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-analysis-scaling-"));
 const consumer = path.join(scratch, "installed-consumer");
 const fixture = path.join(scratch, "workspace");
@@ -76,9 +76,7 @@ function packAndInstall() {
     name: "monoatlas-analysis-scaling-consumer", version: "1.0.0", private: true, type: "module",
   });
   const artifacts = ["analyzer", "cli"].map((name) => {
-    const result = run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name));
-    const metadata = JSON.parse(result.stdout)[0];
-    const filename = path.join(scratch, metadata.filename);
+    const { filename, metadata } = packageArchive(name, scratch);
     assert.ok(fs.existsSync(filename), `npm pack did not create ${name} tarball`);
     return { name, filename, sha256: digest(fs.readFileSync(filename)), size: fs.statSync(filename).size,
       files: (metadata.files ?? []).map(({ path: relative }) => relative) };

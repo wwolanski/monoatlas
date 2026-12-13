@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolvePackageManager } from "./package-manager.mjs";
 import { inputEvidence } from "../release/input-evidence.mjs";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
+import { packageArchive } from "./package-archive.mjs";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 let scratch;
@@ -91,9 +93,8 @@ function packTools() {
   const root = path.join(scratch, "installed-tools");
   jsonFile(root, "package.json", { name: "beta-tools", private: true, type: "module" });
   const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)).stdout)[0];
-    const filename = path.join(scratch, packed.filename);
-    evidence.artifacts.push({ name, filename: packed.filename, sha256: hash(fs.readFileSync(filename)), size: fs.statSync(filename).size });
+    const { filename } = packageArchive(name, scratch);
+    evidence.artifacts.push({ name, filename: path.basename(filename), sha256: hash(fs.readFileSync(filename)), size: fs.statSync(filename).size });
     return filename;
   });
   run(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : []), ...tarballs], root);
@@ -262,16 +263,19 @@ function mixedWorkspace(installed, sourceConfig, manager) {
     quarantine: [],
     deviations: [],
   };
-  const basePolicy = structuredClone(sourceConfig.packages.core.policy);
+  const packageArchitecture = structuredClone(sourceConfig.packages.core.architecture);
+  // These private Node packages have no publishable browser surface.
+  packageArchitecture.decisions.contract = null;
   for (const [name, tool] of Object.entries(config.tooling.tools)) if (name !== "output") tool.enabled = false;
   config.tooling.tools.typecheck.enabled = true;
   const projects = [];
-  jsonFile(root, "package.json", { name: "mixed-beta", version: "1.0.0", private: true, type: "module", workspaces: ["packages/*"] });
+  jsonFile(root, "package.json", { name: "mixed-beta", version: "1.0.0", private: true, type: "module", workspaces: ["packages/*"],
+    devDependencies: { ...nativeTypeScriptDevDependencies } });
   for (let index = 0; index < count; index++) {
     const id = `unit-${index}`;
     const directory = `packages/${id}`;
     config.workspaces[id] = { root: directory, manifest: `${directory}/package.json` };
-    config.packages[id] = { workspaceId: id, name: `@beta/${id}`, capabilities: ["node"], policy: structuredClone(basePolicy) };
+    config.packages[id] = { workspaceId: id, name: `@beta/${id}`, capabilities: ["node"], architecture: structuredClone(packageArchitecture) };
     config.testingSystem.owners.push({
       owner: `package:${id}`,
       sourceRoots: ["src"],

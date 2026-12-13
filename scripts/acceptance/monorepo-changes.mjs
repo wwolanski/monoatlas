@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
@@ -110,9 +111,7 @@ function packAndInstall() {
     devDependencies: nativeTypeScriptDevDependencies,
   });
   const tarballs = ["analyzer", "cli"].map((name) => {
-    const result = run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name));
-    const metadata = JSON.parse(result.stdout)[0];
-    const filename = path.join(scratch, metadata.filename);
+    const { filename, metadata } = packageArchive(name, scratch);
     assert.ok(fs.existsSync(filename), `npm pack did not create ${name}`);
     const tarball = fs.readFileSync(filename);
     evidence.artifacts.push({ name, filename: metadata.filename, size: tarball.length,

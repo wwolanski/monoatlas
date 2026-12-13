@@ -15,6 +15,7 @@ import { verifyTestingBacklog } from "./fixtures/testing-backlog.mjs";
 import { verifyTestingProviderExtras } from "./fixtures/testing-provider-extras.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
 import { inputEvidence } from "../release/input-evidence.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const fixturePath = fileURLToPath(new URL("./fixtures/testing-system.mjs", import.meta.url));
@@ -72,9 +73,7 @@ function writeJson(root, relative, value) { return write(root, relative, `${JSON
 
 function pack(packageName) {
   fs.mkdirSync(artifacts, { recursive: true });
-  const result = run(npmManager.executable, [...npmManager.args, "pack", "--json", "--pack-destination", artifacts], path.join(repository, "packages", packageName));
-  const packed = JSON.parse(result.stdout)[0];
-  const filename = path.join(artifacts, packed.filename);
+  const { filename, metadata: packed } = packageArchive(packageName, artifacts);
   assert.ok(fs.statSync(filename).isFile(), `npm pack did not create ${packed.filename}`);
   return { name: packageName, filename, sha256: digest(fs.readFileSync(filename)), size: fs.statSync(filename).size };
 }

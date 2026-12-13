@@ -6,7 +6,7 @@ import { lintMessageRegistry, collectRuleDefinitions } from "@monoatlas/analyzer
 import { contractBaselinePath } from "./baseline-paths.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const manifestFields = ["name", "version", "type", "main", "exports", "imports", "bin", "files", "engines"];
+const manifestFields = ["name", "version", "type", "main", "types", "exports", "imports", "bin", "files", "engines"];
 
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -51,7 +51,7 @@ function localDeclarationTarget(packageRoot, relativeTarget) {
   const relative = path.relative(packageRoot, absolute);
   if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
   if (/\.d\.[cm]?ts$/i.test(absolute)) return fs.existsSync(absolute) ? absolute : null;
-  const candidates = [absolute.replace(/\.[cm]?js$/i, ".d.ts"), `${absolute}.d.ts`, path.join(absolute, "index.d.ts")];
+  const candidates = [absolute.replace(/\.([cm]?)js$/i, ".d.$1ts"), `${absolute}.d.ts`, path.join(absolute, "index.d.ts")];
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
 }
 
@@ -63,14 +63,15 @@ function declarationClosure(packageRoot, initialTargets) {
     if (found.has(filename)) continue;
     found.add(filename);
     const source = fs.readFileSync(filename, "utf8");
-    for (const match of source.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/g)) {
+    for (const match of source.matchAll(/(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g)) {
       const specifier = match[1];
-      if (!specifier.startsWith(".") && !specifier.startsWith("#src/")) continue;
-      const imported = specifier.startsWith("#src/")
-        ? path.resolve(packageRoot, "src", specifier.slice(5))
+      if (!specifier.startsWith(".") && !/^#(?:src|cli)\//.test(specifier)) continue;
+      const imported = specifier.startsWith("#")
+        ? path.resolve(packageRoot, "dist", specifier.slice(5))
         : path.resolve(path.dirname(filename), specifier);
       const target = localDeclarationTarget(packageRoot, path.relative(packageRoot, imported));
-      if (target) pending.push(target);
+      if (!target) throw new Error(`Missing declaration for ${specifier} from ${filename}`);
+      pending.push(target);
     }
   }
   return [...found].sort();
@@ -177,9 +178,9 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
     packages,
     catalogs: {
       testingSystem: testingSystemCatalog,
-      seedRuntime: readJson(path.join(root, "packages/analyzer/src/features/architecture/domain/seed-runtime-catalog.json")),
-      serverRuntime: readJson(path.join(root, "packages/analyzer/src/features/architecture/domain/server-runtime-catalog.json")),
-      systemIntegration: readJson(path.join(root, "packages/analyzer/src/features/architecture/domain/system-integration-catalog.json")),
+      seedRuntime: readJson(path.join(root, "packages/analyzer/dist/features/architecture/domain/seed-runtime-catalog.json")),
+      serverRuntime: readJson(path.join(root, "packages/analyzer/dist/features/architecture/domain/server-runtime-catalog.json")),
+      systemIntegration: readJson(path.join(root, "packages/analyzer/dist/features/architecture/domain/system-integration-catalog.json")),
       httpRuntime: getHttpRuntimeOptionsDefinition(),
     },
     schemas: {
@@ -197,6 +198,9 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
         analysisSkip: "monoatlas.analysis-skip/v1",
         analysisPolicy: "monoatlas.analysis-policy/v1",
         execution: "monoatlas.execution/v2",
+        runEvent: "monoatlas.run-event/v1",
+        runFinal: "monoatlas.run-final/v1",
+        runIpc: "monoatlas.run-ipc/v1",
         ruleInspectionV3: "monoatlas.rule-inspection/v3",
         cliRuleInspectionV4: "monoatlas.rule-inspection/v4",
         cliRuleDiscovery: "monoatlas.rule-discovery/v3",

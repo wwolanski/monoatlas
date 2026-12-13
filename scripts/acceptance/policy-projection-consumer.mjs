@@ -4,9 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-policy-consumer-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -33,14 +33,13 @@ function synchronous(value, label) {
 
 try {
   fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ name: "packed-policy-consumer", private: true, type: "module" }));
-  const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages/analyzer")));
-  const tarball = path.join(scratch, packed[0].filename);
+  const { filename: tarball } = packageArchive("analyzer", scratch);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), tarball]);
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
-  const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js");
+  const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/dist/public/architecture.js");
   assert.equal(architectureEntry, expectedEntry, "the test must load the installed tarball without workspace aliases");
   const architecture = await import(pathToFileURL(architectureEntry).href);
   const sample = architecture.exploreArchitecture({ featureName: "orders" });

@@ -112,6 +112,17 @@ describe("release input evidence", () => {
     expect(after.inputFingerprint).toBe(before.inputFingerprint);
   });
 
+  it("includes typed tooling and normalizes MTS line endings", () => {
+    const root = repository();
+    const before = inputEvidence(root).inputFingerprint;
+    write(root, "vitest.config.ts", "export default {};\n");
+    expect(inputEvidence(root).inputFingerprint).not.toBe(before);
+    write(root, "packages/analyzer/src/worker.mts", "export const version = 1;\n");
+    const lf = inputEvidence(root).inputFingerprint;
+    write(root, "packages/analyzer/src/worker.mts", "export const version = 1;\r\n");
+    expect(inputEvidence(root).inputFingerprint).toBe(lf);
+  });
+
   it("normalizes CRLF and LF for text source inputs", () => {
     const root = repository();
     const lfFingerprint = inputEvidence(root).inputFingerprint;

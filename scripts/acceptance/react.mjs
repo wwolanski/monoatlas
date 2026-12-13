@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-acceptance-"));
@@ -48,11 +49,7 @@ try {
   assert.equal(fs.existsSync(path.join(consumer, "node_modules")), false);
   console.log("PASS React seed and dry-run agree; dependencies are not installed implicitly");
 
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const result = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
-      path.join(repository, "packages", name)));
-    return path.join(scratch, result[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   // Install the consumer's pinned stack and the current unpublished packages.
   // --no-save preserves the generated manifest; no symlink to workspace node_modules.
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
@@ -63,7 +60,7 @@ try {
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const analyzerEntry = consumerRequire.resolve("@monoatlas/analyzer/extension");
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
-  const extensionWorker = path.join(analyzerRoot, "src/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs");
+  const extensionWorker = path.join(analyzerRoot, "dist/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs");
   const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
   const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(authoredSeedConfig.applications.client.architecture.version, 2);

@@ -8,8 +8,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = fileURLToPath(new URL("../../", import.meta.url));
 const npm = resolvePackageManager("npm");
 const scratch = fs.mkdtempSync(path.join(assertIsolatedTemporaryRoot(), "monoatlas-testing-session-"));
 const consumer = path.join(scratch, "consumer");
@@ -55,8 +55,7 @@ function run(executable, args, cwd = consumer, accepted = [0]) {
 
 function pack(name) {
   fs.mkdirSync(artifacts, { recursive: true });
-  const output = run(npm.executable, [...npm.args, "pack", "--json", "--pack-destination", artifacts], path.join(repository, "packages", name));
-  const filename = path.join(artifacts, JSON.parse(output.stdout)[0].filename);
+  const { filename } = packageArchive(name, artifacts);
   packed.push({ name, sha256: sha256(fs.readFileSync(filename)), bytes: fs.statSync(filename).size });
   return filename;
 }

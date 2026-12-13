@@ -4,9 +4,8 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-background-runtime-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
 const projectRoot = path.join(scratch, "generated-project");
@@ -36,10 +35,7 @@ function write(root, relative, contents) {
 function installTools() {
   fs.mkdirSync(toolsRoot, { recursive: true });
   write(toolsRoot, "package.json", JSON.stringify({ name: "monoatlas-server-background-consumer", version: "1.0.0", private: true, type: "module" }, null, 2));
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)).stdout)[0];
-    return path.join(scratch, packed.filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-save", "--no-package-lock", ...tarballs], toolsRoot);
   const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
   return {

@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { resolvePackageManager } from "./package-manager.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
-const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-workspace-graph-"));
 const npm = resolvePackageManager("npm");
 const corepack = resolvePackageManager("corepack");
@@ -288,11 +288,9 @@ function managerCommand(manager, args) {
 
 try {
   const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
-      path.join(repository, "packages", name)).stdout);
-    const filename = path.join(scratch, packed[0].filename);
+    const { filename, metadata: packed } = packageArchive(name, scratch);
     const bytes = fs.readFileSync(filename);
-    evidence.artifacts.push({ package: name, filename: packed[0].filename,
+    evidence.artifacts.push({ package: name, filename: packed.filename,
       sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length });
     return filename;
   });

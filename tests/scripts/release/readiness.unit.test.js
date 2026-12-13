@@ -45,10 +45,10 @@ function receiptFixture(receipt, baseDirectory = os.tmpdir()) {
 }
 
 const laneScripts = {
-  "linux-node24": ["check:contract", "check:readiness", "build:web", "check", "test:acceptance"],
-  "linux-node26": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "macos-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "windows-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "linux-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "check", "test:acceptance"],
+  "linux-node26": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "macos-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "windows-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
 };
 
 function laneFixture(laneId = "linux-node24", { scope, scripts = laneScripts[laneId], activeCommand } = {}) {
@@ -65,17 +65,18 @@ function laneFixture(laneId = "linux-node24", { scope, scripts = laneScripts[lan
     return { command: `npm run ${script}`, exitCode: 0, elapsedMs: 10, log,
       sha256: createHash("sha256").update(bytes).digest("hex") };
   });
+  const artifactHashes = { analyzer: "a".repeat(64), cli: "b".repeat(64) };
   const receipt = {
     apiVersion: "monoatlas.r11-receipt/v1", kind: "ci-lane", result: "passed", laneId, laneResult: "passed",
     scope: scope ?? (laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke"),
     commit: "0123456789abcdef0123456789abcdef01234567", inputFingerprint: "c".repeat(64), environment,
-    artifacts: [], commands,
+    artifacts: Object.entries(artifactHashes).map(([name, sha256]) => ({ name, sha256 })), commands,
     ...(activeCommand === undefined ? {} : { activeCommand }),
   };
   fs.writeFileSync(fixture.filename, JSON.stringify(receipt));
   fixture.sha256 = createHash("sha256").update(fs.readFileSync(fixture.filename)).digest("hex");
   const evidence = {
-    ...freshProof(), receipt: "receipt.json", sha256: fixture.sha256, laneId, artifactHashes: {}, environment,
+    ...freshProof(), receipt: "receipt.json", sha256: fixture.sha256, laneId, artifactHashes, environment,
   };
   return { fixture, receipt, owner: { id: laneId, freshEvidence: [evidence] } };
 }
@@ -291,12 +292,22 @@ describe("R11 readiness registry", () => {
     expect(validateEvidenceArtifacts({ lanes: [owner] }, fixture.root)).toEqual([]);
   });
 
+  test("requires both verified archives for lane completion", () => {
+    const { fixture, owner, receipt } = laneFixture();
+    receipt.artifacts.pop();
+    fs.writeFileSync(fixture.filename, JSON.stringify(receipt));
+    delete owner.freshEvidence[0].artifactHashes.cli;
+    owner.freshEvidence[0].sha256 = createHash("sha256").update(fs.readFileSync(fixture.filename)).digest("hex");
+    expect(validateEvidenceArtifacts({ lanes: [owner] }, fixture.root).join("\n"))
+      .toContain("must identify the verified analyzer and CLI archives");
+  });
+
   test("rejects a smoke receipt or command sequence for the full Linux 24 lane", () => {
     const smokeScripts = laneScripts["linux-node26"];
     const { fixture, owner } = laneFixture("linux-node24", { scope: "workspace-and-beta-smoke", scripts: smokeScripts });
     const errors = validateEvidenceArtifacts({ lanes: [owner] }, fixture.root).join("\n");
     expect(errors).toContain("scope does not match the required lane scope full-check-and-acceptance");
-    expect(errors).toContain("command 4 must be npm run check in lane order");
+    expect(errors).toContain("command 5 must be npm run check in lane order");
   });
 
   test("rejects unfinished or nonzero lane commands", () => {

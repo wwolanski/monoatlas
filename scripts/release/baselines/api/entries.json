@@ -1,0 +1,174 @@
+{
+  "analyzer-index.api.md": {
+    "target": "./dist/index.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer",
+        "environment": "node"
+      }
+    ],
+    "sha256": "4497db98516ba3f3e442bc857c9abcfb02ae5474abebefa07c199ac6739bd037"
+  },
+  "analyzer-architecture.api.md": {
+    "target": "./dist/public/architecture.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/architecture",
+        "environment": "node"
+      },
+      {
+        "specifier": "@monoatlas/analyzer/architecture",
+        "environment": "browser"
+      }
+    ],
+    "sha256": "9d2da0dd3793ec31bf989a86fb5caef35fa121472a2d34d15ae8085549faf5af"
+  },
+  "analyzer-config.api.md": {
+    "target": "./dist/public/config.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/config",
+        "environment": "node"
+      }
+    ],
+    "sha256": "e784ef609316ab74752ea1b0ac8da28f2d216d20fe664fab44d5637df3159e43"
+  },
+  "analyzer-testing.api.md": {
+    "target": "./dist/public/testing.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/testing",
+        "environment": "node"
+      }
+    ],
+    "sha256": "5738893f638165f48e2e84a6e7b6749caab0ffe006c8dacc7d4ae81700626ae0"
+  },
+  "analyzer-core.api.md": {
+    "target": "./dist/public/core.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/core",
+        "environment": "node"
+      }
+    ],
+    "sha256": "154f16c2e2d98105448a1d7b00adbc063a3e35a7f2f37aedd52d9ab2b6ae211d"
+  },
+  "analyzer-eslint.api.md": {
+    "target": "./dist/public/eslint.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/eslint",
+        "environment": "node"
+      }
+    ],
+    "sha256": "9f2ac10c628729972e4d57c262b331226f44bf68db4c8bfd3a043c6d86695e33"
+  },
+  "analyzer-http.api.md": {
+    "target": "./dist/public/http.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/http",
+        "environment": "node"
+      }
+    ],
+    "sha256": "19ea66db21884c4f95de7ee559e06f2b248816e2ceed1f6cca74176a10f11629"
+  },
+  "analyzer-extension.api.md": {
+    "target": "./dist/public/extension.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/extension",
+        "environment": "node"
+      }
+    ],
+    "sha256": "595b71f226a37b8f024d4ddd0a4f97450c93eefe7ef676887b24fce2045a3e26"
+  },
+  "analyzer-providers.api.md": {
+    "target": "./dist/public/providers.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/providers",
+        "environment": "node"
+      }
+    ],
+    "sha256": "420176f704a077cfb71e48ad5a0c6ebe40ecf6160f2f178160720684b3a7ffc1"
+  },
+  "analyzer-registry.api.md": {
+    "target": "./dist/public/registry.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/registry",
+        "environment": "node"
+      }
+    ],
+    "sha256": "76916111bdf9ba7ef970f132e616a3368ef06dba7ea6d1a299f62f4e38690a53"
+  },
+  "analyzer-registry-browser.api.md": {
+    "target": "./dist/public/registry-browser.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/registry",
+        "environment": "browser"
+      }
+    ],
+    "sha256": "dba04b2f4b2829acca9fec14d00c839a4bc56f98b4d2acea7676b0c6c6d80013"
+  },
+  "analyzer-workspace.api.md": {
+    "target": "./dist/public/workspace.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/workspace",
+        "environment": "node"
+      }
+    ],
+    "sha256": "405970e4c0f49b782ae415d74f50a504e714fe1ccba822d0a0f49113ea5a4f67"
+  },
+  "analyzer-eslint-config.api.md": {
+    "target": "./dist/public/eslint-config.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/eslint/config",
+        "environment": "node"
+      }
+    ],
+    "sha256": "f4c84808494f469e1035cdefa8ec374b6c31e50ce822194f5751124247fe8c9e"
+  },
+  "analyzer-run-events.api.md": {
+    "target": "./dist/public/run-events.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/analyzer/run-events",
+        "environment": "node"
+      },
+      {
+        "specifier": "@monoatlas/analyzer/run-events",
+        "environment": "browser"
+      }
+    ],
+    "sha256": "492cece6d69ed4be5b979c84f2565647f2fa2351878932e60527ad61aa311e4f"
+  },
+  "cli-run-cli.api.md": {
+    "target": "./dist/run-cli.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/cli",
+        "environment": "node"
+      }
+    ],
+    "sha256": "fdd5df9327c79cfb1cf8a1b649a1f095e255bb3fc6c25055811d867a8fe15703"
+  },
+  "cli-browser-operations.api.md": {
+    "target": "./dist/browser-operations.d.ts",
+    "conditions": [
+      {
+        "specifier": "@monoatlas/cli/operations",
+        "environment": "node"
+      },
+      {
+        "specifier": "@monoatlas/cli/operations",
+        "environment": "browser"
+      }
+    ],
+    "sha256": "4814c7d0cae4c295c4118ca8af8cd55e82f99c292ecc1339ec81218150c37d80"
+  }
+}

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { packageArchive } from "./package-archive.mjs";
 
 import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
@@ -121,9 +122,7 @@ function enablePorts(enabled) {
 }
 
 function pack(packageName) {
-  const packagePath = path.join(repository, "packages", packageName);
-  const output = run(npm, ["pack", "--json", "--pack-destination", scratch], packagePath);
-  const filename = path.join(scratch, JSON.parse(output)[0].filename);
+  const { filename } = packageArchive(packageName, scratch);
   artifacts.push({ package: packageName, sha256: createHash("sha256").update(fs.readFileSync(filename)).digest("hex") });
   return filename;
 }

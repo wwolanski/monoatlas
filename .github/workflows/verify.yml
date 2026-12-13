@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Build analyzer and CLI before workspace commands
+        run: npm run typecheck:packages
       - name: Validate repository contracts
         run: |
           npm run check:contract
@@ -75,8 +77,12 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build and test the web client
         run: npm run test:web
+      - name: Validate packed release candidates
+        run: |
+          mkdir -p "$RUNNER_TEMP/delivery"
+          MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run check:distribution
       - name: Test the installed CLI
-        run: npm run test:acceptance:lifecycle
+        run: MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run test:acceptance:lifecycle
       - name: Upload verification reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -88,8 +94,6 @@ jobs:
       - name: Package verified outputs
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         run: |
-          mkdir -p "$RUNNER_TEMP/delivery"
-          npm pack --workspace @monoatlas/analyzer --workspace @monoatlas/cli --pack-destination "$RUNNER_TEMP/delivery"
           tar -czf "$RUNNER_TEMP/delivery/monoatlas-web.tar.gz" -C dist/web .
       - name: Deliver build artifacts
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'

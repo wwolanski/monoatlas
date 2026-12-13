@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
@@ -115,10 +116,7 @@ try {
   }));
   write(`${appRoot}/package.json`, JSON.stringify({ name: "@example/api", private: true, type: "module" }));
 
-  const tarballs = ["analyzer", "cli"].map((name) => {
-    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
-    return path.join(scratch, packed[0].filename);
-  });
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
@@ -126,7 +124,7 @@ try {
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
-  assert.equal(architectureEntry, path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js"));
+  assert.equal(architectureEntry, path.join(consumer, "node_modules/@monoatlas/analyzer/dist/public/architecture.js"));
   const { createServerArchitecture } = await import(pathToFileURL(architectureEntry).href);
   const architecture = createServerArchitecture({ units: ["orders", "billing", "payments"], modules: {
     orders: { portsAndAdapters: true },
