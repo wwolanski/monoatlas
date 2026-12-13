@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { explainAnalysisEvidence } from "#src/features/analysis/composition/analysis-evidence.js";
+import { bindExecutor } from "#src/features/analysis/composition/evidence-bindings.js";
 import { compileAnalysisEvidence } from "#src/features/analysis/composition/evidence-obligations.js";
 import { identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
 import { expectedRecordIds, matchesExpectedRecords, reduceAnalysisEvidence } from "#src/features/analysis/domain/evidence-reduction.js";
@@ -8,6 +9,7 @@ import { explainAnalysisRun } from "#src/features/analysis/domain/explain-run.js
 import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { assessRequirement } from "#src/features/rules/controls.js";
+import { getRuleGuide, getRuleInspection, type RuleApplication } from "#src/features/rules/index.js";
 
 function configFixture() {
   const tooling = { rules: {}, tools: { eslint: { enabled: true }, typecheck: { enabled: true }, knip: { enabled: true } } };
@@ -15,6 +17,37 @@ function configFixture() {
 }
 
 describe("analysis evidence", () => {
+  it("agrees with the rule guide on eligible owners before command and configuration selection", () => {
+    const config = configFixture();
+    const profiles = [
+      ["client", config.model.applications.find((app) => app.profile?.id === "react-client")],
+      ["server", config.model.applications.find((app) => app.profile?.id === "node-server")],
+      ["package", config.model.packages[0]],
+    ] as const;
+    const input = { config, command: "check", eslintArgs: [], projects: [], inventory: { nodes: [], files: [] },
+      scope: { full: true, selectedWorkspaceIds: [] }, work: [{ id: "testing-static", workId: "testing" }] };
+    for (const { code, possibleWorkspaces } of getRuleGuide()) {
+      const { rule } = getRuleInspection(code);
+      const application: RuleApplication = {
+        id: code, ruleId: code, kind: rule.kind, subject: rule.subject, summary: rule.summary, family: rule.family,
+        scope: "repository", owner: "repository", target: { id: code, owner: "repository", paths: ["."] },
+        applicability: "unknown", conditions: [], origins: [], unresolvedInputs: [], parameters: {},
+        combination: "all-constraints", controls: { enabled: true, severity: "error", options: {}, exceptions: [] },
+        execution: { status: "not-run" },
+      };
+      for (const [profile, workspace] of profiles) {
+        if (!workspace) throw new Error("Missing test workspace for " + profile);
+        const { workspaceId, owner, root } = workspace;
+        const eligible = rule.executors.some((executor) => bindExecutor(input, application, {
+          obligationId: code, applicationId: code, ruleId: code, workspaceId, kind: "paths", keys: [root],
+          controls: application.controls, selection: null,
+        }, executor, { id: workspaceId, root, owner }).reason !== "OUT_OF_SCOPE");
+        expect(eligible, code + " in " + profile).toBe(possibleWorkspaces.includes(profile));
+      }
+    }
+  });
+
+
   it("plans declared feature entries even when the inventory lacks their files", () => {
     const config = configFixture();
     const pkg = config.model.packages[0];

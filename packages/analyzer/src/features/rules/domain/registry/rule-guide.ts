@@ -1,4 +1,5 @@
 import { getRuleCatalogGroup } from "#src/features/rules/domain/registry/catalog-groups.js";
+import { ruleWorkspaces } from "#src/features/rules/domain/registry/executor-routing.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import type { RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
 import { createRuleInspection, type RuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
@@ -47,6 +48,7 @@ const entries = new Map<string, RuleRegistration>(Object.entries(registry).flatM
 
 interface RuleGuideEntry extends Pick<RuleDefinition, "code" | "family" | "kind" | "summary" | "reason" | "fix"> {
   category: string;
+  possibleWorkspaces: ReturnType<typeof ruleWorkspaces>;
   categoryLabel: string;
   groupOrder: number;
   severity: RuleDefinition["defaultSeverity"];
@@ -60,6 +62,7 @@ export function getRuleGuide(): RuleGuideEntry[] {
     const { code, kind, family, summary, reason, fix, defaultSeverity } = definition;
     const group = getRuleCatalogGroup(category, { code, family });
     return {
+      possibleWorkspaces: ruleWorkspaces(definition),
       code, category, categoryLabel: categories[category] ?? category, groupOrder: group?.order ?? 0, family, kind, summary, reason: withoutFacts(reason), severity: defaultSeverity,
       group: group?.label ?? categories[category], groupId: group?.id ?? category, fix: withoutFacts(fix),
     };

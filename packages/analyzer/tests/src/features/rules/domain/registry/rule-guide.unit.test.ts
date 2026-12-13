@@ -26,3 +26,16 @@ it("indexes direct links for all workspace types without promoting unknown appli
   expect(result.has("API-002")).toBe(false);
   expect([...result.get("API-008") ?? []]).toEqual(["api"]);
 });
+
+it("reports potential workspaces independently of the selected repository and rule activation", () => {
+  const scopes = new Map(getRuleGuide().map(({ code, possibleWorkspaces }) => [code, possibleWorkspaces]));
+  expect(scopes.get("REACT-003")).toEqual(["client"]);
+  expect(scopes.get("SCHEDULE-001")).toEqual(["server"]);
+  expect(scopes.get("API-015")).toEqual(["package"]);
+  expect(scopes.get("BOUNDARY-043")).toEqual(["client", "server"]);
+  expect(scopes.get("BOUNDARY-003")).toEqual(["client", "package"]);
+  expect(scopes.get("BOUNDARY-001")).toEqual(["client", "server", "package"]);
+  expect(scopes.get("BOUNDARY-039")).toEqual(["client", "server", "package"]);
+  expect(scopes.get("TYPECHECK-001")).toEqual(["client", "server", "package"]);
+  expect(scopes.get("TOOLING-013")).toEqual([]);
+});
