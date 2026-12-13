@@ -90,6 +90,9 @@ interface ContextResolutionRequest {
 }
 
 export interface ContextSourceCache {
+  readonly layout?: string;
+  readonly common?: string;
+  readonly modules?: ReadonlyMap<string, string>;
   readonly snapshot?: string;
   get?(namespace: string, key: string): unknown;
   put?(namespace: string, key: string, value: unknown): void;

@@ -303,6 +303,34 @@ describe("observeAgentContextSources", () => {
     expect(cache.stats.writes["context-index"]).toBe(2);
   });
 
+  it("resolves only changed modules and removes their old consumers from the index", () => {
+    const root = repository({
+      "src/a.ts": "export const A = 1;",
+      "src/b.ts": "import { A } from './a';",
+      "src/c.ts": "import { A } from './a';",
+    });
+    const cache = { ...analysisCache(), layout: "stable", common: "policy",
+      modules: new Map([["src/a.ts", "1"], ["src/b.ts", "2"], ["src/c.ts", "3"]]) };
+    const seen: string[] = [];
+    const resolve: Resolver = (request) => {
+      seen.push(request.path);
+      return { status: "resolved", target: path.resolve(root, "src/a.ts") };
+    };
+    expect(observe(root, "src/a.ts", null, [], { cache, resolve }).importers).toHaveLength(2);
+    seen.length = 0;
+    fs.writeFileSync(path.join(root, "src/b.ts"), "export const B = 2;");
+    cache.snapshot = "second";
+    cache.modules = new Map(cache.modules).set("src/b.ts", "4");
+    const result = observe(root, "src/a.ts", null, [], { cache, resolve });
+    expect(result.importers.map((entry) => entry.path)).toEqual(["src/c.ts"]);
+    expect(seen).toEqual([]);
+    expect(result).toEqual(observe(root, "src/a.ts"));
+    cache.snapshot = "third";
+    cache.layout = "added-source";
+    observe(root, "src/a.ts", null, [], { cache, resolve });
+    expect(seen).toEqual(["src/c.ts"]);
+  });
+
   it("does not cache an index or file facts for unreadable inventoried source", () => {
     const root = repository({ "src/store.ts": "export interface Store {}\n" });
     const cache = analysisCache();

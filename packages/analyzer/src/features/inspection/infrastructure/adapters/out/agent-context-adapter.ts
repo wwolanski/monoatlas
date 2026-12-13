@@ -398,6 +398,35 @@ function buildContextIndex({ root, files, resolve, cache }: BuildContextIndexReq
   };
 }
 
+// Keep the full index in inventory order. A module edit replaces all rows
+// from that module, including removed declarations and unresolved imports.
+function updateContextIndex(request: BuildContextIndexRequest, projects: unknown) {
+  const { files, cache } = request;
+  if (!cache?.layout || !cache.common || !cache.modules) return buildContextIndex(request);
+  const modules = cache.modules;
+  const key = digest(JSON.stringify([CONTEXT_INDEX_SCHEMA, cache.layout, cache.common, projects, files]));
+  const prior = cache.get?.("context-parts", key);
+  let result;
+  if (isRecord(prior) && validContextIndex(prior.index) && prior.modules instanceof Map) {
+    const hashes = prior.modules;
+    const changed = files.filter(({ path }) => !modules.has(path) || hashes.get(path) !== modules.get(path));
+    const updated = buildContextIndex({ ...request, files: changed });
+    const replaced = new Set(changed.map(({ path }) => path));
+    const order = new Map(files.map(({ path }, position) => [path, position]));
+    const merge = <T extends { path: string }>(previous: T[], fresh: T[]) =>
+      [...previous.filter((row) => !replaced.has(row.path)), ...fresh]
+        .sort((left, right) => order.get(left.path)! - order.get(right.path)!);
+    const previous = prior.index;
+    const next = updated.index;
+    result = { complete: updated.complete, index: { schema: CONTEXT_INDEX_SCHEMA, sourceFileCount: files.length,
+      declarations: merge(previous.declarations, next.declarations), imports: merge(previous.imports, next.imports),
+      reexports: merge(previous.reexports, next.reexports), localExports: merge(previous.localExports, next.localExports),
+      unresolved: merge(previous.unresolved, next.unresolved) } };
+  } else result = buildContextIndex(request);
+  if (result.complete) cache.put?.("context-parts", key, { modules, index: result.index });
+  return result;
+}
+
 function projectContextIndex({ root, target, symbol, tests, index }: ProjectContextIndexRequest): ContextSourcesResult {
   const selectedPath = target ? relativePath(root, absolutePath(root, target)) : null;
   const queryDeclarations = index.declarations.filter((entry) => selectedPath === null || entry.path === selectedPath);
@@ -537,7 +566,7 @@ export const observeAgentContextSources: ContextSourcesPort = ({
   const key = typeof cache?.snapshot === "string" ? contextIndexKey(cache, projects) : null;
   let index: unknown = key ? cache?.get?.("context-index", key) : undefined;
   if (!validContextIndex(index)) {
-    const built = buildContextIndex({ root: repositoryRoot, files, resolve, cache });
+    const built = updateContextIndex({ root: repositoryRoot, files, resolve, cache }, projects);
     index = built.index;
     if (built.complete && key) cache?.put?.("context-index", key, index);
   }
