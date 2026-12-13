@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { type ExecutionRecord, outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
+import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
+import type { ExecutionRecord } from "#cli/presentation/execution.types.js";
 
 function record({ owner = { kind: "package", packageId: "admin-ui", workspaceId: "admin-ui" },
   executor = { provider: "monoatlas", integration: "native", rule: "workspace-graph" },

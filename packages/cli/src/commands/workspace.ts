@@ -4,7 +4,7 @@ import {
   syncWorkspace,
 } from "@monoatlas/analyzer/workspace";
 
-import type { CliResult, CommandOptions } from "#cli/cli-contract.js";
+import type { CliResult, CommandOptions } from "#cli/cli-contract.types.js";
 import { relativeReportPath } from "#cli/presentation/command-output.js";
 import { isRecord } from "#cli/presentation/json-view.js";
 import { writeJson } from "#cli/presentation/write-json.js";

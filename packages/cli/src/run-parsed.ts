@@ -1,7 +1,7 @@
 import type { parseArguments } from "#cli/arguments.js";
-import type { CliOptions, CliResult } from "#cli/cli-contract.js";
+import type { CliOptions, CliResult } from "#cli/cli-contract.types.js";
 import { printHelp } from "#cli/presentation/help.js";
-import type { RunObservation } from "#cli/run-observation.js";
+import type { RunObservation } from "#cli/run-observation.types.js";
 
 type Parsed = ReturnType<typeof parseArguments>;
 type RunOptions = Omit<CliOptions, "argv" | "root"> & { root: string; observation?: RunObservation };

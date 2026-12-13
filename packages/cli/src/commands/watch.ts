@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createWatchQueue } from "#cli/commands/watch-queue.js";
-import { createSupervisor, relayWatchSupervisor, type WorkerSupervisor } from "#cli/run-supervisor.js";
+import { createSupervisor, relayWatchSupervisor } from "#cli/run-supervisor.js";
+import type { WorkerSupervisor } from "#cli/run-supervisor.types.js";
 
 const ignoredSegments = new Set([".cache", ".git", "node_modules", ".codegraph", "test-results", "playwright-report"]);
 const workerPath = fileURLToPath(import.meta.url);

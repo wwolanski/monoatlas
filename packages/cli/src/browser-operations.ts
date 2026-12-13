@@ -1,75 +1,13 @@
-import { type BrowserOperationMutation, type CommandDefinition, type CommandOption, commandCatalog, presentationOptions } from "#cli/command-catalog.js";
+import type { BrowserOperationCatalog, BrowserOperationCommand, BrowserOperationOption, BrowserOperationTopic, BrowserPlanTopic } from "#cli/browser-operations.types.js";
+import { commandCatalog, presentationOptions } from "#cli/command-catalog.js";
+import type { BrowserOperationMutation, CommandDefinition, CommandOption } from "#cli/command-catalog.types.js";
 import { helpGroups, outputTopic, testingTopics } from "#cli/presentation/help-topics.js";
 import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 
 export type { FastifyRouteInspection as BrowserFastifyRouteInspection } from "@monoatlas/analyzer/http";
 
-export interface BrowserOperationArgument {
-  name: string;
-  description: string;
-  required: boolean;
-  repeatable: boolean;
-}
-
-export interface BrowserOperationOption {
-  value?: string;
-  description: string;
-  repeatable: boolean;
-  kind: "boolean" | "number" | "path" | "json-pointer" | "choice" | "text";
-  choices?: string[];
-}
-
-export type { BrowserOperationMutation } from "#cli/command-catalog.js";
-
-export interface BrowserCommandForm {
-  id: string;
-  summary: string;
-  usage: string;
-  arguments: BrowserOperationArgument[];
-  requiredOptions?: string[];
-}
-
-export interface BrowserOperationCommand {
-  group?: string;
-  summary: string;
-  usage: string;
-  arguments: BrowserOperationArgument[];
-  options: Record<string, BrowserOperationOption>;
-  examples: string[];
-  notes: string[];
-  mutation: BrowserOperationMutation;
-  outputWrites?: boolean;
-  forms?: BrowserCommandForm[];
-  passthrough?: boolean;
-}
-
-export interface BrowserOperationTopic {
-  summary: string;
-  usage: string[];
-  flags?: string[];
-  options?: Record<string, BrowserOperationOption>;
-  examples: string[];
-  notes: string[];
-  mutation?: BrowserOperationMutation;
-}
-
-export interface BrowserPlanTopic {
-  summary: string;
-  examples: Array<Record<string, unknown>>;
-  notes: string[];
-  mutation: BrowserOperationMutation;
-}
-
-export interface BrowserOperationCatalog {
-  groups: Record<string, string>;
-  commands: Record<string, BrowserOperationCommand>;
-  topics: {
-    tests: Record<string, BrowserOperationTopic>;
-    plan: Record<string, BrowserPlanTopic>;
-    help: { groups: string[]; output: BrowserOperationTopic };
-    output: BrowserOperationTopic;
-  };
-}
+export type { BrowserOperationArgument, BrowserOperationOption, BrowserCommandForm, BrowserOperationCommand, BrowserOperationTopic, BrowserPlanTopic, BrowserOperationCatalog } from "#cli/browser-operations.types.js";
+export type { BrowserOperationMutation } from "#cli/command-catalog.types.js";
 
 const helpOption = { description: "Show help for this command.", kind: "boolean", repeatable: false };
 const analysisCommands = new Set(["check", "lint", "repo", "typecheck", "dead-code"]);

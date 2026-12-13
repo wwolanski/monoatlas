@@ -60,19 +60,19 @@ export const planRequestTopics: Record<string, {
       const base = { packageId: "contracts", capabilities: ["browser", "node", "tooling"] };
       return [
         { ...base, architecture: {
-          extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
+          extensions: { "package-policy": true, "public-imports": true, "source-lint": true },
           decisions: { layout: defaults.packagePolicy.defaultLayout, layers: repositoryConfigurationCatalog.packageLayers,
-            "source-entrypoints": [], "allowed-dependencies": null, contract: null },
+            "source-entrypoints": [], "allowed-dependencies": null, facade: null, portable: null, contract: null },
         } },
         { ...base, architecture: {
-          extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
+          extensions: { "package-policy": true, "public-imports": true, "source-lint": true },
           decisions: { layout: "feature-layered", layers: {
             domain: "src/features/{feature}/domain", application: "src/features/{feature}/application",
             infrastructure: "src/features/{feature}/infrastructure", ui: "src/features/{feature}/ui",
             composition: "src/features/{feature}/composition",
-          }, "source-entrypoints": [], "allowed-dependencies": null, contract: null },
+          }, "source-entrypoints": [], "allowed-dependencies": null, facade: null, portable: null, contract: null },
           features: { orders: { extensions: { "ports-and-adapters": false },
-            decisions: { "ports-and-adapters-layout": null, "public-entries": ["api.ts"] } } },
+            decisions: { "ports-and-adapters-layout": null, portable: null, "public-entries": ["api.ts"] } } },
         } },
       ];
     },

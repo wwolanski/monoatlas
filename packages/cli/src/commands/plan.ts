@@ -4,7 +4,7 @@ import path from "node:path";
 import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { isChangePlan } from "#cli/change-plan-input.js";
-import type { CommandOptions } from "#cli/cli-contract.js";
+import type { CommandOptions } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { resolveReportPath } from "#cli/presentation/command-output.js";
 import { comparisonText } from "#cli/presentation/decision-preview.js";

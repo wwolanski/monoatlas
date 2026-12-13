@@ -5,7 +5,7 @@ import {
   validateExplicitRepositoryConfig,
 } from "@monoatlas/analyzer/config";
 
-import type { CliResult } from "#cli/cli-contract.js";
+import type { CliResult } from "#cli/cli-contract.types.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
 const apiVersion = "monoatlas.config-proposal/v1";

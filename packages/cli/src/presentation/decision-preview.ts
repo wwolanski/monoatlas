@@ -9,7 +9,7 @@ type DecisionPreview = ReturnType<typeof previewRepositoryDecision>;
 type Comparison = Pick<DecisionPreview, "outcome" | "comparedOwners" | "requirements" | "validations" |
   "configurationChanges" | "conflicts" | "consequences" | "limitations">;
 
-export interface RuleApplicationTextInput {
+interface RuleApplicationTextInput {
   ruleId: string;
   summary?: string;
   scope?: string;

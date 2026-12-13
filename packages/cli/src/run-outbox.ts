@@ -1,4 +1,5 @@
-import { sendMessage, type SendMessage } from "#cli/run-supervisor.js";
+import { sendMessage } from "#cli/run-supervisor.js";
+import type { SendMessage } from "#cli/run-supervisor.types.js";
 
 import type { RunEvent, RunFinal, RunIpc } from "@monoatlas/analyzer/run-events";
 

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { compareAnalysisReports } from "@monoatlas/analyzer";
 
-import type { CliResult, CommandOptions } from "#cli/cli-contract.js";
+import type { CliResult, CommandOptions } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { isRecord } from "#cli/presentation/json-view.js";
 import { writeJson } from "#cli/presentation/write-json.js";

@@ -2,7 +2,7 @@ import { inspectRepositoryPath, previewRepositoryDecision } from "@monoatlas/ana
 import { previewRepositoryHttpRuntimeOptions, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 
-import type { CliResult, CommandOptions } from "#cli/cli-contract.js";
+import type { CliResult, CommandOptions } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";

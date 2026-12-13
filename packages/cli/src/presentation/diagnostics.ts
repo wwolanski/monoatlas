@@ -1,8 +1,9 @@
 import { diagnosticsSummary, formatDiagnostic } from "@monoatlas/analyzer/core";
 
-import type { CliResult } from "#cli/cli-contract.js";
+import type { CliResult } from "#cli/cli-contract.types.js";
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
-import { type ExecutionRecord, executionOutcomeCounts } from "#cli/presentation/execution.js";
+import { executionOutcomeCounts } from "#cli/presentation/execution.js";
+import type { ExecutionRecord } from "#cli/presentation/execution.types.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
 type Diagnostic = Parameters<typeof formatDiagnostic>[0];

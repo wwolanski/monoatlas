@@ -1,7 +1,7 @@
 import { type FastifyRouteInspection, type FastifyRoutePolicy, type FastifyRouteObservation, inspectFastifyRoutes } from "@monoatlas/analyzer/http";
 import { planRepositoryChange, saveRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
-import type { CliResult, CommandOptions } from "#cli/cli-contract.js";
+import type { CliResult, CommandOptions } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 

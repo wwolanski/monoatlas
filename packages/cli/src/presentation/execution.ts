@@ -1,34 +1,9 @@
 import { clipAnalysisText } from "#cli/presentation/analysis-preview.js";
+import type { ExecutionRecord, Executor, Owner, WorkspaceOwner } from "#cli/presentation/execution.types.js";
 import { isRecord } from "#cli/presentation/json-view.js";
-
-interface WorkspaceOwner {
-  kind: string;
-  workspaceId?: string;
-  applicationId?: string;
-  unitId?: string;
-  technicalId?: string;
-  packageId?: string;
-}
-type Owner = WorkspaceOwner | string | null | undefined;
 interface Workspace {
   nodes?: { id: string; owner?: WorkspaceOwner }[];
   files?: { path: string; workspaceId: string }[];
-}
-interface Executor {
-  provider: string;
-  integration?: string;
-  rule: string;
-  ruleId?: string;
-  project?: string;
-  version?: string;
-}
-export interface ExecutionRecord {
-  owner?: Owner;
-  executor: Executor;
-  ruleId?: string;
-  status: string;
-  scope: { kind?: string; coverage: string; paths?: string[]; projects?: string[]; description?: string };
-  error?: string | { code?: string; message?: string; hint?: string } | null;
 }
 
 function isOwner(value: unknown): value is WorkspaceOwner {

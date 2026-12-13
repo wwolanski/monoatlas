@@ -3,7 +3,8 @@ import path from "node:path";
 import { commandCatalog, commandUsage, presentationOptions } from "#cli/command-catalog.js";
 import { readChangedRepositoryPaths } from "#cli/git-changed-paths.js";
 import { resolveHelpRoute } from "#cli/help-routing.js";
-import { type OutputOptions, type RawOutput, validateOutputOptions } from "#cli/output-options.js";
+import { validateOutputOptions } from "#cli/output-options.js";
+import type { OutputOptions, RawOutput } from "#cli/output-options.types.js";
 
 const ownedFlags = new Set(Object.values(commandCatalog).flatMap(({ options }) => Object.keys(options)));
 const analysisCommands = new Set(["check", "lint", "repo", "typecheck", "dead-code"]);

@@ -1,14 +1,5 @@
 import { commandCatalog } from "#cli/command-catalog.js";
-
-export interface OutputOptions {
-  select?: string;
-  full?: boolean;
-  offset?: number;
-  limit?: number;
-  output?: string;
-}
-
-export type RawOutput = Omit<OutputOptions, "offset" | "limit"> & { offset?: string; limit?: string };
+import type { OutputOptions, RawOutput } from "#cli/output-options.types.js";
 
 function conditionMatches(condition: { flag: string; present: boolean }, forwarded: string[]) {
   const present = forwarded.some((argument) => argument === condition.flag || argument.startsWith(`${condition.flag}=`));

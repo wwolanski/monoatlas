@@ -1,4 +1,5 @@
-import { type CommandOption, commandCatalog, commandNotes, commandUsage, presentationOptions } from "#cli/command-catalog.js";
+import { commandCatalog, commandNotes, commandUsage, presentationOptions } from "#cli/command-catalog.js";
+import type { CommandOption } from "#cli/command-catalog.types.js";
 import { helpGroups, outputTopic, testingTopics } from "#cli/presentation/help-topics.js";
 import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 

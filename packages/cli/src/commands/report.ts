@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { CliResult } from "#cli/cli-contract.js";
+import type { CliResult } from "#cli/cli-contract.types.js";
 
 export function runReportCommand({ root, forwarded, full, write }: { root: string; forwarded: string[]; full?: boolean; write: ((message: string) => void) & { json(value: unknown): void } }): CliResult {
   if (forwarded.length !== 1) throw new Error("Usage: matlas report <file> [--select POINTER] [--offset N] [--limit N]");

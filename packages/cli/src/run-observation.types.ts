@@ -1,4 +1,4 @@
-import type { WorkerSupervisor } from "#cli/run-supervisor.js";
+import type { WorkerSupervisor } from "#cli/run-supervisor.types.js";
 
 import type { RunObserverOptions } from "@monoatlas/analyzer/run-events";
 

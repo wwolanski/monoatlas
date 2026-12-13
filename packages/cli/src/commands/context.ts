@@ -1,7 +1,7 @@
 import { getAgentContext } from "@monoatlas/analyzer";
 
 
-import type { CommandOptions } from "#cli/cli-contract.js";
+import type { CommandOptions } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { isRecord } from "#cli/presentation/json-view.js";
 import type { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";

@@ -1,4 +1,4 @@
-import type { OutputOptions } from "#cli/output-options.js";
+import type { OutputOptions } from "#cli/output-options.types.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";

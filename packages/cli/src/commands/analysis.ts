@@ -5,13 +5,13 @@ import { type AnalysisOptions, analyzeRepository } from "@monoatlas/analyzer";
 import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import type { parseArguments } from "#cli/arguments.js";
-import type { CliOptions, CliResult } from "#cli/cli-contract.js";
+import type { CliOptions, CliResult } from "#cli/cli-contract.types.js";
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
 import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
 import { isExecutionRecord, isWorkspace, outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
 import { isRecord } from "#cli/presentation/json-view.js";
 import { writeJson } from "#cli/presentation/write-json.js";
-import type { RunObservation } from "#cli/run-observation.js";
+import type { RunObservation } from "#cli/run-observation.types.js";
 
 type Parsed = Extract<ReturnType<typeof parseArguments>, { output: object }>;
 type AnalysisInput = Pick<Parsed, "command" | "detailed" | "forwarded" | "scope" | "gitBase" | "execution" | "cacheDirectory"> & {

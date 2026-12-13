@@ -13,7 +13,7 @@ import {
 } from "@monoatlas/analyzer/registry";
 import { loadWorkspaceCustomization } from "@monoatlas/analyzer/workspace";
 
-import type { CommandOptions } from "#cli/cli-contract.js";
+import type { CommandOptions } from "#cli/cli-contract.types.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
 interface CommandResult { ok: boolean; command: string; diagnostics: unknown[]; errors: unknown[]; [key: string]: unknown }

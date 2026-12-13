@@ -1,6 +1,6 @@
 import { parseArguments } from "#cli/arguments.js";
-import type { CliResult } from "#cli/cli-contract.js";
-import type { RunObservation } from "#cli/run-observation.js";
+import type { CliResult } from "#cli/cli-contract.types.js";
+import type { RunObservation } from "#cli/run-observation.types.js";
 import { runParsed } from "#cli/run-parsed.js";
 import { createSupervisor, sendMessage } from "#cli/run-supervisor.js";
 import type { openRunTrace } from "#cli/run-trace.js";

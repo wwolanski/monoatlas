@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { CliOptions, CliResult } from "#cli/cli-contract.js";
-import type { OutputOptions } from "#cli/output-options.js";
+import type { CliOptions, CliResult } from "#cli/cli-contract.types.js";
+import type { OutputOptions } from "#cli/output-options.types.js";
 import { analysisOverview } from "#cli/presentation/diagnostics.js";
 import { discoveryOverview } from "#cli/presentation/discovery-overview.js";
 import { isRecord, jsonView, outputBytes } from "#cli/presentation/json-view.js";

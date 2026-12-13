@@ -5,7 +5,7 @@ import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { recoverRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { isChangePlan } from "#cli/change-plan-input.js";
-import type { CommandOptions } from "#cli/cli-contract.js";
+import type { CommandOptions } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { relativeReportPath } from "#cli/presentation/command-output.js";
 import { isRecord } from "#cli/presentation/json-view.js";

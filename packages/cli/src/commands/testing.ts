@@ -6,7 +6,7 @@ import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { formatDiagnostic } from "@monoatlas/analyzer/core";
 
 
-import type { CliResult } from "#cli/cli-contract.js";
+import type { CliResult } from "#cli/cli-contract.types.js";
 import { commandError } from "#cli/command-error.js";
 import { createTestingExampleConfiguration, testingExamples } from "#cli/commands/testing-examples.js";
 import { displayValue, testingInspectionOverview } from "#cli/presentation/discovery-overview.js";

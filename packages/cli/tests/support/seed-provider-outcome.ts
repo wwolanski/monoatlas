@@ -59,9 +59,9 @@ function isSeedAnalysis(value: unknown): value is SeedAnalysis {
 export function expectSeedProviderOutcome(result: unknown, projection: unknown): asserts result is SeedAnalysis {
   if (!isSeedAnalysis(result)) throw new TypeError("Expected the complete seed analysis report.");
   if (!isProjection(projection)) throw new TypeError("Expected the generated seed projection.");
-  expect(result.ok).toBe(true);
   expect(result.errors).toEqual([]);
   expect(result.unknown).toEqual([]);
+  expect(result.ok).toBe(true);
   const generatedE2e = new Set(projection.filter(({ kind, path }) => kind === "file" && /\.e2e\.test\.[cm]?[jt]sx?$/.test(path)).map(({ path }) => path));
   // Static participant inspection cannot prove the runtime topology of the
   // generated browser harness. Preserve that exact limitation in the receipt.

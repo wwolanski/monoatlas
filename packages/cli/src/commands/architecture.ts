@@ -9,7 +9,7 @@ import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
-import type { CommandOptions } from "#cli/cli-contract.js";
+import type { CommandOptions } from "#cli/cli-contract.types.js";
 import { relativeReportPath } from "#cli/presentation/command-output.js";
 import { isRecord } from "#cli/presentation/json-view.js";
 import { writeJson } from "#cli/presentation/write-json.js";

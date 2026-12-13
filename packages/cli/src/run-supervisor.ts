@@ -1,13 +1,8 @@
+import type { SendMessage, WorkerSupervisor } from "#cli/run-supervisor.types.js";
+
 import type { ChildProcess } from "node:child_process";
 
 const apiVersion = "monoatlas.supervisor/v1";
-
-export interface WorkerSupervisor {
-  register(pid: number): Promise<void>;
-  retire(pid: number): void;
-}
-
-export type SendMessage = (message: object, done: (error: Error | null) => void) => boolean;
 
 export const sendMessage: SendMessage = (message, done) => {
   try {
