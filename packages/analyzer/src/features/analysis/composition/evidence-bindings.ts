@@ -1,8 +1,9 @@
 import { workspaceToolForExecutor } from "#src/features/analysis/application/command-selection.js";
 import { stageExecutorState } from "#src/features/analysis/application/stages.js";
 import type { PlanningInput } from "#src/features/analysis/composition/evidence-bindings.types.js";
-import { executorKey, identity } from "#src/features/analysis/domain/evidence-plan.js";
+import { executorKey } from "#src/features/analysis/domain/evidence-plan.js";
 import type { Binding, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { fingerprintEvidenceTuple } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
 import { executorProducer, inspectedElement, type RuleApplication } from "#src/features/rules/index.js";
 
 function producer(input: PlanningInput, executor: Executor, obligation: Obligation, node: Workspace | undefined,
@@ -69,7 +70,7 @@ export function bindExecutor(input: PlanningInput, application: RuleApplication,
     : !state.enabled ? "TOOL_DISABLED" : available === false ? "UNAVAILABLE_PROVIDER"
     : prerequisiteMissing ? "PREREQUISITE_MISSING" : !job ? "MISSING_PRODUCER" : null);
   const workId = reason ? null : job?.workId ?? null;
-  const bindingId = identity("binding", obligation.obligationId, executor, element ?? null, profile,
+  const bindingId = fingerprintEvidenceTuple("binding", obligation.obligationId, executor, element ?? null, profile,
     supportsOwner, command, eslintArgs, application.parameters, workId);
   return { bindingId, applicationId: application.id, obligationId: obligation.obligationId,
     group, executor, element: element ?? null, profile, supportsOwner, command, flags: [...eslintArgs], selected,

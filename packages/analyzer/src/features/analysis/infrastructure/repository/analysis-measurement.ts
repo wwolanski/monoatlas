@@ -22,6 +22,10 @@ export function measureAnalysisStage<T>(name: string, operation: () => T, stages
   } catch (error) { finish(); throw error; }
 }
 
+export function fingerprintEvidenceTuple(...tuple: unknown[]): string {
+  return createHash("sha256").update(canonicalJson(tuple)).digest("hex");
+}
+
 export function fingerprintAnalysisEvidence(report: Record<string, unknown>): string {
   return createHash("sha256").update(canonicalJson(analysisEvidenceData(report))).digest("hex");
 }

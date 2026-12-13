@@ -2,9 +2,10 @@ import { contains, policyApplications } from "#src/features/analysis/composition
 import { bindExecutor } from "#src/features/analysis/composition/evidence-bindings.js";
 import type { PlanningInput } from "#src/features/analysis/composition/evidence-bindings.types.js";
 import { isTypeLocalitySource } from "#src/features/analysis/composition/workspace-type-locality.js";
-import { executorKey, freezeEvidencePlan, identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
+import { executorKey, freezeEvidencePlan, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
 import type { EvidencePlan, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
+import { fingerprintEvidenceTuple } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
 import { packageBoundaryRuleIds, packageFeatureRulePaths, resolvePackageRoles } from "#src/features/architecture/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { inspectedElement, lintMessageRegistry, type RuleApplication } from "#src/features/rules/index.js";
@@ -101,7 +102,7 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
   for (const [id, paths] of files) {
     const keys = [...new Set(paths)].sort();
     files.set(id, keys);
-    digests.set(keys, identity("subjects", keys));
+    digests.set(keys, fingerprintEvidenceTuple("subjects", keys));
   }
   const overrides = new Map<string, Set<string>>();
   for (const policy of applications) {
@@ -125,8 +126,8 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
       const controls: Obligation["controls"] = override ?
         { ...application.controls, ...override, severity } : application.controls;
       const selector = application.target.selector;
-      const obligationId = identity("obligation", fingerprint, applicationId, workspaceId, kind,
-        selector ?? null, digests.get(keys) ?? identity("subjects", keys));
+      const obligationId = fingerprintEvidenceTuple("obligation", fingerprint, applicationId, workspaceId, kind,
+        selector ?? null, digests.get(keys) ?? fingerprintEvidenceTuple("subjects", keys));
       const selection = !controls.enabled ? "RULE_DISABLED" : application.applicability === "out-of-scope" ? "OUT_OF_SCOPE"
         : workspaceId && !scope.selectedWorkspaceIds.includes(workspaceId) ? "OWNER_OMITTED" : null;
       const obligation = { obligationId, applicationId, ruleId, workspaceId, kind, keys, selector, selection, controls };
