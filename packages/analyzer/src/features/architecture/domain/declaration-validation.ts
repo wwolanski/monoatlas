@@ -1,4 +1,4 @@
-import type { ExplicitArchitectureIssue } from "#src/features/architecture/domain/model.js";
+import type { ExplicitArchitectureIssue } from "#src/features/architecture/domain/model.types.js";
 
 interface DeclarationSchema {
   type?: string | readonly string[];

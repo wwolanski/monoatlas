@@ -2,10 +2,10 @@ import { normalizeApplications, resolveClientApplication } from "#src/features/a
 import { normalizePackageTesting } from "#src/features/architecture/domain/client-testing.js";
 import { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
 import { generatedBrowserPackageContracts, generatedServerPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
-import type { ArchitectureInput, ExplicitArchitecture, ExplicitArchitectureOptions, PackageTestingOptions } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureInput, ExplicitArchitecture, ExplicitArchitectureOptions, PackageTestingOptions } from "#src/features/architecture/domain/model.types.js";
 import catalog from "#src/features/architecture/domain/repository-config-catalog.json" with { type: "json" };
 import { optionalRepositoryToolingFields, repositoryToolingFields } from "#src/features/architecture/domain/repository-model-schema.js";
-import type { RepositoryModelConfig, RepositoryPackage, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryModelConfig, RepositoryPackage, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import serverCatalog from "#src/features/architecture/domain/server-runtime-catalog.json" with { type: "json" };
 
 interface ToolingProposal {
@@ -19,7 +19,6 @@ interface ToolingProposal {
   packagePolicy?: {
     enabled?: boolean;
     defaultLayout?: string;
-    typeLocality?: boolean;
     packages?: Record<string, Partial<Omit<RepositoryPackage["policy"], "layout">> & { layout?: string }>;
   };
   testing?: { packages?: readonly PackageTestingOptions[] | null; roots?: readonly { path: string; ownership: string }[]; client?: object | null;
@@ -79,7 +78,7 @@ export function materializeRepositoryTooling(input: ToolingProposal = {}, { feat
   const packagePolicy: Required<NonNullable<ToolingProposal["packagePolicy"]>> = { ...defaults.packagePolicy, ...input.packagePolicy };
   packagePolicy.packages = Object.fromEntries(Object.entries(packagePolicy.packages).map(([key, entry]) => [key, {
     enabled: true, layout: packagePolicy.defaultLayout, enforcePublicImports: true,
-    typeLocality: packagePolicy.typeLocality, sourceEntrypoints: [], allowedDependencies: null,
+    sourceEntrypoints: [], allowedDependencies: null,
     ...entry, layers: { ...catalog.packageLayers, ...entry.layers },
   }]));
   const testing = { ...defaults.testing, ...input.testing };

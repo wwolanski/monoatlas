@@ -1,4 +1,5 @@
-import { repositoryPath, sourceEntry, type Location, type Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import { repositoryPath, sourceEntry } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import type { Location, Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.types.js";
 
 interface Entry {
   file?: string; host?: string; applicationRoot?: string; applicationEntrypoints?: readonly string[]; artifact?: string;

@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
 import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
-import type { ArchitectureInput, ArchitectureFeatureSelections, ReferenceArchitecturePaths } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureInput, ArchitectureFeatureSelections, ReferenceArchitecturePaths } from "#src/features/architecture/domain/model.types.js";
 import { normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
 import { seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
 import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";

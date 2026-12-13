@@ -1,4 +1,5 @@
-export { type ArchitectureElement, elementSupportsOwner, workspaceProfiles } from "#src/features/architecture/domain/architecture-elements.js";
+export { elementSupportsOwner, workspaceProfiles } from "#src/features/architecture/domain/architecture-elements.js";
+export type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
 export {
   authoredFastifyDeclaration, fastifySeedRoutes, responseContentTypeSchema,
 } from "#src/features/architecture/domain/fastify-config.js";

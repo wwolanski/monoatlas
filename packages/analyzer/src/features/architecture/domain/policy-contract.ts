@@ -1,7 +1,7 @@
 import { evaluateBackendPolicyEffect, getBackendPolicyEffectProjection, isBackendPolicyEffect } from "#src/features/architecture/domain/backend-policy-contract.js";
 import { evaluateCorePolicyEffect, getCorePolicyEffectProjection, hasCorePolicyEvaluator } from "#src/features/architecture/domain/core-boundary-contract.js";
 import { evaluateExplicitPortDependencyEffect, getExplicitPortPolicyProjection, hasExplicitPortPolicyEvaluator } from "#src/features/architecture/domain/explicit-port-contract.js";
-import type { PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, PolicyEffectContext, PolicyEffectProjectionSupport, ResolvedPolicyEffect } from "#src/features/architecture/domain/model.js";
+import type { PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, PolicyEffectContext, PolicyEffectProjectionSupport, ResolvedPolicyEffect } from "#src/features/architecture/domain/model.types.js";
 import { evaluatePortAdapterEffect, getPortAdapterPolicyProjection, hasPortAdapterPolicyEvaluator } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { evaluateStatePolicyEffect, hasStatePolicyEvaluator } from "#src/features/architecture/domain/state-policy-contract.js";
 import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyEffect, isStylePolicyEffectId } from "#src/features/architecture/domain/style-policy-projection.js";

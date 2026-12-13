@@ -146,7 +146,7 @@ function packageWorkspacePatterns(root: string) {
   return patterns;
 }
 
-function workspacePackageDirectories(root: string, patterns: readonly string[], visiblePath: Visibility | undefined) {
+export function workspacePackageDirectories(root: string, patterns: readonly string[], visiblePath: Visibility | undefined): string[] {
   const found = new Set<string>();
   const scopes = new Set<string>();
   for (const pattern of patterns) {
@@ -366,9 +366,9 @@ function sourcePackageDirectory(source: string, packageDirectories: readonly str
   );
 }
 
-export function detectRepositoryLayout(root: string, { paths = {}, managedWorkspaceRoots, visiblePath,
+export function detectRepositoryLayoutWith(useWorkspacePackageDirectories: typeof workspacePackageDirectories, root: string, { paths = {}, managedWorkspaceRoots, visiblePath,
   workspacePatterns = packageWorkspacePatterns(root) }: LayoutOptions = {}): RepositoryLayout {
-  const workspaceDirectories = workspacePackageDirectories(root, workspacePatterns, visiblePath);
+  const workspaceDirectories = useWorkspacePackageDirectories(root, workspacePatterns, visiblePath);
   const source = paths.source ?? detectSourceDirectory(root, workspaceDirectories);
   const frontendRoot = source === "." ? "." : path.posix.dirname(source);
   const features = Object.hasOwn(paths, "features") ? paths.features : firstDirectory(

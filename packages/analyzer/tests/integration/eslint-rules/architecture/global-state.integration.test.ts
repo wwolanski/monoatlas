@@ -19,7 +19,7 @@ import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import * as selectors from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
 import selected from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-selected.js";
-import { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/observation/library-integration-observation.js";
+import { repositoryLibraryIntegrations } from "#src/features/repository/composition/operations/observations.js";
 
 import { eslintPlugin } from "../eslint-compat.js";
 

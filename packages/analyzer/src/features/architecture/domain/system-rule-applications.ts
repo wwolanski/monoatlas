@@ -1,5 +1,6 @@
-import { type ArchitectureElement, elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
-import type { RepositoryModel } from "#src/features/architecture/domain/repository-model.js";
+import { elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
+import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
+import type { RepositoryModel } from "#src/features/architecture/domain/repository-model.types.js";
 
 // A facet gives the evidence its own identity without changing the owner of the subject.
 function requirementsFor(element: ArchitectureElement) {

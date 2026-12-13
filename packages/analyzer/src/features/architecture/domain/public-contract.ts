@@ -8,9 +8,7 @@ import {
 import {
   extensionRelationships as implementExtensionRelationships,
 } from "#src/features/architecture/domain/choice-explanation.js";
-import type {
-  ArchitectureExplanationNode, ArchitectureChoiceRelationship,
-} from "#src/features/architecture/domain/choice-explanation.js";
+import type { ArchitectureExplanationNode, ArchitectureChoiceRelationship } from "#src/features/architecture/domain/choice-explanation.types.js";
 import {
   getChoiceOptionGuide as implementGetChoiceOptionGuide,
 } from "#src/features/architecture/domain/choice-guide.js";
@@ -56,7 +54,7 @@ import type {
   LibraryIntegrationCatalog, ResolvedLibraryIntegration, ArchitectureDecisionRecord,
   ArchitecturePolicyBinding, ArchitectureFlow, ArchitecturePresetRecord, ArchitectureNodeInspection,
   ArchitecturePathResolution, ArchitectureRequirement,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import {
   getNodeInspection as implementGetNodeInspection,
   resolveArchitecturePath as implementResolveArchitecturePath,
@@ -82,6 +80,7 @@ import {
 import {
   getDeclaredPortAdapterRelations as implementGetDeclaredPortAdapterRelations,
 } from "#src/features/architecture/domain/port-adapter-relations.js";
+import type { AddPackageChangeRequest, SystemSeedOptions } from "#src/features/architecture/domain/public-contract.types.js";
 import {
   createReferenceArchitecture as implementCreateReferenceArchitecture,
   normalizeArchitecture as implementNormalizeArchitecture,
@@ -97,10 +96,7 @@ import {
   repositoryModelConfigSchema as implementRepositoryModelConfigSchema,
   architectureConfigSchemas as implementArchitectureConfigSchemas,
 } from "#src/features/architecture/domain/repository-model-schema.js";
-import type {
-  FastifyRuntimeOptions, ServerArchitectureConfig, RepositoryPackage, PackageContract,
-  PackageCapability,
-} from "#src/features/architecture/domain/repository-model.js";
+import type { ServerArchitectureConfig, RepositoryPackage, PackageContract, PackageCapability } from "#src/features/architecture/domain/repository-model.types.js";
 import {
   getRoleGuide as implementGetRoleGuide,
 } from "#src/features/architecture/domain/role-guide.js";
@@ -121,41 +117,10 @@ import {
 import {
   createSystemSeedDesign as implementCreateSystemSeedDesign,
 } from "#src/features/architecture/domain/system-seed.js";
-import type {
-  SystemSeedDesign,
-} from "#src/features/architecture/domain/system-seed.js";
+import type { SystemSeedDesign } from "#src/features/architecture/domain/system-seed.types.js";
 import {
   validateArchitectureCatalog as implementValidateArchitectureCatalog,
 } from "#src/features/architecture/domain/validate-catalog.js";
-
-export interface SystemSeedOptions {
-  readonly modules?: Readonly<Record<string, SystemSeedModule>>;
-  readonly applications?: {
-    readonly api?: { readonly architecture?: { readonly fastify?: { readonly options?: FastifyRuntimeOptions };
-      readonly logging?: { readonly requests: boolean; readonly redact: readonly string[] } } };
-    readonly client?: { readonly transport?: { readonly api?: string; readonly mode?: "proxy" | "cors" } };
-  };
-  readonly exposeHeadRoutes?: boolean;
-}
-
-export type SystemSeedModule = ServerArchitectureConfig["modules"][string];
-
-export type SystemSeedModules = Readonly<Record<string, SystemSeedModule> & {
-  readonly notes: SystemSeedModule & { readonly storage: "memory" | "postgres" };
-}>;
-
-export interface AddPackageChangeRequest {
-  readonly kind: "add-package";
-  readonly policy?: Partial<RepositoryPackage["policy"]>;
-  readonly packageId: string;
-  readonly workspaceId: string;
-  readonly name: string;
-  readonly root: string;
-  readonly blueprint: PackageContract["kind"];
-  readonly distribution: "source" | "publishable";
-  readonly examples: boolean;
-  readonly consumers: readonly string[];
-}
 
 export const getChoiceOptionGuide: (id: string, value: string) => string | undefined = implementGetChoiceOptionGuide;
 

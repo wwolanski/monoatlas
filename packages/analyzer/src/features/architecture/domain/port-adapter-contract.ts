@@ -1,6 +1,6 @@
 import type {
   PolicyEffectEvaluation, PolicyEffectInstance, PolicyEffectProjectionSupport, PolicyModelBoundary, ResolvedPolicyEffect,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 
 type PortAdapterEffect = Pick<PolicyEffectInstance | ResolvedPolicyEffect, "definitionId" | "owner" | "applicability">;
 type PolicyBoundary = Pick<PolicyModelBoundary, "path" | "owner" | "role"> & Partial<Pick<PolicyModelBoundary, "nodeId" | "kind" | "module" | "provenance">> & { responsibility?: string };

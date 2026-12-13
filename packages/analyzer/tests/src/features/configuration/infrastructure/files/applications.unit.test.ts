@@ -5,10 +5,12 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { validateRepositoryLayout } from "#src/features/configuration/infrastructure/files/validate-layout.js";
+import { validateRepositoryLayout } from "#src/features/configuration/composition/operations/node.js";
 import { createConfig } from "#tests/support/create-config.js";
-import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
-  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import {
+  applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
+  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig
+} from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { repositoryModelConfig } from "../../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";

@@ -1,12 +1,12 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { collectPortableDependencies } from "#src/features/architecture/domain/library-integrations.js";
-import type { ArchitectureContentKind } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureContentKind } from "#src/features/architecture/domain/model.types.js";
 import { layerPathForValidation, packageFeatureEntries, packageFeatureIssue, packageFeaturePolicy, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
 import { portableArchitectureIssue, portableScopes } from "#src/features/architecture/domain/portable-architecture.js";
 import repositoryCatalog from "#src/features/architecture/domain/repository-config-catalog.json" with { type: "json" };
 import { packageEntrySchema } from "#src/features/architecture/domain/repository-config-schema.js";
-import type { PackageCapability, PackageContract, RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { PackageCapability, PackageContract, RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
 
 type Blueprint = PackageContract["kind"];
@@ -238,7 +238,7 @@ function blueprintPolicy(input: Partial<Policy> = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Package policy must be an object.");
   const policy: Policy = {
     enabled: true, sourceLint: input.enabled ?? true, layout: "flat", layers: packageLayerDefaults(Boolean(input.features)),
-    sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, enforcePublicImports: true, typeLocality: false,
+    sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, enforcePublicImports: true,
     portsAndAdapters: false, portsAndAdaptersLayout: null, ...input,
   };
   const [issue] = validateDeclarations(packageEntrySchema, policy, "policy");

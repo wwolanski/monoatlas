@@ -3,23 +3,11 @@ import {
   validateRepositoryModelConfig,
 } from "#src/features/architecture/index.js";
 import type {
-  AuthoredRepositoryConfig, RepositoryModel, RepositoryModelConfig, RepositoryModelIssue,
+  AuthoredRepositoryConfig, RepositoryModelConfig, RepositoryModelIssue
 } from "#src/features/architecture/index.js";
 import { ConfigurationContractError } from "#src/features/configuration/domain/explicit-config.js";
-
-
-type ValidatedTooling = RepositoryModelConfig["tooling"] & {
-  readonly rules: Readonly<Record<string, unknown>>;
-  readonly tools: { readonly output: { readonly format: string } };
-};
+import type { ResolvedRepositoryConfig, ValidatedTooling } from "#src/features/configuration/domain/resolve-config.types.js";
 type ValidatedInput = (AuthoredRepositoryConfig | RepositoryModelConfig) & { readonly tooling: ValidatedTooling };
-
-export type ResolvedRepositoryConfig = RepositoryModelConfig & {
-  readonly tooling: ValidatedTooling;
-  root: string;
-  model: RepositoryModel;
-  readonly ownerConfigurationVersion?: number;
-};
 
 function validateInput(input: unknown): asserts input is ValidatedInput {
   const issues = validateRepositoryModelConfig(input);

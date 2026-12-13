@@ -3,7 +3,7 @@ import { importBoundaryPolicyCatalog, matchesImportPolicySource } from "#src/fea
 import type {
   ArchitectureImportContext, ArchitectureImportExplicitPortPolicy, ArchitectureImportPortAdapterPolicy,
   ArchitectureImportModel, ArchitectureReferenceNode, ImportBoundaryPolicy, ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { hasPortAdapterPolicyEvaluator } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { classifyUiModelFile } from "#src/features/architecture/domain/ui-model-contract.js";

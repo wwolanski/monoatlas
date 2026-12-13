@@ -2,7 +2,7 @@ import { isArray } from "#src/features/architecture/domain/array-validation.js";
 import type {
   ArchitectureDecisionCatalog, ArchitectureModuleRecord, PolicyEffectDefinition, PolicyEffectInstance,
   PolicyEffectMetadata, ReferenceArchitecture, RuleArchitectureMetadata,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { policyEffectInstanceId, validatePolicyEffectInstances } from "#src/features/architecture/domain/policy-effect-definitions.js";
 
 function decisionMetadata(catalog: ArchitectureDecisionCatalog, id: string) {

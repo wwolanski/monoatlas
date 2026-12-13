@@ -299,7 +299,6 @@ function createAuthoredPackageConfig() {
       sourceEntrypoints: [],
       allowedDependencies: null,
       enforcePublicImports: true,
-      typeLocality: true,
     },
   };
   config.tooling.rules["BOUNDARY-017"] = {

@@ -1,6 +1,6 @@
 import { packageFeaturePolicy } from "#src/features/architecture/domain/package-layers.js";
 import { packagePortReference, packagePortReferences, packagePortSources } from "#src/features/architecture/domain/package-ports.js";
-import type { PackageArchitectureOptions, RepositoryLocation, RepositoryModel, RepositoryRuleApplication } from "#src/features/architecture/domain/repository-model.js";
+import type { PackageArchitectureOptions, RepositoryLocation, RepositoryModel, RepositoryRuleApplication } from "#src/features/architecture/domain/repository-model.types.js";
 import { composeRuleApplications, lintMessageRegistry } from "#src/features/rules/index.js";
 
 type Package = RepositoryModel["packages"][number];

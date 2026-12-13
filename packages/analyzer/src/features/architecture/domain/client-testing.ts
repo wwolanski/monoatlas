@@ -1,7 +1,7 @@
 import catalog from "#src/features/architecture/domain/client-testing-catalog.json" with { type: "json" };
 import type {
   ClientTestingOptions, ClientTestingPlan, PackageTestingOptions, ReferenceArchitecturePaths,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 
 export const clientTestingCatalog = catalog;
 

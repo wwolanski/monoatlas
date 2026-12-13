@@ -1,4 +1,5 @@
-import { repositoryPath, sourceFile, type Location, type Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import { repositoryPath, sourceFile } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import type { Location, Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.types.js";
 
 type Resource = { methods: readonly string[] } & (
   | { type: string; file: string } | { module: string; resource: string }

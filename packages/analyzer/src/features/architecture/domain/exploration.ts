@@ -2,27 +2,11 @@ import { isArchitectureDecisionVisible } from "#src/features/architecture/domain
 import { getChoiceGuide, getChoiceOptionGuide } from "#src/features/architecture/domain/choice-guide.js";
 import { reconcileArchitectureDecision } from "#src/features/architecture/domain/decision-preview.js";
 import { architectureDecisionCatalog as catalog, setArchitectureExtension } from "#src/features/architecture/domain/decisions.js";
-import type { ArchitectureInput, DecisionReferenceArchitecture, ArchitectureReferenceNode } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureExploration, ExplorationRequest } from "#src/features/architecture/domain/exploration.types.js";
+import type { ArchitectureInput } from "#src/features/architecture/domain/model.types.js";
 import { getNodeInspection } from "#src/features/architecture/domain/node-inspection.js";
 import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
 import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";
-
-export interface ArchitectureExploration {
-  readonly featureName: string;
-  readonly architecture: ArchitectureInput;
-  readonly reference: DecisionReferenceArchitecture;
-  readonly controls: readonly {
-    id: string; scope: string; label: string; description: string; enabled: boolean; requires: readonly string[];
-  }[];
-  readonly choices: readonly {
-    id: string; scope: string; label: string; description: string; group: string; value: string; current: string; requires: readonly string[];
-    options: readonly { value: string; label: string; description: string; requirements: readonly string[]; dependents: readonly string[] }[];
-  }[];
-  readonly locations: readonly {
-    node: ArchitectureReferenceNode; decisions: readonly string[]; reviews: readonly { id: string; label: string; description: string }[];
-  }[];
-}
-export type ExplorationRequest = { kind: "extension"; id: string; value: boolean } | { kind: "decision"; id: string; value: string };
 
 /** A sandbox is one feature and its repository defaults, never an authored multi-owner configuration. */
 export function exploreArchitecture(

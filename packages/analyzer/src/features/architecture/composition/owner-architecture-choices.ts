@@ -1,10 +1,11 @@
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { getHttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.js";
-import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.js";
-import { authoredConfigurationPath, authoredHttpArchitecture, hasAuthoredArchitecture,
-  packageDecisionKeys, packageExtensionKeys, serverExtensionKeys } from "#src/features/architecture/domain/owner-architecture-config.js";
-import type { FastifyRuntimeOptions, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection,
-  OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, RepositoryModel, RepositoryOwner, ResolvedRepositoryApplication, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.types.js";
+import {
+  authoredConfigurationPath, authoredHttpArchitecture, hasAuthoredArchitecture,
+  packageDecisionKeys, packageExtensionKeys, serverExtensionKeys
+} from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { FastifyRuntimeOptions, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, RepositoryModel, RepositoryOwner, ResolvedRepositoryApplication, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 
 type ChoiceInput = Pick<OwnerArchitectureChoice, "kind" | "id" | "value" | "owner" | "enabled"> & {
   keys: readonly string[];
@@ -126,8 +127,8 @@ function packageChoices(pkg: RepositoryModel["packages"][number], authored: bool
     addChoice(choices, { kind: "decision", id, value, owner, keys: [...base, "policy", legacyId], authored, sourceConfig,
       declared: Object.hasOwn(pkg.policy, legacyId) });
   }
-  for (const [id, field] of [["facade", "facade"], ["public-products", "publicProducts"], ["portable", "portable"]] as const) {
-    if (pkg.policy[field] != null) addChoice(choices, { kind: "decision", id, value: pkg.policy[field],
+  for (const field of ["facade", "portable"] as const) {
+    if (pkg.policy[field] != null) addChoice(choices, { kind: "decision", id: field, value: pkg.policy[field],
       owner, keys: [...base, "policy", field], authored, sourceConfig });
   }
   for (const [feature, item] of Object.entries(pkg.policy.features ?? {})) {

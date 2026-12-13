@@ -19,7 +19,8 @@ import {
   ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE,
 } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { coreBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-boundaries.js";
-import { packageRoleContext, packageRoleContexts } from "#src/features/repository/infrastructure/observation/package-context.js";
+import { packageRoleContext } from "#src/features/repository/composition/operations/observations.js";
+import { packageRoleContexts } from "#src/features/repository/infrastructure/observation/package-context.js";
 
 import { eslintPlugin } from "../eslint-compat.js";
 

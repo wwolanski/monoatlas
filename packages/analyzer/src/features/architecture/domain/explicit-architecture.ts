@@ -1,6 +1,6 @@
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import { resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
-import type { ArchitectureInput, ExplicitArchitecture, ExplicitArchitectureOptions, ArchitecturePresetSelection } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureInput, ExplicitArchitecture, ExplicitArchitectureOptions, ArchitecturePresetSelection } from "#src/features/architecture/domain/model.types.js";
 import { normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
 
 const layerIds = ["domain", "application", "infrastructure", "ui", "composition"] as const;

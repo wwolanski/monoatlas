@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { validateRepositoryLayout } from "#src/features/configuration/infrastructure/files/validate-layout.js";
+import { validateRepositoryLayout } from "#src/features/configuration/composition/operations/node.js";
 import { validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@monoatlas/analyzer/config";

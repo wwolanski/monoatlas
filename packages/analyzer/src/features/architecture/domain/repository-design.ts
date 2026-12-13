@@ -1,6 +1,6 @@
 import { authorRepositoryConfiguration, hasAuthoredArchitecture, projectRepositoryArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import type { RepositoryDesign, RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
 import { readRepositoryConfiguration, RepositoryModelError } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryDesign, RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
 
 /** Authored design of repository ownership, distinct from a runnable seed design. */

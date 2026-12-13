@@ -3,7 +3,7 @@ import { assertFeatureName } from "#src/features/architecture/domain/feature-nam
 import type {
   ArchitectureFeatureSelections, ArchitectureLayerPaths, ArchitectureRecordScope, ArchitectureScope,
   ArchitectureSelections, NormalizedArchitecture, ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { normalizeArchitecturePresets, resolveArchitecturePresets } from "#src/features/architecture/domain/presets.js";
 import { extensionRequirements, validateArchitectureCatalog } from "#src/features/architecture/domain/validate-catalog.js";
 

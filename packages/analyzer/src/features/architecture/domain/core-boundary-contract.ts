@@ -1,7 +1,7 @@
 import integrationCatalog from "#src/features/architecture/domain/library-integration-catalog.json" with { type: "json" };
 import type {
   PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, PolicyEffectProjectionSupport,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 
 interface CoreTarget {
   boundaryNodeIds?: string[];

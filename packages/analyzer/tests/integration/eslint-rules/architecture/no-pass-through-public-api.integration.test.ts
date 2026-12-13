@@ -14,7 +14,7 @@ import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
 import rule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 import { eslintRule, eslintPlugin } from "../eslint-compat.js";

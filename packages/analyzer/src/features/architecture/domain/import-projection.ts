@@ -4,7 +4,7 @@ import { createImportBoundaryEvaluator } from "#src/features/architecture/domain
 import type {
   ArchitectureImportContext, ArchitectureImportExplicitPortPolicy, ArchitectureImportPortAdapterPolicy,
   ArchitectureImportTarget, ArchitectureImportModel, ArchitectureImportProjection,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import {
   directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
 } from "#src/features/architecture/domain/port-adapter-contract.js";

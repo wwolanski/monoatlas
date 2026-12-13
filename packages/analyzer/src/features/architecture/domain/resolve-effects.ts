@@ -2,7 +2,7 @@ import { architectureDecisionCatalog as catalog } from "#src/features/architectu
 import type {
   ArchitectureDecisionOption, ArchitectureFlowDefinition, ArchitectureOrigin, DecisionArchitectureReferenceNode,
   ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";
 
 type EffectNode = DecisionArchitectureReferenceNode & { policyIds: string[] };

@@ -7,7 +7,7 @@ import {
   packageSharedRuleIds,
   packageSharedRules,
 } from "#src/features/architecture/domain/package-shared-boundaries.js";
-import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 const policy = {
   enabled: true,
@@ -22,7 +22,6 @@ const policy = {
   sourceEntrypoints: ["src/index.ts"],
   allowedDependencies: null,
   enforcePublicImports: true,
-  typeLocality: false,
   features: { sales: { portsAndAdapters: false, portsAndAdaptersLayout: null } },
   sharedLayers: {
     shared: "src/shared",

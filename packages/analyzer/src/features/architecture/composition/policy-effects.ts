@@ -1,7 +1,9 @@
 import { getHttpRuntimeRuleOption, validateHttpRuntimeOptionRegistry } from "#src/features/architecture/composition/http-runtime-options.js";
 import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
-import type { ArchitectureDecisionCatalog, ArchitecturePolicyModel, ArchitectureReferenceNode,
-  DecisionReferenceArchitecture, PolicyEffectCatalog, PolicyEffectMetadata, PolicyEffectDefinition, RuleArchitectureMetadata } from "#src/features/architecture/domain/model.js";
+import type {
+  ArchitectureDecisionCatalog, ArchitecturePolicyModel, ArchitectureReferenceNode,
+  DecisionReferenceArchitecture, PolicyEffectCatalog, PolicyEffectMetadata, PolicyEffectDefinition, RuleArchitectureMetadata
+} from "#src/features/architecture/domain/model.types.js";
 import { getPolicyEffectProjection } from "#src/features/architecture/domain/policy-contract.js";
 import { validatePolicyEffectDefinitions } from "#src/features/architecture/domain/policy-effect-definitions.js";
 import { describePolicyEffect, resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";

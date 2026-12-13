@@ -1,5 +1,5 @@
 import { elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
-import type { RepositoryModelConfig, RepositoryModelIssue, RepositorySystemConfig, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryModelConfig, RepositoryModelIssue, RepositorySystemConfig, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 
 const issueRecord = (field: string, code: string, message: string, relatedFields: string[] = []) => ({ field, code, message, relatedFields,
   hint: "Keep system declarations explicit and correct references at their declared owner." });

@@ -1,6 +1,7 @@
-import { exportOrigins, forwardedBindings, infrastructureExposure, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
+import { exportOrigins, forwardedBindings, infrastructureExposure } from "#src/features/architecture/domain/export-origin.js";
+import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
 import { matchPackageLayer, packageFeatureEntries, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
-import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 interface PackageNode {
   root: string;
@@ -45,11 +46,10 @@ export function evaluatePackagePrivacy(node: PackageNode, edges: readonly Export
   const root = packageFeatureRoot(policy.layers);
   const feature = (file: string) => root && relative(file).startsWith(root + "/")
     ? relative(file).slice(root.length + 1).split("/", 1)[0] : null;
-  const privateSource = (file: string, name: string) => {
+  const privateSource = (file: string) => {
     if (node.root !== "." && !file.startsWith(node.root + "/")) return false;
     const path = relative(file);
-    if (matchPackageLayer(Object.entries(policy.layers), path)?.role !== "infrastructure") return false;
-    return !(policy.publicProducts ?? []).some(item => item.path === path && item.symbol === name);
+    return matchPackageLayer(Object.entries(policy.layers), path)?.role === "infrastructure";
   };
   const origins = exportOrigins(edges);
   const findings = new Map<string, Finding>();
@@ -68,7 +68,7 @@ export function evaluatePackagePrivacy(node: PackageNode, edges: readonly Export
     if (active.includes("API-001") && entries.has(path)) {
       for (const binding of bindings) {
         const sources = origins(edge, binding.imported, reason => uncertain({ path, host, rule: "API-001", reason }));
-        for (const source of sources) if (privateSource(source.path, source.symbol)) {
+        for (const source of sources) if (privateSource(source.path)) {
           add("API-001", infrastructureExposure(path, binding.exported, source.path), binding);
         }
       }
@@ -79,7 +79,7 @@ export function evaluatePackagePrivacy(node: PackageNode, edges: readonly Export
       const sources = origins(edge, name, reason => uncertain({ path, host, rule: "BOUNDARY-008", reason }));
       for (const source of sources) {
         const owner = feature(source.path);
-        if (owner && owner !== importer && privateSource(source.path, source.symbol)) {
+        if (owner && owner !== importer && privateSource(source.path)) {
           add("BOUNDARY-008", `"${path}" depends on "${source.symbol}" from the private infrastructure of "${owner}" in "${source.path}".`);
         }
       }

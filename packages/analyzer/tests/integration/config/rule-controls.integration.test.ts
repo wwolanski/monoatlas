@@ -194,7 +194,7 @@ describe("MonoAtlas rule controls", () => {
       config.workspaces.alpha = { root: "modules/alpha", manifest: "modules/alpha/package.json" };
       config.packages.alpha = { workspaceId: "alpha", name: "@fixture/alpha", capabilities: ["node"], policy: {
         enabled: true, layout: "layered", layers: structuredClone((repositoryConfigurationCatalog.packageLayers as Record<"domain" | "application" | "infrastructure" | "composition" | "ui", string>)),
-        sourceEntrypoints: [], allowedDependencies: null, enforcePublicImports: true, typeLocality: false,
+        sourceEntrypoints: [], allowedDependencies: null, enforcePublicImports: true,
       } };
       const file = path.join(root, "modules/alpha/src/unsafe.ts");
       fs.mkdirSync(path.dirname(file), { recursive: true });

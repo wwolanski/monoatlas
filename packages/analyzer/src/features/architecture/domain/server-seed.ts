@@ -1,10 +1,11 @@
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
 import { getDisabledHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-import type { AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { portableArchitectureIssue, type PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
-import type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import { portableArchitectureIssue } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.types.js";
+import type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { createServerArchitecture, validateServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
 

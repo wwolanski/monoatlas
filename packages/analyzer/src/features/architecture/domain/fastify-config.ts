@@ -1,6 +1,6 @@
 import { httpRuntimeOptionsSchema, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-import type { FastifyArchitectureConfig, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
-import type { RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.js";
+import type { FastifyArchitectureConfig, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
+import type { RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.types.js";
 
 interface JsonSchema {
   properties?: Record<string, object>;

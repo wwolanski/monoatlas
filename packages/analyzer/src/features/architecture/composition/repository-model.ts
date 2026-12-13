@@ -1,4 +1,4 @@
-import type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/composition/inspection-public-contract.js";
+import type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/composition/inspection-public-contract.types.js";
 import { projectHttpRuntimeOptionValues, projectHttpRuntimeOptionsDefinition, projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
 import { packagePortApplications, packagePortOptions } from "#src/features/architecture/composition/package-port-applications.js";
 import { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
@@ -8,7 +8,7 @@ import { getArchitectureOptions } from "#src/features/architecture/domain/decisi
 import { featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
 import { httpRuntimeOptionRuleIds, previewHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 import { importRuleScopesForPath } from "#src/features/architecture/domain/import-model.js";
-import type { ArchitectureNodeInspection, ArchitectureInput, ArchitecturePolicyModel, ControlCoverage, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureNodeInspection, ArchitectureInput, ArchitecturePolicyModel, ControlCoverage, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
 import { resolveArchitecturePath, getNodeInspection } from "#src/features/architecture/domain/node-inspection.js";
 import { operationSource, operationTargets } from "#src/features/architecture/domain/operation-contracts/applications.js";
 import { authoredConfigurationPath, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
@@ -23,9 +23,8 @@ import { getArchitecturePolicyInspection } from "#src/features/architecture/doma
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
 import { getPortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.js";
 import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
-import type { OwnerHttpRuntimeOptionId, ServerArchitectureOptions, OwnerArchitectureChoiceProjection, RepositoryModel, RepositoryModelConfig, RepositoryModelInspection,
-  RepositoryOwner, RepositoryScope, RepositoryModelReference, RepositoryRuleApplication, ResolvedRepositoryApplication, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
 import { readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { OwnerHttpRuntimeOptionId, ServerArchitectureOptions, OwnerArchitectureChoiceProjection, RepositoryModel, RepositoryModelConfig, RepositoryModelInspection, RepositoryOwner, RepositoryScope, RepositoryModelReference, RepositoryRuleApplication, ResolvedRepositoryApplication, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { resolveServerLocation, serverGuideRole } from "#src/features/architecture/domain/server-architecture.js";
 import { serverRuleApplications } from "#src/features/architecture/domain/server-boundary-contract.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";

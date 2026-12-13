@@ -1,4 +1,4 @@
-import type { ReferenceArchitecture } from "#src/features/architecture/domain/model.js";
+import type { ReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
 
 type ExampleNode = ReferenceArchitecture["nodes"][number];
 interface QueryPaths {

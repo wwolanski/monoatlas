@@ -1,6 +1,6 @@
 import { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
-import type { PortAdapterGraph, PortAdapterRelation, ReferenceArchitecture, SeedSelection } from "#src/features/architecture/domain/model.js";
-import type { PackagePortReference } from "#src/features/architecture/domain/package-ports.js";
+import type { PortAdapterGraph, PortAdapterRelation, ReferenceArchitecture, SeedSelection } from "#src/features/architecture/domain/model.types.js";
+import type { PackagePortReference } from "#src/features/architecture/domain/package-ports.types.js";
 import { resolveQueryExamplePaths } from "#src/features/architecture/domain/query-example.js";
 import { getSeedExampleAvailability } from "#src/features/architecture/domain/seed-selection.js";
 

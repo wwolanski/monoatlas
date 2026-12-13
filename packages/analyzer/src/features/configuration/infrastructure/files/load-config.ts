@@ -1,10 +1,14 @@
 import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
-import { resolveRepositoryConfig, type ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.types.js";
 import { hasOpenApiProjection, loadConfigurationFiles, stripOpenApiProjection } from "#src/features/configuration/infrastructure/files/configuration-files.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 
 /** Read the configured contract without interpreting an unsupported architecture. */
-function readConfiguration(cwd: string) {
+export function readConfiguration(cwd: string): {
+  files: ReturnType<typeof loadConfigurationFiles>["files"];
+  state: { directory: string; parsed: unknown; authored?: unknown };
+} {
   const directory = resolveRepositoryRoot(cwd);
   const { files, parsed, authored: canonicalAuthored } = loadConfigurationFiles(directory);
   const projected = hasOpenApiProjection(parsed);
@@ -12,12 +16,12 @@ function readConfiguration(cwd: string) {
     : projected ? { authored: stripOpenApiProjection(parsed) } : {}) } };
 }
 
-export function readRepositoryConfig(cwd = process.cwd()): { directory: string; parsed: unknown; authored?: unknown } {
-  return readConfiguration(cwd).state;
+export function readRepositoryConfigWith(useReadConfiguration: typeof readConfiguration, cwd = process.cwd()): { directory: string; parsed: unknown; authored?: unknown } {
+  return useReadConfiguration(cwd).state;
 }
 
-export function loadConfig(cwd = process.cwd()): ResolvedRepositoryConfig {
-  const { files, state: { directory, parsed, authored } } = readConfiguration(cwd);
+export function loadConfigWith(useReadConfiguration: typeof readConfiguration, cwd = process.cwd()): ResolvedRepositoryConfig {
+  const { files, state: { directory, parsed, authored } } = useReadConfiguration(cwd);
   const config = resolveRepositoryConfig(parsed, directory, {
     ownerConfigurationVersion: hasAuthoredArchitecture(authored) ? authored.architectureVersion : undefined,
   });

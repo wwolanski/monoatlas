@@ -113,6 +113,21 @@ describe("explicit repository ownership model", () => {
     expect(createRepositoryDesign(config)).toMatchObject({ apiVersion: "monoatlas.repository-design/v2", config: authored });
   });
 
+  it.each([2, 3])("discards retired package overrides when reading authored v%i", (version) => {
+    const current = authorSource(repositoryModelConfig());
+    const legacy = { ...structuredClone(current), architectureVersion: version };
+    const owner = legacy.packages.domain.architecture;
+    Object.assign(owner.extensions, { "type-locality": false });
+    Object.assign(owner.decisions, { "public-products": [{ path: "src/infra/adapter.ts", symbol: "adapter" }] });
+    const parsed = readSource(legacy);
+    expect(parsed.packages.domain.policy).not.toHaveProperty("typeLocality");
+    expect(parsed.packages.domain.policy).not.toHaveProperty("publicProducts");
+    expect(parsed.tooling.typeLocality).toEqual(current.tooling.typeLocality);
+    expect(authorSource(parsed)).toEqual(current);
+    expect(migrateAuthoredRepositoryConfiguration(legacy)).toEqual(current);
+    expect(owner.extensions).toHaveProperty("type-locality", false);
+  });
+
   it("migrates authored v2 declarations to complete v3 choices without enabling lint on disabled packages", () => {
     const config = repositoryModelConfig();
     config.packages.domain.policy.enabled = false;
@@ -121,7 +136,7 @@ describe("explicit repository ownership model", () => {
     const packageArchitecture = legacy.packages.domain.architecture;
     Reflect.deleteProperty(packageArchitecture.extensions, "source-lint");
     Reflect.deleteProperty(packageArchitecture.decisions, "facade");
-    Reflect.deleteProperty(packageArchitecture.decisions, "public-products");
+    Object.assign(packageArchitecture.extensions, { "type-locality": false });
     Reflect.deleteProperty(packageArchitecture.decisions, "portable");
     for (const application of Object.values(legacy.applications)) {
       if (!("modules" in application.architecture)) continue;
@@ -133,7 +148,7 @@ describe("explicit repository ownership model", () => {
     const migrated = migrateAuthoredRepositoryConfiguration(legacy);
     expect(migrated.architectureVersion).toBe(3);
     expect(migrated.packages.domain.architecture.extensions["source-lint"]).toBe(false);
-    expect(migrated.packages.domain.architecture.decisions).toMatchObject({ facade: null, "public-products": null, portable: null });
+    expect(migrated.packages.domain.architecture.decisions).toMatchObject({ facade: null, portable: null });
     expect(migrated.packages.domain.architecture.decisions).not.toHaveProperty("shared-layers");
     expect(readSource(legacy)).toMatchObject({ packages: { domain: { policy: { enabled: false, sourceLint: false } } } });
 
@@ -141,7 +156,6 @@ describe("explicit repository ownership model", () => {
     const enabledV2 = { ...structuredClone(enabledLegacy), architectureVersion: 2 };
     Reflect.deleteProperty(enabledV2.packages.domain.architecture.extensions, "source-lint");
     Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "facade");
-    Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "public-products");
     Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "portable");
     const enabledMigration = migrateAuthoredRepositoryConfiguration(enabledV2);
     expect(enabledMigration.packages.domain.architecture.extensions["source-lint"]).toBe(true);

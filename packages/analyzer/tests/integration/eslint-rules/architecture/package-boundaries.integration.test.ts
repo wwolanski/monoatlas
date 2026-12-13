@@ -24,9 +24,9 @@ import {
   noPrivatePackageImports,
   packageLayerBoundaryRules,
 } from "#src/features/analysis/infrastructure/eslint/rules/architecture/package-boundaries.js";
-import { resolveEslintModule } from "#src/features/repository/infrastructure/observation/eslint-module-resolver.js";
-import { packageForFile, packageForSpecifier } from "#src/features/repository/infrastructure/observation/package-context.js";
-import { scanPackageInventory } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import { packageForFile, packageForSpecifier } from "#src/features/repository/composition/operations/observations.js";
+import { scanPackageInventory } from "#src/features/repository/composition/operations/observations.js";
+import { resolveEslintModule } from "#src/features/repository/composition/operations/typescript.js";
 import { moduleRootForPublicApi } from "#src/features/repository/typescript.js";
 
 import { eslintRule } from "../eslint-compat.js";
@@ -321,7 +321,7 @@ tester.run("BOUNDARY-002 package-layer-boundary", eslintRule(packageLayerBoundar
 
 const featurePolicy = {
   enabled: true, layout: "feature-layered" as const, enforcePublicImports: true,
-  allowedDependencies: null, typeLocality: false, sourceEntrypoints: ["src/index.ts"],
+  allowedDependencies: null, sourceEntrypoints: ["src/index.ts"],
   layers: {
     domain: "src/units/{feature}/domain", application: "src/units/{feature}/use",
     infrastructure: "src/units/{feature}/infra", ui: "src/units/{feature}/ui", composition: "src/units/{feature}/wire",

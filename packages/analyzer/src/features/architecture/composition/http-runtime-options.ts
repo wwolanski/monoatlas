@@ -1,7 +1,7 @@
 import { projectHttpRuntimeOptionsDefinition } from "#src/features/architecture/composition/owner-architecture-choices.js";
 import { fastifyRuleApplications } from "#src/features/architecture/domain/fastify-contract.js";
 import { getDisabledHttpRuntimeOptions, getHttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.js";
-import type { RuleArchitectureMetadata } from "#src/features/architecture/domain/model.js";
+import type { RuleArchitectureMetadata } from "#src/features/architecture/domain/model.types.js";
 import { assertRuleContext, type lintMessageRegistry } from "#src/features/rules/index.js";
 
 const { options } = getHttpRuntimeOptionsDefinition();

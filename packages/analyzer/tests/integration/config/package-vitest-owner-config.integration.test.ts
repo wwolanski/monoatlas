@@ -42,7 +42,6 @@ function packageTestingFixture() {
         sourceEntrypoints: [],
         allowedDependencies: null,
         enforcePublicImports: true,
-        typeLocality: true,
       },
     };
   }

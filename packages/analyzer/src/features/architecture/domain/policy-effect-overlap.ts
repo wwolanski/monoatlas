@@ -1,5 +1,5 @@
 import { isArray } from "#src/features/architecture/domain/array-validation.js";
-import type { PolicyEffectPermission } from "#src/features/architecture/domain/model.js";
+import type { PolicyEffectPermission } from "#src/features/architecture/domain/model.types.js";
 const PERMISSIONS = ["allowed", "forbidden", "conditional", "mixed", "out-of-scope", "unknown", "unsupported"];
 
 /**

@@ -1,7 +1,7 @@
 import { architectureDecisionCatalog as catalog } from "#src/features/architecture/domain/decisions.js";
-import type { PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, ArchitectureDecisionCatalog } from "#src/features/architecture/domain/model.js";
+import type { PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, ArchitectureDecisionCatalog } from "#src/features/architecture/domain/model.types.js";
 import { stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/features/architecture/domain/state-engine-contract.js";
-import type { StateDependency } from "#src/features/architecture/domain/state-engine-contract.js";
+import type { StateDependency } from "#src/features/architecture/domain/state-engine-contract.types.js";
 type Endpoint = PolicyModelBoundary | null | undefined;
 type Effect = Pick<PolicyEffectInstance, "definitionId" | "module" | "owner" | "conditions" | "parameters" | "applicability">;
 interface StateFacts {

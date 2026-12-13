@@ -1,5 +1,5 @@
 import { entrySchemas as dataSchemas, evaluate as evaluateData } from "#src/features/architecture/domain/operation-contracts/data.js";
-import type { Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import type { Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.types.js";
 import { entrySchemas as graphSchemas, evaluate as evaluateGraph } from "#src/features/architecture/domain/operation-contracts/graph.js";
 import { entrySchemas as pilotSchemas, evaluate as evaluatePilot } from "#src/features/architecture/domain/operation-contracts/pilot.js";
 import { entrySchemas as protocolSchemas, evaluate as evaluateProtocol } from "#src/features/architecture/domain/operation-contracts/protocol.js";

@@ -1,4 +1,4 @@
-import type { RepositoryModel, RepositoryModelInspection } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryModel, RepositoryModelInspection } from "#src/features/architecture/domain/repository-model.types.js";
 
 type Package = RepositoryModel["packages"][number];
 type PackageInspection = NonNullable<RepositoryModelInspection["package"]>;

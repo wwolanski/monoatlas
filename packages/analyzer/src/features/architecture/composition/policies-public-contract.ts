@@ -7,7 +7,7 @@ import {
 import type {
   DecisionReferenceArchitecture, ArchitectureReferenceNode, ArchitecturePolicyModel,
   PolicyEffectMetadata, RuleArchitectureMetadata, ArchitectureDecisionCatalog, PolicyEffectCatalog,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 
 export const publicResolveArchitecturePolicyModel = implementResolveArchitecturePolicyModel as (options?: {
   readonly references?: readonly DecisionReferenceArchitecture[];

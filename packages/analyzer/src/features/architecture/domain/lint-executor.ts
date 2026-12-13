@@ -1,4 +1,4 @@
-import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.js";
+import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
 import { packageLayerRuleIds } from "#src/features/architecture/domain/package-layers.js";
 
 const ruleHosts = new Map<string, "eslint">([

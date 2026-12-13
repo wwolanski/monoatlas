@@ -1,4 +1,4 @@
-import type { PolicyModelBoundary, PolicyEffectInstance } from "#src/features/architecture/domain/model.js";
+import type { PolicyModelBoundary, PolicyEffectInstance } from "#src/features/architecture/domain/model.types.js";
 type ModelEndpoint = Partial<Pick<PolicyModelBoundary, "role" | "uiRole" | "module" | "statePolicy">>;
 
 /** File conventions identify presentation helpers without classifying components as models. */

@@ -13,8 +13,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { readConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/infrastructure/files/configuration-files.js";
-import { loadConfig } from "#src/features/configuration/infrastructure/files/load-config.js";
+import { readConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/composition/operations/node.js";
+import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
 import { authorRepositoryConfiguration, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
@@ -53,7 +53,7 @@ function packageFixture() {
     workspaceId: "phaser", name: "@fixture/phaser", capabilities: ["node"],
     policy: {
       enabled: true, sourceLint: true, layout: "layered", layers: { ...(repositoryConfigurationCatalog.packageLayers as Record<"domain" | "application" | "infrastructure" | "composition" | "ui", string>), domain: "src/core", infrastructure: "src/browser" },
-      sourceEntrypoints: ["src/index.ts"], allowedDependencies: ["@kukla2d/contracts"], enforcePublicImports: true, typeLocality: true,
+      sourceEntrypoints: ["src/index.ts"], allowedDependencies: ["@kukla2d/contracts"], enforcePublicImports: true,
     },
   };
   return config;
@@ -74,19 +74,35 @@ describe("physical repository configuration files", () => {
     };
     const loaded = readConfigurationFiles((file) => sources[file]);
 
-    expect(loaded.authored).toMatchObject({ architectureVersion: 3, packages: { phaser: { architecture: { extensions: { "type-locality": true } } } } });
+    expect(loaded.authored).toMatchObject({ architectureVersion: 3, packages: { phaser: { architecture: { extensions: { "source-lint": true } } } } });
     expect(loaded.parsed).toStrictEqual(packageFixture());
     const target = structuredClone(loaded.parsed) as ReturnType<typeof packageFixture>;
-    target.packages.phaser.policy.typeLocality = false;
+    target.packages.phaser.policy.sourceLint = false;
 
     const writes = patchConfigurationFiles(loaded, target);
 
     expect(writes.map(({ path }) => path)).toEqual([".monoatlas/config/packages.yaml"]);
     expect(writes[0].contents).toContain("# package declarations remain in their owning fragment");
-    expect(writes[0].contents).toContain("type-locality: false");
+    expect(writes[0].contents).toContain("source-lint: false");
     const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
     expect(patched.parsed).toStrictEqual(target);
-    expect((patched.authored as typeof authored).packages.phaser.architecture.extensions["type-locality"]).toBe(false);
+    expect((patched.authored as typeof authored).packages.phaser.architecture.extensions["source-lint"]).toBe(false);
+  });
+
+  it("cleans retired package overrides from their included document when saving an authored contract", () => {
+    const { packages, ...rootContract } = authorRepositoryConfiguration(packageFixture());
+    const owner = packages.phaser.architecture;
+    Object.assign(owner.extensions, { "type-locality": false });
+    Object.assign(owner.decisions, { "public-products": [{ path: "src/browser/client.ts", symbol: "client" }] });
+    const sources: Record<string, string> = {
+      ".monoatlas/config.yaml": `${stringify(rootContract)}packages: !include config/packages.yaml\n`,
+      ".monoatlas/config/packages.yaml": stringify(packages),
+    };
+    const loaded = readConfigurationFiles((file) => sources[file]);
+    expect(loaded.parsed).toStrictEqual(packageFixture());
+    const writes = patchConfigurationFiles(loaded, loaded.authored);
+    expect(writes.map(({ path }) => path)).toEqual([".monoatlas/config/packages.yaml"]);
+    expect(writes[0].contents).not.toMatch(/type-locality|public-products/);
   });
 
   it("assembles nested fragments before resolving the unchanged explicit contract", () => {
@@ -165,7 +181,7 @@ describe("MonoAtlas config rule controls", () => {
       layers: { domain: "src/core", infrastructure: "src/browser" },
       sourceEntrypoints: ["src/index.ts"],
       allowedDependencies: ["@kukla2d/contracts"],
-      typeLocality: true,
+      sourceLint: true,
     });
     const incomplete = packageFixture();
     incomplete.packages.phaser.policy.sourceEntrypoints = ["../outside.ts"];

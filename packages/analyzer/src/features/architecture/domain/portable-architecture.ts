@@ -1,21 +1,12 @@
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
-import type { ReferenceArchitecture } from "#src/features/architecture/domain/model.js";
 import { packageFeaturePolicy, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
+import type { Extension, PortableArchitecture, PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
-import type { RepositoryModel, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryModel, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 
 const extensions = ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"] as const;
 export { extensions as portableExtensions };
-type Extension = typeof extensions[number];
-export interface PortableArchitecture {
-  readonly extensions: Readonly<Record<Extension, boolean>>;
-  readonly decisions: Readonly<Record<string, string>>;
-  /** Package-relative source directories for library checks without a layer model. */
-  readonly sourceRoots: readonly string[];
-  /** Explicit static asset tree relative to this layered owner. */
-  readonly assets?: string;
-}
 const choices = Object.entries(catalog.decisions).filter(([, choice]) => extensions.some((id) => id === choice.module));
 export const portableArchitectureSchema = {
   type: "object", additionalProperties: false, required: ["extensions", "decisions", "sourceRoots"],
@@ -81,16 +72,6 @@ export function portableArchitectureIssue(portable: PortableArchitecture, profil
     return error instanceof Error ? error.message : "Invalid portable architecture.";
   }
   return null;
-}
-
-export interface PortableScope {
-  readonly name: string;
-  readonly root: string;
-  readonly layers: Readonly<Record<string, string>>;
-  readonly portable: PortableArchitecture | null;
-  readonly reference: ReferenceArchitecture | null;
-  /** Explicit package contract exports for stylesheet assets. */
-  readonly publicStyles?: readonly string[];
 }
 
 /** Nodes owned by enabled portable extensions; generic host layers are excluded. */

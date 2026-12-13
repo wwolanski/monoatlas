@@ -1,10 +1,13 @@
-import { type ArchitectureElement, elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
-import { exportOrigins, forwardedBindings, infrastructureExposure, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
-import { contractChecks, evaluatePackageContractGraph, packageContractRuleIds, type ContractEdge, type ContractGraph, type ContractNode } from "#src/features/architecture/domain/package-contract-graph.js";
+import { elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
+import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
+import { exportOrigins, forwardedBindings, infrastructureExposure } from "#src/features/architecture/domain/export-origin.js";
+import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
+import { contractChecks, evaluatePackageContractGraph, packageContractRuleIds } from "#src/features/architecture/domain/package-contract-graph.js";
+import type { ContractEdge, ContractGraph, ContractNode } from "#src/features/architecture/domain/package-contract-graph.types.js";
 import { evaluatePackageFeatureBoundaries, packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
 import { evaluatePackagePrivacy, packagePrivacyRuleIds, packagePrivacyRules } from "#src/features/architecture/domain/package-public-api.js";
 import { evaluatePackageSharedBoundaries, packageSharedRuleIds, packageSharedRules } from "#src/features/architecture/domain/package-shared-boundaries.js";
-import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 import { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 
 type PackagePolicy = Partial<RepositoryPackage["policy"]>;

@@ -5,7 +5,7 @@ import { resolveLibraryIntegrations } from "#src/features/architecture/domain/li
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
 import { architectureConfigSchema } from "#src/features/architecture/domain/schema.js";
 import { getSeedExclusionReason } from "#src/features/architecture/domain/seed-selection.js";
-import { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/observation/library-integration-observation.js";
+import { repositoryLibraryIntegrations } from "#src/features/repository/composition/operations/observations.js";
 
 const paths = { source: "client", features: "client/features", packages: null, tests: null };
 const reference = (decisions = {}, featureName = "orders") => createReferenceArchitecture({

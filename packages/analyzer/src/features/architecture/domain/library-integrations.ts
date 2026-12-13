@@ -1,11 +1,12 @@
 import { catalog as decisions, skeleton } from "#src/features/architecture/domain/catalog-data.js";
 import rawCatalog from "#src/features/architecture/domain/library-integration-catalog.json" with { type: "json" };
+import type { IntegrationSelection } from "#src/features/architecture/domain/library-integrations.types.js";
 import type {
   ArchitectureDecisionCatalog, ArchitectureReferenceNode, LibraryIntegrationCatalog, ReferenceArchitecture,
   ResolvedLibraryIntegration,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
-import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
 
 const catalog = rawCatalog as LibraryIntegrationCatalog;
 export const libraryIntegrationCatalog = catalog;
@@ -149,16 +150,7 @@ function dependencyVersions(integrations: readonly ResolvedLibraryIntegration[])
 export function resolveLibraryIntegrationNode(nodes: readonly ArchitectureReferenceNode[], relative: string): ArchitectureReferenceNode | null {
   return resolveArchitecturePath({ profile: "feature-layered", version: 2, nodes }, relative, "file").node;
 }
-
-type Boundaries = Parameters<typeof resolveLibraryIntegrationNode>[0];
 type Definition = ResolvedLibraryIntegration["packages"][number];
-export interface IntegrationSelection {
-  integration: Omit<ResolvedLibraryIntegration, "owner">;
-  repositoryNodes: Boundaries;
-  repositoryActive: boolean;
-  features: Record<string, { nodes: Boundaries; active: boolean; value: string }>;
-  activeFeatures: readonly string[];
-}
 
 function allowedFor(definition: Definition, feature: string | null, node: ReturnType<typeof resolveLibraryIntegrationNode>, integrationSettings: IntegrationSelection) {
   if (!node) return false;

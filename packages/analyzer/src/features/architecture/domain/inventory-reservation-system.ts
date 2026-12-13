@@ -1,7 +1,5 @@
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
-import type {
-  FastifyArchitectureConfig, RepositoryModelConfig, ServerArchitectureConfig,
-} from "#src/features/architecture/domain/repository-model.js";
+import type { FastifyArchitectureConfig, RepositoryModelConfig, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { createServerHttp } from "#src/features/architecture/domain/server-runtime-config.js";
 
 type Mutable<T> = { -readonly [K in keyof T]: Mutable<T[K]> };

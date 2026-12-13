@@ -1,5 +1,5 @@
 import { moduleLayerBoundaryRule } from "#src/features/architecture/domain/module-layer-boundaries.js";
-import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 type Policy = RepositoryPackage["policy"];
 interface ArchitecturePath { feature?: string; role: string; path: string }

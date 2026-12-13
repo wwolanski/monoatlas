@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
 import { evaluatePortableDomainBoundary } from "#src/features/architecture/domain/portable-domain-boundary.js";
 
 const scope = {

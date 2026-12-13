@@ -1,24 +1,9 @@
 import { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
-import type { ArchitectureOrigin, PortAdapterGraph } from "#src/features/architecture/domain/model.js";
+import type { PortAdapterGraph } from "#src/features/architecture/domain/model.types.js";
 import { packageFeatureEntries, packageFeaturePolicy } from "#src/features/architecture/domain/package-layers.js";
+import type { Package, PackagePortReference, PortEffect, PortNode } from "#src/features/architecture/domain/package-ports.types.js";
 import { evaluatePortAdapterEffect, portAdapterSourceFile } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
-import type { RepositoryModel } from "#src/features/architecture/domain/repository-model.js";
-
-type Package = RepositoryModel["packages"][number];
-interface PortNode {
-  nodeId: string; role: string; path: string; kind: "directory" | "file"; owner: string;
-  provenance: ArchitectureOrigin[];
-}
-interface PortEffect {
-  ruleId: string; definitionId: string; paths: string[]; fact: "edge" | "adapter" | "file" | "binding" | "operation";
-  activation: string; owner: string; applicability: "applicable";
-}
-export interface PackagePortReference {
-  profile: "package"; version: 2; owner: string; repositoryOwner: Package["owner"];
-  repositoryScope: { kind: "package"; packageId: string; feature?: string };
-  nodes: PortNode[]; effects: PortEffect[];
-}
 interface PortSource {
   ruleId: string; scope: "repository"; owner: "repository"; applicability: "applicable";
   parameters: { contract: string } | { activation: string };

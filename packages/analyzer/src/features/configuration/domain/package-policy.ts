@@ -1,50 +1,16 @@
+import type { PortableArchitecture } from "#src/features/architecture/index.js";
 import {
   layerPathForValidation, packageFeatureIssue, packageFeatureRoot, packageFeaturesSchema, packageLayersOverlap, portableArchitectureIssue,
   validateDeclarations,
 } from "#src/features/architecture/index.js";
-import type { PortableArchitecture } from "#src/features/architecture/index.js";
+import type { PackagePolicy, Layout, FacadePolicy, SharedLayers, FeaturePolicies, Layers, PackagePolicyEntry } from "#src/features/configuration/domain/package-policy.types.js";
 import { normalizePath } from "#src/features/configuration/domain/paths.js";
 
 export const DEFAULT_PACKAGE_POLICY = Object.freeze({
   enabled: true,
   defaultLayout: "flat",
-  typeLocality: false,
   packages: {},
 });
-
-type DefaultLayout = "auto" | "flat" | "layered";
-type Layout = DefaultLayout | "feature-layered";
-type PortsLayout = "flat" | "directional";
-type FacadePolicy = { explicitExports: boolean; stableNames: boolean; directEntries: boolean } | null;
-type PublicProduct = { path: string; symbol: string };
-type SharedLayers = { shared: string | null; ui: string | null; transport: string | null; composition: string | null } | null;
-type FeaturePolicies = Record<string, { publicEntries?: string[]; portsAndAdapters: boolean; portsAndAdaptersLayout: PortsLayout | null;
-  portable?: PortableArchitecture | null }>;
-type Layers = Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>;
-interface PackagePolicyEntry {
-  enabled: boolean;
-  layout: Layout;
-  enforcePublicImports: boolean;
-  typeLocality: boolean;
-  sourceEntrypoints: string[];
-  allowedDependencies: string[] | null;
-  layers: Partial<Layers>;
-  portsAndAdapters?: boolean;
-  portsAndAdaptersLayout?: PortsLayout | null;
-  sourceLint?: boolean;
-  facade?: FacadePolicy;
-  publicProducts?: PublicProduct[] | null;
-  portable?: PortableArchitecture | null;
-  sharedLayers?: SharedLayers;
-  features?: FeaturePolicies;
-}
-
-export interface PackagePolicy {
-  enabled: boolean;
-  defaultLayout: DefaultLayout;
-  typeLocality: boolean;
-  packages: Record<string, PackagePolicyEntry>;
-}
 
 function layout(value: unknown): value is Layout {
   return value === "auto" || value === "flat" || value === "layered" || value === "feature-layered";
@@ -83,11 +49,10 @@ const ENTRY_KEYS = new Set([
   "sourceEntrypoints",
   "allowedDependencies",
   "enforcePublicImports",
-  "typeLocality",
   "portsAndAdapters",
   "portsAndAdaptersLayout",
   "features",
-  "sourceLint", "facade", "publicProducts", "portable", "sharedLayers",
+  "sourceLint", "facade", "portable", "sharedLayers",
 ]);
 
 function mapping(value: unknown, field: string): asserts value is Record<string, unknown> {
@@ -134,26 +99,6 @@ function dependencyName(value: unknown, field: string): string {
   return value;
 }
 
-function products(value: unknown, field: string): PublicProduct[] | null {
-  if (value === null) return null;
-  if (!Array.isArray(value)) throw new TypeError(`${field} must be an array or null`);
-  const seen = new Set<string>();
-  return value.map((entry, index) => {
-    const itemField = `${field}[${index}]`;
-    mapping(entry, itemField);
-    for (const key of Object.keys(entry)) if (key !== "path" && key !== "symbol") throw new TypeError(`${itemField} has unknown key "${key}"`);
-    const path = relativePath(entry.path, `${itemField}.path`);
-    const symbol = entry.symbol;
-    if (typeof symbol !== "string" || !/^(?:[$A-Z_a-z][$\w]*|default)$/.test(symbol)) {
-      throw new TypeError(`${itemField}.symbol must be an exported JavaScript identifier`);
-    }
-    const identity = `${path}\0${symbol}`;
-    if (seen.has(identity)) throw new TypeError(`${field} must not contain duplicate path and symbol pairs`);
-    seen.add(identity);
-    return { path, symbol };
-  });
-}
-
 function facadePolicy(value: unknown, field: string): FacadePolicy {
   if (value === null) return null;
   mapping(value, field);
@@ -184,15 +129,13 @@ function sharedLayerPolicy(value: unknown, field: string, layout: Layout): Share
 export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string | null = null): PackagePolicy {
   mapping(value, "packagePolicy");
   for (const key of Object.keys(value)) {
-    if (!["enabled", "defaultLayout", "typeLocality", "packages"].includes(key)) {
+    if (!["enabled", "defaultLayout", "packages"].includes(key)) {
       throw new TypeError(`packagePolicy has unknown key "${key}"`);
     }
   }
   const enabled = value.enabled ?? true;
   const defaultLayout = value.defaultLayout ?? "flat";
-  const typeLocality = value.typeLocality ?? false;
   if (typeof enabled !== "boolean") throw new TypeError("packagePolicy.enabled must be boolean");
-  if (typeof typeLocality !== "boolean") throw new TypeError("packagePolicy.typeLocality must be boolean");
   if (!layout(defaultLayout) || defaultLayout === "feature-layered") {
     throw new TypeError("packagePolicy.defaultLayout must be auto, flat, or layered");
   }
@@ -218,23 +161,21 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
       enabled: entry.enabled ?? true,
       layout: entry.layout ?? defaultLayout,
       enforcePublicImports: entry.enforcePublicImports ?? true,
-      typeLocality: entry.typeLocality ?? typeLocality,
       sourceEntrypoints: strings(entry.sourceEntrypoints ?? [], `${prefix}.sourceEntrypoints`, relativePath),
       allowedDependencies: entry.allowedDependencies === undefined || entry.allowedDependencies === null
         ? null
         : strings(entry.allowedDependencies, `${prefix}.allowedDependencies`, dependencyName),
       layers: {},
     };
-    if (typeof options.enabled !== "boolean" || typeof options.enforcePublicImports !== "boolean" || typeof options.typeLocality !== "boolean") {
-      throw new TypeError(`${prefix}.enabled, enforcePublicImports and typeLocality must be boolean`);
+    if (typeof options.enabled !== "boolean" || typeof options.enforcePublicImports !== "boolean") {
+      throw new TypeError(`${prefix}.enabled and enforcePublicImports must be boolean`);
     }
     if (!layout(options.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, layered, or feature-layered`);
     const item: PackagePolicyEntry = { ...options, enabled: options.enabled, layout: options.layout,
-      enforcePublicImports: options.enforcePublicImports, typeLocality: options.typeLocality };
+      enforcePublicImports: options.enforcePublicImports };
     if (entry.sourceLint !== undefined && typeof entry.sourceLint !== "boolean") throw new TypeError(`${prefix}.sourceLint must be boolean`);
     item.sourceLint = entry.sourceLint ?? options.enabled;
     if (entry.facade !== undefined) item.facade = facadePolicy(entry.facade, `${prefix}.facade`);
-    if (entry.publicProducts !== undefined) item.publicProducts = products(entry.publicProducts, `${prefix}.publicProducts`);
     if (entry.sharedLayers !== undefined) item.sharedLayers = sharedLayerPolicy(entry.sharedLayers, `${prefix}.sharedLayers`, item.layout);
     if (entry.portable !== undefined) {
       if (entry.portable !== null && (!entry.portable || typeof entry.portable !== "object" || Array.isArray(entry.portable))) {
@@ -299,5 +240,5 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
     }
     packages[packagePath] = item;
   }
-  return { enabled, defaultLayout, typeLocality, packages };
+  return { enabled, defaultLayout, packages };
 }

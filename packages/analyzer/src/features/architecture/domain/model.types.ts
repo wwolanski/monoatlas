@@ -1,5 +1,5 @@
-import type { AuthoredClientArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import type { OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, RepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
+import type { AuthoredClientArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import type { OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, RepositoryOwner } from "#src/features/architecture/domain/repository-model.types.js";
 
 export type ArchitectureRequirement = string | readonly string[];
 export type ArchitectureLayer = "domain" | "application" | "infrastructure" | "ui" | "composition";

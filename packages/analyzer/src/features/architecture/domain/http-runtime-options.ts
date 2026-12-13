@@ -1,7 +1,7 @@
 import { httpDecisionIdByField } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
-import type { ArchitectureJsonSchema } from "#src/features/architecture/domain/model.js";
-import type { FastifyRuntimeOptions, RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.js";
+import type { HttpRuntimeOptionDefinition, HttpRuntimeOptionId, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.types.js";
+import type { FastifyRuntimeOptions, RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.types.js";
 
 const object = (properties: Record<string, object>, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
 const nullable = (schema: object) => ({ anyOf: [schema, { type: "null" }] });
@@ -158,38 +158,4 @@ export function previewHttpRuntimeOptions(before: unknown, after: unknown): Http
     .map((id) => ({ id, before: previous[id], after: next[id],
       source: next[id] ? "application-declaration" : "explicitly-disabled", definition: describeOption(id, options[id]) }));
   return structuredClone({ version: 1, changes, issues });
-}
-
-export type HttpRuntimeOptionId = keyof FastifyRuntimeOptions;
-export interface HttpRuntimeOptionDefinition<K extends HttpRuntimeOptionId = HttpRuntimeOptionId> {
-  readonly label: string;
-  readonly description: string;
-  readonly schema: ArchitectureJsonSchema;
-  readonly suggested: NonNullable<FastifyRuntimeOptions[K]>;
-  readonly package?: string;
-  readonly requires?: readonly HttpRuntimeOptionId[];
-  readonly ruleIds: readonly string[];
-  readonly checks: readonly { readonly rule: string; readonly parameters: readonly string[]; readonly when?: Readonly<Record<string, true>> }[];
-  readonly support: {
-    readonly generation: "managed" | "manual";
-    readonly planning: "managed" | "manual";
-    readonly evidence: "static" | "manual";
-  };
-}
-export interface HttpRuntimeOptionsDefinition {
-  readonly version: 1;
-  readonly module: "http";
-  readonly scope: "application";
-  readonly options: { readonly [K in HttpRuntimeOptionId]: HttpRuntimeOptionDefinition<K> };
-}
-export interface HttpRuntimeOptionPreview {
-  readonly version: 1;
-  readonly changes: readonly {
-    readonly id: HttpRuntimeOptionId;
-    readonly before: FastifyRuntimeOptions[HttpRuntimeOptionId];
-    readonly after: FastifyRuntimeOptions[HttpRuntimeOptionId];
-    readonly source: "application-declaration" | "explicitly-disabled";
-    readonly definition: HttpRuntimeOptionDefinition;
-  }[];
-  readonly issues: readonly RepositoryModelIssue[];
 }

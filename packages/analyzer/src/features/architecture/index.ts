@@ -28,7 +28,8 @@ export {
   evaluateFastifyArchitecture, fastifyRuleIds, isEmptyResponseSchema, joinFastifyUrl, pathParameterKind,
 } from "#src/features/architecture/domain/fastify-contract.js";
 export { evaluateFeatureImportPolicy } from "#src/features/architecture/domain/feature-import-policy.js";
-export { evaluatePortableDomainBoundary, type PortableDomainBoundary } from "#src/features/architecture/domain/portable-domain-boundary.js";
+export { evaluatePortableDomainBoundary } from "#src/features/architecture/domain/portable-domain-boundary.js";
+export type { PortableDomainBoundary } from "#src/features/architecture/domain/portable-domain-boundary.types.js";
 export { DEFAULT_PUBLIC_ENTRYPOINTS, featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
 export {
   generatedBrowserPackageContracts, generatedServerPackageContracts,
@@ -37,19 +38,15 @@ export {
   getDisabledHttpRuntimeOptions, getHttpRuntimeOptionsDefinition, previewHttpRuntimeOptions,
   validateHttpRuntimeOptions,
 } from "#src/features/architecture/domain/http-runtime-options.js";
-export type {
-  HttpRuntimeOptionDefinition, HttpRuntimeOptionId, HttpRuntimeOptionPreview,
-  HttpRuntimeOptionsDefinition,
-} from "#src/features/architecture/domain/http-runtime-options.js";
+export type { HttpRuntimeOptionDefinition, HttpRuntimeOptionId, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.types.js";
 export {
   importBoundaryPolicyCatalog, validateImportBoundaryCatalog,
 } from "#src/features/architecture/domain/import-boundary-policies.js";
 export { getArchitectureImportProjection } from "#src/features/architecture/domain/import-projection.js";
 export { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
 export { configureInventoryReservationExample } from "#src/features/architecture/domain/inventory-reservation-system.js";
-export {
-  collectLibraryIntegrationDependencies, collectPortableDependencies, evaluateLibraryImport, type IntegrationSelection, libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations, resolvePortableIntegrations,
-} from "#src/features/architecture/domain/library-integrations.js";
+export { collectLibraryIntegrationDependencies, collectPortableDependencies, evaluateLibraryImport, libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations, resolvePortableIntegrations } from "#src/features/architecture/domain/library-integrations.js";
+export type { IntegrationSelection } from "#src/features/architecture/domain/library-integrations.types.js";
 export type {
   AddFeatureApplicationScope, ApplicationChangeScope, ApplicationDeclaration, Applications,
   ArchitectureBlueprintDefinition, ArchitectureBoundaryShape, ArchitectureChangeComparison,
@@ -90,7 +87,7 @@ export type {
   ResolvedPolicyEffect, RuleArchitectureMetadata, SeedDesign, SeedDesignOptions, SeedPaths,
   SeedPresetMetadata, SeedProject, SeedProjectEntry, SeedRuntime, SeedRuntimeAdapter, SeedSelection,
   SemanticIdentity,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 export { getNodeInspection, resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
 export { operationTargets } from "#src/features/architecture/domain/operation-contracts/applications.js";
 export { evaluateYamlAnchors } from "#src/features/architecture/domain/operation-contracts/yaml.js";
@@ -99,10 +96,7 @@ export {
   authoredRepositoryConfigSchema, hasAuthoredArchitecture, ownerArchitectureSchemas,
   projectOwnerArchitecture, projectPackageArchitecture, projectRepositoryArchitecture,
 } from "#src/features/architecture/domain/owner-architecture-config.js";
-export type {
-  AuthoredClientArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture,
-  AuthoredRepositoryConfig, AuthoredServerArchitecture,
-} from "#src/features/architecture/domain/owner-architecture-config.js";
+export type { AuthoredClientArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 export { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
 export { packageBoundaryRuleIds, packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/domain/package-feature-boundaries.js";
 export { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
@@ -138,18 +132,7 @@ export {
   readRepositoryConfiguration, repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig,
 } from "#src/features/architecture/domain/repository-model.js";
-export type {
-  ExternalPackageContract, FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerArchitectureChoice,
-  OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId,
-  OwnerHttpRuntimeOptionsDefinition, PackageArchitectureOptions, PackageCapability, PackageContract,
-  RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryLocation, RepositoryModel,
-  RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference,
-  RepositoryOwner, RepositoryPackage, RepositoryScope, RepositoryServerArchitectureReference,
-  RepositorySystemConfig, RepositoryWorkspace, ResolvedRepositoryApplication, ServerArchitectureConfig,
-  ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode, ServerJobSchedule,
-  ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig,
-  ServerTestingConfig, ServerWorkersConfig,
-} from "#src/features/architecture/domain/repository-model.js";
+export type { ExternalPackageContract, FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, PackageArchitectureOptions, PackageCapability, PackageContract, RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryLocation, RepositoryModel, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference, RepositoryOwner, RepositoryPackage, RepositoryScope, RepositoryServerArchitectureReference, RepositorySystemConfig, RepositoryWorkspace, ResolvedRepositoryApplication, ServerArchitectureConfig, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode, ServerJobSchedule, ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig, ServerTestingConfig, ServerWorkersConfig } from "#src/features/architecture/domain/repository-model.types.js";
 export { featureName, mapping, normalizeScaffolding, normalizeSeedSelection } from "#src/features/architecture/domain/scaffolding.js";
 export { normalizeSeedRuntime } from "#src/features/architecture/domain/seed-runtime.js";
 export {
@@ -190,13 +173,7 @@ export {
   proposeTestingSystem, resolveTestingFileOwner, resolveTestingSystem, testingSystemCatalog,
   testingSystemConfigSchema, validateTestingSystemConfig,
 } from "#src/features/architecture/domain/testing-system.js";
-export type {
-  TestingCapability, TestingCommand, TestingCoverage, TestingDeviation, TestingFileFacts,
-  TestingFinding, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant,
-  TestingQuarantine, TestingRequirement, TestingRunner, TestingScenarioTarget, TestingSourceRootFact,
-  TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue,
-  TestingSystemModel, TestingVariant,
-} from "#src/features/architecture/domain/testing-system.js";
+export type { TestingCapability, TestingCommand, TestingCoverage, TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant } from "#src/features/architecture/domain/testing-system.types.js";
 export { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 export {
   classifyUiModelFile, formatterMapperDependencyForbidden, isPresentationModel,
@@ -255,23 +232,14 @@ export {
   publicResolveArchitecturePath,
   extensionRelationships,
 } from "#src/features/architecture/domain/public-contract.js";
-export type {
-  SystemSeedOptions, SystemSeedModule, SystemSeedModules, AddPackageChangeRequest,
-} from "#src/features/architecture/domain/public-contract.js";
-export type {
-  ArchitectureExploration, ExplorationRequest,
-} from "#src/features/architecture/domain/exploration.js";
-export type {
-  ArchitectureExplanationNode, ArchitectureChoiceRelationship, ArchitectureChoiceExplanation,
-  ArchitectureChoiceRequest,
-} from "#src/features/architecture/domain/choice-explanation.js";
-export type {
-  SystemSeedDesign,
-} from "#src/features/architecture/domain/system-seed.js";
+export type { SystemSeedOptions, SystemSeedModule, SystemSeedModules, AddPackageChangeRequest } from "#src/features/architecture/domain/public-contract.types.js";
+export type { ArchitectureExploration, ExplorationRequest } from "#src/features/architecture/domain/exploration.types.js";
+export type { ArchitectureExplanationNode, ArchitectureChoiceRelationship, ArchitectureChoiceExplanation, ArchitectureChoiceRequest } from "#src/features/architecture/domain/choice-explanation.types.js";
+export type { SystemSeedDesign } from "#src/features/architecture/domain/system-seed.types.js";
 export {
   createPortableArchitecture, portableArchitectureIssue, portableArchitectureSchema, portableScopeNodes, portableScopes, portableSeedDirectories, portableServerScopes,
 } from "#src/features/architecture/domain/portable-architecture.js";
-export type { PortableArchitecture, PortableScope } from "#src/features/architecture/domain/portable-architecture.js";
+export type { PortableArchitecture, PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
 export { getPortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.js";
-export type { PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/domain/portable-options.js";
+export type { PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/domain/portable-options.types.js";
 export { browserValueClosure } from "#src/features/architecture/domain/package-contract-graph.js";

@@ -1,6 +1,7 @@
 import { isArray } from "#src/features/architecture/domain/array-validation.js";
 import { operationRequirements } from "#src/features/architecture/domain/operation-contracts/requirements.js";
-import { resolveRepositoryOwner, type RepositoryModel, type RepositoryLocation, type RepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
+import { resolveRepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryModel, RepositoryLocation, RepositoryOwner } from "#src/features/architecture/domain/repository-model.types.js";
 import { seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
 
 type Entry = { file: string; [field: string]: unknown };

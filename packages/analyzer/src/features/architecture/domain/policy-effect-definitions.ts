@@ -2,7 +2,7 @@ import { isArray } from "#src/features/architecture/domain/array-validation.js";
 import type {
   ArchitectureDecisionCatalog, PolicyEffectCatalog, PolicyEffectDefinition, PolicyEffectInput, PolicyEffectInstance,
   PolicyEffectSelector,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 const KINDS = ["responsibility-location", "mechanism-use", "dependency-access", "structural-requirement"];
 const ROLE_VALUES = {
   role: ["domain", "application", "state", "infrastructure", "ui", "composition", "entrypoint", "shared"],

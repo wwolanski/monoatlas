@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { type AuthoredRepositoryConfig, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.js";
-import { authorRepositoryConfiguration, createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner,
+import { validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.types.js";
+import {
+  authorRepositoryConfiguration, createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig, getRepositoryModelReference, renderPackageBlueprint,
-  inspectRepositoryModelPath } from "#src/public/architecture.js";
+  inspectRepositoryModelPath
+} from "#src/public/architecture.js";
 import { resolveRepositoryConfig } from "#src/public/config.js";
 import { mutableFixture, type MutableFixture } from "#tests/support/mutable-fixture.js";
 

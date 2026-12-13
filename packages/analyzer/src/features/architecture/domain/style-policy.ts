@@ -1,6 +1,6 @@
 import { createImportBoundaryEvaluator } from "#src/features/architecture/domain/import-boundary-policies.js";
 import { resolveArchitectureImportModel } from "#src/features/architecture/domain/import-model.js";
-import type { ArchitectureImportContext, ReferenceArchitecture } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureImportContext, ReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
 import { resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
 
 interface Model {

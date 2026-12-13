@@ -27,15 +27,14 @@ describe("package ports-and-adapters configuration", () => {
       .packages["packages/domain"].sourceLint).toBe(false);
     expect(normalizePackagePolicy({ packages: { "packages/domain": { enabled: false, sourceLint: true,
       facade: { explicitExports: true, stableNames: false, directEntries: true },
-      publicProducts: [{ path: "src/index.ts", symbol: "createClient" }],
     } } }, "packages").packages["packages/domain"]).toMatchObject({ sourceLint: true,
-      facade: { explicitExports: true, stableNames: false, directEntries: true },
-      publicProducts: [{ path: "src/index.ts", symbol: "createClient" }] });
+      facade: { explicitExports: true, stableNames: false, directEntries: true } });
     expect(() => normalizePackagePolicy({ packages: { "packages/domain": { facade: { explicitExports: true } } } }, "packages"))
       .toThrow(/facade.stableNames must be boolean/);
-    expect(() => normalizePackagePolicy({ packages: { "packages/domain": { publicProducts: [
-      { path: "src/index.ts", symbol: "createClient" }, { path: "src/index.ts", symbol: "createClient" },
-    ] } } }, "packages")).toThrow(/duplicate path and symbol pairs/);
+    for (const key of ["typeLocality", "publicProducts"]) {
+      expect(() => normalizePackagePolicy({ packages: { "packages/domain": { [key]: null } } }, "packages"))
+        .toThrow(/unknown key/);
+    }
   });
 
   it("validates complete shared role paths and rejects overlapping ownership", () => {

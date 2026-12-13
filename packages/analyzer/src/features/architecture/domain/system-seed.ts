@@ -2,23 +2,15 @@ import { canonicalJson } from "#src/features/architecture/domain/canonical-json.
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
 import { getDisabledHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.js";
-import type { AuthoredClientArchitecture, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.types.js";
 import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { AuthoredClientArchitecture, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 import { materializeRepositoryTooling } from "#src/features/architecture/domain/repository-configuration.js";
-import type { FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import { createServerHttp } from "#src/features/architecture/domain/server-runtime-config.js";
 import { normalizeSeedModules, validateSeedHttpEntries } from "#src/features/architecture/domain/server-seed.js";
-
-export interface SystemSeedDesign {
-  readonly applications: {
-    readonly api: { readonly architecture: AuthoredServerArchitecture };
-    readonly client: { readonly architecture: AuthoredClientArchitecture };
-  };
-  readonly exposeHeadRoutes: boolean;
-  readonly apiVersion: "monoatlas.system-seed-design/v3";
-}
+import type { SystemSeedDesign } from "#src/features/architecture/domain/system-seed.types.js";
 
 const apiVersion = "monoatlas.system-seed-design/v3";
 const historicalApiVersion = "monoatlas.system-seed-design/v2";

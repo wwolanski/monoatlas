@@ -40,7 +40,7 @@ function pathIssue({ field, value, absolute, expected, reason }: PathDetails): L
     message: `${field} must point to an existing ${expected}. Configured value: "${value}"; resolved path: "${absolute}". ${reason}` };
 }
 
-function inspectPath(issues: LayoutIssue[], root: string, field: string, value: string | null, expected: Expected, { required = false } = {}) {
+export function inspectPath(issues: LayoutIssue[], root: string, field: string, value: string | null, expected: Expected, { required = false } = {}): void {
   if (value === null) {
     if (required) {
       issues.push(
@@ -85,9 +85,8 @@ function inspectPath(issues: LayoutIssue[], root: string, field: string, value: 
   }
 }
 
-
 /** Validate declared owner and selected tool inputs without executing providers. */
-export function validateRepositoryLayout(config: RepositoryModelConfig & { root?: string; model?: unknown }, { command = "check" } = {}): LayoutIssue[] {
+export function validateRepositoryLayoutWith(useInspectPath: typeof inspectPath, config: RepositoryModelConfig & { root?: string; model?: unknown }, { command = "check" } = {}): LayoutIssue[] {
   const configuredRoot = config.root;
   const authored = { ...config };
   delete authored.root;
@@ -97,7 +96,7 @@ export function validateRepositoryLayout(config: RepositoryModelConfig & { root?
   const issues: LayoutIssue[] = [];
   const tooling = config.tooling as RepositoryModelConfig["tooling"] & LayoutTooling;
   const requirePath = (field: string, value: string | null, expected: Expected, required = true) =>
-    inspectPath(issues, root, field, value, expected, { required });
+    useInspectPath(issues, root, field, value, expected, { required });
   for (const [id, workspace] of Object.entries(config.workspaces)) {
     requirePath(`workspaces.${id}.root`, workspace.root, "directory");
     requirePath(`workspaces.${id}.manifest`, workspace.manifest, "file");

@@ -8,6 +8,4 @@ export {
   inspectRepositoryModelPath,
   publicInspectRepositoryModelReference,
 } from "#src/features/architecture/composition/inspection-public-contract.js";
-export type {
-  OwnerHttpRuntimeOptionPreview,
-} from "#src/features/architecture/composition/inspection-public-contract.js";
+export type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/composition/inspection-public-contract.types.js";

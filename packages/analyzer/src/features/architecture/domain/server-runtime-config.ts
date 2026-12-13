@@ -1,8 +1,5 @@
 import { getDisabledHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-import type {
-  FastifyArchitectureConfig, FastifyRuntimeOptions, ServerArchitectureConfig, ServerScheduleConfig,
-  ServerWorkersConfig,
-} from "#src/features/architecture/domain/repository-model.js";
+import type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/domain/repository-model.types.js";
 
 const text = { type: "string", minLength: 1 };
 const identifier = { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" };

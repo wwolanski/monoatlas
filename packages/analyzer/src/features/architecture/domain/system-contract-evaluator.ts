@@ -1,4 +1,4 @@
-import type { RepositoryRuleApplication, RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryRuleApplication, RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.types.js";
 
 type SystemApplication = Pick<RepositoryRuleApplication, "id" | "target" | "applicability" | "ruleId"> & {
   origins?: readonly unknown[];

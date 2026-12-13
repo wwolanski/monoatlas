@@ -1,6 +1,5 @@
-import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.js";
-
-export type PortableDomainBoundary = "BOUNDARY-014" | "BOUNDARY-015";
+import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
+import type { PortableDomainBoundary } from "#src/features/architecture/domain/portable-domain-boundary.types.js";
 type PortableBoundaryOutcome = { permission: "forbidden" | "allowed" | "out-of-scope"; reason: string };
 
 const within = (file: string, root: string) => file === root || file.startsWith(`${root}/`);

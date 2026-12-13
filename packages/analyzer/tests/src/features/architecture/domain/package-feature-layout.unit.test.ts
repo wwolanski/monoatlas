@@ -9,16 +9,14 @@ import { packagePortReferences } from "#src/features/architecture/domain/package
 import { createPortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
 import { materializeRepositoryConfig } from "#src/features/architecture/domain/repository-configuration.js";
 import { repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
-import {
-  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig,
-  readRepositoryConfiguration, type RepositoryModelConfig, type RepositoryPackage,
-} from "#src/features/architecture/domain/repository-model.js";
+import { resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig, readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryModelConfig, RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 const orders = { portsAndAdapters: true, portsAndAdaptersLayout: "directional", publicEntries: ["browser.ts"] } as const;
 const payments = { portsAndAdapters: false, portsAndAdaptersLayout: null };
 const policy: RepositoryPackage["policy"] = {
   enabled: true, layout: "feature-layered", layers: packageLayerDefaults(true),
-  sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, typeLocality: false,
+  sourceEntrypoints: ["src/index.ts"], allowedDependencies: null,
   enforcePublicImports: true, features: { orders, payments },
 };
 
@@ -41,7 +39,7 @@ describe("feature-layered package declarations", () => {
     const portable = createPortableArchitecture({ "workflow-state": true }, { "workflow-engine": "xstate" }, ["src/workflows"]);
     const generated = renderPackageBlueprint({ name: "@example/workflows", blueprint: "pure", distribution: "source", examples: false,
       policy: { enabled: true, layout: "flat", layers: packageLayerDefaults(), sourceEntrypoints: ["src/index.ts"],
-        allowedDependencies: null, enforcePublicImports: true, typeLocality: false, portsAndAdapters: false,
+        allowedDependencies: null, enforcePublicImports: true, portsAndAdapters: false,
         portsAndAdaptersLayout: null, portable } });
     expect(generated.policy.portable).toEqual(portable);
     const manifest = JSON.parse(generated.files.find(({ path }) => path === "package.json")!.contents) as { dependencies?: Record<string, string> };

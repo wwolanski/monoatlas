@@ -127,9 +127,10 @@ describe("module privacy and distribution facades", () => {
   it("keeps distribution bypass, module exposure and selected peer-facade policy independent", () => {
     expect(evaluateWorkspaceGraph(input([expose(facade, db)])).map(item => item.ruleId)).toEqual(["BOUNDARY-070"]);
     expect(evaluateWorkspaceGraph(input([expose(facade, peer)], { facade: null }))).toEqual([]);
-    const publicProducts = [{ path: "src/units/payments/infra/db.ts", symbol: "db" }];
-    expect(evaluateWorkspaceGraph(input([expose(entry, db)], { publicProducts }))).toEqual([]);
-    expect(evaluateWorkspaceGraph(input([expose(entry, db, "cache")], { publicProducts }))).toMatchObject([
+    expect(evaluateWorkspaceGraph(input([expose(entry, db)]))).toMatchObject([
+      { ruleId: "API-001", details: expect.stringContaining("db") },
+    ]);
+    expect(evaluateWorkspaceGraph(input([expose(entry, db, "cache")]))).toMatchObject([
       { ruleId: "API-001", details: expect.stringContaining("cache") },
     ]);
   });

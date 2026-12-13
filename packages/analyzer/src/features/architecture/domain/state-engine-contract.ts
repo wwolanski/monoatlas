@@ -1,13 +1,7 @@
-import type { ArchitectureDecisionCatalog, ArchitectureStatePolicy, PolicyModelBoundary } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureDecisionCatalog, ArchitectureStatePolicy, PolicyModelBoundary } from "#src/features/architecture/domain/model.types.js";
+import type { StateDependency } from "#src/features/architecture/domain/state-engine-contract.types.js";
 
 type StateApis = ArchitectureDecisionCatalog["stateApis"];
-export interface StateDependency {
-  name: string;
-  package?: string | null;
-  node?: PolicyModelBoundary | null;
-  transparentReexport?: boolean;
-  file?: string | null;
-}
 
 /** State API classification uses catalog descriptors supplied by the adapter. */
 export function stateApiDefinitions(origin: StateDependency, apis: StateApis): StateApis[number][] {

@@ -1,7 +1,7 @@
 import { resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 import { libraryIntegrationCatalog } from "#src/features/architecture/domain/library-integrations.js";
 import { normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
-import type { ExternalPackageContract } from "#src/features/architecture/domain/repository-model.js";
+import type { ExternalPackageContract } from "#src/features/architecture/domain/repository-model.types.js";
 import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
 
 

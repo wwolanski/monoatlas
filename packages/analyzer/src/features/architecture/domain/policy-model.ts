@@ -2,7 +2,7 @@ import { canonicalJson } from "#src/features/architecture/domain/canonical-json.
 import type {
   ArchitectureDecisionCatalog, ArchitectureOrigin, ArchitecturePolicyModel, PolicyEffectSelector,
   PolicyModelBoundary, ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/features/architecture/domain/policy-contract.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 

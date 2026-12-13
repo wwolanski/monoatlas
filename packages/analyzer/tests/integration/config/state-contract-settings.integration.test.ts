@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveStateFile } from "#src/features/analysis/infrastructure/eslint/state-contract-settings.js";
 import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 
 const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

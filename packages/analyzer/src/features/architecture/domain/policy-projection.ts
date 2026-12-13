@@ -2,7 +2,7 @@ import type {
   ArchitecturePolicyModel, ArchitecturePolicyProjection, ArchitecturePolicyInspection,
   ArchitectureControlExplanation, ControlCoverage, PolicyEffectEvaluation, PolicyModelBoundary,
   ResolvedPolicyEffect,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
 import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/features/architecture/domain/policy-contract.js";
 import { combinePolicyEffectConstraints } from "#src/features/architecture/domain/policy-effect-overlap.js";

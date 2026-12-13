@@ -3,7 +3,7 @@ import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src
 import type {
   ArchitectureDecisionOption, ArchitectureNodeContribution, ArchitectureOrigin,
   DecisionArchitectureReferenceNode, NormalizedArchitecture, PolicyEffectSelector, ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { evaluatePortAdapterEffect, hasPortAdapterPolicyEvaluator } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { resolveArchitectureEffects } from "#src/features/architecture/domain/resolve-effects.js";

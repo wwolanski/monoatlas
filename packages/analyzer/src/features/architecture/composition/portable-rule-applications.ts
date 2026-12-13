@@ -1,7 +1,8 @@
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import { resolvePortableIntegrations } from "#src/features/architecture/domain/library-integrations.js";
-import { portableScopeNodes, portableScopes, type PortableScope } from "#src/features/architecture/domain/portable-architecture.js";
-import type { RepositoryModel, RepositoryRuleApplication, RepositoryScope } from "#src/features/architecture/domain/repository-model.js";
+import { portableScopeNodes, portableScopes } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
+import type { RepositoryModel, RepositoryRuleApplication, RepositoryScope } from "#src/features/architecture/domain/repository-model.types.js";
 import { resolveRuleApplications } from "#src/features/rules/applications.js";
 import { composeRuleApplications, executorProducer, inspectedElement, lintMessageRegistry } from "#src/features/rules/index.js";
 

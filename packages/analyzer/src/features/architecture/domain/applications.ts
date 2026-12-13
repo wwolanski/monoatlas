@@ -1,6 +1,6 @@
 import catalog from "#src/features/architecture/domain/application-catalog.json" with { type: "json" };
 import { clientTestingCatalog, normalizeClientTesting } from "#src/features/architecture/domain/client-testing.js";
-import type { Applications, ReferenceArchitecturePaths, ResolvedClientApplication } from "#src/features/architecture/domain/model.js";
+import type { Applications, ReferenceArchitecturePaths, ResolvedClientApplication } from "#src/features/architecture/domain/model.types.js";
 
 export const applicationCatalog = catalog;
 const reservedIds = new Set(["__proto__", "prototype", "constructor", "repository"]);

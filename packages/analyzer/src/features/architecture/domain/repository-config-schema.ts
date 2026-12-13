@@ -94,9 +94,6 @@ const facade = { type: "object", additionalProperties: false, required: ["explic
   explicitExports: { type: "boolean" }, stableNames: { type: "boolean" }, directEntries: { type: "boolean" },
 } };
 const nullableFacade = { anyOf: [facade, { type: "null" }] };
-const publicProducts = { type: "array", uniqueItems: true, items: { type: "object", additionalProperties: false,
-  required: ["path", "symbol"], properties: { path: { type: "string", minLength: 1 }, symbol: { type: "string", minLength: 1 } } } };
-const nullablePublicProducts = { anyOf: [publicProducts, { type: "null" }] };
 const portable = { anyOf: [portableArchitectureSchema, { type: "null" }] };
 const sharedLayers = { type: "object", additionalProperties: false, required: ["shared", "ui", "transport", "composition"], properties: {
   shared: pathField, ui: pathField, transport: pathField, composition: pathField,
@@ -123,13 +120,13 @@ export const repeatedPackageLayers = {
 };
 export const packageEntrySchema = {
   type: "object", additionalProperties: false,
-  required: ["enabled", "layout", "layers", "sourceEntrypoints", "allowedDependencies", "enforcePublicImports", "typeLocality"],
+  required: ["enabled", "layout", "layers", "sourceEntrypoints", "allowedDependencies", "enforcePublicImports"],
   properties: {
     enabled: { type: "boolean" }, layout: { enum: ["auto", "flat", "layered", "feature-layered"] }, layers: packageLayerSchema,
     sourceEntrypoints: stringArray, allowedDependencies: { anyOf: [{ type: "null" }, stringArray] },
-    enforcePublicImports: { type: "boolean" }, typeLocality: { type: "boolean" },
+    enforcePublicImports: { type: "boolean" },
     portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout,
-    sourceLint: { type: "boolean" }, facade: nullableFacade, publicProducts: nullablePublicProducts, portable,
+    sourceLint: { type: "boolean" }, facade: nullableFacade, portable,
     sharedLayers: nullableSharedLayers,
     features: packageFeaturesSchema,
   },
@@ -144,7 +141,7 @@ export const packageEntrySchema = {
   else: { properties: { portsAndAdaptersLayout: { type: "null" } } },
 };
 const packagePolicySchema = objectSchema(repositoryCatalog.defaults.packagePolicy, {
-  enabled: { type: "boolean" }, defaultLayout: { enum: ["auto", "flat", "layered"] }, typeLocality: { type: "boolean" },
+  enabled: { type: "boolean" }, defaultLayout: { enum: ["auto", "flat", "layered"] },
   packages: { type: "object", additionalProperties: packageEntrySchema },
 });
 

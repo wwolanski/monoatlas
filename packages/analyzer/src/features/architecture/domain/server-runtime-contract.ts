@@ -1,4 +1,4 @@
-import type { RepositoryOwner, ServerArchitectureConfig, ServerJobSchedule } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryOwner, ServerArchitectureConfig, ServerJobSchedule } from "#src/features/architecture/domain/repository-model.types.js";
 import { resolveServerLocation, serverPathInside } from "#src/features/architecture/domain/server-architecture.js";
 
 interface Application {

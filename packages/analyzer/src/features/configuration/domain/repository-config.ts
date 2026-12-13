@@ -8,7 +8,7 @@ import { ConfigurationContractError } from "#src/features/configuration/domain/e
 import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/features/configuration/domain/package-policy.js";
 import { normalizePath } from "#src/features/configuration/domain/paths.js";
 import { DEFAULT_TESTING_CONFIG, deriveClientTestingRoots } from "#src/features/configuration/domain/testing-policy.js";
-import type { TestRoot } from "#src/features/configuration/domain/testing-policy.js";
+import type { TestRoot } from "#src/features/configuration/domain/testing-policy.types.js";
 import { normalizeRuleControls } from "#src/features/rules/controls.js";
 
 
@@ -34,7 +34,7 @@ type Tools = {
   output: { format: string };
 };
 
-export interface ClientAnalysisSettings {
+interface ClientAnalysisSettings {
   alias?: string;
   applications?: Applications | null;
   architecture?: object | null;

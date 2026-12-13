@@ -10,3 +10,5 @@ export {
 export {
   DEFAULT_TESTING_CONFIG, TEST_CODE_EXTENSIONS, deriveApplicationTestingRoots,
 } from "#src/features/configuration/domain/testing-policy.js";
+export type { PackagePolicy } from "#src/features/configuration/domain/package-policy.types.js";
+export type { TestingPolicy } from "#src/features/configuration/domain/testing-policy.types.js";

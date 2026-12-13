@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { collectYamlAnchors } from "#src/features/analysis/infrastructure/operation-contracts/yaml.js";
 import { evaluateYamlAnchors } from "#src/features/architecture/domain/operation-contracts/yaml.js";
-import { patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/infrastructure/files/configuration-files.js";
+import { patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/composition/operations/node.js";
 
 function fileContents(value: unknown): string {
   if (typeof value !== "string") throw new TypeError("Expected YAML text");

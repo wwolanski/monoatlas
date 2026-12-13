@@ -5,9 +5,9 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { type Alias, type Document, type Node, isNode, isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
 import { authoredFastifyDeclaration } from "#src/features/architecture/contracts.js";
-import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
+import type { RepositoryModelConfig, authoredConfigurationPath } from "#src/features/architecture/index.js";
 import {
-  authorRepositoryConfiguration, authoredConfigurationPath, hasAuthoredArchitecture,
+  authorRepositoryConfiguration, hasAuthoredArchitecture,
   readRepositoryConfiguration,
 } from "#src/features/architecture/index.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
@@ -86,7 +86,7 @@ function inspectNodes(document: Document, value: unknown, { trackAliases = false
 }
 
 /** Assemble the same explicit contract from one document or referenced fragments. */
-export function readConfigurationFiles(readSource: (file: string) => string | undefined,
+export function readConfigurationFilesWith(parseYaml: typeof parseDocument, readSource: (file: string) => string | undefined,
   { root }: { root?: string } = {}): ConfigurationFiles {
   const files = new Map<string, ConfigurationEntry>();
   function read(file: string, keys: Keys): unknown {
@@ -96,7 +96,7 @@ export function readConfigurationFiles(readSource: (file: string) => string | un
       const source = readSource(file);
       if (source === undefined && file === CONFIG_FILE_NAME) return undefined;
       if (source === undefined) throw new Error("included configuration file is missing.");
-      const document = parseDocument(source, { customTags: [{ tag: includeTag, resolve: (value: string) => value }] });
+      const document = parseYaml(source, { customTags: [{ tag: includeTag, resolve: (value: string) => value }] });
       const issue = document.errors[0] ?? document.warnings[0];
       if (issue) throw new Error(`contains invalid YAML: ${issue.message}`);
       if (!document.contents && file !== CONFIG_FILE_NAME) throw new Error("configuration fragment is empty; declare its value explicitly.");
@@ -120,26 +120,28 @@ export function readConfigurationFiles(readSource: (file: string) => string | un
   return { parsed, ...(canonical ? { authored } : {}), files, ...(root ? { root } : {}) };
 }
 
-export function loadConfigurationFiles(root: string): ConfigurationFiles {
+const readConfigurationFiles = readConfigurationFilesWith.bind(undefined, parseDocument);
+
+export function loadConfigurationFilesWith(filesystem: typeof fs, root: string): ConfigurationFiles {
   let realRoot: string | undefined;
   return readConfigurationFiles((file) => {
     try {
       if (file === CONFIG_FILE_NAME) {
         const entrypoint = path.join(root, file);
-        if (!fs.statSync(entrypoint).isFile()) throw new Error("configuration path must be a regular file.");
-        return fs.readFileSync(entrypoint, "utf8");
+        if (!filesystem.statSync(entrypoint).isFile()) throw new Error("configuration path must be a regular file.");
+        return filesystem.readFileSync(entrypoint, "utf8");
       }
-      const absolute = path.join(realRoot ??= fs.realpathSync(root), file);
-      if (fs.realpathSync(absolute) !== absolute) {
+      const absolute = path.join(realRoot ??= filesystem.realpathSync(root), file);
+      if (filesystem.realpathSync(absolute) !== absolute) {
         throw new Error("configuration fragment path must not contain a symbolic link.");
       }
-      const descriptor = fs.openSync(absolute, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK |
-        (fs.constants.O_NOFOLLOW ?? 0));
+      const descriptor = filesystem.openSync(absolute, filesystem.constants.O_RDONLY | filesystem.constants.O_NONBLOCK |
+        (filesystem.constants.O_NOFOLLOW ?? 0));
       try {
-        if (!fs.fstatSync(descriptor).isFile()) throw new Error("configuration path must be a regular file.");
-        return fs.readFileSync(descriptor, "utf8");
+        if (!filesystem.fstatSync(descriptor).isFile()) throw new Error("configuration path must be a regular file.");
+        return filesystem.readFileSync(descriptor, "utf8");
       } finally {
-        fs.closeSync(descriptor);
+        filesystem.closeSync(descriptor);
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -148,9 +150,11 @@ export function loadConfigurationFiles(root: string): ConfigurationFiles {
   }, { root });
 }
 
-export function configurationFileForPath(configuration: ConfigurationFiles, keys: readonly string[]): string {
+export const loadConfigurationFiles = loadConfigurationFilesWith.bind(undefined, fs);
+
+export function configurationFileForPathWith(useAuthoredConfigurationPath: typeof authoredConfigurationPath, configuration: ConfigurationFiles, keys: readonly string[]): string {
   const lookup = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed)
-    ? authoredConfigurationPath(keys) : keys;
+    ? useAuthoredConfigurationPath(keys) : keys;
   let owner: string = CONFIG_FILE_NAME;
   for (const [file, entry] of configuration.files) {
     if (entry.keys.every((key, index) => key === lookup[index])) owner = file;
@@ -292,11 +296,11 @@ function normalizeOpenApiProjectionOrder(configuration: unknown) {
 }
 
 /** Route reviewed values to their physical files and prove the resulting contract. */
-export function patchConfigurationFiles(configuration: ConfigurationFiles, target: unknown): { path: string; contents: string; expected: string }[] {
+export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof readConfigurationFiles, configuration: ConfigurationFiles, target: unknown): { path: string; contents: string; expected: string }[] {
   const canonical = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed);
   const targetIsAuthored = hasAuthoredArchitecture(target);
   let targetForWrites = stripOpenApiProjection(target);
-  if (canonical) targetForWrites = targetIsAuthored ? target : authorRepositoryConfiguration(targetForWrites as RepositoryModelConfig);
+  if (canonical) targetForWrites = authorRepositoryConfiguration(targetIsAuthored ? target : targetForWrites as RepositoryModelConfig);
   const expected = targetIsAuthored ? readRepositoryConfiguration(target) : target;
   const hasResolvedOpenApi = hasOpenApiProjection(expected, true);
   if (configuration.root && !hasResolvedOpenApi) resolveOpenApiContracts(expected, configuration.root);
@@ -314,7 +318,7 @@ export function patchConfigurationFiles(configuration: ConfigurationFiles, targe
     writes.push({ path: file, contents: patchDocument(entry, localTarget), expected: entry.source });
   }
   const patched = new Map(writes.map(({ path, contents }) => [path, contents]));
-  const { parsed } = readConfigurationFiles((file) => patched.get(file) ?? configuration.files.get(file)?.source,
+  const { parsed } = useReadConfigurationFiles((file) => patched.get(file) ?? configuration.files.get(file)?.source,
     configuration.root ? { root: configuration.root } : {});
   if (!equal(normalizeOpenApiProjectionOrder(parsed), normalizeOpenApiProjectionOrder(expected))) {
     throw new Error("Configuration update would change fields outside the selected scope.");

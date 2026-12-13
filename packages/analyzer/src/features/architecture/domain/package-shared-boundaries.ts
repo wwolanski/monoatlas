@@ -1,7 +1,7 @@
-import type { ExportEdge } from "#src/features/architecture/domain/export-origin.js";
+import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
 import { moduleLayerBoundaryRule } from "#src/features/architecture/domain/module-layer-boundaries.js";
 import { matchPackageLayer, packageFeatureAt, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
-import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 type PackagePolicy = RepositoryPackage["policy"];
 interface PackageNode { root: string; packagePolicy?: PackagePolicy | null; observedRoles?: Readonly<Record<string, string>> }

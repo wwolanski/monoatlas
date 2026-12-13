@@ -1,6 +1,6 @@
 import type {
   PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, PolicyEffectProjectionSupport,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 const condition = {
   id: "resolved-style-evidence",
   description: "The style checker must resolve stylesheet ownership and recognized CSS or import facts.",

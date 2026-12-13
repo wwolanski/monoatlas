@@ -1,5 +1,5 @@
 import { getHttpRuntimeOptionChecks, httpRuntimeOptionRuleIds } from "#src/features/architecture/domain/http-runtime-options.js";
-import type { FastifyArchitectureConfig, FastifyRuntimeOptions, RepositoryOwner, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { FastifyArchitectureConfig, FastifyRuntimeOptions, RepositoryOwner, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { resolveServerLocation, serverPathInside as inside } from "#src/features/architecture/domain/server-architecture.js";
 
 type Contract = Partial<FastifyArchitectureConfig> & Pick<FastifyArchitectureConfig, "version" | "options" | "entry">;

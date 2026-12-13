@@ -1,7 +1,7 @@
 import { isArray } from "#src/features/architecture/domain/array-validation.js";
 import { catalog, skeleton } from "#src/features/architecture/domain/catalog-data.js";
 import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
-import type { SeedSelection } from "#src/features/architecture/domain/model.js";
+import type { SeedSelection } from "#src/features/architecture/domain/model.types.js";
 import { normalizeSeedRuntime } from "#src/features/architecture/domain/seed-runtime.js";
 import { getSeedExclusionReason } from "#src/features/architecture/domain/seed-selection.js";
 

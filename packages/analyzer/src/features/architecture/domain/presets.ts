@@ -1,7 +1,7 @@
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import type {
   ArchitecturePresetRecord, ArchitecturePresetSelection, ArchitectureFeatureSelections, NormalizedArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";
 
 /** Validate the feature-local, versioned references; values live only in the catalog. */

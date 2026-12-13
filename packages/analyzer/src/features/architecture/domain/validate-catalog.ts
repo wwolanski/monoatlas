@@ -4,7 +4,7 @@ import { libraryIntegrationCatalog, validateLibraryIntegrationCatalog } from "#s
 import type {
   ArchitectureDecisionCatalog, ArchitectureDecisionOption, ArchitectureNodeContribution,
   ArchitectureRequirement, SemanticIdentity,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { validatePolicyEffectDefinitions } from "#src/features/architecture/domain/policy-effect-definitions.js";
 import { validateStateContracts } from "#src/features/architecture/domain/state-contracts.js";
 

@@ -1,8 +1,9 @@
-import { forwardedBindings, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
+import { forwardedBindings } from "#src/features/architecture/domain/export-origin.js";
+import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
 import { packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
 import { packageApiPaths, packagePrivacyRuleIds } from "#src/features/architecture/domain/package-public-api.js";
 import { packageSharedPaths, packageSharedRuleIds } from "#src/features/architecture/domain/package-shared-boundaries.js";
-import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 const required = "STRUCTURE-011";
 const placement = "STRUCTURE-012";

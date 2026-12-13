@@ -2,7 +2,7 @@ import { architectureDecisionCatalog as catalog, resolveArchitectureSelections }
 import type {
   ArchitectureOptions, ArchitectureOptionReason, ArchitecturePresetSelection, ArchitectureReferenceNode,
   ArchitectureScope, ReferenceArchitecture, NormalizedArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
 import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";
 

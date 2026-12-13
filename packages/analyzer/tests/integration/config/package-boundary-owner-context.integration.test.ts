@@ -26,7 +26,6 @@ function packagePolicy(allowedDependencies: readonly string[]) {
     sourceEntrypoints: [],
     allowedDependencies: [...allowedDependencies],
     enforcePublicImports: true,
-    typeLocality: false,
   };
 }
 

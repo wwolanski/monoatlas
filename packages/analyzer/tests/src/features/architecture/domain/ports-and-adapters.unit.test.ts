@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
-import { type AuthoredClientArchitecture, authorRepositoryConfiguration, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authorRepositoryConfiguration, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { AuthoredClientArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 import { resolveQueryExamplePaths } from "#src/features/architecture/domain/query-example.js";
 import {
   type ExplicitArchitecture,

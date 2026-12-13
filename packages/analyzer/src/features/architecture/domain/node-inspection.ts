@@ -1,4 +1,4 @@
-import type { ArchitectureNodeInspection, PolicyModelBoundary, ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureNodeInspection, PolicyModelBoundary, ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
 import { classifyUiModelFile } from "#src/features/architecture/domain/ui-model-contract.js";
 
 /**

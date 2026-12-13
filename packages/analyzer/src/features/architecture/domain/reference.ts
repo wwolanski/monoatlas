@@ -3,7 +3,7 @@ import { normalizeDecisionArchitecture } from "#src/features/architecture/domain
 import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
 import type {
   ArchitectureInput, DecisionReferenceArchitecture, ExplicitArchitecture, NormalizedArchitecture, ReferenceArchitectureOptions,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 
 // Browser-safe contract shared by the reference explorer, seed and checks.
 const LAYERS = Object.freeze({

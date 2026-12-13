@@ -1,14 +1,15 @@
 import { classifyCoreDependency } from "#src/features/architecture/domain/core-boundary-contract.js";
-import { exportOrigins, forwardedBindings, infrastructureExposure, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
+import { exportOrigins, forwardedBindings, infrastructureExposure } from "#src/features/architecture/domain/export-origin.js";
+import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
 import { fastifyRuleApplications, fastifyRuleIds } from "#src/features/architecture/domain/fastify-contract.js";
-import type { PortAdapterGraph } from "#src/features/architecture/domain/model.js";
+import type { PortAdapterGraph } from "#src/features/architecture/domain/model.types.js";
 import { moduleLayerBoundaryRule } from "#src/features/architecture/domain/module-layer-boundaries.js";
-import type { ContractEdge } from "#src/features/architecture/domain/package-contract-graph.js";
+import type { ContractEdge } from "#src/features/architecture/domain/package-contract-graph.types.js";
 import {
   directionalPortAdapterDependency, directionalPortAdapterDependencyIds, directionalPortAdapterRules,
   evaluateAdapterDeclaration, portAdapterFilenameIssue, portAdapterFilenameRules, portAdapterSourceFile,
 } from "#src/features/architecture/domain/port-adapter-contract.js";
-import type { ResolvedRepositoryApplication, RepositoryBusinessUnit, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { ResolvedRepositoryApplication, RepositoryBusinessUnit, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { resolveServerLocation, serverModuleBoundaryPaths, serverPathInside as inside } from "#src/features/architecture/domain/server-architecture.js";
 import { serverRuntimeRuleApplications, serverRuntimeRuleIds } from "#src/features/architecture/domain/server-runtime-contract.js";
 import { serverStorageRuleIds } from "#src/features/architecture/domain/server-storage-contract.js";

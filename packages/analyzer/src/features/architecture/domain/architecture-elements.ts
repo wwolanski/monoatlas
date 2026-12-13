@@ -1,3 +1,4 @@
+import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
 /** A requirement inherits its possible owners from the element it inspects. */
 export const workspaceProfiles = { client: "react-client", server: "node-server", package: "package" } as const;
 type Profile = typeof workspaceProfiles[keyof typeof workspaceProfiles] | "repository";
@@ -8,7 +9,7 @@ const workspace = [...application, workspaceProfiles.package] as const;
 const source = [...workspace, "repository"] as const;
 const feature = [client, workspaceProfiles.package] as const;
 
-const architectureElements = {
+export const architectureElements = {
   repositoryConfiguration: ["repository"],
   application,
   workspace,
@@ -41,8 +42,6 @@ const architectureElements = {
   browserExport: [client],
   browserEnvironment: feature,
 } as const satisfies Record<string, readonly Profile[]>;
-
-export type ArchitectureElement = keyof typeof architectureElements;
 
 export function elementSupportsOwner(element: ArchitectureElement, profile: string): boolean {
   return architectureElements[element].some((candidate) => candidate === profile);

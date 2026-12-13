@@ -1,5 +1,5 @@
-import type { ExplicitArchitectureIssue } from "#src/features/architecture/domain/model.js";
-import type { ExternalPackageContract, RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { ExplicitArchitectureIssue } from "#src/features/architecture/domain/model.types.js";
+import type { ExternalPackageContract, RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.types.js";
 
 const object = (value: unknown): value is object => value !== null && typeof value === "object" && !Array.isArray(value);
 const packageName = (specifier: unknown) => typeof specifier === "string"

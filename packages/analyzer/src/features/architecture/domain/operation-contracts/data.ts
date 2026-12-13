@@ -1,4 +1,5 @@
-import { sourceEntry, type Location, type Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import { sourceEntry } from "#src/features/architecture/domain/operation-contracts/entry-schema.js";
+import type { Location, Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.types.js";
 
 interface Entry {
   file?: string; operation?: string; implementation?: string;

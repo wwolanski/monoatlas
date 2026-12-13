@@ -1,7 +1,8 @@
 import { fastifyConfigSchema, validateFastifyConfig } from "#src/features/architecture/domain/fastify-config.js";
-import { portableArchitectureIssue, portableArchitectureSchema, type PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
-import type { ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
-import type { RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.js";
+import { portableArchitectureIssue, portableArchitectureSchema } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.types.js";
+import type { ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
+import type { RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.types.js";
 import { scheduleConfigSchema, workersConfigSchema, validateRuntimeConfig } from "#src/features/architecture/domain/server-runtime-config.js";
 
 /** Explicit server proposal. Readers validate it; they never supply these values. */

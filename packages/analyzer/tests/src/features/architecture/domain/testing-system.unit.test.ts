@@ -2,21 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { resolveRepositoryModel } from "#src/features/architecture/domain/repository-model.js";
-import {
-  type TestingSystemDeclaration,
-  evaluateTestingSystemFile,
-  evaluateTestingSourceRoots,
-  getTestingCapabilities,
-  getTestingSystemProjection,
-  inspectTestFile,
-  proposeTestingSystem,
-  resolveTestingFileOwner,
-  resolveTestingSystem,
-  TESTING_SYSTEM_RULE_IDS,
-  testingSystemCatalog,
-  testingSystemConfigSchema,
-  validateTestingSystemConfig,
-} from "#src/features/architecture/domain/testing-system.js";
+import { evaluateTestingSystemFile, evaluateTestingSourceRoots, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, proposeTestingSystem, resolveTestingFileOwner, resolveTestingSystem, TESTING_SYSTEM_RULE_IDS, testingSystemCatalog, testingSystemConfigSchema, validateTestingSystemConfig } from "#src/features/architecture/domain/testing-system.js";
+import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.types.js";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

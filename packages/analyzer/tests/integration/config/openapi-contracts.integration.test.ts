@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, parseDocument } from "yaml";
 
-import { loadConfigurationFiles, patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/infrastructure/files/configuration-files.js";
+import { loadConfigurationFiles, patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/composition/operations/node.js";
 import { resolveOpenApiContracts } from "#src/features/configuration/infrastructure/files/openapi-contracts.js";
 import { authorRepositoryConfiguration, getDisabledHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
 

@@ -2,7 +2,7 @@ import { architectureDecisionCatalog } from "#src/features/architecture/domain/d
 import type {
   PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, PolicyEffectContext,
   PolicyEffectProjectionSupport, ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { isPresentationModel, modelPlacementTarget } from "#src/features/architecture/domain/ui-model-contract.js";
 

@@ -1,7 +1,7 @@
 import type {
   ArchitectureDecisionCatalog, ArchitectureDecisionRecord, ArchitectureStatePolicy,
   DecisionArchitectureReferenceNode,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 
 type StateNode = { -readonly [K in keyof DecisionArchitectureReferenceNode]: DecisionArchitectureReferenceNode[K] };
 

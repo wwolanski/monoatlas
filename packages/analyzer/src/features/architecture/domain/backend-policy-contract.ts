@@ -1,6 +1,6 @@
 import type {
   PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, PolicyEffectProjectionSupport,
-} from "#src/features/architecture/domain/model.js";
+} from "#src/features/architecture/domain/model.types.js";
 const backendEffectIds = new Set([
   "backend-adapter-privacy", "backend-ui-adapter-privacy", "backend-public-api-privacy",
   "remote-cache-privacy", "remote-cache-ui-privacy", "remote-cache-public-api-privacy",

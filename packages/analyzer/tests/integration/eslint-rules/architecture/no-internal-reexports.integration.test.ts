@@ -15,10 +15,7 @@ import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
 import rule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
-import {
-  discoverPackageSourceEntrypoints,
-  isDesignatedPublicApi,
-} from "#src/features/repository/infrastructure/observation/module-public-api.js";
+import { discoverPackageSourceEntrypoints, isDesignatedPublicApi } from "#src/features/repository/composition/operations/typescript.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 import { eslintRule } from "../eslint-compat.js";
