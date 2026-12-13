@@ -1,4 +1,4 @@
-import { isRepositoryDesign } from "#src/features/architecture/domain/repository-design.js";
+import { isRepositoryDesign } from "#src/features/architecture/index.js";
 import { createSeedDesign, createSeedProject } from "#src/features/seed/composition/client-seed.js";
 import { createRepositorySeedProject } from "#src/features/seed/composition/repository-seed.js";
 import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";

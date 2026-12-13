@@ -6,8 +6,8 @@ import { runWorkspaceKnip } from "#src/features/analysis/infrastructure/adapters
 import { measureAnalysisStage } from "#src/features/analysis/infrastructure/adapters/out/repository/analysis-measurement.js";
 import { discoverWorkspaceLintProject, discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/adapters/out/typescript/workspace-projects.js";
 import { prepareWorkspaceTypecheck, runWorkspaceTypecheck } from "#src/features/analysis/infrastructure/adapters/out/typescript/workspace-typecheck.js";
-import { providerCompatibilityIssue } from "#src/features/architecture/domain/provider-compatibility.js";
-import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/features/repository/infrastructure/adapters/out/workspace-tool-support.js";
+import { providerCompatibilityIssue } from "#src/features/architecture/index.js";
+import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/features/repository/observations.js";
 
 export const WORKSPACE_TOOL_PARTS = Object.freeze([
   { id: "packages", errorId: "tools-packages", resultOrder: 2 },
@@ -60,7 +60,15 @@ export function combineWorkspaceToolOutputs(parts) {
     performance: { stages: parts.flatMap(({ performance }) => performance.stages) } };
 }
 
-/** Compose the repository tool adapters for a workspace analysis command. */
+/** Compose the repository tool adapters for a workspace analysis command.
+ * @param {import("#src/features/analysis/application/workspace-contracts.js").WorkspaceContext & {
+ *   inventory: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceInventory;
+ *   graph: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceGraph;
+ *   projects?: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceProject[] | null;
+ *   analysisScope?: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceScope;
+ *   timeoutMs?: number; toolchain?: object; toolPart?: string; ownerWorkspaceIds?: string[];
+ * }} [options]
+ */
 export async function runWorkspaceTools({ root, config, inventory, graph, projects = null, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, command = "check", eslintArgs = [], resolverContext, analysisScope, toolchain, extensionPath, toolPart = "all", ownerWorkspaceIds, write = () => {}, writeOutput = () => {} } = {}) {
   void graph; void resolverContext; void write; void writeOutput;
   if (typeof root !== "string" || !Array.isArray(inventory?.nodes)) throw new TypeError("Workspace tools require a root and resolved inventory nodes.");

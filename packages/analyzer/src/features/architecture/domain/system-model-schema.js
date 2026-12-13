@@ -67,6 +67,7 @@ const authenticationSchema = object({
 });
 
 /** Explicit system-level contracts. This declaration is optional at repository-model v2. */
+/** @type {Record<string, unknown>} */
 export const repositorySystemSchema = object({
   version: { const: 1 },
   contracts: record(contractSchema),

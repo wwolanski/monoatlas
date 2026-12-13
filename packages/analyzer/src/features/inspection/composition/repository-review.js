@@ -1,7 +1,8 @@
-import { getRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
-import { authoredConfigurationPath, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { declaredPackagePorts, packagePortReferences } from "#src/features/architecture/domain/package-ports.js";
-import { getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
+import {
+  authoredConfigurationPath, declaredPackagePorts, getDeclaredPortAdapterRelations,
+  hasAuthoredArchitecture, packagePortReferences,
+} from "#src/features/architecture/index.js";
+import { getRepositoryModelReference } from "#src/features/architecture/inspection.js";
 
 /** Project declared graph facts through the same repository resolver used by inspection. */
 export function getRepositoryDesignGraphs(config) {

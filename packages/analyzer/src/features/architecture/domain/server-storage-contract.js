@@ -1,6 +1,8 @@
 export const serverStorageRuleIds = Object.freeze(["SERVER-003"]);
 
-/** Compare declared module storage only with concrete, bounded composition facts. */
+/** Compare declared module storage only with concrete, bounded composition facts.
+ * @param {{ application?: object, facts?: object }} [options]
+ */
 export function evaluateServerStorage({ application, facts } = {}) {
   const findings = [];
   const unknown = [];

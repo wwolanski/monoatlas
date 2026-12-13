@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
-import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
+import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { createReferenceArchitecture } from "#src/features/architecture/index.js";
+import { assertFeatureName } from "#src/features/architecture/primitives.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";

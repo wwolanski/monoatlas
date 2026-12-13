@@ -35,11 +35,11 @@ describe("testing input fingerprints", () => {
   it("fingerprints every analyzer runtime source, including its own implementation", async () => {
     const root = await temporaryDirectory();
     const analyzerRoot = path.join(root, "packages/analyzer");
-    const sourceRoot = path.join(analyzerRoot, "src");
+    const sourceRoot = path.join(analyzerRoot, "dist");
     const require = createRequire(import.meta.url);
     const fingerprintSource = path.join(sourceRoot, "features/testing/infrastructure/adapters/out/evidence/fingerprint.js");
     await mkdir(path.dirname(fingerprintSource), { recursive: true });
-    const originalManifest = '{"type":"module","imports":{"#src/*":"./src/*"}}\n';
+    const originalManifest = '{"type":"module","imports":{"#src/*":"./dist/*"}}\n';
     await writeFile(path.join(analyzerRoot, "package.json"), originalManifest);
     await writeFile(path.join(sourceRoot, "testing-quality.js"), "export const quality = true;\n");
     await copyFile(require.resolve("#src/features/testing/infrastructure/adapters/out/evidence/fingerprint.js"), fingerprintSource);
@@ -53,8 +53,8 @@ describe("testing input fingerprints", () => {
     expect(initialInputs.map(({ path: inputPath }) => inputPath)).toEqual([...initialInputs.map(({ path: inputPath }) => inputPath)].sort());
     expect(initialInputs).toEqual(expect.arrayContaining([
       expect.objectContaining({ path: "adapter:package.json" }),
-      expect.objectContaining({ path: "adapter:src/features/testing/infrastructure/adapters/out/evidence/fingerprint.js" }),
-      expect.objectContaining({ path: "adapter:src/testing-quality.js" }),
+      expect.objectContaining({ path: "adapter:dist/features/testing/infrastructure/adapters/out/evidence/fingerprint.js" }),
+      expect.objectContaining({ path: "adapter:dist/testing-quality.js" }),
     ]));
     const externalRuntimeFile = path.join(root, "outside-runtime.js");
     await writeFile(externalRuntimeFile, "export const outside = true;\n");
@@ -88,7 +88,7 @@ describe("testing input fingerprints", () => {
     const withAddedSource = await fingerprint();
     expect(withAddedSource).not.toBe(originalFingerprint);
     const runtimeEntries = await runtime.testingRuntimeInputs();
-    expect(runtimeEntries.find(({ path: inputPath }) => inputPath === "adapter:src/features/testing/infrastructure/adapters/out/new-runtime.js").sha256)
+    expect(runtimeEntries.find(({ path: inputPath }) => inputPath === "adapter:dist/features/testing/infrastructure/adapters/out/new-runtime.js").sha256)
       .toBe(createHash("sha256").update("export const state = 'first';\n").digest("hex"));
 
     await writeFile(addedSource, "export const state = 'changed';\n");

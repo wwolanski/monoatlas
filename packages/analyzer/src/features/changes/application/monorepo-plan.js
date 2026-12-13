@@ -1,6 +1,6 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 
 export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
 export const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

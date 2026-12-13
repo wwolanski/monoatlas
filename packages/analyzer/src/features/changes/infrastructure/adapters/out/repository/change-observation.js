@@ -5,13 +5,16 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { observeRepositoryPath } from "#src/features/repository/infrastructure/adapters/out/inspect-path.js";
-import { publicEntrypointsForSettings, resolveModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { observePortAdapterRelations } from "#src/features/repository/infrastructure/adapters/out/port-adapter-observation.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports } from "#src/features/repository/infrastructure/adapters/out/style-facts.js";
-import { isStylesheet, observeStyleInventory, resolveStyleImport } from "#src/features/repository/infrastructure/adapters/out/style-inventory.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { observeRepositoryPath } from "#src/features/repository/index.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import {
+  isStylesheet, observeStyleInventory, parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports,
+  resolveStyleImport,
+} from "#src/features/repository/styles.js";
+import {
+  observePortAdapterRelations, publicEntrypointsForSettings, resolveModuleSpecifier,
+} from "#src/features/repository/typescript.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

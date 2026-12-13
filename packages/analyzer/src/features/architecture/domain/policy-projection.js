@@ -109,7 +109,10 @@ function projectionEntries(model, selected) {
   });
 }
 
-/** Select a single effect or policy. Permissions for different subjects stay distinct. */
+/** Select a single effect or policy. Permissions for different subjects stay distinct.
+ * @param {object} model
+ * @param {{ effectId?: string, policyId?: string, owner?: object|string }} [options]
+ */
 export function getArchitecturePolicyProjection(model, { effectId, policyId, owner } = {}) {
   assertPolicyModel(model);
   if (Boolean(effectId) === Boolean(policyId)) throw new TypeError("Select one effectId or policyId for a policy projection.");
@@ -133,7 +136,10 @@ export function getArchitecturePolicyProjection(model, { effectId, policyId, own
   };
 }
 
-/** Explain effective controls at one place, preserving rule-level coverage as rule-level evidence. */
+/** Explain effective controls at one place, preserving rule-level coverage as rule-level evidence.
+ * @param {object} model
+ * @param {{ path?: string, kind?: string, coverage?: object|null }} [options]
+ */
 export function getArchitecturePolicyInspection(model, { path, kind = "unknown", coverage = null } = {}) {
   assertPolicyModel(model);
   if (!policyPathIsValid(path) || !["file", "directory", "unknown"].includes(kind)) {
@@ -162,6 +168,10 @@ export function getArchitecturePolicyInspection(model, { path, kind = "unknown",
   };
 }
 
+/**
+ * @param {object} model
+ * @param {{ ruleId?: string, [key: string]: unknown }} [options]
+ */
 export function explainArchitectureControl(model, { ruleId, ...options } = {}) {
   if (typeof ruleId !== "string" || !ruleId.trim()) throw new TypeError("A non-empty rule ID is required.");
   const inspection = getArchitecturePolicyInspection(model, options);

@@ -189,6 +189,7 @@ describe("repository change planning public API", () => {
     fs.writeFileSync(configFile, stringify(Object.fromEntries(Object.entries(parsed).reverse())));
     expect(planRepositoryChange({ root, change })).toEqual(plan);
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    saveRepositoryChangePlan({ root, plan, target: "original-review.json" });
     const read = fs.readFileSync;
     vi.spyOn(fs, "readFileSync").mockImplementation((file, ...options) => {
       const source = read(file, ...options);
@@ -200,6 +201,11 @@ describe("repository change planning public API", () => {
       return source;
     });
     expect(validateRepositoryChangePlan({ root, plan }).issues).toContainEqual(expect.objectContaining({ code: "catalog-changed" }));
+    const replacement = planRepositoryChange({ root, change });
+    expect(replacement.id).not.toBe(plan.id);
+    expect(validateRepositoryChangePlan({ root, plan: replacement }).valid).toBe(true);
+    expect(JSON.parse(read(path.join(root, "original-review.json"), "utf8"))).toEqual(plan);
+    expect(fs.existsSync(path.join(root, "client/src/features/returns"))).toBe(false);
   });
 
   it("reports a file replacing an API boundary as a blocked plan", () => {

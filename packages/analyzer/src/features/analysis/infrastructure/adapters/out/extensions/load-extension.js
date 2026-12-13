@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { defineRepoExtension } from "#src/features/rules/domain/extensions.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { defineRepoExtension } from "#src/features/rules/validation.js";
 
 export async function loadWorkspaceCustomization(root = process.cwd()) {
   const entryPath = workspaceCustomizationEntry(root);

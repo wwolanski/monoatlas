@@ -9,7 +9,10 @@ const result = (permission, reason, conditions = []) => ({
 const within = (path, boundary) => typeof path === "string" && Boolean(boundary) &&
   (path === boundary.path || path.startsWith(`${boundary.path}/`));
 
-/** Evaluate whether a resolved adapter dependency targets its feature's port boundary. */
+/** Evaluate whether a resolved adapter dependency targets its feature's port boundary.
+ * @param {object} effect
+ * @param {{ reference?: object, node?: object, path?: string, facts?: object }} [options]
+ */
 export function evaluateExplicitPortDependencyEffect(effect, {
   reference,
   node,

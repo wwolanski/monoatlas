@@ -1,22 +1,22 @@
-import { discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/adapters/out/typescript/workspace-projects.js";
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { serverPathInside } from "#src/features/architecture/domain/server-architecture.js";
-import { resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
+import { discoverWorkspaceProjects } from "#src/features/analysis/projects.js";
+import { resolveTestingSystem, serverPathInside } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { compareFastifyRoutes } from "#src/features/changes/domain/fastify-route-inspection.js";
 import { contentFingerprint, observeChangePath } from "#src/features/changes/infrastructure/adapters/out/repository/change-observation.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
-import { loadConfigurationFiles } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";
-import { collectFastifyFacts } from "#src/features/repository/infrastructure/adapters/out/fastify-facts.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { selectServerSourceFiles } from "#src/features/repository/infrastructure/adapters/out/server-source-files.js";
-import { observeWorkspaceImports } from "#src/features/repository/infrastructure/adapters/out/workspace-imports.js";
-import { discoverWorkspaceInventory } from "#src/features/repository/infrastructure/adapters/out/workspace-inventory.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { loadConfigurationFiles } from "#src/features/configuration/node.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { selectServerSourceFiles } from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { collectFastifyFacts } from "#src/features/repository/typescript.js";
+import { discoverWorkspaceInventory, observeWorkspaceImports } from "#src/features/repository/workspace.js";
 
 const ordered = (entries) => [...entries].sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
 const join = (root, file) => root === "." ? file : `${root}/${file}`;
 
-/** Observe local Fastify sources using the native check's resolver; no application or extension code is executed. */
+/** Observe local Fastify sources using the native check's resolver; no application or extension code is executed.
+ * @param {{ root?: string, applicationId: string }} [options]
+ */
 export function inspectFastifyRoutes({ root = process.cwd(), applicationId } = {}) {
   const directory = resolveRepositoryRoot(root);
   const { parsed, files: configurationFiles } = loadConfigurationFiles(directory);

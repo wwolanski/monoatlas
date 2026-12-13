@@ -1,14 +1,10 @@
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/domain/feature-public-entrypoints.js";
-import { resolveEslintModule } from "#src/features/repository/infrastructure/adapters/out/eslint-module-resolver.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
+import { classifyTestFile, moduleDependencyVisitors } from "#src/features/repository/observations.js";
 import {
-  featureForFile,
-  featuresRootForSettings,
-  isFeatureEntrypoint,
+  featureForFile, featuresRootForSettings, isFeatureEntrypoint, resolveEslintModule,
   staticModuleSpecifier,
-} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
-import { testsMessages } from "#src/features/rules/domain/registry/tests/index.js";
+} from "#src/features/repository/typescript.js";
+import { testsMessages } from "#src/features/rules/index.js";
 
 const crossModuleMessage = testsMessages.crossModulePrivateImport.message;
 

@@ -1,5 +1,5 @@
-import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope, ResolvedPolicyEffect } from "#src/features/architecture/domain/model.js";
-import type { RuleApplication, RuleApplicationComparison } from "#src/features/rules/domain/rule-applications.js";
+import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope, ResolvedPolicyEffect } from "#src/features/architecture/index.js";
+import type { RuleApplication, RuleApplicationComparison } from "#src/features/rules/index.js";
 
 export interface DecisionCandidateModel {
   readonly applications: readonly RuleApplication[];
@@ -115,3 +115,5 @@ export function compareArchitectureContracts(input: {
   readonly configurationChanges?: readonly DecisionConfigurationChange[];
   readonly includeCandidateModel?: boolean;
 }): ArchitectureContractComparison;
+
+export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;

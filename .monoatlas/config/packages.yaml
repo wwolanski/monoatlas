@@ -30,7 +30,7 @@ analyzer:
         infrastructure: src/features/{feature}/infrastructure
         ui: src/features/{feature}/ui
         composition: src/features/{feature}/composition
-      source-entrypoints: [ src/public/index.js, src/public/architecture.d.ts, src/public/testing.d.ts ]
+      source-entrypoints: [ src/index.ts, src/public/architecture.d.ts, src/public/testing.d.ts ]
       allowed-dependencies: []
       contract: null
 cli:
@@ -50,7 +50,7 @@ cli:
         infrastructure: src/infrastructure
         ui: src/ui
         composition: src/composition
-      source-entrypoints: [ src/run-cli.js, src/browser-operations.js, src/browser-operations.d.ts ]
+      source-entrypoints: [ src/run-cli.ts, src/browser-operations.ts ]
       allowed-dependencies: [ "@monoatlas/analyzer" ]
       contract: null
 workspace-routes:

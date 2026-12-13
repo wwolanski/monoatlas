@@ -13,8 +13,8 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 const INSPECTION_API_VERSION = "monoatlas.provider-rule-inspection/v1";
 const require = createRequire(import.meta.url);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { CODEGRAPH_GITIGNORE_PATH } from "#src/features/architecture/domain/codegraph-source-index.js";
+import { CODEGRAPH_GITIGNORE_PATH } from "#src/features/architecture/primitives.js";
 
 export function readCodeGraphGitignore(root) {
   const filename = path.join(root, CODEGRAPH_GITIGNORE_PATH);

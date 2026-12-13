@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { assertSafeWriteTargets } from "#src/features/repository/infrastructure/adapters/out/safe-write.js";
+import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
 
 const lockDirectory = ".monoatlas/.change-execution.lock";
 const lockStagePrefix = ".monoatlas/.change-execution-lock-stage-";

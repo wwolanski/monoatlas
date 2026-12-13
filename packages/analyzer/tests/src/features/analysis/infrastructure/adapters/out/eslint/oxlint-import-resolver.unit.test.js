@@ -57,11 +57,11 @@ describe("Oxlint import resolver serialization", () => {
       cwd: process.cwd(),
       overrideConfigFile: true,
       overrideConfig: [
-        { files: ["**/*.js"], settings: { "import-x/resolver-next": [supported] } },
-        { files: ["**/*.js"], settings: { "import-x/resolver-next": [custom] } },
+        { files: ["**/*.ts"], settings: { "import-x/resolver-next": [supported] } },
+        { files: ["**/*.ts"], settings: { "import-x/resolver-next": [custom] } },
       ],
     });
-    const effective = await eslint.calculateConfigForFile("packages/analyzer/src/public/index.js");
+    const effective = await eslint.calculateConfigForFile("packages/analyzer/src/index.ts");
     expect(serializeOxlintImportResolver(effective.settings).supported).toBe(false);
   });
 

@@ -394,7 +394,9 @@ function evaluateKnipCoverage(app, contract, knipEntries, facts, findings, unkno
   }
 }
 
-/** Evaluate declared Fastify requirements against facts collected by the server adapter. */
+/** Evaluate declared Fastify requirements against facts collected by the server adapter.
+ * @param {{ application?: object, facts?: object, testPaths?: readonly string[], knipEntries?: readonly string[], files?: readonly string[], ignored?: readonly string[] }} [options]
+ */
 export function evaluateFastifyArchitecture({ application: app, facts, testPaths = [], knipEntries, files, ignored = [] } = {}) {
   const contract = app?.architecture?.fastify;
   const findings = [];

@@ -1,8 +1,8 @@
 import { sharedRulePass } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/shared-rule-pass.js";
 import { propertyName, stateContext, unwrap } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-imports.js";
-import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse } from "#src/features/architecture/domain/state-policy-contract.js";
-import { stateAccessRules as definitions } from "#src/features/rules/domain/registry/architecture/state-requirements.js";
+import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse } from "#src/features/architecture/index.js";
+import { stateAccessRules as definitions } from "#src/features/rules/index.js";
 
 const messages = {
   binding: 'This UI module imports the "{{module}}" state implementation directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',

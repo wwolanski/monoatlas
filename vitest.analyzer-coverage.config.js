@@ -8,8 +8,8 @@ export default defineConfig({
     ...config.test,
     coverage: {
       provider: "v8",
-      include: ["packages/analyzer/src/**/*.{js,mjs}"],
-      exclude: ["**/*.json"],
+      include: ["packages/analyzer/src/**/*.{js,mjs,ts,mts}"],
+      exclude: ["**/*.json", "**/*.d.{ts,mts}"],
       reporter: ["text", "html", "lcov", "json", "json-summary"],
       reportsDirectory: "coverage/analyzer",
     },

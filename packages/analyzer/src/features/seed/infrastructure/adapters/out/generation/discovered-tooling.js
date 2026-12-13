@@ -4,10 +4,10 @@ import path from "node:path";
 import ts from "typescript";
 import { parseDocument, stringify } from "yaml";
 
-import { normalizeClientTesting } from "#src/features/architecture/domain/client-testing.js";
-import { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
-import { authorRepositoryConfiguration } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/features/architecture/domain/repository-configuration.js";
+import {
+  authorRepositoryConfiguration, materializeArchitecture, materializeRepositoryConfig,
+  materializeRepositoryTooling, normalizeClientTesting,
+} from "#src/features/architecture/index.js";
 import { generatedTestingSystem } from "#src/features/seed/infrastructure/adapters/out/generation/testing-system-seed.js";
 
 const MONOATLAS_TSCONFIG = ".monoatlas/tsconfig.json";

@@ -6,13 +6,13 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/domain/client-testing.js";
-import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/domain/repository-config.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { requiredIntegrationDependencies } from "#src/features/repository/infrastructure/adapters/out/library-integration-manifests.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { declaredScaffoldNode } from "#src/features/repository/infrastructure/adapters/out/scaffold-observation.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
+import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { requiredIntegrationDependencies } from "#src/features/repository/observations.js";
+import { declaredScaffoldNode } from "#src/features/repository/typescript.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 export const KNIP_NO_TSCONFIG = ".monoatlas/.monoatlas-no-tsconfig.json";
 
@@ -340,6 +340,9 @@ export function normalizeKnipReport(
   return { diagnostics, scaffoldFiles };
 }
 
+/**
+ * @param {{ root?: string, config?: string, directory?: string|null, project?: string, analysis?: object, ruleControls?: object, ignores?: readonly string[], repositoryConfig?: object|null, onEvidence?: (value: unknown) => void, execute?: typeof import("node:child_process").spawnSync }} [options]
+ */
 export function runKnip({
   root = process.cwd(),
   config = ".monoatlas/knip.json",

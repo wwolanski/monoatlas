@@ -1,4 +1,4 @@
-import { resolveQueryExamplePaths } from "#src/features/architecture/domain/query-example.js";
+import { resolveQueryExamplePaths } from "#src/features/architecture/index.js";
 import { createQuerySeedTooling } from "#src/features/seed/infrastructure/adapters/out/generation/query-seed-tooling.js";
 import { renderSeedImportBlock as importBlock } from "#src/features/seed/infrastructure/adapters/out/generation/seed-import-order.js";
 import { exampleFilename, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/features/seed/infrastructure/adapters/out/generation/seed-source-metadata.js";

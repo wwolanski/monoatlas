@@ -3,7 +3,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { seedContentFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
+import { seedContentFingerprint } from "#src/features/architecture/primitives.js";
 import { resolvePackageTarget } from "#src/features/repository/infrastructure/adapters/out/package-target.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);

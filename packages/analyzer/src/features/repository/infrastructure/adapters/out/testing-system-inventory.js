@@ -5,8 +5,8 @@ import path from "node:path";
 import { Minimatch } from "minimatch";
 import ts from "typescript";
 
-import { testingSystemCatalog } from "#src/features/architecture/domain/testing-system.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
+import { testingSystemCatalog } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createFileFactsCache } from "#src/features/repository/infrastructure/adapters/out/file-facts-cache.js";
 
 const JS_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);

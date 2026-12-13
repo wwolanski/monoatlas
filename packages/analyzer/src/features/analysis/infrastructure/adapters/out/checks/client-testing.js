@@ -3,11 +3,11 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { resolveClientTesting, resolvePackageTesting, clientTestingCatalog } from "#src/features/architecture/domain/client-testing.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { resolveClientTesting, resolvePackageTesting, clientTestingCatalog } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-005";
 export const CLIENT_TEST_MIRROR_RULE_ID = "TEST-008";

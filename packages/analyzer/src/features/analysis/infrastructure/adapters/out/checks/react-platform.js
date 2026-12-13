@@ -3,11 +3,10 @@ import path from "node:path";
 
 import semver from "semver";
 
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled, resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 const RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-013"];
 const RUNTIME = runtimeCatalog["react-vite"];
@@ -44,6 +43,9 @@ function packageManifestPath(root, directory) {
   return path.join(physicalRoot, "package.json");
 }
 
+/**
+ * @param {{ root?: string, repositoryRoot?: string, paths?: object, ruleControls?: object }} [options]
+ */
 export function reactPlatformScope({ root = process.cwd(), repositoryRoot, paths = {} } = {}) {
   const scopeRoot = fs.realpathSync(path.resolve(root));
   const absoluteRoot = fs.realpathSync(path.resolve(repositoryRoot ?? root));
@@ -139,7 +141,9 @@ function packageProblems(packageName, supportedVersion, manifest, installedVersi
   return problems;
 }
 
-/** Require React and React DOM in the package that owns the configured source root. */
+/** Require React and React DOM in the package that owns the configured source root.
+ * @param {{ root?: string, repositoryRoot?: string, paths?: object, ruleControls?: object }} [options]
+ */
 export function checkReactPlatform({ root = process.cwd(), repositoryRoot, paths = {}, ruleControls = {} } = {}) {
   const scopeRoot = fs.realpathSync(path.resolve(root));
   const absoluteRoot = fs.realpathSync(path.resolve(repositoryRoot ?? resolveRepositoryRoot(scopeRoot)));

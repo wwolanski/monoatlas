@@ -35,7 +35,7 @@ function createDirectRunnerFixture({ ruleControl, runBody, defaultSeverity = "er
     JSON.stringify({ name: "extension-check-fixture", private: true }),
   );
   const defineMessageUrl = pathToFileURL(
-    path.join(analyzerRoot, "src/features/rules/domain/registry/define-message.js"),
+    path.join(analyzerRoot, "dist/features/rules/domain/registry/define-message.js"),
   ).href;
   fs.writeFileSync(
     path.join(extensionDirectory, "index.js"),

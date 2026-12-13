@@ -4,9 +4,11 @@ import { isDeepStrictEqual as equal } from "node:util";
 
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
-import { authoredFastifyDeclaration } from "#src/features/architecture/domain/fastify-config.js";
-import { authorRepositoryConfiguration, hasAuthoredArchitecture, authoredConfigurationPath } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
+import { authoredFastifyDeclaration } from "#src/features/architecture/contracts.js";
+import {
+  authorRepositoryConfiguration, authoredConfigurationPath, hasAuthoredArchitecture,
+  readRepositoryConfiguration,
+} from "#src/features/architecture/index.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
 import { resolveOpenApiContracts } from "#src/features/configuration/infrastructure/adapters/out/openapi-contracts.js";
 
@@ -55,7 +57,10 @@ function inspectNodes(document, value, { trackAliases = false } = {}) {
   return { includes, aliases };
 }
 
-/** Assemble the same explicit contract from one document or referenced fragments. */
+/** Assemble the same explicit contract from one document or referenced fragments.
+ * @param {(path: string) => string | undefined} readSource
+ * @param {{ root?: string }} [options]
+ */
 export function readConfigurationFiles(readSource, { root } = {}) {
   const files = new Map();
   function read(file, keys) {

@@ -5,11 +5,10 @@ import { applyRuleControls } from "#src/features/analysis/infrastructure/adapter
 import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/features/analysis/infrastructure/adapters/out/eslint/testing-assertion-helpers.js";
 import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/adapters/out/eslint/upstream-rule-adapter.js";
 import { withObservedVitestAssertions } from "#src/features/analysis/infrastructure/adapters/out/eslint/vitest-assertion-flow.js";
-import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/domain/client-testing.js";
-import { testingSuiteRunner } from "#src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { vitestMessages } from "#src/features/rules/domain/registry/vitest/index.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
+import { testingSuiteRunner } from "#src/features/repository/typescript.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { lintMessageRegistry, vitestMessages } from "#src/features/rules/index.js";
 
 function withVerifiedVitestAssertionHelpers(rule, { root, cache }) {
   return {

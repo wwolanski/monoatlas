@@ -54,7 +54,8 @@ export async function capturePublicExports() {
     for (const [subpath, definition] of Object.entries(manifest.exports)) {
       const conditions = typeof definition === "string" ? { default: definition } : definition;
       const grouped = new Map();
-      for (const [condition, file] of Object.entries(conditions)) {
+      for (const [condition, target] of Object.entries(conditions)) {
+        const file = typeof target === "string" ? target : target.default;
         if (condition === "types") continue;
         const names = grouped.get(file) ?? [];
         names.push(condition);
@@ -63,7 +64,7 @@ export async function capturePublicExports() {
       for (const [file, names] of grouped) {
         const namespace = await import(pathToFileURL(path.join(source, "..", file)).href);
         entries.push({ subpath, conditions: names, source: file,
-          ...(typeof definition === "object" && definition.types ? { types: definition.types } : {}),
+          ...((conditions[names[0]]?.types ?? conditions.types) ? { types: conditions[names[0]]?.types ?? conditions.types } : {}),
           cwdSensitive: subpath === "./eslint/config",
           exports: Object.entries(namespace).map(([name, value]) => description(name, value, subpath)),
         });

@@ -7,7 +7,7 @@ import { validatePolicyEffectRegistry } from "@monoatlas/analyzer/architecture";
 const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(scriptPath), "..");
 
-function filesBelow(directory, suffix) {
+function filesBelow(directory, pattern) {
   if (!fs.existsSync(directory)) return [];
 
   const files = [];
@@ -17,7 +17,7 @@ function filesBelow(directory, suffix) {
     })) {
       const entryPath = path.join(currentDirectory, entry.name);
       if (entry.isDirectory()) visit(entryPath);
-      if (entry.isFile() && entry.name.endsWith(suffix)) {
+      if (entry.isFile() && pattern.test(entry.name) && !entry.name.endsWith(".d.ts")) {
         files.push(
           path.relative(directory, entryPath).split(path.sep).join("/"),
         );
@@ -30,15 +30,14 @@ function filesBelow(directory, suffix) {
 }
 
 export function getRegistryCoverage(root = projectRoot) {
-  const sourceFiles = filesBelow(path.join(root, "packages/analyzer/src/features/rules/domain/registry"), ".js");
-  const testFiles = filesBelow(path.join(root, "packages/analyzer/tests/src/features/rules/domain/registry"), ".test.js");
-  const expectedTestFiles = sourceFiles.map((file) =>
-    file.replace(/\.js$/, ".unit.test.js"),
-  );
-  const testFileSet = new Set(testFiles);
-  const expectedTestFileSet = new Set(expectedTestFiles);
-  const missing = expectedTestFiles.filter((file) => !testFileSet.has(file));
-  const orphan = testFiles.filter((file) => !expectedTestFileSet.has(file));
+  const sourceFiles = filesBelow(path.join(root, "packages/analyzer/src/features/rules/domain/registry"), /\.[jt]s$/);
+  const testFiles = filesBelow(path.join(root, "packages/analyzer/tests/src/features/rules/domain/registry"), /\.test\.[jt]s$/);
+  const moduleName = (file) => file.replace(/\.[jt]s$/, "");
+  const expectedTestFiles = sourceFiles.map((file) => file.replace(/(\.[jt]s)$/, ".unit.test$1"));
+  const testFileSet = new Set(testFiles.map(moduleName));
+  const expectedTestFileSet = new Set(expectedTestFiles.map(moduleName));
+  const missing = expectedTestFiles.filter((file) => !testFileSet.has(moduleName(file)));
+  const orphan = testFiles.filter((file) => !expectedTestFileSet.has(moduleName(file)));
   const covered = sourceFiles.length - missing.length;
 
   return {

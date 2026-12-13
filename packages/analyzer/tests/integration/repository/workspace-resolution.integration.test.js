@@ -55,6 +55,41 @@ function fixture(manager = "npm") {
   return { root, config, inventory, resolver };
 }
 
+describe("MonoAtlas mirrored workspace outputs", () => {
+  it("keeps artifact and source identities separate for package aliases and browser exports", () => {
+    const { root } = fixture();
+    const manifest = { name: "@monoatlas/analyzer", imports: { "#src/*": "./dist/*" },
+      exports: { ".": { browser: { types: "./dist/browser.d.mts", default: "./dist/browser.mjs" }, default: "./dist/index.js" } } };
+    const node = { id: "analyzer", root: "packages/analyzer", manifest, owner: { kind: "package" } };
+    const resolve = (specifier, kind = "value") => createWorkspaceResolver({
+      root, inventory: { nodes: [node] }, resolverContext: createResolverContext(),
+    }).resolve({ path: "packages/analyzer/src/index.ts", specifier, host: "browser", kind });
+    write(root, "packages/analyzer/src/browser.mts", "export {};");
+    write(root, "packages/analyzer/src/browser.js", "export {};");
+    write(root, "packages/analyzer/dist/browser.mjs", "export {};");
+    expect(resolve("#src/browser.mjs")).toMatchObject({ status: "resolved", target: "packages/analyzer/dist/browser.mjs",
+      sourceTarget: "packages/analyzer/src/browser.mts", toWorkspaceId: "analyzer" });
+    expect(resolve(manifest.name, "type")).toMatchObject({ status: "missing-artifact", target: "packages/analyzer/dist/browser.d.mts",
+      sourceTarget: "packages/analyzer/src/browser.mts" });
+    write(root, "packages/analyzer/dist/browser.d.mts", "export {};");
+    expect(resolve(manifest.name, "type")).toMatchObject({ status: "resolved", conditions: ["browser", "types"] });
+    expect(resolve("#src/../other.js").status).toBe("unknown");
+    const validator = "features/analysis/domain/run-validators";
+    write(root, "packages/analyzer/src/" + validator + ".d.ts", "export declare function validateEvent(value: unknown): boolean;");
+    expect(resolve("#src/" + validator + ".js").status).toBe("missing-artifact");
+    write(root, "packages/analyzer/dist/" + validator + ".js", "export function validateEvent() { return true; }");
+    expect(resolve("#src/" + validator + ".js")).toMatchObject({ status: "resolved",
+      sourceTarget: "packages/analyzer/src/" + validator + ".d.ts", target: "packages/analyzer/dist/" + validator + ".js" });
+    write(root, "packages/analyzer/src/browser.mjs", "export {};");
+    expect(resolve(manifest.name)).toMatchObject({ status: "unknown", sourceTarget: null });
+    fs.rmSync(path.join(root, "packages/analyzer/src/browser.mjs"));
+    fs.rmSync(path.join(root, "packages/analyzer/src/browser.mts"));
+    expect(resolve("#src/browser.mjs")).toMatchObject({ status: "unresolved", sourceTarget: null });
+    fs.symlinkSync(path.join(root, "services/api/src/main.ts"), path.join(root, "packages/analyzer/src/browser.mts"));
+    expect(resolve("#src/browser.mjs")).toMatchObject({ status: "unknown", sourceTarget: null });
+  });
+});
+
 describe("workspace resolver filesystem memoization", () => {
   it("memoizes positive and negative file checks and installed manifests per resolver", () => {
     const { root, config, inventory } = fixture();

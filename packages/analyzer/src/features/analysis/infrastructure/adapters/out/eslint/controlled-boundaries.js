@@ -4,8 +4,8 @@ import path from "node:path";
 import boundaries from "eslint-plugin-boundaries";
 
 import { getImportBoundaryPolicyRuleId } from "#src/features/analysis/infrastructure/adapters/out/eslint/import-boundary-policies.js";
-import { isRuleExcepted } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { isRuleExcepted } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 const require = createRequire(import.meta.url);
 const providerRoot = path.dirname(require.resolve("eslint-plugin-boundaries"));

@@ -1,11 +1,12 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { CODEGRAPH_GITIGNORE_PATH } from "#src/features/architecture/domain/codegraph-source-index.js";
-import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
-import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
-import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
-import { serverArchitectureSchema, serverModuleBoundaryPaths, validateServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
-import { createServerHttp } from "#src/features/architecture/domain/server-runtime-config.js";
-import { normalizeServerSeedDesign, projectServerSeedDesign, validateServerSeedRuntimePaths } from "#src/features/architecture/domain/server-seed.js";
+import { fastifySeedRoutes } from "#src/features/architecture/contracts.js";
+import {
+  createServerHttp, normalizeServerSeedDesign, projectServerSeedDesign, serverArchitectureSchema,
+  serverModuleBoundaryPaths, validateDeclarations, validateServerArchitecture,
+  validateServerSeedRuntimePaths,
+} from "#src/features/architecture/index.js";
+import {
+  CODEGRAPH_GITIGNORE_PATH, canonicalJson, seedContentFingerprint, seedDataFingerprint,
+} from "#src/features/architecture/primitives.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const technicalReason = (path) => ({

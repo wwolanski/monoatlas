@@ -1,8 +1,8 @@
 import { sharedRulePass } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/shared-rule-pass.js";
 import { stateContext } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-imports.js";
-import { stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/features/architecture/domain/state-engine-contract.js";
-import { stateRequirementMessages } from "#src/features/rules/domain/registry/architecture/state-requirements.js";
+import { stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/features/architecture/index.js";
+import { stateRequirementMessages } from "#src/features/rules/index.js";
 
 const engineIds = [
   "state-001", "state-002", "state-003", "state-004", "state-005",

@@ -122,10 +122,11 @@ describe("repository structure", () => {
   });
 
   it("publishes explicit existing entrypoints without exposing tests", () => {
+    const targets = (entry) => typeof entry === "string" ? [entry] : Object.values(entry).flatMap(targets);
     for (const workspace of workspaces.slice(0, 2)) {
       const manifest = JSON.parse(fs.readFileSync(path.join(root, workspace, "package.json"), "utf8"));
       const entries = [...Object.values(manifest.exports), ...Object.values(manifest.bin ?? {})]
-        .flatMap((entry) => typeof entry === "string" ? [entry] : Object.values(entry));
+        .flatMap(targets);
       expect(manifest.files).not.toContain("tests");
       expect(entries.length).toBeGreaterThan(0);
       for (const entry of entries) expect(fs.existsSync(path.join(root, workspace, entry)), entry).toBe(true);

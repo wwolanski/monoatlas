@@ -1,17 +1,11 @@
 import { sharedRulePass } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/shared-rule-pass.js";
-import { resolveEslintModule } from "#src/features/repository/infrastructure/adapters/out/eslint-module-resolver.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
 import {
-  staticModuleSpecifier,
-} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import {
-  packageExportAllows,
-  packageForFile,
-  packageForSpecifier,
+  moduleDependencyVisitors, packageExportAllows, packageForFile, packageForSpecifier,
   packageLayerForFile,
-} from "#src/features/repository/infrastructure/adapters/out/package-context.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { architectureMessages } from "#src/features/rules/domain/registry/architecture/index.js";
+} from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { resolveEslintModule, staticModuleSpecifier } from "#src/features/repository/typescript.js";
+import { architectureMessages } from "#src/features/rules/index.js";
 
 function inspect(context, check) {
   const configuredSettings = context.settings?.monoatlas;

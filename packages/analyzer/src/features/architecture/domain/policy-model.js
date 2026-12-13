@@ -48,7 +48,10 @@ function mergeRepositoryBoundary(previous, value) {
   };
 }
 
-/** Resolve the full contract before choosing which seed/reference rows to display. */
+/** Resolve the full contract before choosing which seed/reference rows to display.
+ * @param {object} catalog
+ * @param {{ references?: readonly object[], nodes?: readonly object[] }} [options]
+ */
 export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
   const metadata = resolvePolicyEffectMetadata(catalog, references);
   const boundaries = new Map();

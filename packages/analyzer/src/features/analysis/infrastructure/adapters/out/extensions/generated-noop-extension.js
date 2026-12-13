@@ -3,7 +3,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/domain/extensions.js";
+import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/validation.js";
 
 function emptyLiteralExtension(source) {
   const file = ts.createSourceFile(".monoatlas/index.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);

@@ -1,12 +1,16 @@
 export default {
   "workspaces": {
     ".": {
+      // The distribution check runs the installed CLI files via process.execPath.
+      // eslint-import-context declarations also need the type-fest peer at build time.
+      "ignoreDependencies": ["@arethetypeswrong/cli", "publint", "type-fest"],
       "project": [
         "scripts/**/*.{mjs,css}",
         "tests/**/*.js"
       ],
       "entry": [
         "scripts/check-*.mjs",
+        "scripts/baselines/*.mjs",
         "scripts/restructuring/*.mjs",
         "tests/scripts/**/*.unit.test.js",
         "tests/integration/**/*.integration.test.js"
@@ -21,24 +25,32 @@ export default {
       ]
     },
     "packages/analyzer": {
+      "paths": { "#src/*": ["./src/*"], "#tests/*": ["./tests/*"] },
       "project": [
-        "src/**/*.{js,mjs,css}",
-        "tests/**/*.js",
+        "src/**/*.{js,mjs,ts,mts,css}",
+        "tests/**/*.{js,mjs,ts,mts}",
         "!tests/fixtures/**"
       ],
       "entry": [
+        "src/index.ts",
+        "scripts/generate-run-events.mjs",
+        "src/features/analysis/infrastructure/adapters/out/eslint/{evidence-formatter,lint-runner}.js",
+        "src/public/*.{ts,js}",
         "src/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs",
-        "tests/**/*.test.js"
+        "tests/**/*.test.{js,mjs,ts,mts}"
       ]
     },
     "packages/cli": {
+      "paths": { "#cli/*": ["./src/*"] },
       "project": [
-        "src/**/*.{js,css}",
+        "src/**/*.{js,mjs,ts,mts,css}",
         "bin/**/*.js",
-        "tests/**/*.js"
+        "tests/**/*.{js,mjs,ts,mts}"
       ],
       "entry": [
-        "tests/**/*.test.js"
+        "src/run-cli.{js,ts}",
+        "src/browser-operations.{js,ts}",
+        "tests/**/*.test.{js,mjs,ts,mts}"
       ]
     },
     "packages/workspace-routes": {

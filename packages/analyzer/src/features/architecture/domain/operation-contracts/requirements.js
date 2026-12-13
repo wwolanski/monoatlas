@@ -4,6 +4,14 @@ import { entrySchemas as pilotSchemas, evaluate as evaluatePilot } from "#src/fe
 import { entrySchemas as protocolSchemas, evaluate as evaluateProtocol } from "#src/features/architecture/domain/operation-contracts/protocol.js";
 import { entrySchemas as rolesSchemas, evaluate as evaluateRoles } from "#src/features/architecture/domain/operation-contracts/roles.js";
 
+/**
+ * @template {Record<string, unknown>} S
+ * @template E
+ * @param {string} group
+ * @param {S} schemas
+ * @param {E} evaluate
+ * @returns {Array<[string, {group: string, schema: S[keyof S], evaluate: E}]>}
+ */
 function requirements(group, schemas, evaluate) {
   return Object.entries(schemas).map(([ruleId, schema]) => [ruleId, { group, schema, evaluate }]);
 }

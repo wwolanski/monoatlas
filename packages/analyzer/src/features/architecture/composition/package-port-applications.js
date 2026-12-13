@@ -1,7 +1,6 @@
 import { packageFeaturePolicy } from "#src/features/architecture/domain/package-layers.js";
 import { packagePortReference, packagePortReferences, packagePortSources } from "#src/features/architecture/domain/package-ports.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { composeRuleApplications } from "#src/features/rules/domain/rule-applications.js";
+import { composeRuleApplications, lintMessageRegistry } from "#src/features/rules/index.js";
 
 const definitions = Object.values(lintMessageRegistry).flatMap(Object.values);
 

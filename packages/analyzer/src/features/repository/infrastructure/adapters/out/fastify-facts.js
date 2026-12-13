@@ -4,8 +4,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { joinFastifyUrl as joinUrl } from "#src/features/architecture/domain/fastify-contract.js";
-import { resolveServerLocation } from "#src/features/architecture/domain/server-architecture.js";
+import { joinFastifyUrl as joinUrl, resolveServerLocation } from "#src/features/architecture/index.js";
 import { isConfiguredAliasSpecifier, resolveModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
 
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);

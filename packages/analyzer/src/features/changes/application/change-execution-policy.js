@@ -1,8 +1,7 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { resolveClientTesting } from "#src/features/architecture/domain/client-testing.js";
+import { resolveClientTesting } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { eligibleMonorepoPlan } from "#src/features/changes/application/monorepo-execution-policy.js";
-import { CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import { CONFIG_FILE_NAME as configPath, isConfigFragmentPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code, message) => ({ code, message });

@@ -1,5 +1,5 @@
 import { monorepoChangeKinds, assertRepositoryPath } from "#src/features/changes/application/monorepo-plan.js";
-import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
+import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
 
 /** Validate the bounded operation vocabulary; apply also recomputes the entire plan. */
 export function eligibleMonorepoPlan(plan, fingerprint) {

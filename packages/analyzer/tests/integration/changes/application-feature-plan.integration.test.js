@@ -80,7 +80,7 @@ function request(applicationId = "renderer", feature = "billing") {
 async function interruptAfterCreate(root, plan) {
   const file = plan.operations.find((operation) => operation.kind === "create-file");
   expect(file).toBeDefined();
-  const apiEntry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
+  const apiEntry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
   const script = `import fs from 'node:fs';
 const original = fs.linkSync;
 fs.linkSync = (from, to) => { const result = original(from, to); if (to.endsWith(${JSON.stringify(`/${file.path}`)})) process.exit(71); return result; };

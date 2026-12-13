@@ -13,11 +13,10 @@ import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/f
 import {
   validateExtensionChecks,
 } from "#src/features/analysis/infrastructure/adapters/out/extensions/extension-check.js";
-import { diagnosticsSummary } from "#src/features/diagnostics/domain/diagnostic.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import { diagnosticsSummary } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled, resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { validateRuleConfiguration } from "#src/features/rules/validation.js";
 
 const ESLINT_COMMAND_EXECUTOR = Object.freeze({ provider: "eslint", integration: "command", rule: "eslint" });
 

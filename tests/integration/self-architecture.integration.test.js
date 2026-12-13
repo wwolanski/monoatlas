@@ -7,11 +7,11 @@
  */
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
+import { writeSelfRepository } from "../../scripts/acceptance/fixtures/self-architecture.mjs";
 import { collectArchitectureFindings } from "../../.monoatlas/rules/architecture/observe.js";
 
 const roots = [];
@@ -27,6 +27,7 @@ function importClosure(entry) {
     const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     for (const statement of source.statements) {
       if (!((ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier))) continue;
+      if (ts.isImportDeclaration(statement) ? statement.importClause?.isTypeOnly : statement.isTypeOnly) continue;
       const specifier = statement.moduleSpecifier.text;
       if (!specifier.startsWith("#src/") && !specifier.startsWith(".")) {
         runtimeImports.add(specifier);
@@ -35,7 +36,10 @@ function importClosure(entry) {
       const base = specifier.startsWith("#src/")
         ? path.resolve(analyzerSource, specifier.slice("#src/".length))
         : path.resolve(path.dirname(file), specifier);
-      const target = [base, ...[".js", ".ts", ".tsx", ".json"].map((extension) => `${base}${extension}`)]
+      const targets = base.endsWith(".js")
+        ? [base, base.slice(0, -3) + ".ts", base.slice(0, -3) + ".tsx"]
+        : [base, ...[".js", ".ts", ".tsx", ".json"].map((extension) => `${base}${extension}`)];
+      const target = targets
         .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
       expect(target, `Unresolved local import ${specifier} from ${path.relative(analyzerSource, file)}`).toBeDefined();
       visit(target);
@@ -45,34 +49,43 @@ function importClosure(entry) {
   return { files: [...files], runtimeImports: [...runtimeImports] };
 }
 
-function repository(files, directories = [], additionalAnalyzerExports = {}, additionalAnalyzerImports = {}, additionalCliImports = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-boundaries-"));
+function repository(...args) {
+  const root = writeSelfRepository(...args);
   roots.push(root);
-  const manifests = {
-    "packages/analyzer/package.json": { exports: { ".": "./src/public/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/public/registry.js", default: "./src/public/registry.js" }, "./layered": "./src/public/layered/index.js", ...additionalAnalyzerExports }, imports: { "#src/*": "./src/*", "#tests/*": "./tests/*", ...additionalAnalyzerImports } },
-    "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" }, imports: { "#cli/*": "./src/*", ...additionalCliImports } },
-    "packages/workspace-routes/package.json": { name: "@monoatlas/workspace-routes", type: "module", exports: { ".": "./src/index.js" } },
-    "apps/web/package.json": { private: true },
-  };
-  for (const [name, source] of Object.entries({
-    ...Object.fromEntries(Object.entries(manifests).map(([file, manifest]) => [file, JSON.stringify(manifest)])),
-    "packages/analyzer/src/public/index.js": 'export { architecture } from "#src/features/architecture/domain/index.js";',
-    "packages/analyzer/src/public/architecture.js": 'export { architecture } from "#src/features/architecture/domain/index.js";',
-    "packages/analyzer/src/public/registry.js": 'export { registry } from "#src/features/rules/domain/registry/index.js";',
-    "packages/analyzer/src/features/architecture/domain/index.js": "export const architecture = {};",
-    "packages/analyzer/src/features/rules/domain/registry/index.js": "export const registry = {};",
-    "packages/workspace-routes/src/index.js": "export const workspaceRoutes = {};",
-    ...files,
-  })) {
-    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-    fs.writeFileSync(path.join(root, name), source);
-  }
-  for (const directory of directories) fs.mkdirSync(path.join(root, directory), { recursive: true });
   return [...collectArchitectureFindings(root).values()]
     .flatMap((issues) => issues.map(({ file, message }) => `${file}: ${message}`));
 }
 
 describe("architecture enforcement", () => {
+  it("reports missing browser alias branches and unresolved source targets", () => {
+    const issues = repository({
+      "packages/analyzer/src/features/architecture/domain/index.js": 'import "#no-browser"; import "#missing"; export const architecture = {};',
+    }, [], {}, { "#no-browser": { node: "./src/features/architecture/domain/index.js" }, "#missing": "./dist/missing.js" }).join("\n");
+    expect(issues).toContain("Browser dependency does not resolve: #no-browser.");
+    expect(issues).toContain("Browser dependency does not resolve: #missing.");
+  });
+
+  it("audits dist aliases against unique source producers and separately verifies built exports", () => {
+    const files = {
+      "packages/analyzer/src/public/registry.js": 'export { value } from "#src/features/rules/domain/value.mjs";',
+      "packages/analyzer/src/features/rules/domain/value.mts": 'import type { Stats } from "node:fs"; export const value = 1;',
+      "packages/analyzer/dist/public/registry.js": "export {};",
+      "packages/analyzer/dist/features/rules/domain/value.mjs": "export {};",
+    };
+    const inspect = (extra = {}) => repository({ ...files, ...extra }, [], {
+      "./registry": { browser: { types: "./dist/public/registry.d.ts", default: "./dist/public/registry.js" } },
+    }, { "#src/*": "./dist/*" }).join("\n");
+    expect(inspect()).toContain("requires built target ./dist/public/registry.d.ts");
+    expect(inspect()).not.toContain("reachable from a browser export");
+    expect(inspect()).not.toContain("value.mjs does not resolve");
+    expect(inspect({ "packages/analyzer/src/features/rules/domain/value.mts": 'import "node:fs"; export const value = 1;' }))
+      .toContain("reachable from a browser export");
+    expect(inspect({ "packages/analyzer/src/features/rules/domain/value.mjs": "export {};" }))
+      .toContain("value.mjs does not resolve");
+    expect(inspect({ "packages/analyzer/src/public/registry.js": 'export { old } from "#src/features/rules/domain/old.js";',
+      "packages/analyzer/dist/features/rules/domain/old.js": "export const old = 1;" })).toContain("old.js does not resolve");
+  });
+
   it("allows CLI catalog types in the browser and rejects the Node catalog loader", () => {
     const issues = repository({
       "packages/cli/package.json": JSON.stringify({ exports: { ".": "./src/run-cli.js", "./operations": "./src/browser-operations.js" } }),
@@ -80,7 +93,7 @@ describe("architecture enforcement", () => {
       "apps/web/src/app/runtime.ts": 'import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";',
     });
     expect(issues.filter((issue) => issue.includes("apps/web/src/app/catalog.ts"))).toEqual([]);
-    expect(issues).toContainEqual(expect.stringContaining("apps/web/src/app/runtime.ts: Use the architecture, registry or workspace route API in browser code"));
+    expect(issues).toContainEqual(expect.stringContaining("apps/web/src/app/runtime.ts: Use the architecture, registry, run-events or workspace route API in browser code"));
   });
 
   it("allows the workspace route package public export and rejects undeclared subpaths", () => {
@@ -203,7 +216,7 @@ describe("architecture enforcement", () => {
   });
 
   it("keeps normalizeScaffolding's real dependency closure domain-only and runtime-free", () => {
-  const closure = importClosure("features/architecture/domain/scaffolding.js");
+    const closure = importClosure("features/architecture/domain/scaffolding.js");
     expect(closure.files.length).toBeGreaterThan(1);
     expect(closure.files.every((file) => file.startsWith(path.join(analyzerSource, "features") + path.sep) && file.includes(`${path.sep}domain${path.sep}`))).toBe(true);
     expect(closure.files.some((file) => /[\\/](?:application|generation|composition)[\\/]/.test(file))).toBe(false);
@@ -212,11 +225,11 @@ describe("architecture enforcement", () => {
 
   it("allows declared layered dependencies and a public re-export facade", () => {
     expect(repository({
-      "packages/analyzer/src/features/architecture/domain/model.js": "export const model = {};",
-      "packages/analyzer/src/features/analysis/application/use-case.js": 'import semver from "semver"; import { model } from "#src/features/architecture/domain/model.js"; export const useCase = [semver, model];',
-      "packages/analyzer/src/features/repository/infrastructure/adapters/out/store.js": 'import fs from "node:fs"; import semver from "semver"; import { model } from "#src/features/architecture/domain/model.js"; import { useCase } from "#src/features/analysis/application/use-case.js"; export const store = [fs, semver, model, useCase];',
-      "packages/analyzer/src/features/analysis/composition/wire.js": 'import { store } from "#src/features/repository/infrastructure/adapters/out/store.js"; export const service = store;',
-      "packages/analyzer/src/public/layered/index.js": 'export { service } from "#src/features/analysis/composition/wire.js";',
+      "packages/analyzer/src/features/analysis/application/use-case.js": 'import semver from "semver"; import { architecture as model } from "#src/features/architecture/index.js"; export const useCase = [semver, model];',
+      "packages/analyzer/src/features/repository/infrastructure/adapters/out/store.js": 'import fs from "node:fs"; import { architecture } from "#src/features/architecture/index.js"; export const store = [fs, architecture];',
+      "packages/analyzer/src/features/repository/index.ts": 'export { store } from "#src/features/repository/infrastructure/adapters/out/store.js";',
+      "packages/analyzer/src/features/analysis/composition/wire.js": 'import { store } from "#src/features/repository/index.js"; export const service = store;',
+      "packages/analyzer/src/features/analysis/index.ts": 'export { service as value } from "#src/features/analysis/composition/wire.js";',
     })).toEqual([]);
   });
 
@@ -479,14 +492,16 @@ describe("architecture enforcement", () => {
     }).join("\n");
     expect(issues).toContain("Analyzer infrastructure owner seed/generation cannot depend on infrastructure owner changes/workspace");
     expect(repository({
-      "packages/analyzer/src/features/analysis/infrastructure/adapters/out/knip/knip.js": 'import "#src/features/repository/infrastructure/adapters/out/package-context.js";',
+      "packages/analyzer/src/features/analysis/infrastructure/adapters/out/knip/knip.js": 'import { packageContext } from "#src/features/repository/index.js";',
+      "packages/analyzer/src/features/repository/index.ts": 'export { packageContext } from "#src/features/repository/infrastructure/adapters/out/package-context.js";',
       "packages/analyzer/src/features/repository/infrastructure/adapters/out/package-context.js": "export const packageContext = {};",
     })).toEqual([]);
   });
 
   it("resolves declaration-only imports to layered domain model types", () => {
     expect(repository({
-      "packages/analyzer/src/public/architecture.d.ts": 'export type { ArchitectureReferenceNode } from "#src/features/architecture/domain/model.js";',
+      "packages/analyzer/src/public/architecture.d.ts": 'export type { ArchitectureReferenceNode } from "#src/features/architecture/index.js";',
+      "packages/analyzer/src/features/architecture/index.ts": 'export { architecture } from "#src/features/architecture/domain/index.js"; export type { ArchitectureReferenceNode } from "#src/features/architecture/domain/model.js";',
       "packages/analyzer/src/features/architecture/domain/model.d.ts": "export interface ArchitectureReferenceNode { readonly path: string }",
     })).toEqual([]);
   });
@@ -506,12 +521,178 @@ describe("architecture enforcement", () => {
 
   it("allows type-query facade declarations and skips erased imports in the browser closure", () => {
     expect(repository({
-      "packages/analyzer/src/public/architecture.d.ts": 'export type Architecture = import("#src/features/architecture/domain/model.js").Architecture;',
+      "packages/analyzer/src/public/architecture.d.ts": 'export type Architecture = import("#src/features/architecture/index.js").Architecture;',
       "packages/analyzer/src/features/architecture/domain/model.d.ts": 'export type Architecture = import("#src/features/architecture/domain/contracts.js").Architecture;',
       "packages/analyzer/src/features/architecture/domain/contracts.d.ts": 'export type Architecture = import("#src/features/architecture/domain/model.js").Architecture;',
-      "packages/analyzer/src/public/architecture.js": 'export { value } from "#src/features/analysis/composition/architecture.js";',
+      "packages/analyzer/src/features/architecture/index.ts": 'export type { Architecture } from "#src/features/architecture/domain/model.js";',
+      "packages/analyzer/src/public/architecture.js": 'export { value } from "#src/features/analysis/comparison.js";',
+      "packages/analyzer/src/features/analysis/comparison.ts": 'export { value } from "#src/features/analysis/composition/architecture.js";',
       "packages/analyzer/src/features/analysis/composition/architecture.js": 'export { value } from "#src/features/analysis/composition/types.ts";',
       "packages/analyzer/src/features/analysis/composition/types.ts": 'export type NodeStats = import("node:fs").Stats; export const value = 1;',
     })).toEqual([]);
+  });
+});
+
+describe("feature contracts", () => {
+  const features = "packages/analyzer/src/features/";
+  const root = features + "diagnostics/index.ts";
+  const importer = features + "analysis/application/report.ts";
+  const own = features + "diagnostics/domain/own.ts";
+  const restricted = features + "changes/composition/private.ts";
+  const entry = "#src/features/diagnostics/index.js";
+
+  it("accepts all declared roots, nested indexes, a JS root during migration and named lazy access", () => {
+    expect(repository({
+      [root]: null,
+      [features + "diagnostics/index.js"]: 'export { value as result } from "#src/features/diagnostics/domain/fixture.js";',
+      [importer]: 'const { result: report } = await import("#src/features/diagnostics/index.js");',
+    })).toEqual([]);
+  });
+
+  it.each([
+    [root, null, "Missing feature root"],
+    [importer, 'import type { value } from "#src/features/diagnostics/domain/fixture.js";', "Use a declared entry of diagnostics"],
+    [own, 'export type Result = import("#src/features/diagnostics/index.js").value;', "instead of your own entry"],
+    [restricted, 'import { value } from "#src/features/diagnostics/index.js";', "outside the declared audience"],
+  ])("attributes an independent contract violation to %s", (file, source, message) => {
+    const issues = repository({ [file]: source });
+    expect(issues).toEqual([expect.stringContaining(file + ": ")]);
+    expect(issues[0]).toContain(message);
+  });
+
+  it("rejects orphan declarations, duplicate, empty and undeclared entries", () => {
+    const issues = repository({
+      [root]: "export {};",
+      [features + "diagnostics/index.js"]: "export {};",
+      [features + "diagnostics/private.ts"]: "export {};",
+      [features + "configuration/paths.ts"]: null,
+    }).join("\n");
+    expect(issues).toContain("Duplicate feature entry");
+    expect(issues).toContain("Undeclared feature entry");
+    expect(issues).toContain("Orphan entry declaration");
+    expect(issues).toContain("Feature entry needs resolvable named exports");
+  });
+
+  it("tracks literal loads and aliases, and reports unverifiable computed imports", () => {
+    for (const source of [
+      'const { value } = require("#hidden");',
+      'export { value } from "#hidden";',
+      'await import("#hidden");',
+      'import { value } from "../../diagnostics/domain/fixture.js";',
+    ]) {
+      expect(repository({ [importer]: source }, [], {}, { "#hidden": "./src/features/diagnostics/domain/fixture.js" }).join("\n"))
+        .toContain("Use a declared entry of diagnostics");
+    }
+    expect(repository({
+      [features + "analysis/application/jsdoc.js"]: '/** @type {import("#src/features/diagnostics/domain/fixture.js").value} */ const item = 1;',
+    }).join("\n")).toContain("Use a declared entry of diagnostics");
+    expect(repository({ [importer]: "await import(choice);" }).join("\n")).toContain("Computed module load needs ownership review");
+  });
+
+  it.each([
+    'import { createRequire } from "node:module"; const load = createRequire(import.meta.url);',
+    'import { createRequire as make } from "module"; const load = make(import.meta.url);',
+    'import * as Module from "node:module"; const make = Module.createRequire; const load = make(import.meta.url);',
+    'import Module from "node:module"; const reader = Module.createRequire(import.meta.url); const load = reader;',
+    'import Module from "node:module"; const { createRequire: make } = Module; const load = make(import.meta.url);',
+    'import { default as Module } from "module"; const { createRequire } = Module; const load = createRequire(import.meta.url);',
+    'import * as Module from "module"; const load = Module["createRequire"](import.meta.url);',
+    'const { createRequire: make } = await import("node:module"); const load = make(import.meta.url);',
+    'const { createRequire: make } = require("module"); const load = make(import.meta.url);',
+  ])("recognizes the loader binding in %s", (setup) => {
+    const file = features + "analysis/composition/load.js";
+    const inspect = (call) => repository({ [file]: setup + "\n" + call });
+    expect(inspect('load("#src/features/diagnostics/domain/fixture.js");'))
+      .toEqual([expect.stringContaining(file + ": Use a declared entry of diagnostics")]);
+    expect(inspect('const { value } = load("#src/features/diagnostics/index.js");')).toEqual([]);
+    expect(inspect("load(choice);")).toEqual([expect.stringContaining("Computed module load needs ownership review")]);
+    expect(inspect('function unrelated(load) { load("#src/features/diagnostics/domain/fixture.js"); }')).toEqual([]);
+  });
+
+  it("recognizes an inline aliased createRequire call and ignores unrelated factories", () => {
+    const file = features + "analysis/composition/load.ts";
+    const call = 'make(import.meta.url)("#src/features/diagnostics/domain/fixture.js");';
+    expect(repository({ [file]: 'import { createRequire as make } from "node:module"; ' + call }))
+      .toEqual([expect.stringContaining(file + ": Use a declared entry of diagnostics")]);
+    expect(repository({ [file]: 'import { createRequire as make } from "unrelated"; ' + call })).toEqual([]);
+  });
+
+  it("resolves renamed, mixed and erased exports to the defining layer", () => {
+    const issues = repository({
+      [features + "architecture/index.ts"]: 'export { architecture } from "#src/features/architecture/domain/index.js"; export type { Mixed as Meta } from "#src/features/architecture/domain/alias.js";',
+      [features + "architecture/domain/alias.ts"]: 'import type { Model as Original } from "#src/features/architecture/composition/model.js"; export type { Original as Mixed };',
+      [features + "architecture/composition/model.ts"]: "export interface Model {}",
+      [importer]: 'import { architecture as data, type Meta } from "#src/features/architecture/index.js";',
+    });
+    expect(issues).toContainEqual(expect.stringContaining(importer + ": Analyzer application may import only domain and application"));
+  });
+
+  it("checks all runtime definitions while keeping erased imports separate", () => {
+    const files = {
+      [features + "architecture/index.ts"]: 'export { architecture } from "#src/features/architecture/domain/index.js"; export { service } from "#src/features/architecture/composition/service.js";',
+      [features + "architecture/composition/service.js"]: "export const service = 1;",
+    };
+    expect(repository({ ...files, [importer]: 'import type { architecture } from "#src/features/architecture/index.js";' })).toEqual([]);
+    expect(repository({ ...files, [importer]: 'import { architecture } from "#src/features/architecture/index.js";' }))
+      .toContainEqual(expect.stringContaining(importer + ": Analyzer application may import only domain and application"));
+  });
+
+  it("rejects opaque names, stars, circular symbol paths and facade chains", () => {
+    for (const source of ['import value from "', 'import * as value from "', 'import { absent } from "']) {
+      expect(repository({ [importer]: source + entry + '";' }).join("\n")).toContain("Cannot verify ownership");
+    }
+    expect(repository({ [root]: 'export * from "#src/features/diagnostics/domain/fixture.js";' }).join("\n"))
+      .toContain("thin re-export facades");
+    expect(repository({ [features + "diagnostics/domain/fixture.js"]: 'export { value } from "#src/features/diagnostics/domain/fixture.js";' }).join("\n"))
+      .toContain("circular re-exports");
+    expect(repository({ [root]: 'export { value } from "#src/features/configuration/index.js";' }).join("\n"))
+      .toContain("Feature entries cannot depend on other feature entries");
+  });
+
+  it("restricts browser entries transitively even for unused names and passes run-events through web", () => {
+    const web = { "apps/web/src/app/events.ts": 'import { value } from "@monoatlas/analyzer/run-events";' };
+    expect(repository(web)).toEqual([]);
+    const issues = repository({
+      ...web,
+      [features + "analysis/run-events.ts"]: 'export { value } from "#src/features/analysis/domain/fixture.js"; export { other } from "#src/features/analysis/composition/runtime.js";',
+      [features + "analysis/composition/runtime.js"]: 'import { value } from "#src/features/repository/index.js"; export const other = value;',
+      [features + "repository/composition/fixture.js"]: 'import "node:fs"; export const value = 2;',
+    }).join("\n");
+    expect(issues).toContain("Browser code reaches the Node entry repository/index");
+    expect(issues).toContain("reachable from a browser export");
+  });
+
+  it("follows empty imports emitted by verbatimModuleSyntax for inline type names", () => {
+    const file = features + "analysis/domain/fixture.ts";
+    for (const statement of ['import { type Stats } from "node:fs";', 'export { type Stats } from "node:fs";']) {
+      const issues = repository({ [file]: statement, [features + "analysis/domain/fixture.js"]: null });
+      expect(issues.join("\n")).toContain("reachable from a browser export");
+    }
+    const erased = repository({ [file]: 'import type { Stats } from "node:fs";', [features + "analysis/domain/fixture.js"]: null });
+    expect(erased.join("\n")).not.toContain("reachable from a browser export");
+  });
+
+  it("rejects worker launchers, computed and missing loads in the browser closure", () => {
+    const issues = repository({
+      [features + "analysis/domain/fixture.js"]: 'export const value = () => new globalThis.Worker("worker.js"); import(implementation); import("#src/features/analysis/domain/missing.js");',
+    }).join("\n");
+    expect(issues).toContain("Browser data exports must not launch workers");
+    expect(issues).toContain("computed load prevents reviewing the browser closure");
+    expect(issues).toContain("Browser dependency does not resolve");
+  });
+
+  it("limits XState to analysis machines and composition and keeps graph helpers in tests", () => {
+    const issues = repository({
+      [features + "analysis/application/work-machine.ts"]: 'import { setup } from "xstate";',
+      [features + "analysis/composition/actors.ts"]: 'import { createActor } from "xstate";',
+      [features + "analysis/domain/report.ts"]: 'import type { Actor } from "xstate";',
+      [features + "analysis/application/run-machine.ts"]: 'import "xstate/graph";',
+      [features + "changes/application/worker.ts"]: 'import "xstate";',
+      "packages/analyzer/tests/machine.ts": 'import "xstate/graph";',
+    });
+    expect(issues).toHaveLength(3);
+    for (const name of ["report.ts", "run-machine.ts", "worker.ts"]) {
+      expect(issues).toContainEqual(expect.stringContaining(name + ": Use XState only"));
+    }
   });
 });

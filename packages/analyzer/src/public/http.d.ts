@@ -1,4 +1,4 @@
-import type { FastifyArchitectureConfig, RepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
+import type { FastifyArchitectureConfig, RepositoryOwner } from "#src/features/architecture/index.js";
 
 export type FastifyRoutePolicy = FastifyArchitectureConfig["routes"][number];
 export type FastifySchemaBinding = "bound" | "missing" | "unknown";

@@ -1,10 +1,9 @@
 import path from "node:path";
 
 import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/features/analysis/infrastructure/adapters/out/eslint/provider-rule-inspection.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { validateRuleData } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { collectRuleDefinitions, validateRuleData } from "#src/features/rules/validation.js";
 
 function location(root, file, message) {
   if (!file) return undefined;

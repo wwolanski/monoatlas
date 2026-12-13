@@ -42,7 +42,7 @@ function listTestFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) return listTestFiles(filename);
-    return entry.isFile() && entry.name.endsWith(".test.js") ? [filename] : [];
+    return entry.isFile() && /\.test\.m?[jt]s$/.test(entry.name) ? [filename] : [];
   }).sort();
 }
 
@@ -171,7 +171,7 @@ export function buildRegistrySnapshot({ expectedCounts: expectedSnapshotCounts, 
         packageRoles: [],
         note: "Captures the resolver's built-in default application projection with no resolved architecture references or package role contexts; this is not execution evidence.",
       },
-      testReferenceScan: "packages/analyzer/tests/**/*.test.js, packages/cli/tests/**/*.test.js, tests/**/*.test.js; exact public rule ID text references only",
+      testReferenceScan: "packages/analyzer/tests/**/*.test.{js,mjs,ts,mts}, packages/cli/tests/**/*.test.{js,mjs,ts,mts}, tests/**/*.test.{js,mjs,ts,mts}; exact public rule ID text references only",
       acceptanceReferences: "Named scripts/acceptance corpora linked only where the script contains the exact public rule ID; reference-only, not run by this baseline.",
     },
     counts,

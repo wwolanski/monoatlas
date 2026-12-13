@@ -1,5 +1,5 @@
-import { clientTestingCatalog } from "#src/features/architecture/domain/client-testing.js";
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
+import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { clientTestingCatalog } from "#src/features/architecture/index.js";
 
 /** Generate Fastify.inject coverage for the memory-backed stock reservation routes. */
 function createInventoryReservationTestSource() {

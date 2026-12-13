@@ -93,6 +93,17 @@ it("reuses compiler state but invokes TypeScript on every run and replays curren
   expect(fs.existsSync(path.join(root, "pkg/tsconfig.tsbuildinfo"))).toBe(false);
 });
 
+it("signals suspect restored state and runs the cold attempt without restoring it", () => {
+  const { run } = fixture();
+  expect(run().errors).toEqual([]);
+  spawnSync.mockImplementationOnce(() => ({ status: 2, stdout: "", stderr: "" }));
+
+  const cold = run();
+  expect(cold).toMatchObject({ diagnostics: [], errors: [], records: [expect.objectContaining({ status: "completed" })] });
+  expect(compilerInputs.at(-1)).toBeNull();
+  expect(spawnSync).toHaveBeenCalledTimes(3);
+});
+
 it("rechecks transitive types and external declarations while preserving full-check diagnostics", () => {
   const { root, run } = fixture();
   write(root, "node_modules/cache-fixture/package.json", JSON.stringify({ name: "cache-fixture", types: "index.d.ts" }));

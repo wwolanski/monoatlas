@@ -50,7 +50,7 @@ const change = { kind: "configure-testing-system", testingSystem: declaration,
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 async function interruptAfterWrite(root, plan, method, relative) {
-  const entry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
+  const entry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
   const script = `import fs from 'node:fs';
 const method = ${JSON.stringify(method)};
 const original = fs[method];

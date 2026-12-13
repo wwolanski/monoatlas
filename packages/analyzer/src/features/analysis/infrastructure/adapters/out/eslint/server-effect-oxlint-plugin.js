@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { serverEffectsRule } from "#src/features/analysis/infrastructure/adapters/out/eslint/server-effect-facts.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
 
 /** Oxlint bridge that serializes syntax facts for the synchronous server scanner. */
 export async function createServerEffectOxlintPlugin(requestFile, metadataFile) {

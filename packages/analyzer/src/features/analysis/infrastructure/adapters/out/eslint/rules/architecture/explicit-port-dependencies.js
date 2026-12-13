@@ -2,10 +2,10 @@ import path from "node:path";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/adapters/out/eslint/execution-observation.js";
 import { stateContext } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
-import { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
-import { isRelativeSpecifier, resolveModuleSpecifier, staticModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/index.js";
+import { moduleDependencyVisitors } from "#src/features/repository/observations.js";
+import { isRelativeSpecifier, resolveModuleSpecifier, staticModuleSpecifier } from "#src/features/repository/typescript.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 const RULE_ID = "BOUNDARY-039";
 const EFFECT_ID = "explicit-port-dependencies";

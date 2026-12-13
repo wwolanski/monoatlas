@@ -1,6 +1,6 @@
 import { stateContext, variableFor, unwrap } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-imports.js";
-import { evaluateStateSubscription } from "#src/features/architecture/domain/state-policy-contract.js";
+import { evaluateStateSubscription } from "#src/features/architecture/index.js";
 
 const ZUSTAND_PACKAGES = new Set(["zustand", "zustand/react"]);
 const SUBSCRIPTION_APIS = new Set(["create", "useStore"]);

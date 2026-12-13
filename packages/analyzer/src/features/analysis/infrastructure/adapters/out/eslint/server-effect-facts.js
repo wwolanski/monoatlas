@@ -9,9 +9,8 @@ import {
   coreIoVisitors,
   processEnvironmentVisitors,
 } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/core-io-visitors.js";
-import { createImportOrigins } from "#src/features/repository/infrastructure/adapters/out/import-origins.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
-import { staticModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
+import { moduleDependencyVisitors } from "#src/features/repository/observations.js";
+import { createImportOrigins, staticModuleSpecifier } from "#src/features/repository/typescript.js";
 
 const slash = (value) => value.replaceAll(path.sep, "/");
 const require = createRequire(import.meta.url);

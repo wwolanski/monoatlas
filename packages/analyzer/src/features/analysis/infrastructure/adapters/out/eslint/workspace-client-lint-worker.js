@@ -11,9 +11,9 @@ import { drainRuleObservations } from "#src/features/analysis/infrastructure/ada
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/adapters/out/eslint/lint-diagnostics.js";
 import { lintOwnerFiles, lintOwnerFilesBatch } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
 import { loadWorkspaceCustomization, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/adapters/out/extensions/load-extension.js";
-import { mergeRuleRegistries } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { normalizeRuleControls } from "#src/features/rules/domain/rule-controls.js";
+import { normalizeRuleControls } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { mergeRuleRegistries } from "#src/features/rules/validation.js";
 
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 const require = createRequire(import.meta.url);

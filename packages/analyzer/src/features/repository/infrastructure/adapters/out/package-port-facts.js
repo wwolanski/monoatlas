@@ -1,6 +1,6 @@
-import { declaredPackagePorts } from "#src/features/architecture/domain/package-ports.js";
-import { portAdapterSourceFile } from "#src/features/architecture/domain/port-adapter-contract.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
+import { portAdapterSourceFile } from "#src/features/architecture/contracts.js";
+import { declaredPackagePorts } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { collectPortAdapterFacts } from "#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js";
 
 export function packagePortFiles(inventory, pkg, tooling) {

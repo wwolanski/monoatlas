@@ -1,11 +1,8 @@
-import { resolveApplicationPaths } from "#src/features/architecture/domain/applications.js";
-import { compareConfigurationChanges } from "#src/features/architecture/domain/decision-preview.js";
-import { architectureDecisionCatalog as catalog } from "#src/features/architecture/domain/decisions.js";
-import { libraryIntegrationCatalog } from "#src/features/architecture/domain/library-integrations.js";
-import { getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
-import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
-import { normalizeScaffolding } from "#src/features/architecture/domain/scaffolding.js";
-import { selectActiveSeedSelection } from "#src/features/architecture/domain/seed-selection.js";
+import {
+  architectureDecisionCatalog as catalog, compareConfigurationChanges, createReferenceArchitecture,
+  getDeclaredPortAdapterRelations, libraryIntegrationCatalog, normalizeScaffolding,
+  resolveApplicationPaths, selectActiveSeedSelection,
+} from "#src/features/architecture/index.js";
 import { recordContractTransitionObservation } from "#src/features/changes/application/contract-transition.js";
 import { getArchitectureChangeCapability, architectureTransitionRequests } from "#src/features/changes/domain/change-capabilities.js";
 import { proposeArchitectureContract, integrationPrerequisiteExtensions, differences, recordChanges, structure } from "#src/features/changes/domain/change-comparison.js";

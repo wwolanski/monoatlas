@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,6 +25,7 @@ function dynamicInputs(root) {
   if (keys === undefined) keys = Object.keys(process.env);
   if (!Array.isArray(keys) || !keys.every((key) => typeof key === "string")) return null;
   const inputs = new Set([...keys, "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "PATH", "CI"]);
+  inputs.delete("MONOATLAS_RUN_TRACE");
   return cacheDigest(JSON.stringify([...inputs].sort().map((key) => [key, process.env[key]])));
 }
 
@@ -75,7 +77,6 @@ function publish(db, pending) {
         OVER (ORDER BY rowid DESC) AS bytes FROM entries) WHERE bytes > ?
     )`).run(MAX_CACHE);
     db.exec("COMMIT");
-    pending.clear();
     return true;
   } catch {
     if (db.isTransaction) db.exec("ROLLBACK");
@@ -98,22 +99,39 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
       CREATE TABLE IF NOT EXISTS entries (
         kind TEXT NOT NULL, key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, payload BLOB NOT NULL
       ) STRICT`);
-    const read = db.prepare("SELECT digest, payload FROM entries WHERE key = ? AND kind = ?");
+    const read = db.prepare("SELECT digest, payload FROM entries WHERE key = ? AND kind = ? AND length(payload) <= ?");
+    const database = fs.statSync(filename, { bigint: true });
+    function sameDatabase() {
+      try {
+        const current = fs.lstatSync(filename, { bigint: true });
+        return current.isFile() && current.ino === database.ino && current.dev === database.dev && current.nlink === 1n;
+      } catch { return false; }
+    }
     const snapshotOptions = { root, config, providers };
     const before = analysisSnapshot(snapshotOptions);
     const observations = resolutionObservations(root);
+    const declaredDynamicInputs = providers ? dynamicInputs(root) : null;
+    const generation = cacheDigest(JSON.stringify([before.snapshot, before.installation, process.pid, randomUUID()]));
     const pending = new Map();
     const stats = { hits: {}, misses: {}, writes: {}, bypassed: {}, invalid: 0 };
     const count = (group, kind) => { group[kind] = (group[kind] ?? 0) + 1; };
     const entryKey = (kind, key) => cacheDigest(JSON.stringify([before.namespace, kind, key]));
     const integrity = (key, payload) => cacheDigest(Buffer.concat([Buffer.from(key), payload]));
     return {
-      ...before, stats, dynamicInputs: providers && dynamicInputs(root), observeFile: observations.observeFile,
+      ...before, generation, stats, dynamicInputs: declaredDynamicInputs, observeFile: observations.observeFile,
       observeScript: observations.observeScript,
+      freshness() {
+        try {
+          const after = analysisSnapshot(snapshotOptions);
+          if (before.snapshot !== after.snapshot || before.installation !== after.installation ||
+            !observations.current() || providers && declaredDynamicInputs !== dynamicInputs(root)) return "stale-inputs";
+          return "current";
+        } catch { return "unknown"; }
+      },
       get(kind, id) {
         try {
           const key = entryKey(kind, id);
-          const row = read.get(key, kind);
+          const row = sameDatabase() && read.get(key, kind, MAX_ENTRY + 1);
           if (row && integrity(key, row.payload) === row.digest) {
             const entry = unpack(row.payload);
             if (!entry.probes || observations.current(entry.probes)) {
@@ -136,8 +154,15 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
       commit(allowWrite = true) {
         if (!providers && !pending.size) return true;
         try {
-          const after = analysisSnapshot(snapshotOptions);
-          if (before.snapshot !== after.snapshot || before.installation !== after.installation || !observations.current()) return false;
+          const freshness = this.freshness();
+          if (freshness !== "current") {
+            stats.freshness = freshness;
+            return false;
+          }
+          if (!sameDatabase()) {
+            stats.bypassed.storage = "database-replaced";
+            return true;
+          }
           if (allowWrite) {
             const kinds = Array.from(pending.values(), ({ kind }) => kind);
             if (publish(db, pending)) for (const kind of kinds) count(stats.writes, kind);
@@ -145,6 +170,10 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
           }
           return true;
         } catch { return false; }
+        finally {
+          // A later commit must never resurrect rejected or interrupted work.
+          pending.clear();
+        }
       },
       close: () => close(db),
     };

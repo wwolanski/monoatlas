@@ -46,7 +46,10 @@ function binding(value, field, effect, catalog) {
   } else fail(field, "unknown binding source");
 }
 
-/** Validate architecture-owned definitions without importing the rule registry. */
+/** Validate architecture-owned definitions without importing the rule registry.
+ * @param {object} catalog
+ * @param {{ ruleIds?: Iterable<string> }} [options]
+ */
 export function validatePolicyEffectDefinitions(catalog, { ruleIds } = {}) {
   const envelope = catalog.policyEffects;
   object(envelope, "catalog", ["apiVersion", "definitions"]);

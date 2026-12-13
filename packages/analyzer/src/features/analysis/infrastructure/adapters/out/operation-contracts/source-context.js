@@ -2,8 +2,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { createWorkspaceResolver } from "#src/features/repository/infrastructure/adapters/out/workspace-resolver.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
 
 function nearestConfig(root, filename) {
   for (let directory = path.dirname(filename); ; directory = path.dirname(directory)) {

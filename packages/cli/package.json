@@ -4,22 +4,25 @@
   "description": "Command-line interface for MonoAtlas Analyzer.",
   "type": "module",
   "exports": {
-    ".": "./src/run-cli.js",
+    ".": {
+      "types": "./dist/run-cli.d.ts",
+      "default": "./dist/run-cli.js"
+    },
     "./operations": {
-      "types": "./src/browser-operations.d.ts",
-      "import": "./src/browser-operations.js",
-      "default": "./src/browser-operations.js"
+      "types": "./dist/browser-operations.d.ts",
+      "import": "./dist/browser-operations.js",
+      "default": "./dist/browser-operations.js"
     }
   },
   "imports": {
-    "#cli/*": "./src/*"
+    "#cli/*": "./dist/*"
   },
   "bin": {
     "matlas": "./bin/matlas.js"
   },
   "files": [
     "bin",
-    "src",
+    "dist",
     "README.md"
   ],
   "engines": {
@@ -34,5 +37,9 @@
   "license": "MIT",
   "devDependencies": {
     "vitest": "4.1.12"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-packages.mjs",
+    "prepack": "node ../../scripts/build-packages.mjs"
   }
 }

@@ -1,4 +1,9 @@
 # These exact runtime calls are reviewed when static module resolution leaves an unknown.
+- path: packages/analyzer/scripts/generate-run-events.mjs
+  line: 12
+  column: 64
+  code: "import(schema.href)"
+  reason: "Load run-schemas.js emitted by the current analyzer compilation beside the staged validator before publishing the build."
 - path: packages/analyzer/src/features/analysis/infrastructure/adapters/out/eslint/controlled-boundaries.js
   line: 16
   column: 32
@@ -65,37 +70,37 @@
   code: "import(moduleUrl(wiredCompositionSource))"
   reason: "Execute generated seed modules from data URLs within the test fixture."
 - path: scripts/acceptance/analysis-scaling.mjs
-  line: 313
+  line: 311
   column: 39
   code: "import(pathToFileURL(analyzerEntry).href)"
   reason: &installed-consumer "Load the installed package or generated fixture from the temporary acceptance consumer."
 - path: scripts/acceptance/beta-pilot.mjs
-  line: 329
+  line: 333
   column: 30
   code: "import(pathToFileURL(installed.architecture).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/beta-pilot.mjs
-  line: 320
+  line: 324
   column: 31
   code: "import(pathToFileURL(installed.configuration).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/beta-pilot.mjs
-  line: 330
+  line: 334
   column: 27
   code: "import(pathToFileURL(installed.workspace).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/consumer-tooling.mjs
-  line: 270
+  line: 275
   column: 39
   code: "import(pathToFileURL(analyzerEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/consumer-tooling.mjs
-  line: 329
+  line: 335
   column: 32
   code: "import(pathToFileURL(analyzerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/consumer-tooling.mjs
-  line: 330
+  line: 336
   column: 42
   code: "import(pathToFileURL(analyzerRequire.resolve(\"@monoatlas/analyzer/eslint\")).href)"
   reason: *installed-consumer
@@ -145,32 +150,27 @@
   code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/global-state.mjs
-  line: 113
+  line: 109
   column: 84
   code: "import(pathToFileURL(\n    installerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/global-state.mjs
-  line: 111
+  line: 107
   column: 38
   code: "import(pathToFileURL(path.join(installedModules, \"yaml/dist/index.js\")).href)"
   reason: *installed-consumer
-- path: scripts/acceptance/global-state.mjs
-  line: 93
-  column: 38
-  code: "import(pathToFileURL(path.join(repository,\n    \"packages/analyzer/src/public/architecture.js\")).href)"
-  reason: &checkout-architecture "Load the checkout architecture facade to construct the test input compared with the installed consumer."
 - path: scripts/acceptance/monorepo-changes.mjs
-  line: 577
+  line: 576
   column: 26
   code: "import(pathToFileURL(installed.analyzerEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/monorepo-changes.mjs
-  line: 578
+  line: 577
   column: 30
   code: "import(pathToFileURL(installed.architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/monorepo-changes.mjs
-  line: 576
+  line: 575
   column: 27
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
@@ -180,22 +180,22 @@
   code: "import(pathToFileURL(configEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/policy-projection-consumer.mjs
-  line: 45
+  line: 44
   column: 30
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/policy-projection-consumer.mjs
-  line: 111
+  line: 110
   column: 34
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/eslint\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/policy-projection-consumer.mjs
-  line: 112
+  line: 111
   column: 28
   code: "import(pathToFileURL(consumerRequire.resolve(\"eslint\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/ports-and-adapters.mjs
-  line: 229
+  line: 226
   column: 38
   code: "import(pathToFileURL(\n    consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
@@ -215,175 +215,155 @@
   code: "import(pathToFileURL(providersPath).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/query.mjs
-  line: 93
+  line: 89
   column: 112
   code: "import(pathToFileURL(\n    consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
-- path: scripts/acceptance/query.mjs
-  line: 64
-  column: 38
-  code: "import(pathToFileURL(\n    path.join(repository, \"packages/analyzer/src/public/architecture.js\")).href)"
-  reason: *checkout-architecture
 - path: scripts/acceptance/react.mjs
-  line: 234
+  line: 231
   column: 36
   code: "import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 67
+  line: 64
   column: 33
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 231
+  line: 228
   column: 29
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 232
+  line: 229
   column: 29
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/eslint\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 233
+  line: 230
   column: 31
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/registry\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/readiness-pilot.mjs
-  line: 159
+  line: 156
   column: 38
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/readiness-pilot.mjs
-  line: 324
+  line: 321
   column: 27
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-model.mjs
-  line: 244
+  line: 240
   column: 30
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-model.mjs
-  line: 320
+  line: 316
   column: 34
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-review.mjs
-  line: 167
+  line: 165
   column: 21
   code: "import(pathToFileURL(architecture).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-architecture.mjs
-  line: 130
+  line: 128
   column: 46
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-architecture.mjs
-  line: 342
+  line: 340
   column: 39
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-runtime.mjs
-  line: 1013
+  line: 1011
   column: 26
   code: "import(pathToFileURL(analyzerEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-runtime.mjs
-  line: 1010
+  line: 1008
   column: 33
   code: "import(pathToFileURL(installed.architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-runtime.mjs
-  line: 1011
+  line: 1009
   column: 30
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/state.mjs
-  line: 96
+  line: 92
   column: 84
   code: "import(pathToFileURL(\n    installerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/state.mjs
-  line: 98
+  line: 94
   column: 32
   code: "import(pathToFileURL(\n    installerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
-- path: scripts/acceptance/state.mjs
-  line: 81
-  column: 38
-  code: "import(pathToFileURL(\n    path.join(repository, \"packages/analyzer/src/public/architecture.js\")).href)"
-  reason: *checkout-architecture
 - path: scripts/acceptance/styles.mjs
-  line: 110
+  line: 108
   column: 38
   code: "import(pathToFileURL(\n    installedRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/styles.mjs
-  line: 118
+  line: 116
   column: 41
   code: "import(pathToFileURL(installedRequire.resolve(\"@monoatlas/analyzer\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 222
+  line: 221
   column: 30
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 239
+  line: 238
   column: 27
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 1523
+  line: 1522
   column: 29
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-session.mjs
-  line: 111
+  line: 110
   column: 64
   code: "import(pathToFileURL(path.join(consumer, \"fixture.mjs\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-session.mjs
-  line: 234
+  line: 233
   column: 27
   code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer/testing\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 191
+  line: 190
   column: 64
   code: "import(pathToFileURL(consumerFixture).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 177
+  line: 176
   column: 25
   code: "import(pathToFileURL(testingPath).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 175
+  line: 174
   column: 16
   code: "require(\"@monoatlas/analyzer/architecture\")"
   reason: *installed-consumer
 - path: scripts/acceptance/xstate.mjs
-  line: 121
+  line: 117
   column: 128
   code: "import(pathToFileURL(\n    installerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
-- path: scripts/acceptance/xstate.mjs
-  line: 107
-  column: 38
-  code: "import(pathToFileURL(\n    path.join(repository, \"packages/analyzer/src/public/architecture.js\")).href)"
-  reason: *checkout-architecture
 - path: scripts/acceptance/zustand.mjs
-  line: 101
+  line: 97
   column: 84
   code: "import(pathToFileURL(\n    installerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
-- path: scripts/acceptance/zustand.mjs
-  line: 87
-  column: 38
-  code: "import(pathToFileURL(\n    path.join(repository, \"packages/analyzer/src/public/architecture.js\")).href)"
-  reason: *checkout-architecture
 - path: scripts/experiments/r7-plugins.mjs
   line: 45
   column: 10
@@ -400,7 +380,12 @@
   code: "import(kind === \"import\" ? `@monoatlas/analyzer${argument}` : \"@monoatlas/analyzer\")"
   reason: "Select an analyzer public subpath at runtime to benchmark each package entrypoint."
 - path: scripts/restructuring/inventory.mjs
-  line: 64
+  line: 65
   column: 33
   code: "import(pathToFileURL(path.join(source, \"..\", file)).href)"
   reason: "Load each runtime file named by the analyzer export map to record the public entrypoint inventory."
+- path: scripts/baselines/check-analysis-parity-inventory.mjs
+  line: 50
+  column: 10
+  code: "import(pathToFileURL(filename).href)"
+  reason: "Compare the fixed command and stage modules from the selected baseline checkout or the built candidate."

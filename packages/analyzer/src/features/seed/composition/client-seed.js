@@ -1,10 +1,9 @@
-import { applicationCatalog } from "#src/features/architecture/domain/applications.js";
-import testingCatalog from "#src/features/architecture/domain/client-testing-catalog.json" with { type: "json" };
-import catalog from "#src/features/architecture/domain/decision-catalog.json" with { type: "json" };
-import skeleton from "#src/features/architecture/domain/decision-skeleton.json" with { type: "json" };
-import { libraryIntegrationCatalog } from "#src/features/architecture/domain/library-integrations.js";
-import { seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
+import {
+  clientTestingCatalog as testingCatalog, decisionCatalog as catalog, decisionSkeleton as skeleton,
+  seedRuntimeCatalog as runtimeCatalog,
+} from "#src/features/architecture/catalogs.js";
+import { applicationCatalog, libraryIntegrationCatalog } from "#src/features/architecture/index.js";
+import { seedDataFingerprint } from "#src/features/architecture/primitives.js";
 import { getArchitectureSeedPlan as plan } from "#src/features/seed/application/seed-plan.js";
 import { createSeedDesignFromPreset as preset } from "#src/features/seed/application/seed-presets.js";
 import { createSeedDesign as design, createSeedProject as project } from "#src/features/seed/application/seed-project.js";

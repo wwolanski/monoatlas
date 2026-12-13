@@ -42,6 +42,7 @@ export const architectureConfigSchemas = Object.freeze({
   package: packageDeclaration,
 });
 
+/** @type {Record<string, unknown>} */
 export const repositoryModelConfigSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "MonoAtlas explicit repository configuration",

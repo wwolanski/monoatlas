@@ -35,8 +35,14 @@ typescript:
     - apps/web/playwright.config.ts
     - apps/server/src/**/*.ts
     - apps/server/tests/**/*.ts
-    - packages/analyzer/src/**/*.d.ts
-    - packages/cli/src/**/*.d.ts
+    - packages/analyzer/src/**/*.ts
+    - packages/analyzer/src/**/*.mts
+    - packages/analyzer/tests/**/*.ts
+    - packages/analyzer/tests/**/*.mts
+    - packages/cli/src/**/*.ts
+    - packages/cli/src/**/*.mts
+    - packages/cli/tests/**/*.ts
+    - packages/cli/tests/**/*.mts
     - packages/workspace-routes/src/**/*.ts
     - packages/workspace-routes/tests/**/*.ts
     - tests/**/*.ts

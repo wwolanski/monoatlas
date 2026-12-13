@@ -152,7 +152,10 @@ const typescriptSchema = objectSchema(repositoryCatalog.defaults.typescript, {
 });
 const typeLocalitySchema = objectSchema(repositoryCatalog.defaults.typeLocality, { ignoredPrefixes: stringArray });
 
-/** Shared field contracts; this is not a second authored repository schema. */
+/**
+ * Shared contracts for individual configuration fields.
+ * @type {Record<string, Record<string, unknown>>}
+ */
 export const repositoryConfigFields = {
     paths: toolingPaths,
     alias: { type: "string", minLength: 1 }, ignores: stringArray,

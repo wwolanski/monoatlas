@@ -1,6 +1,5 @@
-import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
-import serverRuntimeCatalog from "#src/features/architecture/domain/server-runtime-catalog.json" with { type: "json" };
-import systemIntegrationCatalog from "#src/features/architecture/domain/system-integration-catalog.json" with { type: "json" };
+import { serverRuntimeCatalog, systemIntegrationCatalog } from "#src/features/architecture/catalogs.js";
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/primitives.js";
 import { projectFastifyOptions } from "#src/features/seed/infrastructure/adapters/out/generation/fastify-option-projection.js";
 import { runtimeHandlerFacadeExports, serverModuleFiles } from "#src/features/seed/infrastructure/adapters/out/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/features/seed/infrastructure/adapters/out/generation/server-module-layout.js";

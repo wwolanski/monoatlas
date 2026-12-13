@@ -1,4 +1,4 @@
-import catalog from "#src/features/architecture/domain/system-integration-catalog.json" with { type: "json" };
+import { systemIntegrationCatalog as catalog } from "#src/features/architecture/catalogs.js";
 import { standaloneRateLimitBehaviorTest } from "#src/features/seed/infrastructure/adapters/out/generation/http-rate-limit-test.js";
 
 const integrationForOption = {

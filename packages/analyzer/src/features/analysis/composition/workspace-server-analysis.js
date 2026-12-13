@@ -5,29 +5,26 @@ import { evaluateCompositionEntries, mergePortGraphs } from "#src/features/analy
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { collectServerEffectFacts } from "#src/features/analysis/infrastructure/adapters/out/eslint/server-effect-facts.js";
-import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/features/architecture/domain/fastify-contract.js";
-import { compositionEntriesAt } from "#src/features/architecture/domain/port-adapter-bindings.js";
-import { evaluatePortAdapterOperationContracts, portAdapterOperationBoundaries } from "#src/features/architecture/domain/port-adapter-operation-contracts.js";
-import { serverPortBoundaryContexts } from "#src/features/architecture/domain/server-architecture.js";
-import { evaluateServerArchitecture } from "#src/features/architecture/domain/server-boundary-contract.js";
-import { evaluateServerRuntime, serverRuntimeRuleIds } from "#src/features/architecture/domain/server-runtime-contract.js";
-import { evaluateServerStorage, serverStorageRuleIds } from "#src/features/architecture/domain/server-storage-contract.js";
-import { resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { collectFastifyFacts } from "#src/features/repository/infrastructure/adapters/out/fastify-facts.js";
-import { collectFastifyKnipEntries } from "#src/features/repository/infrastructure/adapters/out/fastify-knip-facts.js";
-import { collectServerPortAdapterFacts, serverPortAdapterReferences } from "#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { collectServerRuntimeFacts } from "#src/features/repository/infrastructure/adapters/out/server-runtime-facts.js";
-import { selectServerSourceFiles } from "#src/features/repository/infrastructure/adapters/out/server-source-files.js";
-import { collectServerStorageFacts } from "#src/features/repository/infrastructure/adapters/out/server-storage-facts.js";
-import { createWorkspaceResolver } from "#src/features/repository/infrastructure/adapters/out/workspace-resolver.js";
-import { composeServerRuleApplications } from "#src/features/rules/composition/server-rule-applications.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import {
+  compositionEntriesAt, evaluateFastifyArchitecture, evaluatePortAdapterOperationContracts,
+  evaluateServerArchitecture, evaluateServerRuntime, evaluateServerStorage, fastifyRuleIds,
+  portAdapterOperationBoundaries, resolveTestingSystem, serverPortBoundaryContexts,
+  serverRuntimeRuleIds, serverStorageRuleIds,
+} from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { collectFastifyKnipEntries, selectServerSourceFiles } from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import {
+  collectFastifyFacts, collectServerPortAdapterFacts, collectServerRuntimeFacts,
+  collectServerStorageFacts, serverPortAdapterReferences,
+} from "#src/features/repository/typescript.js";
+import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
+import { composeServerRuleApplications } from "#src/features/rules/applications.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 function selectedApplications(applications, analysisScope) {
   if (!analysisScope || analysisScope.full) return applications;
@@ -104,6 +101,14 @@ function asDiagnostic(finding, control, ruleApplicationId) {
 }
 
 /** Analyze server-owned sources and keep each finding attached to its declared owner/rule. */
+/**
+ * @param {import("#src/features/analysis/application/workspace-contracts.js").WorkspaceContext & {
+ *   inventory: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceInventory;
+ *   graph: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceGraph;
+ *   projects?: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceProject[];
+ *   analysisScope?: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceScope;
+ * }} [options]
+ */
 export function runWorkspaceServerAnalysis({ root, config, inventory, graph, projects = [], command = "check", eslintArgs = [], resolverContext, analysisScope } = {}) {
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("Server analysis requires a repository root and resolved inventory files.");

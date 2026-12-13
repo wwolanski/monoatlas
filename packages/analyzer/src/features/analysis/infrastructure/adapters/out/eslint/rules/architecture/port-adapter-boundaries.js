@@ -5,15 +5,12 @@ import { stateContext } from "#src/features/analysis/infrastructure/adapters/out
 import {
   directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
   portAdapterFilenameRules, portAdapterSourceFile,
-} from "#src/features/architecture/domain/port-adapter-contract.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
+} from "#src/features/architecture/contracts.js";
+import { moduleDependencyVisitors } from "#src/features/repository/observations.js";
 import {
-  isRelativeSpecifier,
-  resolveModuleSpecifier,
-  staticModuleSpecifier,
-} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { collectPortAdapterFacts } from "#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+  collectPortAdapterFacts, isRelativeSpecifier, resolveModuleSpecifier, staticModuleSpecifier,
+} from "#src/features/repository/typescript.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 const requirements = Object.freeze({
   "port-application-dependencies": { ruleId: "BOUNDARY-040", sourceRoles: ["application"] },

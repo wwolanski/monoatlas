@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 import { analysisEvidenceData } from "#src/features/analysis/domain/analysis-evidence.js";
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 
 /** CPU is this process only; maxRssKiB is its lifetime high-water mark. */
 export function measureAnalysisStage(name, operation, stages) {

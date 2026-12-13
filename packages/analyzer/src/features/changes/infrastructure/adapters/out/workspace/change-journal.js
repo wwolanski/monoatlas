@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { contentFingerprint, observeChangePath } from "#src/features/changes/infrastructure/adapters/out/repository/change-observation.js";
-import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/infrastructure/adapters/out/safe-write.js";
+import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/observations.js";
 
 const directory = ".monoatlas/changes";
 const active = `${directory}/active.json`;

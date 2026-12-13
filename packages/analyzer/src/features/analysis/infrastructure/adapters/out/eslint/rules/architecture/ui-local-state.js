@@ -3,7 +3,7 @@ import path from "node:path";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/shared-rule-pass.js";
 import { stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-imports.js";
-import { evaluateUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
+import { evaluateUiPolicyEffect } from "#src/features/architecture/index.js";
 
 const functions = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 const hookName = (name) => /^use[A-Z0-9]/.test(name ?? "");

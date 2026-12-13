@@ -1,5 +1,4 @@
-import { renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
-import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
+import { createServerArchitecture, renderPackageBlueprint } from "#src/features/architecture/index.js";
 import { createRepositorySeedProject as project } from "#src/features/seed/application/repository-seed-project.js";
 import { createSeedDesign, createClientSeedProject } from "#src/features/seed/composition/client-seed.js";
 import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";

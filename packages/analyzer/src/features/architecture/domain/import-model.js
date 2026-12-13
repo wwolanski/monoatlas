@@ -114,6 +114,8 @@ function mergeContexts(target, values) {
  * Resolve import boundaries once for a displayed projection. No filesystem,
  * runtime providers, rule exceptions or runtime collaboration flows are used.
  * Contexts are folded up the tree so grouping folders retain mixed permissions.
+
+ * @param {{ references?: readonly object[], nodes?: readonly object[] }} [options]
  */
 export function resolveArchitectureImportModel({ references = [], nodes } = {}) {
   const declared = referenceNodes(references);

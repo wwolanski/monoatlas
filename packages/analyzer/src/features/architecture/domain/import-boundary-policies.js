@@ -208,4 +208,5 @@ export function evaluateImportBoundaryPolicies(input = {}, { catalog: selectedCa
   return createImportBoundaryEvaluator(selectedCatalog)(input);
 }
 
+/** @type {import("#src/features/architecture/domain/model.js").ImportBoundaryCatalog} */
 export const importBoundaryPolicyCatalog = freeze(validateImportBoundaryCatalog(catalog));

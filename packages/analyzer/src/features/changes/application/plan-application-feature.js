@@ -1,9 +1,9 @@
-import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
+import { assertFeatureName } from "#src/features/architecture/primitives.js";
 import { compareArchitectureChange } from "#src/features/changes/application/change-comparison.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
 import { planFeatureOperations } from "#src/features/changes/application/plan-feature-operations.js";
 import { authorApplicationExternalPackageContracts, planLibraryIntegration } from "#src/features/changes/application/plan-library-integration.js";
-import { comparePolicyControls } from "#src/features/rules/domain/change-policy.js";
+import { comparePolicyControls } from "#src/features/rules/validation.js";
 
 const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

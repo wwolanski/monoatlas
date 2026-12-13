@@ -5,8 +5,8 @@ import ts from "typescript";
 
 import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/features/changes/infrastructure/adapters/out/repository/change-observation.js";
 import { preserveMigrationImportOrder } from "#src/features/changes/infrastructure/adapters/out/repository/migration-import-order.js";
-import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/features/repository/typescript.js";
 
 const runtimeExtensions = new Set([".js", ".jsx", ".mjs", ".cjs"]);
 
@@ -128,7 +128,9 @@ function hasRequireBinding(contents, file) {
   return bound;
 }
 
-/** Plan literal module-reference edits for a set of repository file moves. */
+/** Plan literal module-reference edits for a set of repository file moves.
+ * @param {{ root: string, config: object, moves?: readonly object[], observation?: object }} options
+ */
 export function planMigrationReferences({ root, config, moves = [], observation } = {}) {
   const resolverContext = createResolverContext();
   const absoluteRoot = path.resolve(root ?? process.cwd());

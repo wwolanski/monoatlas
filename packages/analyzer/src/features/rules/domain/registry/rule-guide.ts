@@ -1,0 +1,105 @@
+import { getRuleCatalogGroup } from "#src/features/rules/domain/registry/catalog-groups.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import type { RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
+import { createRuleInspection, type RuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
+
+const categories: Record<string, string> = {
+  types: "Type declarations", architecture: "Architecture", quality: "Code quality", project: "Project setup",
+  query: "TanStack Query", react: "React", relativeImports: "Relative imports", typescript: "TypeScript",
+  tests: "Testing", vitest: "Vitest", zustand: "Zustand", xstate: "XState",
+};
+function withoutFacts(template: string) {
+  return template
+    .replaceAll(' "{{specifier}}"', "")
+    .replaceAll('"{{canonicalAlias}}..."', "alias")
+    .replaceAll('"{{canonicalAlias}}" ', "")
+    .replaceAll(" ({{entrypoint}})", "")
+    .replaceAll('"{{name}}"', "the declaration")
+    .replaceAll('"{{symbol}}"', "the symbol")
+    .replaceAll('"{{localName}}"', "the local name")
+    .replaceAll("{{operation}}", "the declared operation")
+    .replaceAll("{{resultType}}", "the expected result type")
+    .replaceAll("{{port}}", "the target port")
+    .replaceAll("{{dispatcher}}", "the dispatcher")
+    .replaceAll("{{variant}}", "the selected variant")
+    .replaceAll("{{expectedDecoder}}", "the designated decoder")
+    .replaceAll("{{method}}", "the exposed method")
+    .replaceAll("{{channel}}", "IPC channel")
+    .replaceAll("{{view}}", "the view")
+    .replaceAll("{{layer}} layer", "assigned layer")
+    .replaceAll("{{layer}}", "the business layer")
+    .replaceAll("{{errorType}}", "the transport error")
+    .replaceAll("{{entry}}", "the entrypoint")
+    .replaceAll("{{key}}", "the managed key")
+    .replaceAll("{{writer}}", "the designated writer")
+    .replaceAll("{{target}}", "the application module")
+    .replaceAll("{{policy}}", "the policy")
+    .replaceAll("{{mutation}}", "the mutation")
+    .replaceAll("{{nextOperation}}", "the follow-up operation")
+    .replaceAll("{{check}}", "the check")
+    .replaceAll("{{exportKey}}", "the public export")
+    .replaceAll("{{path}}", "the source path");
+}
+
+const registry: RuleRegistry = lintMessageRegistry;
+const entries = new Map<string, RuleRegistration>(Object.entries(registry).flatMap(([category, definitions]) =>
+  Object.entries(definitions).map(([name, definition]) => [definition.code, { category, name, definition }] as const)));
+
+interface RuleGuideEntry extends Pick<RuleDefinition, "code" | "family" | "kind" | "summary" | "reason" | "fix"> {
+  category: string;
+  categoryLabel: string;
+  groupOrder: number;
+  severity: RuleDefinition["defaultSeverity"];
+  group: string;
+  groupId: string;
+}
+
+/** Registry templates normally receive diagnostic facts. A handbook has no offending file. */
+export function getRuleGuide(): RuleGuideEntry[] {
+  return Array.from(entries.values(), ({ category, definition }) => {
+    const { code, kind, family, summary, reason, fix, defaultSeverity } = definition;
+    const group = getRuleCatalogGroup(category, { code, family });
+    return {
+      code, category, categoryLabel: categories[category] ?? category, groupOrder: group?.order ?? 0, family, kind, summary, reason: withoutFacts(reason), severity: defaultSeverity,
+      group: group?.label ?? categories[category], groupId: group?.id ?? category, fix: withoutFacts(fix),
+    };
+  });
+}
+
+export function getRuleInspection(code: string): RuleInspection {
+  const match = entries.get(code);
+  if (!match) throw new RangeError("Unknown built-in rule " + code);
+  return createRuleInspection(match);
+}
+
+interface RuleLocationOwner {
+  references?: readonly { nodes: readonly { rules: readonly string[]; path: string }[] }[];
+  ruleApplications: readonly { applicability: string; ruleId: string; target: { paths: readonly string[] } }[];
+}
+
+interface RuleLocationReference {
+  applications: readonly RuleLocationOwner[];
+  packages: readonly RuleLocationOwner[];
+  system?: RuleLocationOwner | null;
+}
+
+/** Direct design links only. A location is neither a finding nor proof of execution. */
+export function getRepositoryRuleLocations(reference: RuleLocationReference): ReadonlyMap<string, ReadonlySet<string>> {
+  const links = new Map<string, Set<string>>();
+  function add(ruleId: string, path: string) {
+    if (!links.has(ruleId)) links.set(ruleId, new Set());
+    links.get(ruleId)?.add(path);
+  }
+  for (const owner of [...reference.applications, ...reference.packages, reference.system].filter((owner) => owner != null)) {
+    for (const model of owner.references ?? []) {
+      for (const node of model.nodes) {
+        for (const id of node.rules) add(id, node.path);
+      }
+    }
+    for (const application of owner.ruleApplications) {
+      if (application.applicability !== "applicable") continue;
+      for (const path of application.target.paths) add(application.ruleId, path);
+    }
+  }
+  return links;
+}

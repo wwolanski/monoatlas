@@ -1,12 +1,12 @@
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { runExtensionCheck } from "#src/features/analysis/infrastructure/adapters/out/extensions/extension-check.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 /** Run declared repository checks with registry-backed diagnostics and explicit evidence. */
-export async function runWorkspaceExtensionChecks({ root, config, extension, command, eslintArgs = [] } = {}) {
+export async function runWorkspaceExtensionChecks({ root, config, extension, command, eslintArgs = [], signal } = {}) {
   const checks = extension?.checks ?? [];
   const registry = extension?.registry ?? {};
   const definitions = new Map(collectRuleDefinitions(registry).map(({ definition }) => [definition.code, definition]));
@@ -17,6 +17,7 @@ export async function runWorkspaceExtensionChecks({ root, config, extension, com
   const record = (fields) => execution.push({ ...createExecutionRecord(fields), owner: { kind: "repository" } });
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   for (const check of checks) {
+    if (signal?.aborted) break;
     const executors = definitions.get(check.ruleId)?.executors ?? [];
     const executor = executors.find(({ integration, rule }) => integration === "repository-check" && rule === check.name) ??
       { provider: "monoatlas", integration: "repository-check", rule: check.name };

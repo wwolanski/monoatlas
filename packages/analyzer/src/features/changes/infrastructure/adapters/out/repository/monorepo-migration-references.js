@@ -4,7 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/features/changes/infrastructure/adapters/out/repository/change-observation.js";
-import { moduleSpecifierCandidates } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
+import { moduleSpecifierCandidates } from "#src/features/repository/typescript.js";
 
 const slash = (value) => value.replaceAll("\\", "/");
 const cleanSpecifier = (value) => value.replace(/[?#].*$/, "");
@@ -111,7 +111,9 @@ function projectedMatches({ root, importer, specifier, settings, moveMap, entrie
   return [...matches].sort();
 }
 
-/** Plan static import edits for repository-wide workspace moves and package API changes. */
+/** Plan static import edits for repository-wide workspace moves and package API changes.
+ * @param {{ root: string, parsed: object, observation?: object, moves?: readonly object[], packageRename?: object, publicEntries?: object }} options
+ */
 export function planMonorepoMigrationReferences({ root, parsed, observation, moves = [], packageRename, publicEntries = {} } = {}) {
   void parsed; // The resolver facts in observation are the authoritative current resolution.
   const repositoryRoot = path.resolve(root ?? process.cwd());

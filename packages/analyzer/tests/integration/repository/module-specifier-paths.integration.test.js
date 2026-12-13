@@ -53,6 +53,28 @@ afterEach(() => {
 });
 
 describe("TypeScript path aliases in module resolution", () => {
+  it("observes only the self-hosted package sources and local test helpers across the dist switch", () => {
+    const root = makeRepository();
+    const manifest = { name: "@monoatlas/analyzer", imports: { "#src/*": "./dist/*" } };
+    write(root, "packages/analyzer/package.json", JSON.stringify(manifest));
+    const adapter = write(root, "packages/analyzer/src/infrastructure/adapter.js");
+    const test = write(root, "packages/analyzer/tests/adapter.unit.test.js");
+    const source = write(root, "packages/analyzer/src/application/port.ts");
+    const artifact = write(root, "packages/analyzer/dist/application/port.js");
+    const helper = write(root, "packages/analyzer/tests/support/verify.mts");
+
+    expect(resolve(root, adapter, "#src/application/port.js")?.target).toBe(source);
+    expect(resolve(root, test, "#tests/support/verify.mjs")?.target).toBe(helper);
+    expect(resolve(root, adapter, "#tests/support/verify.mjs")).toBeNull();
+    expect(resolve(root, test, "#tests/../src/application/port.js")).toBeNull();
+    fs.rmSync(source);
+    expect(resolve(root, adapter, "#src/application/port.js")?.target).toBeNull();
+
+    write(root, "packages/analyzer/package.json", JSON.stringify({ ...manifest, name: "@shop/analyzer" }));
+    expect(resolve(root, adapter, "#src/application/port.js")?.target).toBe(artifact);
+    expect(resolve(root, test, "#tests/support/verify.mjs")).toBeNull();
+  });
+
   it("uses inherited JSONC paths rooted at the declaring config without baseUrl", () => {
     const root = makeRepository();
     write(root, "apps/base/tsconfig.shared.json", `{

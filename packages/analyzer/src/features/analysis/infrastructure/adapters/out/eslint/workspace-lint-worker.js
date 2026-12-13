@@ -8,9 +8,9 @@ import { doubleAssertionRule } from "#src/features/analysis/infrastructure/adapt
 import { applyRuleControls } from "#src/features/analysis/infrastructure/adapters/out/eslint/eslint-rule-controls.js";
 import { noRelativeInternalImportsConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/eslint-rule-options.js";
 import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { normalizeRuleControls } from "#src/features/rules/domain/rule-controls.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { normalizeRuleControls } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 function createConfig({ root, patterns, typedPatterns, ignored, environment, ruleControls,
   importAlias = null, importSourceFiles = null, importSettings = null }) {

@@ -5,8 +5,8 @@ import { acquireChangeExecutionLock } from "#src/features/changes/infrastructure
 import { makeSteps, assertJournal, outputStateIssues, unchangedInheritedConfiguration } from "#src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
 import { readChangeJournals, startChangeJournal, saveChangeJournal, finishChangeJournal,
   commitChangeStep, cleanupChangeStages, rollbackChangeJournal } from "#src/features/changes/infrastructure/adapters/out/workspace/change-journal.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { assertSafeWriteTargets } from "#src/features/repository/infrastructure/adapters/out/safe-write.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
 
 const operations = { resolveRepositoryRoot, contentFingerprint, validateRepositoryChangePlan,
   assertSafeWriteTargets, acquireChangeExecutionLock, readChangeJournals, startChangeJournal,

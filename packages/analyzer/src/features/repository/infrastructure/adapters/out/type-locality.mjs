@@ -8,9 +8,8 @@ import { publicEntrypointsForSettings } from "#src/features/repository/infrastru
 import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
 import { isConsumerTypeCompanion, localTypeSignatureMembers, typeDeclarationKey } from "#src/features/repository/infrastructure/adapters/out/type-locality-ownership.js";
 import { portContractSymbols } from "#src/features/repository/infrastructure/adapters/out/type-locality-ports.js";
-import { typesMessages } from "#src/features/rules/domain/registry/types/index.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
-import { evaluateTypeLocality, sharedTypeSignatureMembers } from "#src/features/rules/domain/type-locality.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { evaluateTypeLocality, sharedTypeSignatureMembers, typesMessages } from "#src/features/rules/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];

@@ -1,8 +1,7 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
+import { authorRepositoryConfiguration, hasAuthoredArchitecture, renderPackageBlueprint } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { addTestingOwnerScope } from "#src/features/changes/application/testing-owner-scope.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 
 const apiVersion = "monoatlas.change-plan/v3";
 const packageCreationApiVersion = "monoatlas.package-creation/v1";

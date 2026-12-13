@@ -6,6 +6,7 @@ import { evaluateStatePolicyEffect, hasStatePolicyEvaluator } from "#src/feature
 import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyEffect, isStylePolicyEffectId } from "#src/features/architecture/domain/style-policy-projection.js";
 import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection } from "#src/features/architecture/domain/ui-policy-contract.js";
 
+/** @returns {import("#src/features/architecture/domain/model.js").PolicyEffectEvaluation} */
 export function evaluatePolicyEffect(effect, input) {
   if (isBackendPolicyEffect(effect?.definitionId)) return evaluateBackendPolicyEffect(effect, input);
   if (isStylePolicyEffect(effect)) return evaluateStylePolicyProjection(effect, input);

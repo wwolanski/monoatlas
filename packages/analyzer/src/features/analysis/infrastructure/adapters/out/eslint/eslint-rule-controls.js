@@ -5,7 +5,7 @@ import {
   CONTROLLED_BOUNDARIES_WARNING_RULE_NAME,
   createControlledBoundariesPlugin,
 } from "#src/features/analysis/infrastructure/adapters/out/eslint/controlled-boundaries.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);

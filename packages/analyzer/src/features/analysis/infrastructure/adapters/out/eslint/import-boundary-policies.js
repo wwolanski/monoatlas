@@ -1,4 +1,4 @@
-import { importBoundaryPolicyCatalog, validateImportBoundaryCatalog } from "#src/features/architecture/domain/import-boundary-policies.js";
+import { importBoundaryPolicyCatalog, validateImportBoundaryCatalog } from "#src/features/architecture/index.js";
 
 function registryMessage(messages, ruleId) {
   for (const message of Object.values(messages ?? {})) {

@@ -3,8 +3,8 @@ import { recordContractTransitionObservation } from "#src/features/changes/appli
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
 import { planApiMigration } from "#src/features/changes/application/plan-api-migration.js";
 import { authorApplicationExternalPackageContracts, planLibraryIntegration } from "#src/features/changes/application/plan-library-integration.js";
-import { createClientAnalysisContext } from "#src/features/configuration/domain/repository-config.js";
-import { comparePolicyControls } from "#src/features/rules/domain/change-policy.js";
+import { createClientAnalysisContext } from "#src/features/configuration/index.js";
+import { comparePolicyControls } from "#src/features/rules/validation.js";
 
 const supportedKinds = new Set(["configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"]);
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

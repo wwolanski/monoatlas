@@ -20,20 +20,19 @@ import { checkSourceDirectory } from "#src/features/analysis/infrastructure/adap
 import { checkStyles } from "#src/features/analysis/infrastructure/adapters/out/checks/styles.js";
 import { checkTestOnlyPublicExports } from "#src/features/analysis/infrastructure/adapters/out/checks/test-only-public-exports.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/adapters/out/eslint/workspace-client-lint.js";
-import { featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
-import { evaluatePortAdapterOperationContracts, portAdapterOperationBoundaries } from "#src/features/architecture/domain/port-adapter-operation-contracts.js";
-import { providerCompatibilityIssue } from "#src/features/architecture/domain/provider-compatibility.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
-import { deriveApplicationTestingRoots } from "#src/features/configuration/domain/testing-policy.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { collectPortAdapterFacts } from "#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { ruleApplicationReferences } from "#src/features/repository/infrastructure/adapters/out/rule-application-context.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import {
+  evaluatePortAdapterOperationContracts, featurePublicEntryPaths, portAdapterOperationBoundaries,
+  providerCompatibilityIssue,
+} from "#src/features/architecture/index.js";
+import { deriveApplicationTestingRoots, isIgnoredPath } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { classifyTestFile, ruleApplicationReferences } from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { collectPortAdapterFacts } from "#src/features/repository/typescript.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
@@ -289,7 +288,15 @@ function unsupportedEslintArgs(eslintArgs) {
   return eslintArgs.filter((argument) => !internal.has(argument));
 }
 
-/** Execute client-owned native architecture checks and MonoAtlas ESLint rules. */
+/** Execute client-owned native architecture checks and MonoAtlas ESLint rules.
+ * @param {import("#src/features/analysis/application/workspace-contracts.js").WorkspaceContext & {
+ *   inventory: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceInventory;
+ *   analysisScope: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceScope;
+ *   ownerWorkspaceIds?: string[]; clientPart?: string;
+ *   projects?: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceProject[];
+ *   timeoutMs?: number; toolchain?: object;
+ * }} [options]
+ */
 export async function runWorkspaceClientAnalysis({
   root,
   config,

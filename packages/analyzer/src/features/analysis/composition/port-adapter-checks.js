@@ -1,5 +1,7 @@
-import { compositionEntriesAt, describePortAdapterBindingFinding, evaluatePortAdapterBindings } from "#src/features/architecture/domain/port-adapter-bindings.js";
-import { getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
+import {
+  compositionEntriesAt, describePortAdapterBindingFinding, evaluatePortAdapterBindings,
+  getDeclaredPortAdapterRelations,
+} from "#src/features/architecture/index.js";
 
 export const portBindingRuleId = "BOUNDARY-063";
 

@@ -4,6 +4,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { resolveModuleSpecifier } from "#src/features/repository/typescript.js";
+
 const MAX_HELPER_CACHE_ENTRIES = 512;
 
 /** Create short lived caches for a single Vitest quality pass. */
@@ -133,6 +135,10 @@ function exportedFunctions(sourceFile) {
 }
 
 function resolvedImportPath(root, importer, specifier) {
+  if (specifier.startsWith("#")) {
+    const local = resolveModuleSpecifier({ cwd: root, importerPath: importer, specifier });
+    if (local) return local.target;
+  }
   const require = createRequire(path.resolve(root, importer));
   try {
     const resolved = require.resolve(specifier);

@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
+import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { observeRepositoryPath } from "#src/features/repository/infrastructure/adapters/out/inspect-path.js";
 import { collectPortAdapterFacts } from "#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js";
 import { ruleApplicationReferences } from "#src/features/repository/infrastructure/adapters/out/rule-application-context.js";

@@ -3,9 +3,9 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 export const FILE_LINES_RULE_ID = "QUALITY-001";
 const DEFAULT_MAX_LINES = 999;

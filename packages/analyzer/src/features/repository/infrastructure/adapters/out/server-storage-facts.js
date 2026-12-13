@@ -3,7 +3,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { serverModuleBoundaryPaths } from "#src/features/architecture/domain/server-architecture.js";
+import { serverModuleBoundaryPaths } from "#src/features/architecture/index.js";
 
 const slash = (value) => value.split(path.sep).join("/");
 const unwrap = (node) => {

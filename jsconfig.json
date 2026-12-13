@@ -12,18 +12,30 @@
       ],
       "@tests/*": [
         "./packages/analyzer/tests/*"
+      ],
+      "#src/*": [
+        "./packages/analyzer/src/*"
+      ],
+      "#cli/*": [
+        "./packages/cli/src/*"
+      ],
+      "#tests/*": [
+        "./packages/analyzer/tests/*"
       ]
     }
   },
   "include": [
     "packages/**/*.js",
     "packages/**/*.mjs",
+    "packages/**/*.ts",
+    "packages/**/*.mts",
     "scripts/**/*.mjs",
     "tests/**/*.js",
     "*.config.js"
   ],
   "exclude": [
     "node_modules",
-    "packages/analyzer/tests/fixtures"
+    "packages/analyzer/tests/fixtures",
+    "**/dist"
   ]
 }

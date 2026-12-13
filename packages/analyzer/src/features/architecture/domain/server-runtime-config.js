@@ -15,11 +15,13 @@ const runtimeScheduleSchema = { anyOf: [
   object({ time: { type: "string", pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" }, timeZone: text }),
 ] };
 
+/** @type {Record<string, unknown>} */
 export const scheduleConfigSchema = object({
   version: { const: 1 }, bootstrap, entry,
   jobs: array(object({ id: identifier, handler, schedule: runtimeScheduleSchema })),
 });
 
+/** @type {Record<string, unknown>} */
 export const workersConfigSchema = object({
   version: { const: 1 }, bootstrap, entry,
   queues: array(identifier),

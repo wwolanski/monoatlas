@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/adapters/out/typescript/consumer-compiler.js";
-import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/domain/repository-config.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 
@@ -128,6 +128,9 @@ function runTypecheckProject({
   return runTypecheckCli({ absoluteRoot, project, runtime, ruleControls, control, execute });
 }
 
+/**
+ * @param {{ root?: string, project?: string, projects?: readonly string[], ruleControls?: object, execute?: typeof import("node:child_process").spawnSync }} [options]
+ */
 export function runTypecheck({
   root = process.cwd(),
   project = DEFAULT_MONOATLAS_TSCONFIG,

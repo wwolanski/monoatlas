@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,12 +16,28 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, it } from "vitest";
 
+import { scheduleProviderWork } from "../../../src/features/analysis/application/work-scheduler.js";
+import { isProviderOutput, isProviderReply, isProviderRequest } from "../../../src/features/analysis/domain/provider-protocol.js";
 import { checkResources } from "../../../src/features/analysis/infrastructure/adapters/out/repository/check-resources.js";
-import { runWorkspaceProviderPool, workspaceProviderCapacity } from "../../../src/features/analysis/infrastructure/adapters/out/repository/provider-pool.js";
+import { admittedWorkerCount, executionSettings, startWorker, workspaceProviderCapacity } from "../../../src/features/analysis/infrastructure/adapters/out/repository/provider-pool.js";
 
-const compositionWorker = new URL("../../../src/features/analysis/composition/workspace-provider-worker.js", import.meta.url);
+const compositionWorker = new URL("../../../dist/features/analysis/composition/workspace-provider-worker.js", import.meta.url);
 const fixtureURL = fileURLToPath(new URL("../../fixtures/provider-pool-worker.js", import.meta.url));
 const temporaryRoots = [];
+
+async function runWorkspaceProviderPool({ tasks, execution, signal, workerURL }) {
+  const settings = executionSettings(execution);
+  return scheduleProviderWork({
+    tasks: tasks.map(task => ({
+      ...task,
+      inputDigest: createHash("sha256").update(JSON.stringify(task)).digest("hex"),
+    })),
+    capacity: admittedWorkerCount(settings),
+    timeoutMs: settings.timeoutMs,
+    signal,
+    launch: request => startWorker({ ...request, settings, workerURL }),
+  });
+}
 
 function temporaryRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-provider-pool-"));
@@ -211,14 +228,39 @@ describe("runWorkspaceProviderPool", () => {
     assert.equal(typeof result.performance.maxRssKiB, "number");
   });
 
-  it("routes compact TypeScript project jobs through the composition worker", async () => {
+  it("accepts empty, undeclared and unselected work from each remaining composition provider", async () => {
+    const context = {
+      root: temporaryRoot(), config: { model: { applications: [], packages: [] },
+        tooling: { tools: { eslint: { enabled: false }, knip: { enabled: false }, typecheck: { enabled: false } } } },
+      projects: [], inventory: { files: [], nodes: [] }, command: "typecheck",
+    };
+    const results = await runWorkspaceProviderPool({
+      workerURL: compositionWorker,
+      tasks: [
+        { id: "testing-static", context },
+        { id: "servers", context },
+        { id: "clients", context: { ...context, clientPart: "native" } },
+        { id: "tools", context: { ...context, toolPart: "knip" } },
+      ],
+    });
+    for (const result of results) assert.equal(result.error, undefined);
+    assert.equal(results[0].output.capabilities.status, "not-declared");
+    assert.deepEqual(results[1].output.server.applications, []);
+    assert.deepEqual(results[2].output.execution, []);
+    assert.deepEqual(results[3].output.execution, []);
+  }, 15_000);
+
+  it.each([
+    { severity: "error", references: [] },
+    { severity: null, references: ["base/tsconfig.json"] },
+  ])("routes compact TypeScript project jobs through the composition worker with $severity severity", async ({ severity, references }) => {
     const root = temporaryRoot();
     const [result] = await runWorkspaceProviderPool({
       workerURL: compositionWorker,
       tasks: [{ id: "typecheck-project", context: {
         root,
-        job: { projectId: path.join(root, "tsconfig.json"), options: {}, references: [],
-          owner: { kind: "repository" }, controls: {}, severity: "error", paths: [], identity: null },
+        job: { projectId: path.join(root, "tsconfig.json"), options: {}, references,
+          owner: { kind: "repository" }, controls: {}, severity, paths: [], identity: null },
         timeoutMs: 321,
         compiler: { version: "5.9.3", binary: path.join(root, "tsc") },
       } }],
@@ -238,7 +280,7 @@ describe("runWorkspaceProviderPool", () => {
     });
     assert.equal(crash.error.code, "PROVIDER_WORKER_CRASH");
     assert.equal(oom.error.code, "PROVIDER_WORKER_OOM");
-    assert.equal(flood.error.code, "PROVIDER_WORKER_CRASH");
+    assert.equal(flood.error.code, "PROVIDER_OUTPUT_OVERFLOW");
     assert.ok(flood.error.message.length < 5 * 1024);
     assert.equal("output" in crash, false);
   });
@@ -286,6 +328,165 @@ describe("runWorkspaceProviderPool", () => {
     await wait(500);
     assert.equal(result.output.value, "system");
     assert.equal(fs.existsSync(marker), false);
+  });
+});
+
+describe("single leased provider", () => {
+  function launch(context, options = {}) {
+    return startWorker({
+      workerURL: fixtureURL, task: { id: "system", context },
+      settings: { timeoutMs: 5000, workerMemoryMb: 128 },
+      runId: "run", workId: "work", attempt: 1, inputDigest: "digest", ...options,
+    });
+  }
+
+  it.each([
+    ["foreign", "PROVIDER_PROTOCOL"],
+    ["invalid", "PROVIDER_PROTOCOL"],
+    ["disconnect", "PROVIDER_DISCONNECT"],
+    ["lost", "PROVIDER_WORKER_LOST"],
+    ["flood", "PROVIDER_OUTPUT_OVERFLOW"],
+  ])("rejects %s and confirms cleanup separately", async (behavior, code) => {
+    const handle = launch({ behavior });
+    assert.equal((await handle.promise).error.code, code);
+    await handle.cleanup;
+  });
+
+  it("reports startup and serialization failures independently", async () => {
+    const invalid = launch({}, { workerURL: null });
+    assert.equal((await invalid.promise).error.code, "PROVIDER_WORKER_START");
+    await invalid.cleanup;
+    const unserializable = launch({ value: Symbol("not cloneable") });
+    assert.equal((await unserializable.promise).error.code, "PROVIDER_SERIALIZATION");
+    await unserializable.cleanup;
+  });
+
+  it("retains the first identical reply and rejects contradictory delivery", async () => {
+    const same = launch({ behavior: "duplicate" });
+    assert.equal((await same.promise).output.value, "system");
+    await same.cleanup;
+    const different = launch({ behavior: "contradiction" });
+    assert.equal((await different.promise).output.value, "system");
+    await assert.rejects(different.cleanup, { code: "PROVIDER_PROTOCOL" });
+  });
+
+  it("does not spawn for expired or cancelled leases", async () => {
+    const expired = launch({}, { deadlineMs: 0 });
+    const cancelled = launch({}, { signal: AbortSignal.abort() });
+    assert.equal(expired.resourceId, undefined);
+    assert.equal(cancelled.resourceId, undefined);
+    assert.equal((await expired.promise).error.code, "PROVIDER_TIMEOUT");
+    assert.equal((await cancelled.promise).error.code, "PROVIDER_CANCELLED");
+  });
+
+  it.skipIf(process.platform === "win32")("waits for registration before dispatch and retires after cleanup", async () => {
+    const eventLog = path.join(temporaryRoot(), "events.log");
+    const registered = Promise.withResolvers();
+    const eventsSeen = [];
+    const supervisor = {
+      async register(pid) { eventsSeen.push(pid); await registered.promise; },
+      retire(pid) { eventsSeen.push(-pid); },
+    };
+    const handle = launch({ eventLog }, { supervisor });
+    await wait(100);
+    assert.deepEqual(events(eventLog), []);
+    handle.cancel();
+    registered.resolve();
+    assert.equal((await handle.promise).error.code, "PROVIDER_CANCELLED");
+    await handle.cleanup;
+    assert.deepEqual(eventsSeen, [Number(handle.resourceId), -Number(handle.resourceId)]);
+    assert.deepEqual(events(eventLog), []);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses dispatch when registration fails", async () => {
+    const eventLog = path.join(temporaryRoot(), "events.log");
+    const supervisor = { async register() { throw new Error("Ownership rejected"); } };
+    const handle = launch({ eventLog }, { supervisor });
+    assert.equal((await handle.promise).error.code, "PROVIDER_SUPERVISOR");
+    await handle.cleanup;
+    assert.deepEqual(events(eventLog), []);
+  });
+
+  it.skipIf(process.platform === "win32")("escalates ignored TERM and verifies group exit", async () => {
+    const handle = launch({ behavior: "ignore" });
+    assert.equal((await handle.promise).output.value, "system");
+    await handle.cleanup;
+    assert.throws(() => process.kill(-Number(handle.resourceId), 0), { code: "ESRCH" });
+  });
+
+  it.skipIf(process.platform === "win32")("reports residual resources on cleanup expiry and withholds retirement", async () => {
+    const retired = [];
+    const supervisor = { async register() {}, retire(pid) { retired.push(pid); } };
+    const handle = launch({ behavior: "ignore" }, { cleanupTimeoutMs: 5, supervisor });
+    assert.equal((await handle.promise).output.value, "system");
+    await assert.rejects(handle.cleanup, { code: "PROVIDER_CLEANUP", resourceId: handle.resourceId });
+    assert.deepEqual(retired, []);
+  });
+});
+
+describe("provider output validation", () => {
+  const owner = { kind: "application", applicationId: "web", workspaceId: "a" };
+  const entry = { owner, status: "disabled", executor: { provider: "eslint" },
+    scope: { kind: "paths", paths: [], coverage: "unknown" } };
+  const core = { diagnostics: [], errors: [], execution: [entry] };
+  const config = { model: { applications: [
+    { id: "web", workspaceId: "a", profile: { id: "react-client" } },
+    { id: "api", workspaceId: "b", profile: { id: "node-server" } },
+  ] } };
+
+  it("rejects foreign attempt identities, contradictory envelopes and invalid metrics", () => {
+    const tags = { id: "system", version: "monoatlas.provider/v1", runId: "run", workId: "one", attempt: 1, inputDigest: "digest" };
+    const request = { ...tags, type: "run", context: {}, workerMemoryMb: 128 };
+    const performance = { name: tags.id, durationMs: 1, cpuUserMicros: 1, cpuSystemMicros: 1, maxRssKiB: 1 };
+    const reply = { ...tags, type: "result", performance, ok: true, output: {} };
+    assert.equal(isProviderRequest(request), true);
+    assert.equal(isProviderRequest({ ...request, id: "foreign" }), false);
+    assert.equal(isProviderReply(reply, request), true);
+    for (const field of Object.keys(tags)) {
+      assert.equal(isProviderReply({ ...reply, [field]: "other" }, request), false);
+    }
+    assert.equal(isProviderReply({ ...reply, error: {} }, request), false);
+    assert.equal(isProviderReply({ ...reply, performance: { ...performance, maxRssKiB: NaN } }, request), false);
+  });
+
+  it("checks batch membership while accepting disabled and repository execution", () => {
+    assert.equal(isProviderOutput("clients", { config, ownerWorkspaceIds: ["a"] }, core), true);
+    assert.equal(isProviderOutput("clients", { config, ownerWorkspaceIds: ["b"] }, core), false);
+    assert.equal(isProviderOutput("clients", { config }, { ...core, diagnostics: undefined }), false);
+    const tools = { ...core, execution: [{ ...entry, owner: { kind: "repository" } }, { ...entry, status: "not-selected" }],
+      performance: { stages: [] }, projects: null, limitations: [] };
+    assert.equal(isProviderOutput("tools", { config, analysisScope: { selectedWorkspaceIds: ["b"] } }, tools), true);
+  });
+
+  it("requires exactly one application result per selected server", () => {
+    const app = { id: "api", owner: { applicationId: "api", workspaceId: "b" }, status: "not-run", findings: [], unknown: [] };
+    const output = { ...core, execution: [], unknown: [], limitations: [], server: { portsAndAdapters: {}, applications: [app] } };
+    assert.equal(isProviderOutput("servers", { config }, output), true);
+    output.server.applications.push(app);
+    assert.equal(isProviderOutput("servers", { config }, output), false);
+    output.server.applications.length = 0;
+    assert.equal(isProviderOutput("servers", { config }, output), false);
+  });
+
+  it("checks compiler project, owner and cold fallback against the attempt", () => {
+    const job = { projectId: "one", owner };
+    const output = { diagnostics: [], errors: [], projectId: "one", record: {
+      ...entry, executor: { provider: "typescript", project: "one" },
+      scope: { ...entry.scope, kind: "projects", projects: ["one"] },
+    } };
+    assert.equal(isProviderOutput("typecheck-project", { job }, output), true);
+    assert.equal(isProviderOutput("typecheck-project", { job }, { ...output, projectId: "two" }), false);
+    output.record.scope.projects = ["two"];
+    assert.equal(isProviderOutput("typecheck-project", { job }, output), false);
+    const retry = { diagnostics: [], errors: [], projectId: "one", coldFallback: true };
+    assert.equal(isProviderOutput("typecheck-project", { job }, retry), true);
+    assert.equal(isProviderOutput("typecheck-project", { job, cold: true }, retry), false);
+  });
+
+  it("recognizes undeclared static testing but requires the execution records field", () => {
+    const output = { records: [], diagnostics: [], unknown: [], capabilities: { status: "not-declared" } };
+    assert.equal(isProviderOutput("testing-static", {}, output), true);
+    assert.equal(isProviderOutput("testing-static", {}, { ...output, records: null }), false);
   });
 });
 

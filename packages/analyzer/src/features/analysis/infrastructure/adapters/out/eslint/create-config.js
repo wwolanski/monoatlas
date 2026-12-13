@@ -1,18 +1,15 @@
 import { createBaseEslintConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/base-eslint-config.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/adapters/out/eslint/eslint-rule-controls.js";
 import { createExtensionRuleConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/extension-config.js";
-import { resolvePackageTesting } from "#src/features/architecture/domain/client-testing.js";
-import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
-import { resolveRepositoryModel } from "#src/features/architecture/domain/repository-model.js";
-import { resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
-import { validateArchitectureCatalog } from "#src/features/architecture/domain/validate-catalog.js";
-import { normalizePackagePolicy } from "#src/features/configuration/domain/package-policy.js";
-import { deriveApplicationTestingRoots } from "#src/features/configuration/domain/testing-policy.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { defineRepoExtension } from "#src/features/rules/domain/extensions.js";
-import { mergeRuleRegistries, validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { normalizeRuleControls } from "#src/features/rules/domain/rule-controls.js";
+import {
+  architectureDecisionCatalog, resolvePackageTesting, resolveRepositoryModel, resolveTestingSystem,
+  validateArchitectureCatalog,
+} from "#src/features/architecture/index.js";
+import { deriveApplicationTestingRoots, normalizePackagePolicy } from "#src/features/configuration/index.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { normalizeRuleControls } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { defineRepoExtension, mergeRuleRegistries, validateRuleConfiguration } from "#src/features/rules/validation.js";
 
 validateArchitectureCatalog(architectureDecisionCatalog, {
   ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),
@@ -123,6 +120,9 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
   };
 }
 
+/**
+ * @param {{ config?: object, applicationId?: string, packageId?: string, typescriptProject?: string|null, extension?: object|null, clientRuntime?: boolean, packageRuntime?: object|null }} [options]
+ */
 export function createConfig({ config = {}, applicationId, packageId, typescriptProject, extension = null, clientRuntime = true, packageRuntime = null } = {}) {
   if (extension !== null) extension = defineRepoExtension(extension);
   return ownerConfig({ effectiveConfig: ownerContext(config, { applicationId, packageId, typescriptProject }),

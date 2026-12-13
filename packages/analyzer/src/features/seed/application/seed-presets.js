@@ -1,4 +1,4 @@
-import catalog from "#src/features/architecture/domain/seed-preset-catalog.json" with { type: "json" };
+import { seedPresetCatalog as catalog } from "#src/features/architecture/catalogs.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const clone = (value) => JSON.parse(JSON.stringify(value));

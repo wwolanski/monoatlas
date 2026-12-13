@@ -3,8 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { readPackageManifest, scanPackageInventory } from "#src/features/repository/infrastructure/adapters/out/package-inventory.js";
-import { matchesWorkspace, resolveWorkspacePatterns } from "#src/features/repository/infrastructure/adapters/out/workspace-patterns.js";
+import { readPackageManifest, scanPackageInventory } from "#src/features/repository/observations.js";
+import { matchesWorkspace, resolveWorkspacePatterns } from "#src/features/repository/workspace.js";
 
 const MONOATLAS_TSCONFIG = ".monoatlas/tsconfig.json";
 

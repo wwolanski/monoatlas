@@ -1,4 +1,4 @@
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const text = (value) => typeof value === "string" && value.trim().length > 0;

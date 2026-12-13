@@ -1,7 +1,8 @@
-import { authorRepositoryConfiguration } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
-import { serverModuleBoundaryPaths } from "#src/features/architecture/domain/server-architecture.js";
-import { normalizeSystemSeedDesign, projectSystemSeedDesign } from "#src/features/architecture/domain/system-seed.js";
+import {
+  authorRepositoryConfiguration, normalizeSystemSeedDesign, projectSystemSeedDesign,
+  serverModuleBoundaryPaths,
+} from "#src/features/architecture/index.js";
+import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 

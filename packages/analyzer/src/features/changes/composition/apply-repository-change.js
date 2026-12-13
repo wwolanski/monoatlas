@@ -1,4 +1,4 @@
-import { analyzeRepository } from "#src/features/analysis/composition/analysis.js";
+import { analyzeRepository } from "#src/features/analysis/index.js";
 import { executeRepositoryChangePlan } from "#src/features/changes/composition/change-execution.js";
 
 /** Explicit invocation authorizes reviewed add-feature/API organization plans and repository check. */

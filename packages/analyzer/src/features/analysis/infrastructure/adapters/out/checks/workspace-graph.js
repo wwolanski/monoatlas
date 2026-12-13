@@ -1,9 +1,9 @@
-import { evaluateWorkspaceGraphResult } from "#src/features/architecture/domain/workspace-graph.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { evaluateWorkspaceGraphResult } from "#src/features/architecture/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry)
   .map(({ definition }) => [definition.code, definition]));

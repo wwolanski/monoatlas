@@ -1,9 +1,9 @@
 import path from "node:path";
 
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { analyzeTypeLocality } from "#src/features/repository/infrastructure/adapters/out/type-locality.mjs";
-import { typesMessages } from "#src/features/rules/domain/registry/types/index.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { analyzeTypeLocality } from "#src/features/repository/typescript.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { typesMessages } from "#src/features/rules/index.js";
 
 export const TYPE_LOCALITY_RULE_IDS = ["TYPE-001", "TYPE-003", "TYPE-004"];
 export const TYPE_LOCALITY_EXECUTOR = { provider: "monoatlas", integration: "repository-check", rule: "type-locality" };

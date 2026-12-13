@@ -1,4 +1,4 @@
-import { getRuleControl, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
+import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 import { testingOperations } from "#src/features/testing/application/ports/in/operations.js";
 
 const evidenceRuleIds = new Set(testingOperations.flatMap(({ ruleIds }) => ruleIds));

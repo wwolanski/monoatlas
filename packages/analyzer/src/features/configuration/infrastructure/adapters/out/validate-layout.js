@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
-import { resolveRepositoryModel } from "#src/features/architecture/domain/repository-model.js";
+import { resolveRepositoryModel } from "#src/features/architecture/index.js";
 
 const absolutePath = (root, value) => path.resolve(root, value);
 function pathIssue({ field, value, absolute, expected, reason }) {

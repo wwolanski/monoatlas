@@ -1,7 +1,7 @@
 import path from "node:path";
 
-import { serverPathInside } from "#src/features/architecture/domain/server-architecture.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
+import { serverPathInside } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
 
 const sourceExtensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);

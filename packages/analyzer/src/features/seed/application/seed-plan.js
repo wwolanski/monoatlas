@@ -1,6 +1,7 @@
-import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
-import { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
-import { getSeedExampleAvailability, getSeedExclusionReason, getSeedGenerationRequirements } from "#src/features/architecture/domain/seed-selection.js";
+import {
+  architectureDecisionCatalog, getSeedExampleAvailability, getSeedExclusionReason,
+  getSeedGenerationRequirements, resolveInjectedOperationExamplePaths,
+} from "#src/features/architecture/index.js";
 
 function pairKey({ nodeId, owner }) { return `${nodeId}\0${owner}`; }
 

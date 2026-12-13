@@ -23,7 +23,7 @@ export function compareExplorations(before: ArchitectureExploration, after: Arch
 };
 export function getChoiceGuide(id: string): string | undefined;
 export function getChoiceOptionGuide(id: string, value: string): string | undefined;
-export function getRepositoryRuleLocations(reference: RepositoryModelReference): ReadonlyMap<string, ReadonlySet<string>>;
+export { getRepositoryRuleLocations } from "#src/features/rules/index.js";
 export function getRoleGuide(role: string): { label: string; purpose: string; example: string; avoid: string };
 export function getRuleInspection(code: string): {
   apiVersion: string;
@@ -44,98 +44,111 @@ export function getRuleInspection(code: string): {
 export function getRuleGuide(): { code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[];
 
 import type {
-  ArchitectureRequirement,
-  ArchitectureChoiceOption,
-  SemanticIdentity,
-  PortAdapterGraph,
-  PolicyEffectCatalog,
-  PolicyEffectInstance,
-  PolicyEffectMetadata,
-  ArchitecturePolicyModel,
-  ArchitecturePolicyProjection,
-  ArchitecturePolicyInspection,
-  ArchitectureControlExplanation,
-  PolicyEffectComparison,
-  RuleArchitectureMetadata,
-  ArchitectureNodeKind,
-  ArchitectureContentKind,
-  ArchitectureDecisionCatalog,
-  ArchitecturePresetRecord,
-  ArchitectureSelections,
-  ArchitectureInput,
-  ExplicitArchitecture,
-  ExplicitArchitectureIssue,
-  ExplicitArchitectureOptions,
-  NormalizedArchitecture,
-  ArchitectureDecisionRecord,
-  ArchitectureReferenceNode,
-  ArchitecturePolicyBinding,
-  ArchitectureFlow,
-  ArchitectureNodeInspection,
-  ArchitectureOptions,
-  ControlExecutor,
-  ExecutionEvidence,
-  ControlCoverage,
-  ArchitecturePathResolution,
-  DecisionReferenceArchitecture,
-  ReferenceArchitecture,
-  ImportBoundaryEndpoint,
-  ImportBoundaryPolicy,
-  ImportBoundaryCatalog,
-  ArchitectureImportModel,
-  ArchitectureImportProjection,
-  ArchitectureSeedPlan,
-  SeedSelection,
-  SeedRuntime,
-  SeedRuntimeAdapter,
-  SeedDesign,
-  SeedProject,
-  SeedDesignOptions,
-  SeedPresetMetadata,
-  ArchitectureContractChangeRequest,
-  ArchitectureChangeObservation,
-  ArchitectureChangeComparison as ArchitectureChangeModelComparison,
-  ReferenceArchitecturePaths,
-  ReferenceArchitectureOptions,
-  ArchitectureJsonSchema,
-  ClientTestingOptions,
-  Applications,
-  ResolvedClientApplication,
-  ClientTestingPlan,
-  PackageTestingOptions,
-  LibraryIntegrationCatalog,
-  ResolvedLibraryIntegration,
-} from "#src/features/architecture/domain/model.js";
-import type { AuthoredClientArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import type { FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/domain/repository-model.js";
-import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.js";
-import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/features/changes/composition/decision-preview.js";
-import type { RuleArchitectureMapping, RuleInspectionRule } from "#src/features/rules/domain/registry/model.js";
-import type { RuleApplicationComparison, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.js";
-export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/features/architecture/domain/testing-system.js";
-export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/features/architecture/domain/testing-system.js";
-export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, TestingSourceRootFact, TestingFinding, TestingSystemIssue } from "#src/features/architecture/domain/testing-system.js";
-export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
-export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/domain/test-evidence.js";
-export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/features/architecture/domain/testing-system.js";
-export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, PackageArchitectureOptions, ServerInspectionNode } from "#src/features/architecture/domain/repository-model.js";
-export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
+  Applications, ArchitectureChangeComparison as ArchitectureChangeModelComparison,
+  ArchitectureChangeObservation, ArchitectureChoiceOption, ArchitectureContentKind,
+  ArchitectureContractChangeRequest, ArchitectureControlExplanation, ArchitectureDecisionCatalog,
+  ArchitectureDecisionRecord, ArchitectureFlow, ArchitectureImportModel, ArchitectureImportProjection,
+  ArchitectureInput, ArchitectureJsonSchema, ArchitectureNodeInspection, ArchitectureNodeKind,
+  ArchitectureOptions, ArchitecturePathResolution, ArchitecturePolicyBinding,
+  ArchitecturePolicyInspection, ArchitecturePolicyModel, ArchitecturePolicyProjection,
+  ArchitecturePresetRecord, ArchitectureReferenceNode, ArchitectureRequirement, ArchitectureSeedPlan,
+  ArchitectureSelections, AuthoredClientArchitecture, AuthoredRepositoryConfig,
+  AuthoredServerArchitecture, ClientTestingOptions, ClientTestingPlan, ControlCoverage, ControlExecutor,
+  DecisionReferenceArchitecture, ExecutionEvidence, ExplicitArchitecture, ExplicitArchitectureIssue,
+  ExplicitArchitectureOptions, FastifyArchitectureConfig, FastifyRuntimeOptions, ImportBoundaryCatalog,
+  ImportBoundaryEndpoint, ImportBoundaryPolicy, LibraryIntegrationCatalog, NormalizedArchitecture,
+  OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, PackageCapability, PackageContract,
+  PackageTestingOptions, PolicyEffectCatalog, PolicyEffectComparison, PolicyEffectInstance,
+  PolicyEffectMetadata, PortAdapterGraph, ReferenceArchitecture, ReferenceArchitectureOptions,
+  ReferenceArchitecturePaths, RepositoryDesign,
+  RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference,
+  RepositoryOwner, RepositoryPackage, ResolvedClientApplication, ResolvedLibraryIntegration,
+  RuleArchitectureMetadata, SeedDesign, SeedDesignOptions, SeedPresetMetadata, SeedProject, SeedRuntime,
+  SeedRuntimeAdapter, SeedSelection, SemanticIdentity, ServerArchitectureConfig, ServerScheduleConfig,
+  ServerWorkersConfig, TestingSystemDeclaration,
+} from "#src/features/architecture/index.js";
+import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate } from "#src/features/changes/preview.js";
+import type {
+  RuleApplicationComparison, RuleApplicationModel, RuleArchitectureMapping, RuleInspectionRule,
+} from "#src/features/rules/index.js";
+export {
+  TESTING_SYSTEM_RULE_IDS, TestingSystemError, authorOwnerArchitecture, authorRepositoryConfiguration,
+  authoredRepositoryConfigSchema, evaluateTestingFacts, evaluateTestingSourceRoots,
+  evaluateTestingSystemFile, getDisabledHttpRuntimeOptions, getHttpRuntimeOptionsDefinition,
+  getTestingCapabilities, getTestingSystemProjection, inspectTestFile, ownerArchitectureSchemas,
+  previewHttpRuntimeOptions, projectOwnerArchitecture, proposeTestingSystem,
+  readRepositoryConfiguration, repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner,
+  resolveTestingFileOwner, resolveTestingSystem, testingSystemCatalog, testingSystemConfigSchema,
+  validateHttpRuntimeOptions, validateRepositoryModelConfig, validateTestingSystemConfig,
+} from "#src/features/architecture/index.js";
+export type {
+  AddFeatureApplicationScope, ApplicationChangeScope, ApplicationDeclaration, Applications,
+  ArchitectureBlueprintDefinition, ArchitectureBoundaryShape, ArchitectureChangeComparison,
+  ArchitectureChangeObservation, ArchitectureChangeRequest, ArchitectureChangeScope,
+  ArchitectureChoiceOption, ArchitectureConfigurationCategory, ArchitectureContentKind,
+  ArchitectureContractChangeRequest, ArchitectureContractTransition, ArchitectureControlExplanation,
+  ArchitectureCoverage, ArchitectureDecisionCatalog, ArchitectureDecisionDefinition,
+  ArchitectureDecisionOption, ArchitectureDecisionRecord, ArchitectureExtensionDefinition,
+  ArchitectureExtensionRecord, ArchitectureFeatureSelections, ArchitectureFileRequirement,
+  ArchitectureFlow, ArchitectureFlowDefinition, ArchitectureImportContext,
+  ArchitectureImportExplicitPortPolicy, ArchitectureImportModel, ArchitectureImportPortAdapterPolicy,
+  ArchitectureImportProjection, ArchitectureImportStatus, ArchitectureImportTarget, ArchitectureInput,
+  ArchitectureJsonSchema, ArchitectureLayer, ArchitectureLayerPaths, ArchitectureModuleDefinition,
+  ArchitectureModuleRecord, ArchitectureNodeContribution, ArchitectureNodeInspection,
+  ArchitectureNodeKind, ArchitectureNodePresence, ArchitectureOptionReason, ArchitectureOptions,
+  ArchitectureOrigin, ArchitecturePathResolution, ArchitecturePolicyBinding,
+  ArchitecturePolicyCheckDefinition, ArchitecturePolicyDefinition, ArchitecturePolicyInspection,
+  ArchitecturePolicyModel, ArchitecturePolicyProjection, ArchitecturePortTransitionPreview,
+  ArchitecturePresetDefinition, ArchitecturePresetRecord, ArchitecturePresetSelection,
+  ArchitectureRecordScope, ArchitectureRecordSource, ArchitectureReferenceNode, ArchitectureRequirement,
+  ArchitectureScope, ArchitectureSeedEntry, ArchitectureSeedPlan, ArchitectureSeedSelection,
+  ArchitectureSelections, ArchitectureStatePolicy, ArchitectureTransitionLocation,
+  ArchitectureValueChange, AuthoredClientArchitecture, AuthoredHttpArchitecture,
+  AuthoredPackageArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture,
+  ClientTestingOptions, ClientTestingPlan, ConfigureFastifyRoutesChangeRequest,
+  ConfigurePackagePortsChangeRequest, ConfigurePortsAndAdaptersChangeRequest, ControlCoverage,
+  ControlExecutor, ControlStatus, DecisionArchitectureInput, DecisionArchitectureReferenceNode,
+  DecisionReferenceArchitecture, ExecutionEvidence, ExplicitArchitecture, ExplicitArchitectureFeature,
+  ExplicitArchitectureIssue, ExplicitArchitectureOptions, ExternalPackageContract,
+  FastifyArchitectureConfig, FastifyRuntimeOptions, HttpRuntimeOptionDefinition, HttpRuntimeOptionId,
+  HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition, ImportBoundaryCatalog, ImportBoundaryEndpoint,
+  ImportBoundaryPolicy, LibraryIntegrationCatalog, LibraryIntegrationDefinition,
+  LibraryIntegrationPackage, NormalizedArchitecture, NormalizedDecisionArchitecture,
+  OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition,
+  OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, PackageArchitectureOptions,
+  PackageCapability, PackageContract, PackageTestingOptions, PolicyEffectApplicability,
+  PolicyEffectCatalog, PolicyEffectComparison, PolicyEffectComparisonEntry, PolicyEffectContext,
+  PolicyEffectContextInput, PolicyEffectDecisionMetadata, PolicyEffectDefinition,
+  PolicyEffectEvaluation, PolicyEffectInput, PolicyEffectInstance, PolicyEffectKind,
+  PolicyEffectLocation, PolicyEffectMetadata, PolicyEffectPermission, PolicyEffectPresence,
+  PolicyEffectProjectionSupport, PolicyEffectPurpose, PolicyEffectSelector, PolicyModelBoundary,
+  PortAdapterBinding, PortAdapterGraph, PortAdapterLocation, PortAdapterRelation, PortAdapterSymbol,
+  ReferenceArchitecture, ReferenceArchitectureOptions, ReferenceArchitecturePaths,
+  RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryLocation, RepositoryModel,
+  RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference,
+  RepositoryOwner, RepositoryPackage, RepositoryScope, RepositoryServerArchitectureReference,
+  RepositorySystemConfig, RepositoryWorkspace, ResolvedClientApplication, ResolvedLibraryIntegration,
+  ResolvedPolicyEffect, ResolvedRepositoryApplication, RuleArchitectureMetadata, SeedDesign,
+  SeedDesignOptions, SeedPaths, SeedPresetMetadata, SeedProject, SeedProjectEntry, SeedRuntime,
+  SeedRuntimeAdapter, SeedSelection, SemanticIdentity, ServerArchitectureConfig,
+  ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode, ServerJobSchedule,
+  ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig,
+  ServerTestingConfig, ServerWorkersConfig, TestingCapability, TestingCommand, TestingCoverage,
+  TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration,
+  TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRunner,
+  TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration,
+  TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant,
+} from "#src/features/architecture/index.js";
+export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/index.js";
+export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/index.js";
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export const architectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
-export const ownerArchitectureSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
-export const authoredRepositoryConfigSchema: ArchitectureJsonSchema;
-export { authorOwnerArchitecture, authorRepositoryConfiguration, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-export type { AuthoredRepositoryConfig, AuthoredClientArchitecture, AuthoredServerArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-export function readRepositoryConfiguration(input: unknown): RepositoryModelConfig;
 export function isRepositoryDesign(input: unknown): boolean;
 export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): {
   ports: string; adapters: string;
   portsIn: string | null; portsOut: string | null; adaptersIn: string | null; adaptersOut: string | null;
 };
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
-export type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.js";
-export type { HttpRuntimeOptionId, HttpRuntimeOptionDefinition, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.js";
-export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 export interface OwnerHttpRuntimeOptionPreview {
   readonly apiVersion: "monoatlas.owner-http-runtime-preview/v1";
   readonly version: 1;
@@ -219,7 +232,6 @@ export function createServerSeedProject(input: ServerSeedDesign, declaredRuntime
     readonly content?: string; readonly contentKind: ArchitectureContentKind;
     readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
 };
-export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
 export function createGeneratedTestingSuite(input: {
   readonly id: string;
   readonly owner: TestingSystemDeclaration["suites"][number]["owner"];
@@ -235,8 +247,6 @@ export function createGeneratedTestingSuite(input: {
   readonly environmentVariables?: TestingSystemDeclaration["suites"][number]["environmentVariables"];
   readonly coverage?: boolean;
 }): TestingSystemDeclaration["suites"][number];
-export function resolveRepositoryModel(config: unknown): RepositoryModel;
-export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
 export function getRepositoryModelReference(config: unknown, options?: { readonly ownerConfigurationVersion?: 2 }): RepositoryModelReference;
 export function getRepositoryDesignCoverage(config: RepositoryModelConfig, inspection: RepositoryModelInspection, rules?: readonly string[], reviews?: ArchitectureNodeInspection["reviews"]): ControlCoverage;
 export function inspectRepositoryModelPath(config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null; readonly ownerConfigurationVersion?: 2 }): RepositoryModelInspection;
@@ -280,17 +290,16 @@ export interface RepositorySeedProject {
   readonly fingerprint: string;
 }
 export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
-export type { PortAdapterBinding, PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/features/architecture/domain/model.js";
-export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/features/architecture/domain/model.js";
-export type { ConfigureFastifyRoutesChangeRequest } from "#src/features/architecture/domain/model.js";
 /** Declared relations of selected examples; never reads or analyzes consumer code. */
 export function getDeclaredPortAdapterRelations(reference: ReferenceArchitecture,
   options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }): PortAdapterGraph;
-export type { ArchitectureContractComparison } from "#src/features/changes/composition/decision-preview.js";
+export type {
+  ArchitectureContractComparison, ArchitectureDecisionCandidate, ArchitectureDecisionPreview,
+  DecisionConfigurationChange, DecisionPreviewConflict, DecisionPreviewInput,
+} from "#src/features/changes/preview.js";
 type ArchitectureChangeComparison = ArchitectureChangeModelComparison<ArchitectureContractComparison>;
-export type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview, DecisionPreviewConflict, DecisionConfigurationChange } from "#src/features/changes/composition/decision-preview.js";
-export type { RuleApplication, RuleApplicationModel, RuleApplicationComparison } from "#src/features/rules/domain/rule-applications.js";
-export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;
+export type { RuleApplication, RuleApplicationModel, RuleApplicationComparison } from "#src/features/rules/index.js";
+export { previewArchitectureDecision } from "#src/features/changes/preview.js";
 export function reconcileArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionCandidate;
 export function resolveRuleApplications(input?: {
   readonly references?: readonly DecisionReferenceArchitecture[];
@@ -299,138 +308,7 @@ export function resolveRuleApplications(input?: {
   readonly rules?: Readonly<Record<string, unknown>>;
   readonly registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }): RuleApplicationModel;
-export function compareRuleApplications(before: RuleApplicationModel, after: RuleApplicationModel): RuleApplicationComparison;
-export type {
-  PolicyEffectKind,
-  PolicyEffectPurpose,
-  PolicyEffectApplicability,
-  PolicyEffectPermission,
-  PolicyEffectPresence,
-  PolicyEffectInput,
-  PolicyEffectSelector,
-  PolicyEffectDefinition,
-  PolicyEffectDecisionMetadata,
-  PolicyEffectCatalog,
-  PolicyEffectInstance,
-  PolicyEffectMetadata,
-  ArchitecturePolicyModel,
-  PolicyModelBoundary,
-  ResolvedPolicyEffect,
-  PolicyEffectEvaluation,
-  PolicyEffectProjectionSupport,
-  PolicyEffectContext,
-  PolicyEffectContextInput,
-  PolicyEffectLocation,
-  ArchitecturePolicyProjection,
-  ArchitecturePolicyInspection,
-  ArchitectureControlExplanation,
-  PolicyEffectComparison,
-  PolicyEffectComparisonEntry,
-  RuleArchitectureMetadata,
-  ArchitectureRequirement,
-  ArchitectureLayer,
-  ArchitectureScope,
-  ArchitectureRecordScope,
-  ArchitectureRecordSource,
-  ArchitectureNodeKind,
-  ArchitectureNodePresence,
-  ArchitectureFileRequirement,
-  ArchitectureCoverage,
-  ArchitectureContentKind,
-  ArchitectureSeedSelection,
-  ArchitectureStatePolicy,
-  SemanticIdentity,
-  ArchitectureNodeContribution,
-  ArchitectureFlowDefinition,
-  ArchitectureDecisionOption,
-  ArchitectureDecisionDefinition,
-  ArchitectureExtensionDefinition,
-  ArchitectureModuleDefinition,
-  ArchitectureBlueprintDefinition,
-  ArchitecturePolicyCheckDefinition,
-  ArchitecturePolicyDefinition,
-  ArchitectureConfigurationCategory,
-  ArchitectureDecisionCatalog,
-  ArchitecturePresetDefinition,
-  ArchitecturePresetSelection,
-  ArchitecturePresetRecord,
-  ArchitectureSelections,
-  ArchitectureFeatureSelections,
-  ArchitectureLayerPaths,
-  DecisionArchitectureInput,
-  ArchitectureInput,
-  ExplicitArchitectureFeature,
-  ExplicitArchitecture,
-  ExplicitArchitectureIssue,
-  ExplicitArchitectureOptions,
-  NormalizedDecisionArchitecture,
-  NormalizedArchitecture,
-  ArchitectureDecisionRecord,
-  ArchitectureExtensionRecord,
-  ArchitectureOrigin,
-  ArchitectureReferenceNode,
-  DecisionArchitectureReferenceNode,
-  ArchitectureModuleRecord,
-  ArchitecturePolicyBinding,
-  ArchitectureFlow,
-  ArchitectureNodeInspection,
-  ArchitectureOptionReason,
-  ArchitectureChoiceOption,
-  ArchitectureOptions,
-  ControlStatus,
-  ControlExecutor,
-  ExecutionEvidence,
-  ControlCoverage,
-  ArchitecturePathResolution,
-  DecisionReferenceArchitecture,
-  ReferenceArchitecture,
-  ImportBoundaryEndpoint,
-  ImportBoundaryPolicy,
-  ImportBoundaryCatalog,
-  ArchitectureImportContext,
-  ArchitectureImportExplicitPortPolicy,
-  ArchitectureImportPortAdapterPolicy,
-  ArchitectureImportModel,
-  ArchitectureImportStatus,
-  ArchitectureImportTarget,
-  ArchitectureImportProjection,
-  ArchitectureSeedEntry,
-  ArchitectureSeedPlan,
-  SeedSelection,
-  SeedPaths,
-  SeedRuntime,
-  SeedRuntimeAdapter,
-  SeedDesign,
-  SeedProjectEntry,
-  SeedProject,
-  SeedDesignOptions,
-  SeedPresetMetadata,
-  ArchitectureChangeScope,
-  ApplicationChangeScope,
-  ArchitectureContractChangeRequest,
-  AddFeatureApplicationScope,
-  ArchitectureChangeRequest,
-  ConfigurePortsAndAdaptersChangeRequest,
-  ConfigurePackagePortsChangeRequest,
-  ArchitectureChangeObservation,
-  ArchitectureValueChange,
-  ArchitectureBoundaryShape,
-  ArchitecturePortTransitionPreview,
-  ArchitectureChangeComparison,
-  ReferenceArchitecturePaths,
-  ReferenceArchitectureOptions,
-  ArchitectureJsonSchema,
-  ClientTestingOptions,
-  ApplicationDeclaration,
-  Applications,
-  ResolvedClientApplication,
-  ClientTestingPlan,
-  PackageTestingOptions,
-  LibraryIntegrationPackage,
-  LibraryIntegrationDefinition,
-  LibraryIntegrationCatalog,
-  ResolvedLibraryIntegration,
-} from "#src/features/architecture/domain/model.js";
+export { compareRuleApplications } from "#src/features/rules/index.js";
 
 export function materializeArchitecture(
   input: ArchitectureInput | ExplicitArchitecture | null,

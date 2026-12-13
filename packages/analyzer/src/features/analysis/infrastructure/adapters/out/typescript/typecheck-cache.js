@@ -69,7 +69,7 @@ function publishState(directory, filename, entry) {
 }
 
 /** Persist compiler state, never execution outcomes. Each invocation owns its working copy. */
-export function prepareTypecheckBuildInfo({ root, project, runtime, identity }) {
+export function prepareTypecheckBuildInfo({ root, project, runtime, identity, cold = false }) {
   let directory;
   let key;
   let working;
@@ -92,7 +92,7 @@ export function prepareTypecheckBuildInfo({ root, project, runtime, identity }) 
   working ??= fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tsbuildinfo-"));
   const filename = path.join(working, "project.tsbuildinfo");
   const entryPath = directory ? path.join(directory, `${key}.json`) : null;
-  const contents = entryPath ? readState(entryPath, key, runtime.version) : null;
+  const contents = entryPath && !cold ? readState(entryPath, key, runtime.version) : null;
   if (contents) {
     try { fs.writeFileSync(filename, contents); }
     catch { /* The compiler can rebuild without the cached state. */ }

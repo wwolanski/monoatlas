@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/domain/feature-public-entrypoints.js";
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
-import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import {
+  DEFAULT_PUBLIC_ENTRYPOINTS, architectureDecisionCatalog, createReferenceArchitecture,
+  extensionRequirements,
+} from "#src/features/architecture/index.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { classifyTestFile } from "#src/features/repository/observations.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];
 const CODE_EXTENSIONS = new Set([
@@ -332,6 +332,10 @@ function structureMessage(node, child, names, featureName, guidance) {
     "Place the code in the declared child whose responsibility matches it."));
 }
 
+/**
+ * @param {object} [config]
+ * @param {{ onEvidence?: (evidence: { paths: string[], coverage: string }) => void }} [options]
+ */
 export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
   const {
     root = process.cwd(),

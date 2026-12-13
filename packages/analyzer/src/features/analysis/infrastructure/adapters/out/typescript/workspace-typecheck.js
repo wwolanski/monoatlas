@@ -1,13 +1,14 @@
 import path from "node:path";
 
+import { shouldRetryCompilerCold } from "#src/features/analysis/domain/compiler-retry.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/adapters/out/typescript/consumer-compiler.js";
 import { runWorkspaceTypecheckProject } from "#src/features/analysis/infrastructure/adapters/out/typescript/typecheck-project.js";
 import { buildWorkspaceProjectGraph, workspaceReferenceOutputsExist } from "#src/features/analysis/infrastructure/adapters/out/typescript/workspace-projects.js";
 import {
   absoluteWorkspaceNodeRoot, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
-} from "#src/features/repository/infrastructure/adapters/out/workspace-tool-support.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+} from "#src/features/repository/observations.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
@@ -131,12 +132,28 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs, select
   const prepared = prepareWorkspaceTypecheck({ root, config, inventory, selectedWorkspaceIds, toolchain });
   const compiler = options.compiler ?? toolchain?.typescriptCompiler;
   const results = [];
-  for (const job of prepared.jobs) results.push(runWorkspaceTypecheckProject({
-    root, job, timeoutMs, compiler,
-  }));
+  for (const job of prepared.jobs) {
+    const startedAt = performance.now();
+    let result = runWorkspaceTypecheckProject({ root, job, timeoutMs, compiler });
+    if (shouldRetryCompilerCold({ providerId: "typecheck-project", attempt: 1, coldFallback: result.coldFallback === true })) {
+      const remainingMs = Math.floor(timeoutMs - (performance.now() - startedAt));
+      result = remainingMs > 0
+        ? runWorkspaceTypecheckProject({ root, job, timeoutMs: remainingMs, compiler, cold: true })
+        : timedOutColdFallback(job);
+    }
+    results.push(result);
+  }
   return { ...prepared,
     diagnostics: [...prepared.diagnostics, ...results.flatMap((result) => result.diagnostics)],
     errors: [...prepared.errors, ...results.flatMap((result) => result.errors)],
     records: [...prepared.records, ...results.map((result) => result.record).filter(Boolean)],
     jobs: undefined };
+}
+
+function timedOutColdFallback(job) {
+  const message = `TypeScript cold retry for ${job.projectId} had no time remaining.`;
+  return { projectId: job.projectId, diagnostics: [], errors: [{ stage: "typecheck", message, owner: job.owner, project: job.projectId }],
+    record: workspaceToolStatusRecord({ executor: { provider: "typescript", integration: "cli", rule: "tsc", project: job.projectId }, owner: job.owner,
+      status: "timed-out", kind: "projects", projects: [job.projectId], paths: job.paths,
+      description: "TypeScript cold retry exceeded the original project budget; coverage is incomplete.", error: { kind: "timeout", message } }) };
 }

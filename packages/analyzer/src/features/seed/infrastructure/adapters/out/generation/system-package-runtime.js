@@ -1,4 +1,4 @@
-import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/primitives.js";
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path, content) => ({ kind: "file", path, content });
 

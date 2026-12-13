@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { runMonoAtlas } from "#cli/run-cli.js";
+// @ts-check
+import { runCliProcess } from "#cli/run-process.js";
 
-runMonoAtlas({ argv: process.argv.slice(2) }).then(
+runCliProcess(process.argv.slice(2)).then(
   (result) => { process.exitCode = result.exitCode ?? (result.ok ? 0 : 1); },
   (error) => {
     const message = error instanceof Error ? error.message : String(error);

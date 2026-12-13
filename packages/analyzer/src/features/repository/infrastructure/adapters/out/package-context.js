@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { isPackageFeatureName, matchPackageLayer } from "#src/features/architecture/domain/package-layers.js";
-import { normalizePackagePolicy, resolvePackageLayers } from "#src/features/configuration/domain/package-policy.js";
+import { isPackageFeatureName, matchPackageLayer } from "#src/features/architecture/index.js";
+import { normalizePackagePolicy, resolvePackageLayers } from "#src/features/configuration/index.js";
 import { readPackageManifest, scanPackageInventory } from "#src/features/repository/infrastructure/adapters/out/package-inventory.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 

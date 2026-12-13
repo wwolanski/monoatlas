@@ -1,5 +1,5 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
+import { validateHttpRuntimeOptions } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 
 function normalizedOptions(architecture) {
   return architecture?.fastify?.options ?? null;

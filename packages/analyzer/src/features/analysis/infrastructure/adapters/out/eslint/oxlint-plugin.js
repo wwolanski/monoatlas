@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { drainRuleObservations } from "#src/features/analysis/infrastructure/adapters/out/eslint/execution-observation.js";
 import { ruleImplementation } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-rules.js";
 import { hasOxlintInlineConfiguration } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-source.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
 
 const typeImportsRule = "@typescript-eslint/consistent-type-imports";
 

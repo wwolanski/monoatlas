@@ -1,11 +1,11 @@
+import { packageForFile } from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
 import {
   featureForFile,
   isRelativeSpecifier,
   resolveModuleSpecifier,
-} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { packageForFile } from "#src/features/repository/infrastructure/adapters/out/package-context.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { relativeImportMessages } from "#src/features/rules/domain/registry/relative-imports/index.js";
+} from "#src/features/repository/typescript.js";
+import { relativeImportMessages } from "#src/features/rules/index.js";
 
 const RELATIVE_SPECIFIER = /^\.{1,2}(?:\/|$)/;
 const DEFAULT_CANONICAL_ALIAS = "@";

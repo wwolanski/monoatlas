@@ -5,9 +5,8 @@ import path from "node:path";
 import semver from "semver";
 import ts from "typescript";
 
-import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/domain/client-testing.js";
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
+import { resolveClientTesting, resolvePackageTesting, typeDeclarationPackageName } from "#src/features/architecture/index.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { resolvePackageTarget } from "#src/features/repository/infrastructure/adapters/out/package-target.js";
 import { typeScriptPathTargets } from "#src/features/repository/infrastructure/adapters/out/typescript-paths.js";
 import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/adapters/out/typescript-project-membership.js";
@@ -58,6 +57,33 @@ function sourceCandidates(filename, host, form = "import", kind = "value") {
   if (form === "require") return [filename, ...[".js", ".json", ".node"].map((ext) => filename + ext), ...[".js", ".json", ".node"].map((ext) => path.join(filename, `index${ext}`))];
   if (host === "node") return [filename];
   return [filename, ...sourceExtensions.map((ext) => filename + ext), ...sourceExtensions.map((ext) => path.join(filename, `index${ext}`))];
+}
+
+// Only the two self-hosted distributions mirror src. Consumer contracts continue
+// to use their declared TypeScript projects and package entrypoints.
+function selfHostedPackage(node) {
+  return node?.packageContract == null && ["analyzer", "cli"].includes(node?.id) &&
+    node.root === "packages/" + node.id && node.manifest.name === "@monoatlas/" + node.id;
+}
+
+function distributionSources(root, node, target, kind, fileExists) {
+  if (!selfHostedPackage(node)) return null;
+  const output = path.resolve(root, node.root, "dist");
+  if (!inside(output, target)) return null;
+  const source = path.resolve(root, node.root, "src", path.relative(output, target));
+  if (source.endsWith(".json")) return [source].filter(fileExists);
+  const runtime = source.replace(/\.d\.(m?)ts$/, ".$1js");
+  if (!/\.m?js$/.test(runtime)) return [];
+  const sources = [runtime, runtime.replace(/js$/, "ts")].filter(fileExists);
+  const declaration = runtime.replace(/\.(m?)js$/, ".d.$1ts");
+  // This validator is generated directly into dist from the protocol schemas.
+  const generated = node.id === "analyzer" && path.relative(output, target) === path.join("features", "analysis", "domain", "run-validators.js");
+  if (generated) return fileExists(declaration) ? [...sources, declaration] : [];
+  if (kind === "type" && fileExists(declaration)) {
+    if (sources.some((candidate) => candidate.endsWith("ts"))) return [...sources, declaration];
+    return [declaration];
+  }
+  return sources;
 }
 
 function sourceForOutput(target, node, membership, fileExists) {
@@ -248,7 +274,16 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     }
     if (/^[a-zA-Z][\w+.-]*:/.test(moduleSpecifier) || moduleSpecifier.startsWith("/")) return finish({ status: "unknown", reason: "URL, absolute or custom module loader.", conditions });
     const absoluteImporter = path.resolve(root, importer);
-    const aliases = aliasTarget(moduleSpecifier, absoluteImporter, projectMembership, root);
+    const selfAlias = selfHostedPackage(importerNode) && moduleSpecifier.startsWith(importerNode.id === "cli" ? "#cli/" : "#src/");
+    const selfExport = moduleSpecifier.startsWith("@monoatlas/") && inventory.nodes.some((node) =>
+      selfHostedPackage(node) && node.manifest.name === packageName(moduleSpecifier));
+    const aliases = selfAlias || selfExport ? [] : aliasTarget(moduleSpecifier, absoluteImporter, projectMembership, root);
+    if (testOnly && importerNode.id === "analyzer" && selfHostedPackage(importerNode) && moduleSpecifier.startsWith("#tests/")) {
+      const tests = path.resolve(root, importerNode.root, "tests");
+      const fixture = path.resolve(tests, moduleSpecifier.slice("#tests/".length));
+      if (!inside(tests, fixture)) return finish({ status: "unknown", reason: "Test alias escapes the package test directory.", conditions });
+      if (!aliases.length) aliases.push(fixture);
+    }
     if (!aliases.length && config && moduleSpecifier.startsWith(`${config.tooling.alias}/`)) {
       const app = config.model.applications.find((entry) => entry.owner.workspaceId === importerNode.id);
       const sourceRoot = app?.paths.source ?? (importerNode.id === "$root" ? config.tooling.paths.source : null);
@@ -347,7 +382,8 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     const candidates = assetQuery ? [target].filter(fileExists) : sourceCandidates(target, via === "package-export" ? "node" : host,
       via === "package-export" ? "import" : via === "package-main" ? "require" : form, kind).filter(fileExists);
     const direct = candidates[0];
-    const mapped = !assetQuery && targetNode ? sourceForOutput(target, targetNode, projectMembership, fileExists) : [];
+    const distribution = !assetQuery && targetNode ? distributionSources(root, targetNode, target, kind, fileExists) : null;
+    const mapped = distribution ?? (!assetQuery && targetNode ? sourceForOutput(target, targetNode, projectMembership, fileExists) : []);
     const sourceTarget = assetQuery ? null : mapped.length === 1 ? mapped[0] : direct;
     const base = { target: inside(root, target) ? repositoryPath(root, target) : target,
       sourceTarget: sourceTarget && inside(root, sourceTarget) ? repositoryPath(root, sourceTarget) : null,
@@ -358,6 +394,20 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     if (assetQuery) return direct
       ? finish({ ...base, status: "resolved" })
       : finish({ ...base, status: "unresolved", reason: "Explicit asset import target does not exist." });
+    if (distribution) {
+      if (mapped.length !== 1) return finish({ ...base, sourceTarget: null, status: mapped.length ? "unknown" : "unresolved",
+        reason: mapped.length ? "Distribution target has multiple source producers." : "Distribution target has no source producer." });
+      const realPackage = fs.realpathSync(path.resolve(root, targetNode.root));
+      if (!inside(realPackage, fs.realpathSync(mapped[0]))) {
+        return finish({ ...base, sourceTarget: null, status: "unknown", reason: "Distribution source escapes the package." });
+      }
+      const artifact = via === "package-import" && kind === "type" && /\.d\.m?ts$/.test(mapped[0]) ? target.replace(/\.(m?)js$/, ".d.$1ts") : target;
+      if (!fileExists(artifact)) return finish({ ...base, status: "missing-artifact", reason: "The mirrored package target is absent. Rebuild the package." });
+      if (!inside(realPackage, fs.realpathSync(artifact))) {
+        return finish({ ...base, status: "unknown", reason: "Distribution artifact escapes the package." });
+      }
+      return finish({ ...base, target: repositoryPath(root, artifact), status: "resolved" });
+    }
     if (mapped.length > 1) return finish({ ...base, status: "unknown", reason: "Output maps to multiple TS sources." });
     const runtimeNeedsExact = host === "node" && kind === "value" && form !== "require";
     if (!fileExists(target) && runtimeNeedsExact && direct &&

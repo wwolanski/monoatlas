@@ -79,7 +79,7 @@ function stylesRequest(extension, organization) {
 }
 
 async function interruptAfterGlobalStylesFile(root, plan) {
-  const entry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
+  const entry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
   const script = "import fs from 'node:fs'; const original = fs.linkSync; " +
     "fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/globals.css')) process.exit(71); }; " +
     "const api = await import(" + JSON.stringify(pathToFileURL(entry).href) + "); " +

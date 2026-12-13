@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { resolveStateFile } from "#src/features/analysis/infrastructure/adapters/out/eslint/state-contract-settings.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
+import { classifyTestFile } from "#src/features/repository/observations.js";
 
 export function stateContext(context) {
   const settings = context.settings?.monoatlas;

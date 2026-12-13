@@ -21,16 +21,14 @@ import { serverRuleApplications } from "#src/features/architecture/domain/server
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
 import { systemRuleIds } from "#src/features/architecture/domain/system-rule-applications.js";
 import { resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
-import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
-import { projectWorkspaceRuleInspection } from "#src/features/inspection/composition/workspace-rule-inspection.js";
-import { getControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
-import { inspectPackageContext } from "#src/features/inspection/domain/package-inspection.js";
-import { resolveRuleApplications } from "#src/features/rules/composition/rule-applications.js";
-import { composeServerRuleApplications } from "#src/features/rules/composition/server-rule-applications.js";
-import { composeSystemRuleApplications } from "#src/features/rules/composition/system-rule-applications.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { compareRuleApplications, composeRuleApplications } from "#src/features/rules/domain/rule-applications.js";
-import { getRuleControl, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
+import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
+import { getControlCoverage, inspectPackageContext } from "#src/features/inspection/index.js";
+import { projectWorkspaceRuleInspection } from "#src/features/inspection/rules.js";
+import {
+  composeServerRuleApplications, composeSystemRuleApplications, resolveRuleApplications,
+} from "#src/features/rules/applications.js";
+import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
+import { compareRuleApplications, composeRuleApplications, lintMessageRegistry } from "#src/features/rules/index.js";
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
 

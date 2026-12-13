@@ -1,4 +1,4 @@
-import { serverModuleBoundaryPaths } from "#src/features/architecture/domain/server-architecture.js";
+import { serverModuleBoundaryPaths } from "#src/features/architecture/index.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/adapters/out/generation/relative-seed-path.js";
 import { generatedEntry, runtimeHandlerFacadeExports } from "#src/features/seed/infrastructure/adapters/out/generation/server-module-files.js";
 

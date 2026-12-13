@@ -1,8 +1,8 @@
 import { runExtensionCheck, validateExtensionChecks } from "#src/features/analysis/infrastructure/adapters/out/extensions/extension-check.js";
 import { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/adapters/out/extensions/load-extension.js";
-import { loadConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { loadConfig } from "#src/features/configuration/node.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 const json = process.argv.includes("--format=json");
 

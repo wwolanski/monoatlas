@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   isRuleEnabled as evaluateRuleEnabled,
   isRuleExcepted as evaluateRuleExcepted,
-} from "#src/features/rules/domain/rule-controls.js";
+} from "#src/features/rules/controls.js";
 
 /** Convert host filesystem filenames before applying repository-relative policy. */
 export function repositoryRelativeRulePath(filePath, root, pathImplementation = path) {
@@ -15,12 +15,22 @@ export function repositoryRelativeRulePath(filePath, root, pathImplementation = 
   return pathImplementation.relative(base, absolute).replaceAll(pathImplementation.sep, "/");
 }
 
-/** Match controls with the caller's repository or working directory. */
+/** Match controls with the caller's repository or working directory.
+ * @param {object} ruleControls
+ * @param {string} ruleId
+ * @param {string} [filePath]
+ * @param {{ root?: string }} [options]
+ */
 export function isRuleEnabled(ruleControls, ruleId, filePath, { root } = {}) {
   return evaluateRuleEnabled(ruleControls, ruleId, repositoryRelativeRulePath(filePath, root));
 }
 
-/** Match exceptions with the caller's repository or working directory. */
+/** Match exceptions with the caller's repository or working directory.
+ * @param {object} ruleControls
+ * @param {string} ruleId
+ * @param {string} [filePath]
+ * @param {{ root?: string }} [options]
+ */
 export function isRuleExcepted(ruleControls, ruleId, filePath, { root } = {}) {
   return evaluateRuleExcepted(ruleControls, ruleId, repositoryRelativeRulePath(filePath, root));
 }

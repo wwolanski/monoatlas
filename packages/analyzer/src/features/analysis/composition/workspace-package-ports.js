@@ -1,15 +1,16 @@
 import { evaluateCompositionEntries, mergePortGraphs, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import { packagePortApplications } from "#src/features/architecture/composition/package-port-applications.js";
-import { declaredPackagePorts, evaluatePackagePortFacts, packagePortReferences } from "#src/features/architecture/domain/package-ports.js";
-import { compositionEntriesAt } from "#src/features/architecture/domain/port-adapter-bindings.js";
-import { evaluatePortAdapterOperationContracts } from "#src/features/architecture/domain/port-adapter-operation-contracts.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { collectPackagePortFacts, packagePortFiles } from "#src/features/repository/infrastructure/adapters/out/package-port-facts.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { createWorkspaceResolver } from "#src/features/repository/infrastructure/adapters/out/workspace-resolver.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { isRuleEnabled } from "#src/features/rules/domain/rule-controls.js";
+import {
+  compositionEntriesAt, declaredPackagePorts, evaluatePackagePortFacts,
+  evaluatePortAdapterOperationContracts, packagePortReferences,
+} from "#src/features/architecture/index.js";
+import { packagePortApplications } from "#src/features/architecture/policies.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { collectPackagePortFacts, packagePortFiles } from "#src/features/repository/typescript.js";
+import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
+import { isRuleEnabled } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 const executor = { provider: "monoatlas", integration: "native", rule: "package-ports-and-adapters" };
 const definitions = new Map(Object.values(lintMessageRegistry).flatMap(Object.values).map((definition) => [definition.code, definition]));

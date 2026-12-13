@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/adapters/out/typescript/consumer-compiler.js";
-import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/domain/consumer-typescript.js";
-import { runtimeFiles, toolchainPath, unresolvedProvider } from "#src/features/repository/infrastructure/adapters/out/package-toolchain.js";
+import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/primitives.js";
+import { runtimeFiles, toolchainPath, unresolvedProvider } from "#src/features/repository/workspace.js";
 
 function describeTypeScript({ root, workspaceId, project, resolvedFrom, compilers, packageCache }) {
   const base = { workspaceId, name: "typescript", project, resolvedFrom: toolchainPath(root, resolvedFrom),

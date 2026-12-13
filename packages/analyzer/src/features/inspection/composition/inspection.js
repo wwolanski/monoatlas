@@ -1,7 +1,7 @@
-import { inspectRepositoryModelReference, projectModelReference } from "#src/features/architecture/composition/repository-model.js";
-import { resolveRepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
-import { previewArchitectureDecision } from "#src/features/changes/composition/decision-preview.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import { resolveRepositoryOwner } from "#src/features/architecture/index.js";
+import { inspectRepositoryModelReference, projectModelReference } from "#src/features/architecture/inspection.js";
+import { previewArchitectureDecision } from "#src/features/changes/preview.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { inspectRepositoryPath as inspect } from "#src/features/inspection/application/inspect-repository-path.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
 import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
@@ -14,7 +14,9 @@ function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling,
   });
 }
 
-/** Synchronous inspection observes repository state without executing checks or extensions. */
+/** Synchronous inspection observes repository state without executing checks or extensions.
+ * @param {{ root?: string, target: string }} [options]
+ */
 export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
   const observed = observeInspectionTarget({ root, target });
   return inspectResolvedPath(observed, resolveRepositoryConfig(observed.parsed, observed.directory));
@@ -29,7 +31,9 @@ export function inspectResolvedPath(initial, config, selectedPath = initial.rela
   });
 }
 
-/** Resolve the actual application before previewing its catalog decision. */
+/** Resolve the actual application before previewing its catalog decision.
+ * @param {{ root?: string, target: string, decision: string, value: unknown }} [options]
+ */
 export function previewRepositoryDecision({ root = process.cwd(), target, decision, value } = {}) {
   const observed = observeInspectionTarget({ root, target });
   const config = resolveRepositoryConfig(observed.parsed, observed.directory);

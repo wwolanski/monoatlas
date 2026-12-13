@@ -1,5 +1,7 @@
-import { generatedBrowserPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
-import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/features/architecture/domain/repository-configuration.js";
+import {
+  generatedBrowserPackageContracts, materializeRepositoryConfig, materializeRepositoryTooling,
+  projectRepositoryTooling,
+} from "#src/features/architecture/index.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/infrastructure/adapters/out/generation/testing-system-seed.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;

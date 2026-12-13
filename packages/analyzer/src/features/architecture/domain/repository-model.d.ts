@@ -351,3 +351,9 @@ export interface RepositoryDesign {
   readonly fingerprint: string; readonly config: AuthoredRepositoryConfig;
 }
 export interface RepositoryModelIssue { readonly field: string; readonly code: string; readonly message: string; readonly hint?: string; readonly relatedFields?: readonly string[] }
+
+export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
+export function readRepositoryConfiguration(input: unknown): RepositoryModelConfig;
+export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
+export function resolveRepositoryModel(config: unknown): RepositoryModel;
+export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;

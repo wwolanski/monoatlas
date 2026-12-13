@@ -7,8 +7,8 @@ import {
   isRelativeSpecifier,
   resolveModuleSpecifier,
   stripSpecifierQueryAndHash,
-} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { relativeImportMessages } from "#src/features/rules/domain/registry/relative-imports/index.js";
+} from "#src/features/repository/typescript.js";
+import { relativeImportMessages } from "#src/features/rules/index.js";
 
 const TYPESCRIPT_SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 

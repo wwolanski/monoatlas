@@ -1,9 +1,9 @@
-import { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
+import { resolveArchitecturePolicyModel } from "#src/features/architecture/policies.js";
 import { compareArchitectureContracts as compare } from "#src/features/changes/application/compare-architecture-contracts.js";
 import { previewArchitectureDecision as preview } from "#src/features/changes/application/preview-architecture-decision.js";
 import { comparePolicyEffects } from "#src/features/changes/domain/policy-comparison.js";
-import { resolveRuleApplications } from "#src/features/rules/composition/rule-applications.js";
-import { compareRuleApplications } from "#src/features/rules/domain/rule-applications.js";
+import { resolveRuleApplications } from "#src/features/rules/applications.js";
+import { compareRuleApplications } from "#src/features/rules/index.js";
 
 /** Compose browser-safe readers; no provider or repository code is loaded. */
 export function previewArchitectureDecision(input) {

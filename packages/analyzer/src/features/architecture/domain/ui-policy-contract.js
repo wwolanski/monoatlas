@@ -181,6 +181,9 @@ export function getUiPolicyEffectContext(effect, node) {
 /**
  * Pure shared interpretation of the UI pilot. Facts are recognized by adapters;
  * omitting them yields spatial conditions rather than invented AST evidence.
+
+ * @param {object} effect
+ * @param {{ reference?: object, node?: object, path?: string, facts?: object }} [options]
  */
 export function evaluateUiPolicyEffect(effect, { reference, node, path = node?.path, facts = {} } = {}) {
   if (!effect) return result("unknown", "The effective policy contract is unavailable.");

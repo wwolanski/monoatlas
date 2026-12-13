@@ -1,5 +1,4 @@
-import type { RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
-import type { TestingSystemModel } from "#src/features/architecture/domain/testing-system.js";
+import type { RepositoryModelConfig, TestingSystemModel } from "#src/features/architecture/index.js";
 
 export interface TestingOperationOptions {
   readonly root?: string;

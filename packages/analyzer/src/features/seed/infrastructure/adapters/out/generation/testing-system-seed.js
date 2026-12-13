@@ -1,4 +1,4 @@
-import { proposeTestingSystem } from "#src/features/architecture/domain/testing-system.js";
+import { proposeTestingSystem } from "#src/features/architecture/index.js";
 
 const variant = { id: "default", required: true, project: null, platform: "any", shards: [] };
 const commonCapabilities = ["inventory", "imports", "quality", "discovery", "results"];

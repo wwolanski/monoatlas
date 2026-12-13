@@ -1,4 +1,4 @@
-import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
+import { createServerArchitecture } from "#src/features/architecture/index.js";
 import { createSystemSeedProject as project, createSystemIntegrationPlan as plan } from "#src/features/seed/application/system-seed-project.js";
 import { createSystemRuntime } from "#src/features/seed/infrastructure/adapters/out/generation/system-runtime.js";
 

@@ -5,15 +5,12 @@ import { contentFingerprint, observeArchitectureChange, observeChangePath, depen
 import { planMigrationReferences } from "#src/features/changes/infrastructure/adapters/out/repository/migration-references.js";
 import { planMonorepoMigrationReferences } from "#src/features/changes/infrastructure/adapters/out/repository/monorepo-migration-references.js";
 import { addNpmWorkspaceTarget, addPnpmWorkspaceTarget, addTypeScriptReference } from "#src/features/changes/infrastructure/adapters/out/workspace/package-creation-documents.js";
-import { loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";
-import { readRepositoryConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
-import { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/adapters/out/library-integration-observation.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { ruleApplicationReferences } from "#src/features/repository/infrastructure/adapters/out/rule-application-context.js";
-import { assertSafeWriteTargets } from "#src/features/repository/infrastructure/adapters/out/safe-write.js";
-import { createClientTestingSeed } from "#src/features/seed/infrastructure/adapters/out/generation/client-testing-seed.js";
-import { projectFastifyOptions } from "#src/features/seed/infrastructure/adapters/out/generation/fastify-option-projection.js";
-import { projectServerRuntimeRegistration } from "#src/features/seed/infrastructure/adapters/out/generation/server-runtime.js";
+import { loadConfigurationFiles, patchConfigurationFiles, readRepositoryConfig } from "#src/features/configuration/node.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import {
+  assertSafeWriteTargets, repositoryLibraryIntegrations, ruleApplicationReferences,
+} from "#src/features/repository/observations.js";
+import { createClientTestingSeed, projectFastifyOptions, projectServerRuntimeRegistration } from "#src/features/seed/generation.js";
 
 const inside = (parent, target) => parent === target || target.startsWith(`${parent}/`);
 

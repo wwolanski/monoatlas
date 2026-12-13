@@ -45,7 +45,7 @@ function snapshot(root) {
     .map((entry) => [entry.name, entry.isDirectory() ? snapshot(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
 }
 async function interruptedProcess(root, plan, operation, interception) {
-  const entry = fileURLToPath(new URL(operation === "apply" ? "../../../src/public/index.js" : "../../../src/public/workspace.js", import.meta.url));
+  const entry = fileURLToPath(new URL(operation === "apply" ? "../../../dist/index.js" : "../../../dist/public/workspace.js", import.meta.url));
   const script = `import fs from 'node:fs'; ${interception}; const api = await import(${JSON.stringify(pathToFileURL(entry).href)}); await api.${operation === "apply" ? "applyRepositoryChangePlan" : "recoverRepositoryChangePlan"}({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
   child.stdin.end(script);
@@ -56,7 +56,7 @@ async function interruptedProcess(root, plan, operation, interception) {
   expect(exit).toBe(71);
 }
 async function recoverInProcess(root, plan) {
-  const entry = fileURLToPath(new URL("../../../src/public/workspace.js", import.meta.url));
+  const entry = fileURLToPath(new URL("../../../dist/public/workspace.js", import.meta.url));
   const script = `const api = await import(${JSON.stringify(pathToFileURL(entry).href)}); process.stdout.write(JSON.stringify(api.recoverRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} })));`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
   child.stdin.end(script);
@@ -324,7 +324,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const plan = planFor(root);
     const marker = path.join(os.tmpdir(), `monoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
-    const entry = fileURLToPath(new URL("../../../src/features/changes/composition/change-execution.js", import.meta.url));
+    const entry = fileURLToPath(new URL("../../../dist/features/changes/composition/change-execution.js", import.meta.url));
     const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], unknown: [{ code: 'fixture-unknown', message: 'Unresolved fixture fact' }], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
     // Keep stdin available for the verification signal; plan JSON may exceed argv limits.
     const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e",
@@ -404,7 +404,7 @@ describe("applying a reviewed repository change plan", () => {
     const plan = planFor(root);
     const file = path.join(root, "plan.json");
     fs.writeFileSync(file, JSON.stringify(plan));
-    const entry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
+    const entry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
     // Terminate after link, before the post-write journal update. The staged inode
     // recorded before publication lets the next process safely recognize ownership.
     const script = `import fs from 'node:fs'; const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/billing/index.ts')) process.exit(71); }; const { applyRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); await applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: JSON.parse(fs.readFileSync(${JSON.stringify(file)}, 'utf8')) });`;

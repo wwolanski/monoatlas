@@ -3,42 +3,73 @@
   "version": "2.0.0",
   "description": "Repository analysis, architecture policies and diagnostics for MonoAtlas.",
   "type": "module",
-  "main": "./src/public/index.js",
+  "main": "./dist/index.js",
   "exports": {
-    ".": "./src/public/index.js",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./architecture": {
-      "types": "./src/public/architecture.d.ts",
-      "browser": "./src/public/architecture.js",
-      "import": "./src/public/architecture.js",
-      "default": "./src/public/architecture.js"
+      "types": "./dist/public/architecture.d.ts",
+      "browser": "./dist/public/architecture.js",
+      "import": "./dist/public/architecture.js",
+      "default": "./dist/public/architecture.js"
     },
-    "./config": "./src/public/config.js",
+    "./config": {
+      "types": "./dist/public/config.d.ts",
+      "default": "./dist/public/config.js"
+    },
     "./testing": {
-      "types": "./src/public/testing.d.ts",
-      "import": "./src/public/testing.js",
-      "default": "./src/public/testing.js"
+      "types": "./dist/public/testing.d.ts",
+      "import": "./dist/public/testing.js",
+      "default": "./dist/public/testing.js"
     },
-    "./core": "./src/public/core.js",
-    "./eslint": "./src/public/eslint.js",
+    "./core": {
+      "types": "./dist/public/core.d.ts",
+      "default": "./dist/public/core.js"
+    },
+    "./eslint": {
+      "types": "./dist/public/eslint.d.ts",
+      "default": "./dist/public/eslint.js"
+    },
     "./http": {
-      "types": "./src/public/http.d.ts",
-      "default": "./src/public/http.js"
+      "types": "./dist/public/http.d.ts",
+      "default": "./dist/public/http.js"
     },
-    "./extension": "./src/public/extension.js",
-    "./providers": "./src/public/providers.js",
+    "./extension": {
+      "types": "./dist/public/extension.d.ts",
+      "default": "./dist/public/extension.js"
+    },
+    "./providers": {
+      "types": "./dist/public/providers.d.ts",
+      "default": "./dist/public/providers.js"
+    },
     "./registry": {
-      "browser": "./src/public/registry-browser.js",
-      "default": "./src/public/registry.js"
+      "browser": {
+        "types": "./dist/public/registry-browser.d.ts",
+        "default": "./dist/public/registry-browser.js"
+      },
+      "types": "./dist/public/registry.d.ts",
+      "default": "./dist/public/registry.js"
     },
-    "./workspace": "./src/public/workspace.js",
-    "./eslint/config": "./src/public/eslint-config.js"
+    "./workspace": {
+      "types": "./dist/public/workspace.d.ts",
+      "default": "./dist/public/workspace.js"
+    },
+    "./eslint/config": {
+      "types": "./dist/public/eslint-config.d.ts",
+      "default": "./dist/public/eslint-config.js"
+    },
+    "./run-events": {
+      "types": "./dist/public/run-events.d.ts",
+      "default": "./dist/public/run-events.js"
+    }
   },
   "imports": {
-    "#src/*": "./src/*",
-    "#tests/*": "./tests/*"
+    "#src/*": "./dist/*"
   },
   "files": [
-    "src",
+    "dist",
     "config.example.yaml",
     "README.md"
   ],
@@ -76,6 +107,7 @@
     "typescript": "5.9.3",
     "typescript-eslint": "^8.64.0",
     "v8-to-istanbul": "9.3.0",
+    "xstate": "5.33.5",
     "yaml": "^2.8.1"
   },
   "publishConfig": {
@@ -91,6 +123,11 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "fast-check": "4.11.0",
     "vitest": "4.1.12"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-packages.mjs",
+    "prepack": "node ../../scripts/build-packages.mjs"
   }
 }

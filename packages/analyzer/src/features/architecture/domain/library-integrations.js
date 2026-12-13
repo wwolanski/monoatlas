@@ -5,7 +5,10 @@ import { resolveArchitecturePath } from "#src/features/architecture/domain/node-
 
 export const libraryIntegrationCatalog = catalog;
 
-/** Validate the data contract without loading executable adapters into browser clients. */
+/** Validate the data contract without loading executable adapters into browser clients.
+ * @param {object} [value]
+ * @param {{ architectureCatalog?: object, ruleIds?: Iterable<string> }} [options]
+ */
 export function validateLibraryIntegrationCatalog(value = catalog, { architectureCatalog = decisions, ruleIds } = {}) {
   const fail = (field, message) => { throw new TypeError(`Library integration ${field}: ${message}`); };
   if (value?.apiVersion !== "monoatlas.library-integrations/v1" || !value.integrations ||

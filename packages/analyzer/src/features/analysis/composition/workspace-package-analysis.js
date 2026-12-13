@@ -10,10 +10,9 @@ import {
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/adapters/out/eslint/workspace-client-lint.js";
-import { packagePortReferences } from "#src/features/architecture/domain/package-ports.js";
-import { providerCompatibilityIssue } from "#src/features/architecture/domain/provider-compatibility.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { packagePortReferences, providerCompatibilityIssue } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
 const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);

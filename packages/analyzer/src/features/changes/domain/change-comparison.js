@@ -1,11 +1,9 @@
-import { resolveApplicationPaths, resolveClientApplication } from "#src/features/architecture/domain/applications.js";
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { normalizeClientTesting, resolveClientTesting } from "#src/features/architecture/domain/client-testing.js";
-import { architectureDecisionCatalog as catalog } from "#src/features/architecture/domain/decisions.js";
-import { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
-import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
-import { libraryIntegrationCatalog } from "#src/features/architecture/domain/library-integrations.js";
-import { extensionRequirements } from "#src/features/architecture/domain/validate-catalog.js";
+import {
+  architectureDecisionCatalog as catalog, extensionRequirements, libraryIntegrationCatalog,
+  materializeArchitecture, normalizeClientTesting, resolveApplicationPaths, resolveClientApplication,
+  resolveClientTesting,
+} from "#src/features/architecture/index.js";
+import { assertFeatureName, canonicalJson } from "#src/features/architecture/primitives.js";
 import { getArchitectureChangeCapability, validateArchitectureChangeCapability } from "#src/features/changes/domain/change-capabilities.js";
 
 function mapping(value, field, keys) {

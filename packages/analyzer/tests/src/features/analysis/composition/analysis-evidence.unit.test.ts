@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+
+import { explainAnalysisEvidence } from "#src/features/analysis/composition/analysis-evidence.js";
+import { compileAnalysisEvidence } from "#src/features/analysis/composition/evidence-obligations.js";
+import { identity, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
+import { expectedRecordIds, matchesExpectedRecords, reduceAnalysisEvidence } from "#src/features/analysis/domain/evidence-reduction.js";
+import { explainAnalysisRun } from "#src/features/analysis/domain/explain-run.js";
+import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.js";
+import { loadConfig } from "#src/features/configuration/node.js";
+import { assessRequirement } from "#src/features/rules/controls.js";
+
+function configFixture() {
+  const tooling = { rules: {}, tools: { eslint: { enabled: true }, typecheck: { enabled: true }, knip: { enabled: true } } };
+  return { ...loadConfig(process.cwd()), tooling };
+}
+
+describe("analysis evidence", () => {
+  it("keeps client-only stages and disabled type locality out of package worker expectations", () => {
+    const config = configFixture();
+    config.tooling.tools.eslint.enabled = false;
+    const pkg = config.model.packages[0];
+    const { workspaceId, owner, root } = pkg;
+    const model = { ...config.model, packages: [{ ...pkg, policy: { ...pkg.policy, typeLocality: false } }] };
+    const plan = compileAnalysisEvidence({ config: { ...config, model }, command: "check", eslintArgs: [],
+      inventory: { nodes: [{ id: workspaceId, root, owner }], files: [{ workspaceId, path: root + "/src/index.ts" }] },
+      projects: [], scope: { full: true, selectedWorkspaceIds: [workspaceId] },
+      work: [{ id: "tools", workId: "W2", context: { ownerWorkspaceIds: [workspaceId], toolPart: "packages" } }] });
+    expect(plan.bindings.some(({ executor }) => executor.rule === "type-locality")).toBe(true);
+    expect(expectedRecordIds(plan, "W2")).toEqual([]);
+  });
+
+  it("preserves owner selection and grouped contributions across a mixed inventory", () => {
+    const config = configFixture();
+    const nodes = [...config.model.applications, ...config.model.packages].map(({ workspaceId, root, owner }) =>
+      ({ id: workspaceId, root, owner }));
+    const files = nodes.map(({ id, root }) => ({ path: root + "/src/index.ts", workspaceId: id }));
+    const plan = compileAnalysisEvidence({ config, command: "check", eslintArgs: [],
+      inventory: { nodes, files }, projects: [], scope: { full: false, selectedWorkspaceIds: [nodes[0].id] },
+      work: [{ id: "repository", workId: "W1" }, { id: "tools", workId: "W2" }] });
+    const obligations = plan.obligations.filter(({ ruleId }) => ruleId === "DEPS-003");
+    expect(obligations.some(({ selection }) => selection === "OWNER_OMITTED")).toBe(true);
+    const target = obligations.find(({ workspaceId }) => workspaceId === nodes[0].id);
+    const producers = plan.bindings.filter(({ obligationId }) => obligationId === target?.obligationId);
+    expect(new Set(producers.map(({ group }) => group)).size).toBe(2);
+    expect(new Set(producers.map(({ workId }) => workId))).toEqual(new Set(["W1", "W2"]));
+    expect(new Set(plan.bindings.map(({ bindingId }) => bindingId)).size).toBe(plan.bindings.length);
+    expect(plan.applications.every(({ execution }) => execution.status === "not-run")).toBe(true);
+    expect(Object.isFrozen(plan.bindings)).toBe(true);
+  });
+  it("matches string testing owners and only recognizes the exact reported file", () => {
+    const config = configFixture();
+    const workspaceId = "tests";
+    const owner = { kind: "package", packageId: "quality", workspaceId };
+    const plan = compileAnalysisEvidence({ config, command: "check", eslintArgs: [],
+      inventory: { nodes: [{ id: workspaceId, owner, root: "tests" }],
+        files: ["tests/Upper.ts", "tests/upper.ts"].map((path) => ({ path, workspaceId })) },
+      projects: [], scope: { full: true, selectedWorkspaceIds: [workspaceId] },
+      work: [{ id: "testing-static", workId: "W4" }] });
+    const target = plan.obligations.find((item) => item.ruleId === "VITEST-001" && item.workspaceId === workspaceId);
+    const binding = plan.bindings.find((item) => item.obligationId === target?.obligationId &&
+      item.executor.provider === "@vitest/eslint-plugin");
+    if (!binding) throw new Error("Missing Vitest binding");
+    expect(binding.workId).toBe("W4");
+    const files = ["tests/Upper.ts", "tests/upper.ts"].map((file) => ({
+      ruleId: "VITEST-001", executor: binding.executor, owner: "package:quality", status: "completed",
+      scope: { kind: "file", paths: [file], coverage: "observed" },
+    }));
+    const selected = { ...plan, bindings: [binding] };
+    expect(matchesExpectedRecords(selected, "W4", files)).toBe(true);
+    expect(matchesExpectedRecords(selected, "W4", files.slice(0, 1))).toBe(false);
+    expect(matchesExpectedRecords(selected, "W4", [files[0], files[0]])).toBe(false);
+    expect(matchesExpectedRecords({ ...plan, bindings: [{ ...binding, enabled: false }] }, "W4", [])).toBe(true);
+    const result = reduceAnalysisEvidence(plan, { diagnostics: [], errors: [], freshness: { status: "current" },
+      execution: { records: files.slice(0, 1) } }, new Map([["W4", { attempt: 1 }]]));
+    expect(result.evidence.map(({ recognized }) => recognized)).toEqual([["tests/Upper.ts"]]);
+    expect(result.assessments.find((entry) => entry.obligationId === target?.obligationId)?.verdict).toBe("inconclusive");
+  });
+
+  it("preserves typed identities and rejects paths outside the repository", () => {
+    expect(identity({ a: true, b: 42 })).toEqual(identity({ b: 42, a: true }));
+    expect(identity([1, 2])).not.toEqual(identity([2, 1]));
+    expect(identity("1")).not.toEqual(identity(1));
+    expect(subjectKey("./App\\foo/../Index.ts")).toEqual("App/Index.ts");
+    for (const path of ["/outside", "root/../../outside", "C:\\outside"]) expect(() => subjectKey(path)).toThrow();
+  });
+
+  it("requires every group but accepts declared alternatives per subject", () => {
+    const clean = { group: "graph", recognized: new Set(["a", "b"]), violation: false, reason: null };
+    const failed = { group: "graph", recognized: new Set<string>(), violation: false, reason: "PROVIDER_FAILED" };
+    const input = { selection: null, applicability: "applicable" as const, unresolved: false, subjects: ["a", "b"] };
+    expect(assessRequirement({ ...input, contributions: [clean, failed] }).verdict).toBe("passed");
+    expect(assessRequirement({ ...input, contributions: [clean, { ...failed, group: "knip" }] }).verdict).toBe("inconclusive");
+    expect(assessRequirement({ ...input, contributions: [{ ...clean, violation: true }, { ...failed, group: "knip" }] }))
+      .toMatchObject({ verdict: "violated", gaps: ["PROVIDER_FAILED"] });
+    expect(assessRequirement({ ...input, unresolved: true, contributions: [clean] }).verdict).toBe("inconclusive");
+    expect(assessRequirement({ ...input, subjects: [], contributions: [clean] }).verdict).toBe("inconclusive");
+    expect(assessRequirement({ ...input, selection: "RULE_DISABLED", contributions: [clean] }).verdict).toBeNull();
+    expect(assessRequirement({ ...input, applicability: "unknown", contributions: [clean] }).verdict).toBe("inconclusive");
+    expect(assessRequirement({ ...input, subjects: [], empty: "proven-vacuous", contributions: [clean] }).verdict).toBe("passed");
+    expect(assessRequirement({ ...input, subjects: [], empty: "proven-vacuous", contributions: [failed] }).verdict).toBe("inconclusive");
+  });
+
+  it("links only attributed project evidence, keeping historical findings separate", () => {
+    const config = configFixture();
+    const owner = { kind: "repository" };
+    const project = "tsconfig.json";
+    const plan = compileAnalysisEvidence({ config, command: "typecheck", eslintArgs: [],
+      inventory: { nodes: [{ id: "$root", owner, root: "." }], files: [] },
+      projects: [{ path: project, workspaceId: "$root" }], scope: { full: true, selectedWorkspaceIds: ["$root"] },
+      work: [{ id: "typecheck-project", workId: "W1", context: { job: { projectId: project } } }] });
+    const ruleId = "TYPECHECK-001";
+    const record = { owner, ruleId, executor: { provider: "typescript", integration: "cli", rule: "tsc", project },
+      status: "completed", scope: { kind: "projects", projects: [project], paths: [], coverage: "observed" } };
+    const report = { execution: { records: [record] }, diagnostics: [], errors: [], freshness: { status: "current" as const } };
+    expect(expectedRecordIds(plan, "W1")).toHaveLength(1);
+    expect(matchesExpectedRecords(plan, "W1", [record])).toBe(true);
+    for (const invalid of [
+      { ...record, ruleId: undefined }, { ...record, status: "skipped" },
+      { ...record, executor: { ...record.executor, rule: "other" } },
+      { ...record, owner: "application:unknown" }, { ...record, scope: { ...record.scope, coverage: "unknown" } },
+      { ...record, scope: { ...record.scope, projects: ["other.json"] } },
+    ]) expect(matchesExpectedRecords(plan, "W1", [invalid])).toBe(false);
+    expect(matchesExpectedRecords(plan, "W1", [])).toBe(false);
+    expect(matchesExpectedRecords(plan, "W1", [record, record])).toBe(false);
+    const producer = new Map([["W1", { attempt: 1 }]]);
+    const result = reduceAnalysisEvidence(plan, report, producer);
+    const find = (value: typeof result) => value.assessments.find((entry) => entry.ruleId === ruleId);
+    expect(find(result)?.verdict).toBe("passed");
+    const run: AnalysisRunRecord = { ...result, runId: "run", planDigest: identity("plan"),
+      jobs: [{ workId: "W1", provider: "typecheck-project", project, owners: ["$root"], ordinal: 0,
+        inputDigest: identity("project", project), part: null }],
+      attempts: [{ workId: "W1", disposition: "completed", attempts: [
+        { attempt: 1, lease: "L1", startedAtMs: 42, queueWaitMs: 12, endedAtMs: 55 },
+      ] }],
+      eventIds: { bindingIds: { [result.evidence[0].bindingId]: "e3" },
+        evidenceIds: { [result.evidence[0].evidenceId]: "e17" }, assessments: { [result.evidence[0].bindingId]: "e18" } } };
+    const query = { runId: run.runId, workId: "W1", ruleId, owner: "$root", applicationId: find(result)?.applicationId };
+    expect(explainAnalysisRun(run, query).explanations).toMatchObject([{ missing: [], eventId: "e18",
+      application: { ruleId }, assessment: { verdict: "passed" }, evidence: [{ eventId: "e17" }],
+      bindings: [{ execution: { attempts: [{ attempt: 1 }] }, eventId: "e3" }] }]);
+    expect(explainAnalysisRun({ ...run, evidence: [] }, query).explanations[0].missing).toEqual(find(result)?.evidenceIds);
+    expect(explainAnalysisRun(run, { ...query, workId: "W2" }).explanations).toEqual([]);
+    expect(() => explainAnalysisRun(run, { runId: "foreign" })).toThrow();
+    expect(find(reduceAnalysisEvidence(plan, report, new Map()))?.gaps).toContain("INVALID_REPLY");
+    expect(find(reduceAnalysisEvidence(plan, report, new Map([["W1", { producerId: "a".repeat(64) }]])))?.verdict).toBe("passed");
+    const diagnostic = { ruleId, provider: { id: "typescript", rule: "TS100" }, evidence: { project }, severity: "error" };
+    expect(find(reduceAnalysisEvidence(plan, { ...report, diagnostics: [diagnostic] }, producer))?.verdict).toBe("violated");
+    expect(find(reduceAnalysisEvidence(plan, { ...report, diagnostics: [diagnostic], freshness: { status: "stale" } }, producer))?.verdict)
+      .toBe("inconclusive");
+    expect(find(reduceAnalysisEvidence(plan, { ...report, execution: { records: [{ ...record, ruleId: undefined }] } }, producer))?.verdict)
+      .toBe("inconclusive");
+    expect(find(reduceAnalysisEvidence(plan, { ...report, execution: { records: [record, structuredClone(record)] } },
+      producer))?.verdict).toBe("passed");
+    expect(find(reduceAnalysisEvidence(plan, { ...report, execution: { records: [record, { ...record, status: "failed" }] } },
+      producer))?.gaps).toContain("INVALID_REPLY");
+    const duplicate = reduceAnalysisEvidence(plan, { ...report, diagnostics: [diagnostic] }, producer,
+      [diagnostic, { ...diagnostic, severity: "warning" }]);
+    expect(duplicate.evidence[0].findings).toMatchObject([
+      { diagnosticIndex: 0, sourceIndex: 0 }, { diagnosticIndex: 0, sourceIndex: 1 },
+    ]);
+    const suppressed = structuredClone(plan);
+    const target = suppressed.obligations.find((entry) => entry.ruleId === ruleId);
+    if (!target) throw new Error("Missing project obligation");
+    target.controls = { ...target.controls, exceptions: ["src/**"] };
+    const filtered = reduceAnalysisEvidence(suppressed, { ...report,
+      diagnostics: [{ ...diagnostic, location: { file: "src/excepted.ts" } }] }, producer);
+    expect(find(filtered)?.verdict).toBe("inconclusive");
+    expect(filtered.evidence[0].findings[0]).toMatchObject({ exception: "src/**", effective: false });
+    expect([...explainAnalysisEvidence(plan, result)].find((event) => event.type === "EVIDENCE_COMMITTED"))
+      .toMatchObject({ workId: "W1", attempt: 1, evidenceIds: find(result)?.evidenceIds });
+  });
+});

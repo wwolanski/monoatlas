@@ -5,11 +5,9 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import semver from "semver";
 
-import { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { resolveRepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
-import { resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
-import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/domain/repository-config.js";
+import { resolvePackageRoles, resolveRepositoryOwner, resolveTestingSystem } from "#src/features/architecture/index.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
+import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/index.js";
 import { testFilePatterns } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
 import { collectTestingInventory } from "#src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
 import { matchesWorkspace, resolveWorkspacePatterns } from "#src/features/repository/infrastructure/adapters/out/workspace-patterns.js";

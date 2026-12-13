@@ -5,7 +5,7 @@ import path from "node:path";
 import { Minimatch } from "minimatch";
 import ts from "typescript";
 
-import { resolveRepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
+import { resolveRepositoryOwner } from "#src/features/architecture/index.js";
 import { createImportFactsCache } from "#src/features/repository/infrastructure/adapters/out/import-facts-cache.js";
 import { collectPackageContractFacts } from "#src/features/repository/infrastructure/adapters/out/package-contract-facts.js";
 import { createWorkspaceResolver } from "#src/features/repository/infrastructure/adapters/out/workspace-resolver.js";

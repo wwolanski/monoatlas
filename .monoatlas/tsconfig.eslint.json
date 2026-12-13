@@ -7,8 +7,14 @@
     "../packages/workspace-routes/tests/**/*.ts",
     "../tests/**/*.mts",
     "../tests/**/*.cts",
-    "../packages/analyzer/src/**/*.d.ts",
-    "../packages/cli/src/**/*.d.ts",
+    "../packages/analyzer/src/**/*.ts",
+    "../packages/analyzer/src/**/*.mts",
+    "../packages/analyzer/tests/**/*.ts",
+    "../packages/analyzer/tests/**/*.mts",
+    "../packages/cli/src/**/*.ts",
+    "../packages/cli/src/**/*.mts",
+    "../packages/cli/tests/**/*.ts",
+    "../packages/cli/tests/**/*.mts",
     "../apps/web/src/**/*.ts",
     "../apps/web/src/**/*.tsx",
     "../apps/web/tests/**/*.ts",
@@ -19,10 +25,24 @@
     "../apps/web/tests/**/*.cts"
   ],
   "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "paths": {
       "@web/*": [
         "../apps/web/src/*"
+      ],
+      "#src/*": [
+        "../packages/analyzer/src/*"
+      ],
+      "#cli/*": [
+        "../packages/cli/src/*"
+      ],
+      "#tests/*": [
+        "../packages/analyzer/tests/*"
       ]
     }
-  }
+  },
+  "exclude": [
+    "../packages/analyzer/tests/fixtures/**",
+    "../**/dist/**"
+  ]
 }

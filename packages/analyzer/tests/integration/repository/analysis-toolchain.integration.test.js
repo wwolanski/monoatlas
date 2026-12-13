@@ -92,6 +92,23 @@ describe("analysis toolchain identity", () => {
     expect(typescript.error).toMatch(/no TypeScript installation/);
   });
 
+  it("hashes relocated distributions identically and requires every shipped runtime input", () => {
+    const first = makeRoot();
+    const second = makeRoot();
+    for (const root of [first, second]) {
+      fs.mkdirSync(path.join(root, "dist"));
+      fs.writeFileSync(path.join(root, "dist/runtime-files.json"), '["worker.mjs","catalog.json"]');
+      fs.writeFileSync(path.join(root, "dist/worker.mjs"), "export {};");
+      fs.writeFileSync(path.join(root, "dist/catalog.json"), "{}");
+    }
+    const fingerprint = (root) => computeAnalyzerSourceFingerprint(path.join(root, "dist"), path.join(root, "package.json"));
+    expect(fingerprint(first)).toBe(fingerprint(second));
+    fs.writeFileSync(path.join(second, "dist/catalog.json"), "[]");
+    expect(fingerprint(first)).not.toBe(fingerprint(second));
+    fs.rmSync(path.join(second, "dist/worker.mjs"));
+    expect(() => fingerprint(second)).toThrow(/Missing analyzer runtime input: worker.mjs/);
+  });
+
   it("changes implementation fingerprints when source bytes change and stays stable otherwise", () => {
     const root = makeRoot();
     const source = path.join(root, "src");

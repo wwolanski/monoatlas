@@ -1,5 +1,5 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { authorRepositoryConfiguration } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authorRepositoryConfiguration } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 
 /** Serialize the canonical owner-architecture form at repository config persistence boundaries. */
 export function authoredRepositoryConfigJson(config) {

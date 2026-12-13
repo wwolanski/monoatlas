@@ -2,11 +2,9 @@ import { presentationPurityVisitors } from "#src/features/analysis/infrastructur
 import { stateContext } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-imports.js";
 import {
-  formatterMapperDependencyForbidden,
-  isPresentationModel,
+  evaluateUiPolicyEffect, formatterMapperDependencyForbidden, isPresentationModel,
   modelRuntimeDependencyForbidden,
-} from "#src/features/architecture/domain/ui-model-contract.js";
-import { evaluateUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
+} from "#src/features/architecture/index.js";
 
 const messages = Object.freeze({
   mutation: "This presentation transformation mutates its input. Return a derived value without changing the caller's snapshot.",

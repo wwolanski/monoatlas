@@ -1,12 +1,12 @@
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
-import { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled, isRuleExcepted } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { collectRepositorySystemFacts } from "#src/features/repository/infrastructure/adapters/out/system-facts.js";
-import { composeSystemRuleApplications } from "#src/features/rules/composition/system-rule-applications.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import { evaluateSystemContracts } from "#src/features/architecture/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled, isRuleExcepted } from "#src/features/repository/index.js";
+import { collectRepositorySystemFacts } from "#src/features/repository/typescript.js";
+import { composeSystemRuleApplications } from "#src/features/rules/applications.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
 
@@ -48,7 +48,11 @@ function diagnosticFor(finding, application) {
   });
 }
 
-/** Execute explicit system declarations over static facts; this never runs repository code. */
+/** Execute explicit system declarations over static facts; this never runs repository code.
+ * @param {import("#src/features/analysis/application/workspace-contracts.js").WorkspaceContext & {
+ *   inventory: import("#src/features/analysis/application/workspace-contracts.js").WorkspaceInventory;
+ * }} [options]
+ */
 export function runWorkspaceSystemAnalysis({ root, config, inventory, command = "check", eslintArgs = [] } = {}) {
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("System contract analysis requires a repository root and resolved inventory files.");

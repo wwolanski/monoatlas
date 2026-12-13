@@ -81,7 +81,10 @@ export function extensionRequirements(definition) {
   return typeof definition.requires === "string" ? [definition.requires] : definition.requires ?? [];
 }
 
-/** Validate authored references before resolving any user configuration. */
+/** Validate authored references before resolving any user configuration.
+ * @param {object} catalog
+ * @param {{ ruleIds?: Iterable<string> }} [options]
+ */
 export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const fail = (field, message) => { throw new TypeError(`Architecture catalog ${field}: ${message}`); };
   const registeredRules = ruleIds === undefined ? null : new Set(ruleIds);

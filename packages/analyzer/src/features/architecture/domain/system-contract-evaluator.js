@@ -18,7 +18,9 @@ function factOutcome(ruleId, path, fact, unknown, errors, application, label) {
   return null;
 }
 
-/** Pure policy evaluation over resolved declarations and bounded adapter facts. */
+/** Pure policy evaluation over resolved declarations and bounded adapter facts.
+ * @param {{ model?: object, applications?: readonly object[], facts?: object }} [options]
+ */
 export function evaluateSystemContracts({ model, applications = [], facts } = {}) {
   const system = model?.system;
   if (!system) return { findings: [], unknown: [], errors: [] };

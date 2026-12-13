@@ -15,6 +15,9 @@ const comparePaths = (left, right) => left < right ? -1 : left > right ? 1 : 0;
  * Inventory directories and package manifests under a repository-relative scope.
  * Workspace membership and package-policy scope are selected by callers from
  * this inventory; discovering a manifest alone does not make it a workspace.
+
+ * @param {string} repositoryRoot
+ * @param {{ scope?: string, visiblePath?: (path: string) => boolean }} [options]
  */
 export function scanPackageInventory(repositoryRoot, { scope = ".", visiblePath } = {}) {
   const root = path.resolve(repositoryRoot);

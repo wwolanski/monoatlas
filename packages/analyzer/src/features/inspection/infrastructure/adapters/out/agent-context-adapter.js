@@ -4,7 +4,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { collectModuleTypedefs } from "#src/features/repository/infrastructure/adapters/out/port-adapter/modules.js";
+import { collectModuleTypedefs } from "#src/features/repository/typescript.js";
 
 const declarationKinds = [
   [ts.isClassDeclaration, "class"],

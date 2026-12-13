@@ -14,7 +14,9 @@ export function describePortAdapterBindingFinding(finding) {
   return `Composition entry '${finding.entry}' ${issue} the required ${requirement} for '${ports}' in its call to '${operation}'.`;
 }
 
-/** Evaluate only configured composition exports against statically collected port bindings. */
+/** Evaluate only configured composition exports against statically collected port bindings.
+ * @param {{ graph?: object, entries?: readonly object[], owner?: object|string }} [options]
+ */
 export function evaluatePortAdapterBindings({ graph, entries = [], owner } = {}) {
   const findings = [];
   const reported = new Set();

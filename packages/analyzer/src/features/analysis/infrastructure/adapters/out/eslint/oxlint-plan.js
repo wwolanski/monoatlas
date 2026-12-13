@@ -6,7 +6,7 @@ import { isJsonData, oxlintBridgeSettings } from "#src/features/analysis/infrast
 import { inspectOxlintSource, lintSourceError } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-source.js";
 import { createOxlintProjectLookup } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-tsconfig.js";
 import { oxlintTypeAwareRoute, typeAwareRegistrationId } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-type-aware.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 function reason(code, message) {
   return { code, kind: "capability", message };

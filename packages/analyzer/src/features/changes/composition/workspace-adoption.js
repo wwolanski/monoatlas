@@ -2,10 +2,12 @@ import { parse } from "yaml";
 
 import { buildWorkspaceAdoptionProposal } from "#src/features/changes/application/propose-workspace-adoption.js";
 import { inspectWorkspaceAdoption } from "#src/features/changes/infrastructure/adapters/out/repository/workspace-adoption.js";
-import { detectRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/repository-layout.js";
-import { getScaffoldFiles } from "#src/features/seed/infrastructure/adapters/out/workspace/scaffold.js";
+import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
+import { getScaffoldFiles } from "#src/features/seed/workspace.js";
 
-/** Read-only proposal for adopting an existing repository as a MonoAtlas workspace. */
+/** Read-only proposal for adopting an existing repository as a MonoAtlas workspace.
+ * @param {{ root: string, mapping?: object }} options
+ */
 export function proposeWorkspaceAdoption({ root, mapping } = {}) {
   if (typeof root !== "string" || root.trim() === "") throw new TypeError("Workspace adoption requires a repository root path.");
   const inventory = inspectWorkspaceAdoption(root);

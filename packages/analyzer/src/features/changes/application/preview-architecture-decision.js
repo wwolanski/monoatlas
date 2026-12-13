@@ -1,6 +1,7 @@
-import { reconcileArchitectureDecision, decisionPreviewFingerprint } from "#src/features/architecture/domain/decision-preview.js";
-import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
-import { normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
+import {
+  architectureDecisionCatalog as catalog, decisionPreviewFingerprint, normalizeArchitecture,
+  reconcileArchitectureDecision, resolveArchitectureSelections,
+} from "#src/features/architecture/index.js";
 
 /** Browser-safe proposal. No source is read, checks run or configuration written. */
 export function previewArchitectureDecision({ architecture, paths = {}, decision, value, featureName, featureNames = [], rules = {}, expectedFingerprint }, {

@@ -1,10 +1,10 @@
 import path from "node:path";
 
 import { prepareTypecheckBuildInfo } from "#src/features/analysis/infrastructure/adapters/out/typescript/typecheck-cache.js";
-import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/domain/consumer-typescript.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { invokeWorkspaceTool, relativeWorkspacePath, workspaceToolErrorMessage, workspaceToolStatusRecord } from "#src/features/repository/infrastructure/adapters/out/workspace-tool-support.js";
+import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/primitives.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { invokeWorkspaceTool, relativeWorkspacePath, workspaceToolErrorMessage, workspaceToolStatusRecord } from "#src/features/repository/observations.js";
 
 function parseTypeScriptOutput(output, root, projectPath, version) {
   const diagnostics = [];
@@ -26,26 +26,28 @@ function parseTypeScriptOutput(output, root, projectPath, version) {
   }));
 }
 
-/** Run one serializable project plan in a provider worker. */
-export function runWorkspaceTypecheckProject({ root, job, timeoutMs, compiler } = {}) {
+/** Run one serializable project plan in a provider worker.
+ * @param {{root: string, job: {projectId: string, configPath?: string, options: {incremental?: boolean, composite?: boolean}, references: string[], owner: object, controls: object, severity?: string | null, paths: string[], compiler?: {binary: string, version: string}, identity: {contentFingerprint?: string | null} | null, context?: {cold?: boolean}}, timeoutMs?: number, compiler?: {binary: string, version: string}, cold?: boolean}} [input]
+ */
+export function runWorkspaceTypecheckProject({ root, job, timeoutMs, compiler, cold = job?.context?.cold === true } = {}) {
   root = path.resolve(root);
   const projectId = job?.projectId;
   if (!projectId) throw new TypeError("TypeScript project worker requires a project plan.");
   compiler ??= job.compiler;
-  const project = { id: projectId, configPath: job.configPath, parsed: { options: job.options }, references: job.references };
+  const project = { id: projectId, configPath: job.configPath ?? path.resolve(root, projectId), parsed: { options: job.options }, references: job.references };
   let buildInfo;
   try {
     if (!compiler?.binary || compiler.version !== CONSUMER_TYPESCRIPT_VERSION) throw new Error(`A verified TypeScript ${CONSUMER_TYPESCRIPT_VERSION} compiler binary was not provided.`);
-    buildInfo = prepareTypecheckBuildInfo({ root, project, runtime: compiler, identity: job.identity });
+    buildInfo = prepareTypecheckBuildInfo({ root, project, runtime: compiler, identity: job.identity, cold });
     const args = ["--pretty", "false", "--noEmit",
       ...(buildInfo.incremental ? ["--incremental", "--assumeChangesOnlyAffectDirectDependencies", "false"] : []),
       ...(buildInfo.incremental || project.parsed.options.incremental || project.parsed.options.composite ? ["--tsBuildInfoFile", buildInfo.filename] : []), "-p", project.id];
     const invoke = () => invokeWorkspaceTool(compiler.binary, args, { root, timeoutMs, maxBuffer: 32 * 1024 * 1024 });
-    let result = invoke();
-    if (buildInfo.restored && !result.timedOut && !result.signal && result.status !== 0 &&
+    const result = invoke();
+    if (!cold && buildInfo.restored && !result.timedOut && !result.signal && result.status !== 0 &&
         parseTypeScriptOutput(`${result.stdout ?? ""}\n${result.stderr ?? ""}`, root, project.id, compiler.version).length === 0) {
       buildInfo.discard();
-      result = invoke();
+      return { projectId, diagnostics: [], errors: [], coldFallback: true };
     }
     if (result.timedOut) {
       const message = (result.stderr || result.stdout || `TypeScript timed out for ${project.id}.`).trim();

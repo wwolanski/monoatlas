@@ -56,7 +56,7 @@ function fixture() {
 }
 
 async function interruptAfterDestinationLink(root, plan) {
-  const apiEntry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
+  const apiEntry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
   const script = `import fs from 'node:fs';
 const original = fs.linkSync;
 fs.linkSync = (from, to) => { const result = original(from, to); if (to.endsWith('/packages/money/src/money.ts')) process.exit(71); return result; };

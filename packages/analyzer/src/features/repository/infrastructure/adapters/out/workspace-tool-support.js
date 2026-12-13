@@ -58,6 +58,11 @@ export function workspaceToolStatusRecord({ executor, owner, status, kind, paths
   };
 }
 
+/**
+ * @param {string} executable
+ * @param {readonly string[]} args
+ * @param {{ root?: string, timeoutMs?: number, env?: NodeJS.ProcessEnv, maxBuffer?: number, input?: string | Uint8Array }} [options]
+ */
 export function invokeWorkspaceTool(executable, args, { root, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, env = process.env, maxBuffer = 32 * 1024 * 1024, input } = {}) {
   const result = spawnSync(executable, args, {
     cwd: root, env, encoding: "utf8", timeout: timeoutMs, maxBuffer,

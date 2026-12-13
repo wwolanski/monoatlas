@@ -1,7 +1,7 @@
 import { propertyName, stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-imports.js";
-import { evaluateStateSelector } from "#src/features/architecture/domain/state-policy-contract.js";
-import { selectorRuntimeDependencies as runtimeDefinition, selectorExternalEffects as effectDefinition, selectorInputMutation as mutationDefinition } from "#src/features/rules/domain/registry/architecture/state-selectors.js";
+import { evaluateStateSelector } from "#src/features/architecture/index.js";
+import { selectorRuntimeDependencies as runtimeDefinition, selectorExternalEffects as effectDefinition, selectorInputMutation as mutationDefinition } from "#src/features/rules/index.js";
 
 const mutators = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
 const effectGlobals = new Set(["fetch", "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval", "localStorage", "sessionStorage", "indexedDB"]);

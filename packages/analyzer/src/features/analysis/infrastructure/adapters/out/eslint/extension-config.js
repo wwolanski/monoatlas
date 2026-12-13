@@ -1,4 +1,4 @@
-import { normalizeExtensionRules } from "#src/features/rules/domain/extensions.js";
+import { normalizeExtensionRules } from "#src/features/rules/validation.js";
 
 /**
  * Build the flat-config entries for extension-owned rules.  The entries are

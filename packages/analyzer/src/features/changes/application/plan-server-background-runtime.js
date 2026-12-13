@@ -1,4 +1,4 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 
 function architectureWithoutManagedSettings(architecture) {
   const result = structuredClone(architecture);

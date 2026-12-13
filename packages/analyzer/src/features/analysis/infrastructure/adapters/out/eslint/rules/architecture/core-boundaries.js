@@ -7,12 +7,10 @@ import {
   evaluateCorePolicyEffect,
   evaluatePackageCoreBoundary,
   packageCoreBoundaryRuleIds,
-} from "#src/features/architecture/domain/core-boundary-contract.js";
-import { createImportOrigins } from "#src/features/repository/infrastructure/adapters/out/import-origins.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
-import { staticModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { packageRoleContext } from "#src/features/repository/infrastructure/adapters/out/package-context.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+} from "#src/features/architecture/index.js";
+import { moduleDependencyVisitors, packageRoleContext } from "#src/features/repository/observations.js";
+import { createImportOrigins, staticModuleSpecifier } from "#src/features/repository/typescript.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 function dependencyVisitors(context, state, report, uncertain) {
   const resolve = createImportOrigins(state.settings, state.cwd, {

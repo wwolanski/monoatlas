@@ -21,3 +21,5 @@ tmp/
 
 # Local analysis snapshots and SQLite journals
 /.monoatlas/.cache/
+
+/packages/*/.build-*/

@@ -1,8 +1,11 @@
-import { CODEGRAPH_GITIGNORE_LINES } from "#src/features/architecture/domain/codegraph-source-index.js";
-import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
-import { generatedServerPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
-import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/features/architecture/domain/repository-configuration.js";
-import runtimeCatalog from "#src/features/architecture/domain/server-runtime-catalog.json" with { type: "json" };
+import { serverRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import {
+  generatedServerPackageContracts, materializeRepositoryConfig, materializeRepositoryTooling,
+  projectRepositoryTooling,
+} from "#src/features/architecture/index.js";
+import {
+  CODEGRAPH_GITIGNORE_LINES, CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER,
+} from "#src/features/architecture/primitives.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/adapters/out/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/adapters/out/generation/authored-repository-config.js";
 import { projectFastifyOptions, projectFastifyTestEnvironment } from "#src/features/seed/infrastructure/adapters/out/generation/fastify-option-projection.js";

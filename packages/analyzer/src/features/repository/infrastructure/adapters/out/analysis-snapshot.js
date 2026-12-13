@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { computeAnalyzerSourceFingerprint } from "#src/features/repository/infrastructure/adapters/out/analyzer-runtime.js";
 
 export const cacheDigest = (value) => createHash("sha256").update(value).digest("hex");

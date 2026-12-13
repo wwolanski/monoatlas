@@ -5,17 +5,17 @@ import { escape, minimatch } from "minimatch";
 
 import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/features/analysis/infrastructure/adapters/out/eslint/provider-rule-inspection.js";
 import { eslintSuppressionErrors } from "#src/features/analysis/infrastructure/adapters/out/eslint/result-integrity.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { typeScriptPathTargets, typeScriptPathsForFile } from "#src/features/repository/infrastructure/adapters/out/typescript-paths.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
-} from "#src/features/repository/infrastructure/adapters/out/workspace-tool-support.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { getRuleControl, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
+} from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { typeScriptPathTargets, typeScriptPathsForFile } from "#src/features/repository/typescript.js";
+import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);

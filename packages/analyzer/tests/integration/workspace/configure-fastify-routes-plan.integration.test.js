@@ -14,13 +14,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { planFastifyRoutes } from "#src/features/changes/application/plan-fastify-routes.js";
+// Keep the planner and the execution with an injected verifier on the same catalog.
 import { executeRepositoryChangePlan } from "#src/features/changes/composition/change-execution.js";
+import { planRepositoryChange } from "#src/features/changes/composition/change-planning.js";
 import { makeSteps } from "#src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/adapters/out/workspace/change-planning-operations.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { inspectFastifyRoutes } from "@monoatlas/analyzer/http";
-import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const inspectionFingerprint = `sha256:${"a".repeat(64)}`;

@@ -4,13 +4,13 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/domain/feature-public-entrypoints.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import { classifyTestFile } from "#src/features/repository/observations.js";
+import { createResolverContext } from "#src/features/repository/resolver.js";
+import { resolveModuleSpecifier } from "#src/features/repository/typescript.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 export const TEST_ONLY_PUBLIC_EXPORT_RULE_ID = "TEST-002";
 const SOURCE_EXTENSION = /\.(?:cjs|cts|js|jsx|mjs|mts|ts|tsx)$/i;

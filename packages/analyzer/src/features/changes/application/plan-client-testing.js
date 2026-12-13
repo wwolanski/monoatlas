@@ -1,5 +1,4 @@
-import { resolveClientApplication } from "#src/features/architecture/domain/applications.js";
-import { clientTestingCatalog, resolveClientTesting } from "#src/features/architecture/domain/client-testing.js";
+import { clientTestingCatalog, resolveClientApplication, resolveClientTesting } from "#src/features/architecture/index.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;

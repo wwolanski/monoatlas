@@ -8,7 +8,7 @@ import AjvDraft4 from "ajv-draft-04";
 import addFormats from "ajv-formats";
 import { parseDocument } from "yaml";
 
-import { joinFastifyUrl } from "#src/features/architecture/domain/fastify-contract.js";
+import { joinFastifyUrl } from "#src/features/architecture/index.js";
 
 const MAX_SPECIFICATION_BYTES = 2 * 1024 * 1024;
 const METHODS = new Set(["get", "head", "post", "put", "delete", "options", "patch", "trace"]);

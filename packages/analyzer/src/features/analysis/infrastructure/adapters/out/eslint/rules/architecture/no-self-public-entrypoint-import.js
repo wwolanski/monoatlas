@@ -1,18 +1,13 @@
 import path from "node:path";
 
 import { evaluateResolvedFeatureImportPolicy } from "#src/features/analysis/infrastructure/adapters/out/eslint/feature-import-policy.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/domain/feature-public-entrypoints.js";
-import { resolveEslintModule } from "#src/features/repository/infrastructure/adapters/out/eslint-module-resolver.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
+import { classifyTestFile, moduleDependencyVisitors } from "#src/features/repository/observations.js";
 import {
-  featureForFile,
-  featuresRootForSettings,
-  isFeatureEntrypoint,
-  publicEntrypointsForSettings,
-  staticModuleSpecifier,
-} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
-import { architectureMessages } from "#src/features/rules/domain/registry/architecture/index.js";
+  featureForFile, featuresRootForSettings, isFeatureEntrypoint, publicEntrypointsForSettings,
+  resolveEslintModule, staticModuleSpecifier,
+} from "#src/features/repository/typescript.js";
+import { architectureMessages } from "#src/features/rules/index.js";
 
 const noSelfMessage = architectureMessages.selfPublicEntrypointImport.message;
 

@@ -1,8 +1,8 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
-import { ownerArchitectureSchemas, projectOwnerArchitecture, projectPackageArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { packageFeaturePolicy, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
-import { packagePortEntrypoints } from "#src/features/architecture/domain/package-ports.js";
+import {
+  ownerArchitectureSchemas, packageFeaturePolicy, packageFeatureRoot, packagePortEntrypoints,
+  projectOwnerArchitecture, projectPackageArchitecture, validateDeclarations,
+} from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import {
   assertChangeFields,
   assertRepositoryPath,

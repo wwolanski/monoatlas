@@ -1,7 +1,7 @@
 import { projectHttpRuntimeOptionsDefinition } from "#src/features/architecture/composition/owner-architecture-choices.js";
 import { fastifyRuleApplications } from "#src/features/architecture/domain/fastify-contract.js";
 import { getDisabledHttpRuntimeOptions, getHttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.js";
-import { assertRuleContext } from "#src/features/rules/domain/registry/rule-contract.js";
+import { assertRuleContext } from "#src/features/rules/index.js";
 
 const { options } = getHttpRuntimeOptionsDefinition();
 const { module, scope, options: authoredOptions } = projectHttpRuntimeOptionsDefinition();

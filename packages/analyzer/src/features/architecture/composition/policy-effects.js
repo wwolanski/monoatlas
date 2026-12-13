@@ -4,8 +4,7 @@ import { getPolicyEffectProjection } from "#src/features/architecture/domain/pol
 import { validatePolicyEffectDefinitions } from "#src/features/architecture/domain/policy-effect-definitions.js";
 import { describePolicyEffect, resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { resolvePolicyModel } from "#src/features/architecture/domain/policy-model.js";
-import { normalizeRuleArchitectureMapping } from "#src/features/rules/domain/registry/define-message.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import { lintMessageRegistry, normalizeRuleArchitectureMapping } from "#src/features/rules/index.js";
 
 export function resolveArchitecturePolicyModel(options) {
   return resolvePolicyModel(architectureDecisionCatalog, options);

@@ -1,4 +1,4 @@
-import type { TestingRequirement, TestingSuiteDeclaration, TestingSystemModel, TestingVariant } from "#src/features/architecture/domain/testing-system.js";
+import type { TestingRequirement, TestingSuiteDeclaration, TestingSystemModel, TestingVariant } from "#src/features/architecture/index.js";
 
 export type TestEvidenceTrustStatus = "local" | "verified-ci" | "untrusted" | "unknown";
 export interface TestEvidenceFingerprint { readonly algorithm?: "sha256"; readonly value?: string; readonly sha256?: string; readonly inputs?: readonly { readonly path: string; readonly sha256?: string | null; readonly status?: string }[] }

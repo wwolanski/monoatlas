@@ -1,13 +1,15 @@
 import fs from "node:fs";
 
-import { createStylePolicyModel, evaluateStyleFile, evaluateStyleImports, STYLE_RULE_IDS, STYLE_BOUNDARY_RULE_IDS } from "#src/features/architecture/domain/style-policy.js";
-import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
-import { parseStyleFacts, parseStyleScriptImports, parseStyleHtmlImports } from "#src/features/repository/infrastructure/adapters/out/style-facts.js";
-import { observeStyleInventory, resolveStyleImport, isStylesheet } from "#src/features/repository/infrastructure/adapters/out/style-inventory.js";
-import { architectureMessages } from "#src/features/rules/domain/registry/architecture/index.js";
-import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { createStylePolicyModel, evaluateStyleFile, evaluateStyleImports, STYLE_RULE_IDS, STYLE_BOUNDARY_RULE_IDS } from "#src/features/architecture/index.js";
+import { isIgnoredPath } from "#src/features/configuration/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { isRuleEnabled } from "#src/features/repository/index.js";
+import {
+  isStylesheet, observeStyleInventory, parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports,
+  resolveStyleImport,
+} from "#src/features/repository/styles.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
+import { architectureMessages } from "#src/features/rules/index.js";
 
 const ruleIds = [...STYLE_RULE_IDS, ...STYLE_BOUNDARY_RULE_IDS];
 const definitions = new Map(Object.values(architectureMessages).map((definition) => [definition.code, definition]));

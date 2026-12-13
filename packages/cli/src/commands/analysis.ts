@@ -1,0 +1,235 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { type AnalysisOptions, analyzeRepository } from "@monoatlas/analyzer";
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
+
+import type { parseArguments } from "#cli/arguments.js";
+import type { CliOptions, CliResult } from "#cli/cli-contract.js";
+import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
+import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { isExecutionRecord, isWorkspace, outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
+import { isRecord } from "#cli/presentation/json-view.js";
+import { writeJson } from "#cli/presentation/write-json.js";
+import type { RunObservation } from "#cli/run-observation.js";
+
+type Parsed = Extract<ReturnType<typeof parseArguments>, { output: object }>;
+type AnalysisInput = Pick<Parsed, "command" | "detailed" | "forwarded" | "scope" | "gitBase" | "execution" | "cacheDirectory"> & {
+  repositoryRoot: string;
+  requestedFormat?: "text" | "json";
+  full?: boolean;
+  write: (message: string) => void;
+  writeOutput?: CliOptions["writeOutput"];
+  signal?: AbortSignal;
+  observation?: RunObservation;
+};
+
+type Resources = Parameters<NonNullable<AnalysisOptions["onCheckResources"]>>[0];
+
+interface AnalysisScope {
+  mode?: string;
+  requested?: unknown;
+  selectedWorkspaceIds?: string[];
+  selected?: string[];
+  fallbackReasons?: (string | { message?: string })[];
+  fallbackFacts?: { path?: string | null; specifier?: string | null; reason?: string }[];
+}
+
+function fallbackMessage(reason: string | { message?: string }) {
+  return typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason);
+}
+
+function outputScope(analysisScope: AnalysisScope | null | undefined, limit: number, write: AnalysisInput["write"]) {
+  if (!analysisScope) write("Analysis scope could not be resolved.");
+  else if (analysisScope.mode === "full" && analysisScope.requested == null) {
+    write("Analysis scope: full (scope omitted)");
+  } else {
+    const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
+    const owners = selected.slice(0, limit).join(", ");
+    const selection = owners ? `; selected owners: ${owners}` : "";
+    const scope = `Analysis scope: ${analysisScope.mode ?? "unknown"}${selection}`;
+    const preview = limit === Infinity ? scope : clipAnalysisText(scope);
+    write(preview);
+    if (selected.length > limit || preview !== scope) {
+      write(`Selected ${selected.length} owners. Use --select /scope/selectedWorkspaceIds to page through the list.`);
+    }
+  }
+  writeAnalysisRows({ items: analysisScope?.fallbackReasons ?? [], limit, label: "scope fallback reasons",
+    pointer: "/scope/fallbackReasons", render: (reason) => `Scope fallback: ${fallbackMessage(reason)}`, write });
+  writeAnalysisRows({ items: analysisScope?.fallbackFacts ?? [], limit, label: "scope fallback facts",
+    pointer: "/scope/fallbackFacts",
+    render: (fact) => `  ${[fact.path, fact.specifier, fact.reason].filter(Boolean).join(" — ")}`, write });
+}
+
+export async function runAnalysisCommand({
+  command,
+  repositoryRoot,
+  requestedFormat,
+  detailed,
+  full = false,
+  forwarded,
+  scope,
+  gitBase,
+  execution,
+  cacheDirectory,
+  write,
+  writeOutput,
+  signal,
+  observation,
+}: AnalysisInput): Promise<CliResult> {
+  if (command !== "check" && command !== "lint" && command !== "repo" && command !== "typecheck" && command !== "dead-code") {
+    throw new Error(`Unknown analysis command: ${command}`);
+  }
+  const runOptions = await observation?.start(repositoryRoot);
+  const configPath = path.join(repositoryRoot, ".monoatlas/config.yaml");
+  let preparationIssue;
+  try {
+    if (!fs.statSync(configPath).isFile()) {
+      preparationIssue = {
+        field: ".monoatlas/config.yaml",
+        message: `Configuration path "${configPath}" must be a regular file.`,
+      };
+    }
+  } catch (error) {
+    const missing = error instanceof Error && "code" in error && error.code === "ENOENT";
+    preparationIssue = {
+      field: ".monoatlas/config.yaml",
+      message: missing
+        ? `Configuration file "${configPath}" is missing.`
+        : `Configuration file "${configPath}" could not be accessed: ${error instanceof Error ? error.message : String(error)}`,
+      ...(missing ? {
+        hint: `Run \`matlas init\` from \`${repositoryRoot}\` to prepare the repository, then rerun \`matlas ${command}\`.`,
+      } : {}),
+    };
+  }
+  if (preparationIssue) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format: requestedFormat,
+      issues: [preparationIssue],
+      write,
+    });
+  }
+
+  if (gitBase && scope?.mode === "affected" && scope.paths.length === 0) {
+    const skipped = { apiVersion: "monoatlas.analysis-skip/v1", command, status: "not-run", reason: "no-changed-paths",
+      baseRevision: gitBase, paths: [], ok: true, diagnostics: [], errors: [] };
+    const state: { parsed?: { tooling?: { tools?: { output?: { format?: string } } } } } | undefined =
+      requestedFormat ? undefined : readRepositoryConfig(repositoryRoot);
+    const format = requestedFormat ?? state?.parsed?.tooling?.tools?.output?.format;
+    if (format === "json") writeJson(write, skipped);
+    else write(`No changed paths since ${gitBase}. Analysis skipped.`);
+    return skipped;
+  }
+
+  function onCheckResources(resources: Resources, configuredFormat?: string) {
+    if ((requestedFormat ?? configuredFormat) === "json") return;
+    const source = (key: string) => resources.automatic.includes(key) ? "auto" : "manual";
+    const settings = [
+      `--workers ${resources.concurrency} (${source("concurrency")})`,
+      `--memory-budget ${resources.memoryBudgetMb} MiB (${source("memoryBudgetMb")})`,
+      `--worker-memory ${resources.workerMemoryMb} MiB (${source("workerMemoryMb")})`,
+    ];
+    if (execution?.timeoutMs) settings.push(`--timeout ${execution.timeoutMs} ms (manual)`);
+    if (resources.capacity < resources.concurrency) settings.push(`effective worker limit ${resources.capacity}`);
+    write(`Running check | ${settings.join(" | ")}`);
+  }
+
+  const showDetails = command !== "check" || detailed || full;
+  const unlimited = command === "check" || full;
+  const events: { message: string; stream?: "stdout" | "stderr" }[] = [];
+  let providerBudget = unlimited ? Infinity : 1200;
+  let providerOutputClipped = false;
+  const collect = (message: string, stream?: "stdout" | "stderr") => {
+    const text = String(message);
+    if ((command === "check" || !full) && !stream && /^\s*=== [^\n]+ ===\s*$/.test(text)) return;
+    const preview = providerBudget > 0 ? clipAnalysisText(text, providerBudget) : "";
+    if (preview) events.push({ message: preview, stream });
+    providerOutputClipped ||= text !== preview;
+    providerBudget -= text.length + 1;
+  };
+  // Preserve provider stream order for detailed text output.
+  const collectProviderOutput = showDetails && requestedFormat !== "json";
+  const abortController = (command === "check" || execution) && !signal && !runOptions?.signal ? new AbortController() : null;
+  const abortOnSignal = (name: NodeJS.Signals) => {
+    const reason = new Error(`Received ${name}`);
+    reason.name = "AbortError";
+    abortController?.abort(reason);
+  };
+  const onSigint = () => abortOnSignal("SIGINT");
+  const onSigterm = () => abortOnSignal("SIGTERM");
+  if (abortController) {
+    process.on("SIGINT", onSigint);
+    process.on("SIGTERM", onSigterm);
+  }
+  let result;
+  try {
+    result = await analyzeRepository({
+      root: repositoryRoot,
+      command,
+      eslintArgs: forwarded,
+      onCheckResources,
+      ...(scope ? { scope: gitBase && scope.mode === "affected" ? { ...scope, baseRevision: gitBase } : scope } : {}),
+      ...(execution ? { execution } : {}),
+      ...(cacheDirectory ? { cacheDirectory } : {}),
+      ...(signal || abortController ? { signal: signal ?? abortController?.signal } : {}),
+      write: collectProviderOutput ? (message: string) => collect(message) : () => {},
+      writeOutput: collectProviderOutput ? (message: string, stream?: "stdout" | "stderr") => collect(message, stream ?? "stdout") : () => {},
+      ...runOptions,
+    });
+  } finally {
+    if (abortController) {
+      process.removeListener("SIGINT", onSigint);
+      process.removeListener("SIGTERM", onSigterm);
+    }
+  }
+  const format = requestedFormat ?? result.format;
+  if (format === "json") {
+    writeJson(write, result);
+    return result;
+  }
+
+  const resources = result.performance?.resources;
+  if (resources && detailed) {
+    write(`Scheduled ${resources.scheduled} of ${resources.tasks} tasks after cache lookup.`);
+  }
+  const detailLimit = unlimited ? Infinity : 4;
+  const records = result.execution.records;
+  if (!records.every(isExecutionRecord)) throw new Error("Cannot display malformed analysis execution records.");
+  const unknownExecutionRecords = records.filter((record) => record.status === "unknown").length;
+  write(`MonoAtlas workspace analysis — ${result.status}`);
+  if (showDetails) write(`Repository root: ${result.root}`);
+  outputDiagnosticSummary({ diagnostics: result.diagnostics, summary: result.summary, write });
+  write(`Analysis errors: ${result.errors.length}.`);
+  write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
+  const facts = result.unknown.filter(isRecord);
+  const reviewedUnknowns = facts.filter((fact) => fact.dynamicLoadReview);
+  if (reviewedUnknowns.length) {
+    const sites = new Set(reviewedUnknowns.map(({ path, line, column }) => JSON.stringify([path, line, column])));
+    write(`Reviewed dynamic load facts: ${reviewedUnknowns.length} across ${sites.size} call site${sites.size === 1 ? "" : "s"}. See --select /unknown for review reasons.`);
+  }
+  outputExecutionSummary({ records, write });
+  if (command === "check" && detailed) {
+    outputAnalysisExecution({ records, workspace: isWorkspace(result.workspace) ? result.workspace : undefined, limit: detailLimit, write });
+  }
+  writeAnalysisRows<{ stage: string; field?: string; project?: string; message: string; hint?: string }>({ items: result.errors, limit: detailLimit, label: "analysis errors", pointer: "/errors",
+    render: ({ stage, field, project, message, hint }) =>
+      `ERROR ${[stage, field ?? project].filter(Boolean).join(" ")}\n${message}${hint ? `\nHint: ${hint}` : ""}`, write });
+  outputDiagnostics({ diagnostics: result.diagnostics, limit: unlimited ? Infinity : 10, write });
+  outputScope(result.scope, detailLimit, write);
+  if (showDetails) {
+    outputOtherExecutionOutcomes({ records, limit: detailLimit, write });
+    writeAnalysisRows({ items: result.limitations, limit: detailLimit, label: "analysis limitations",
+      pointer: "/limitations", render: fallbackMessage, write });
+  } else if (result.limitations.length || unknownExecutionRecords) {
+    write("Inspect coverage with --select /execution/records or --select /limitations.");
+  }
+  const outputWriter = writeOutput ?? ((message: string) => process.stdout.write(message));
+  for (const event of events) {
+    if (event.stream) outputWriter(event.message, event.stream);
+    else write(event.message);
+  }
+  if (providerOutputClipped) write("Provider output was shortened. Use --full to show all provider output.");
+  return result;
+}

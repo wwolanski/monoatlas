@@ -1,4 +1,4 @@
-import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.js";
+import type { ArchitectureJsonSchema, ExplicitArchitecture } from "#src/features/architecture/domain/model.js";
 import type { FastifyArchitectureConfig, FastifyRuntimeOptions, PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryPackage, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
 
 export interface AuthoredHttpArchitecture extends Omit<FastifyArchitectureConfig, "openapi" | "options"> {
@@ -64,3 +64,10 @@ export function projectOwnerArchitecture(profile: "react-client", architecture: 
   readonly architecture: ExplicitArchitecture; readonly transport?: RepositoryApplication["transport"];
 };
 export function projectOwnerArchitecture(profile: "node-server", architecture: AuthoredServerArchitecture): { readonly architecture: ServerArchitectureConfig };
+
+export const ownerArchitectureSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
+export const authoredRepositoryConfigSchema: ArchitectureJsonSchema;
+export function authoredConfigurationPath(keys: readonly string[]): readonly string[];
+export function hasAuthoredArchitecture(input: unknown): boolean;
+export function projectPackageArchitecture(architecture: AuthoredPackageArchitecture): Pick<RepositoryPackage, "policy" | "contract">;
+export function projectRepositoryArchitecture(input: AuthoredRepositoryConfig): RepositoryModelConfig;

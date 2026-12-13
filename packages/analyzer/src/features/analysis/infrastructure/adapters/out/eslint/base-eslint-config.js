@@ -35,15 +35,14 @@ import noRelativeInternalImportsRule from "#src/features/analysis/infrastructure
 import relativeImportExtensionRule from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/relative-imports/relative-import-extension.js";
 import { adaptTypeScriptRuleConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/typescript-rule-adapter.js";
 import { createVitestEslintConfigs } from "#src/features/analysis/infrastructure/adapters/out/eslint/vitest-eslint-config.js";
-import { profileBoundaryElements } from "#src/features/architecture/domain/boundaries.js";
-import { resolveClientTesting } from "#src/features/architecture/domain/client-testing.js";
-import { corePresentationDependencyPatterns, legacyPresentationDependencyPatterns, domainInfrastructureDependencyPatterns } from "#src/features/architecture/domain/core-boundary-contract.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/domain/feature-public-entrypoints.js";
-import { normalizeArchitecture, createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
-import { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/adapters/out/library-integration-observation.js";
-import { testFilePatterns } from "#src/features/repository/infrastructure/adapters/out/test-policy.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { normalizeRuleControls } from "#src/features/rules/domain/rule-controls.js";
+import {
+  DEFAULT_PUBLIC_ENTRYPOINTS, corePresentationDependencyPatterns, createReferenceArchitecture,
+  domainInfrastructureDependencyPatterns, legacyPresentationDependencyPatterns, normalizeArchitecture,
+  profileBoundaryElements, resolveClientTesting,
+} from "#src/features/architecture/index.js";
+import { repositoryLibraryIntegrations, testFilePatterns } from "#src/features/repository/observations.js";
+import { normalizeRuleControls } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
 
 const { architecture: architectureMessages } = lintMessageRegistry;
 

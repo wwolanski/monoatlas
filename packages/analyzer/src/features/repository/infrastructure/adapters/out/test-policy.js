@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { resolveTestingFileOwner } from "#src/features/architecture/domain/testing-system.js";
-import { TEST_CODE_EXTENSIONS, DEFAULT_TESTING_CONFIG } from "#src/features/configuration/domain/testing-policy.js";
+import { resolveTestingFileOwner } from "#src/features/architecture/index.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
+import { TEST_CODE_EXTENSIONS, DEFAULT_TESTING_CONFIG } from "#src/features/configuration/index.js";
 
 const DEFAULT_TEST_FILE_PATTERNS = DEFAULT_TESTING_CONFIG.filePatterns;
 const DEFAULT_TEST_EXTERNAL_PATTERNS = DEFAULT_TESTING_CONFIG.externalPatterns;

@@ -1,4 +1,4 @@
-import { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
+import { resolveInjectedOperationExamplePaths } from "#src/features/architecture/index.js";
 import { exampleNodeId, exampleSourceMetadata } from "#src/features/seed/infrastructure/adapters/out/generation/seed-source-metadata.js";
 import { renderSeedTemplate } from "#src/features/seed/infrastructure/adapters/out/generation/seed-template.js";
 

@@ -2,7 +2,7 @@ import { defineMessage } from "@monoatlas/analyzer/extension";
 
 import { browserApps, collectArchitectureFindings, manifestFor, sourceRoots } from "./observe.js";
 
-const analyzerLayout = ["packages/analyzer/src", ".monoatlas/rules/architecture/analyzer-layers.js"];
+const analyzerLayout = ["packages/analyzer/src", ".monoatlas/rules/architecture/analyzer-layers.js", ".monoatlas/rules/architecture/feature-entries.js"];
 const manifests = ["analyzer", "cli", ...browserApps, "workspace-routes"].map(manifestFor);
 const imports = [...sourceRoots, ...manifests];
 const browserClosure = ["packages/analyzer/package.json#exports", "node_modules"];
@@ -19,35 +19,35 @@ const requirements = {
   "analyzer-owner-placement": ["SELF-002", "responsibility-location",
     "Analyzer source must be placed under a declared feature and valid layer structure.",
     "The source inventory gives code and data an accountable feature owner.",
-    "Place the file or directory under features/<feature>/<layer> or a public facade; keep application ports and infrastructure adapters in their declared directions.", analyzerLayout],
+    "Use a declared entry, facade or owning layer. Keep ports and adapters in their declared directions.", analyzerLayout],
   "analyzer-export-target": ["SELF-003", "export-declaration",
     "All analyzer package export targets must be public facades.",
     "Package entrypoints define a deliberate public surface independent of private layout.",
-    "Declare a facade under src/public and point the export at it.", [manifests[0]]],
+    "Declare src/index for the package root or a facade under src/public and point the export at it.", [manifests[0]]],
   "exported-public-placement": ["SELF-004", "export-declaration",
     "Every analyzer public file and nested facade directory must be declared by an export.",
     "The public directory mirrors the package surface and gives its files a consumer.",
     "Declare the intended package export or move private code out of src/public.", [...analyzerLayout, manifests[0]]],
   "thin-facades": ["SELF-005", "export-declaration",
-    "Analyzer executable public facades may contain only direct re-exports.",
+    "Analyzer package and feature facades may contain only direct named re-exports.",
     "Public entrypoints expose contracts while implementation stays with its owner.",
-    "Move the implementation into its layer and re-export the result directly.", ["packages/analyzer/src/public"]],
+    "Move the implementation into its layer and re-export the result directly.", analyzerLayout],
   "internal-facade-imports": ["SELF-006", dependency,
     "Analyzer internals must import the owner directly instead of using a public facade.",
     "Importing through an outward-facing entrypoint obscures ownership and can create cycles.",
-    "Import the owning layer or composition module directly.", imports],
+    "Import the defining module for your own feature or a declared entry for another feature.", imports],
   "facade-to-facade": ["SELF-007", dependency,
-    "One analyzer public facade must not depend on another facade.",
+    "Analyzer facades cannot depend on another facade of the same level.",
     "Direct re-exports keep each public surface independent of other consumer-facing entrypoints.",
-    "Re-export the underlying owner or composition module directly.", imports],
+    "Select a feature entry from a package facade or a defining module from a feature entry.", imports],
   "analyzer-layer-directions": ["SELF-008", dependency,
     "Analyzer dependencies must follow the declared layer directions.",
     "Inner layers should remain independent of adapter implementation and composition.",
     "Place wiring in composition and pass the required operation to the inner layer.", imports],
   "inner-runtime-dependencies": ["SELF-009", dependency,
-    "Analyzer domain and application modules must be independent of Node and concrete tool executors.",
-    "Core contracts and use cases need to run without filesystem and tool execution details.",
-    "Put tool or Node execution in infrastructure and inject the required operation.", imports],
+    "Keep runtime dependencies within their permitted analyzer layers.",
+    "Core contracts and use cases need to run without filesystem and tool execution details. Only analysis orchestration needs XState.",
+    "Inject Node and tool operations from infrastructure. Keep XState in analysis orchestration and composition, with graph helpers in tests.", imports],
   "repository-lint-dependencies": ["SELF-010", dependency,
     "Analyzer repository observation adapters must be independent of lint executors.",
     "The repository observer provides facts to the lint adapter and other consumers.",
@@ -75,7 +75,7 @@ const requirements = {
   "web-analyzer-exports": ["SELF-016", dependency,
     "Browser imports of MonoAtlas packages must use the analyzer data APIs, the workspace route contract, or the type declarations for CLI operations.",
     "The browser app needs the data APIs while provider execution belongs to the Node process.",
-    "Use the architecture, registry or workspace route API at runtime. Import CLI operation types with import type and load catalog data at build time.", webImports],
+    "Use the architecture, registry, run-events or workspace route API at runtime. Import CLI operation types with import type and load catalog data at build time.", webImports],
   "canonical-source-imports": ["SELF-018", dependency,
     "Workspace source must address internal dependencies through its canonical alias.",
     "Canonical aliases identify the workspace owner and avoid location-dependent relative addressing.",
@@ -97,14 +97,33 @@ const requirements = {
     "Pure logic and application contracts should stay independent of presentation and wiring.",
     "Place composition in app and pass dependencies into the relevant layer.", webImports],
   "browser-export-dependencies": ["SELF-026", dependency,
-    "The analyzer architecture and registry runtime closure must use only approved browser-safe dependencies.",
+    "The analyzer architecture, registry, run-events and browser feature runtime closure must use only approved browser-safe dependencies.",
     "The full browser surface must stay usable even when the app does not tree-shake an export.",
     "Keep runtime adapters behind Node entrypoints and share only pure contracts with browser exports.", browserClosure],
   "browser-dependency-resolution": ["SELF-027", dependency,
     "Approved dependencies of the analyzer browser exports must have a readable browser-compatible entry and runtime closure.",
     "Each approved dependency needs to be traversable before its browser safety can be established.",
     "Install or repair the approved package and ensure every runtime target resolves.", browserClosure],
+  "feature-root": ["SELF-028", "export-declaration",
+    "Each analyzer feature needs a nonempty index with statically resolved named exports from that feature.",
+    "Consumers need a usable contract even when no import currently targets the feature.",
+    "Add index.ts and re-export the feature's own named definitions.", analyzerLayout],
+  "feature-entry-imports": ["SELF-029", dependency,
+    "Cross-feature and package facade imports must use a declared feature entry.",
+    "Direct paths and opaque loads bypass the contract and its static ownership checks.",
+    "Import named symbols through a declared feature entry. Use a literal target for review.", [...analyzerLayout, manifests[0]]],
+  "own-feature-entry": ["SELF-030", dependency,
+    "Analyzer implementations cannot import their own feature entry, including through erased type references.",
+    "Importing an outward contract internally can introduce dependencies on unrelated modules and cycles.",
+    "Import the defining module directly within the same feature.", [...analyzerLayout, manifests[0]]],
+  "feature-entry-audience": ["SELF-031", dependency,
+    "Use feature entries only from their declared consumers and environments.",
+    "A restricted entry can expose runtime dependencies or adapters beyond their permitted callers.",
+    "Select an entry allowed for this owner, layer, adapter group and host or inject a port.", [...analyzerLayout, manifests[0]]],
 };
+
+const codes = Object.values(requirements).map(([code]) => code);
+if (new Set(codes).size !== codes.length) throw new Error("Duplicate SELF rule ID in architecture registry.");
 
 const architectureObservation = Symbol("self-architecture");
 

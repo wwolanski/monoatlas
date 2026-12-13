@@ -3,13 +3,12 @@ import path from "node:path";
 
 import { Minimatch } from "minimatch";
 
-import { evaluateTestingSourceRoots, evaluateTestingSystemFile, resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
-import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
-import { moduleRootForPublicApi } from "#src/features/repository/infrastructure/adapters/out/module-public-api.js";
-import { collectTestingInventory, testingSuiteRunner } from "#src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
-import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { getRuleControl, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
+import { evaluateTestingSourceRoots, evaluateTestingSystemFile, resolveTestingSystem } from "#src/features/architecture/index.js";
+import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { collectTestingInventory, moduleRootForPublicApi, testingSuiteRunner } from "#src/features/repository/typescript.js";
+import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 import { evaluateTestingParticipants } from "#src/features/testing/domain/testing-participants.js";
 import { inspectTestingParticipants } from "#src/features/testing/infrastructure/adapters/out/repository/testing-participants.js";
 import { analyzeTestQuality } from "#src/features/testing/infrastructure/adapters/out/repository/testing-quality.js";

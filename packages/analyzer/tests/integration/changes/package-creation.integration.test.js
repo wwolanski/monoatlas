@@ -630,7 +630,7 @@ describe("add-package change planning", () => {
     const root = fixture();
     const originalConfig = addToolingComments(root);
     const planned = plan(root, { consumers: [] });
-    const entry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
+    const entry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
     const script = `import fs from 'node:fs'; const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/packages/money/package.json')) process.exit(71); }; const api = await import(${JSON.stringify(pathToFileURL(entry).href)}); await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(planned)} });`;
     const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
     child.stdin.end(script);

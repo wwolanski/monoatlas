@@ -1,7 +1,7 @@
 import path from "node:path";
 
-import { isDesignatedPublicApi } from "#src/features/repository/infrastructure/adapters/out/module-public-api.js";
-import { architectureMessages } from "#src/features/rules/domain/registry/architecture/index.js";
+import { isDesignatedPublicApi } from "#src/features/repository/typescript.js";
+import { architectureMessages } from "#src/features/rules/index.js";
 
 function nodeName(node) {
   if (node?.type === "Identifier") return node.name;

@@ -6,11 +6,11 @@ import { minimatch } from "minimatch";
 import ts from "typescript";
 import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 
-import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
-import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";
-import { detectRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/repository-layout.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/infrastructure/adapters/out/safe-write.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/node.js";
+import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/observations.js";
 import {
   createScaffoldState,
   getValue,

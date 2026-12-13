@@ -1,5 +1,5 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
+import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { planApplicationArchitectureChange } from "#src/features/changes/application/plan-application-architecture-change.js";
 import { planApplicationFeature } from "#src/features/changes/application/plan-application-feature.js";
 import { planFastifyRoutes } from "#src/features/changes/application/plan-fastify-routes.js";

@@ -1,4 +1,4 @@
-import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
+import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import { stateChangeTasks } from "#src/features/changes/application/state-change-tasks.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

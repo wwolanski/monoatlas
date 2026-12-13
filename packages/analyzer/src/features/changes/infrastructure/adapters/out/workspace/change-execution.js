@@ -3,13 +3,13 @@ import path from "node:path";
 
 import { isMap, parseDocument, stringify } from "yaml";
 
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { expandOperations } from "#src/features/changes/domain/change-plan-operations.js";
 import { contentFingerprint, observeChangePath } from "#src/features/changes/infrastructure/adapters/out/repository/change-observation.js";
-import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
-import { patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";
-import { assertSafeWriteTargets } from "#src/features/repository/infrastructure/adapters/out/safe-write.js";
+import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/features/configuration/index.js";
+import { patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/node.js";
+import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
 
 const outsideConfigurationScope = "Configuration update would change fields outside the selected plan scope. Recompute the plan.";
 

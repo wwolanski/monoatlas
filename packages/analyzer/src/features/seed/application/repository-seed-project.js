@@ -1,11 +1,11 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { configureInventoryReservationExample } from "#src/features/architecture/domain/inventory-reservation-system.js";
-import { authoredConfigurationPath, authorOwnerArchitecture, authorRepositoryConfiguration, projectRepositoryArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { createRepositoryDesign, readRepositoryDesign } from "#src/features/architecture/domain/repository-design.js";
-import { normalizeScaffolding } from "#src/features/architecture/domain/scaffolding.js";
-import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
-import { validateServerSeedRuntimePaths } from "#src/features/architecture/domain/server-seed.js";
+import {
+  authorOwnerArchitecture, authorRepositoryConfiguration, authoredConfigurationPath,
+  configureInventoryReservationExample, createRepositoryDesign, normalizeScaffolding,
+  projectRepositoryArchitecture, readRepositoryDesign, validateServerSeedRuntimePaths,
+} from "#src/features/architecture/index.js";
+import {
+  canonicalJson, matchesPathGlob, seedContentFingerprint, seedDataFingerprint,
+} from "#src/features/architecture/primitives.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const same = (left, right) => canonicalJson(left) === canonicalJson(right);

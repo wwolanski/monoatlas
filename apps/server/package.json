@@ -6,6 +6,7 @@
     "node": ">=24.22.1 <25 || >=26.12.1 <27"
   },
   "dependencies": {
+    "@monoatlas/analyzer": "2.0.0",
     "@monoatlas/cli": "2.0.0",
     "@monoatlas/workspace-routes": "0.0.0"
   },

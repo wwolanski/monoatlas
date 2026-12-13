@@ -1,7 +1,7 @@
-import { clientTestingCatalog, normalizeClientTesting } from "#src/features/architecture/domain/client-testing.js";
+import { clientTestingCatalog, normalizeClientTesting } from "#src/features/architecture/index.js";
 import { assertChangeFields, createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
 import { planClientTesting } from "#src/features/changes/application/plan-client-testing.js";
-import { createClientAnalysisContext } from "#src/features/configuration/domain/repository-config.js";
+import { createClientAnalysisContext } from "#src/features/configuration/index.js";
 
 const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
 const ownRecord = (value) => value && typeof value === "object" && !Array.isArray(value);

@@ -1,7 +1,6 @@
 import { propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
-import { createImportOrigins } from "#src/features/repository/infrastructure/adapters/out/import-origins.js";
-import { moduleDependencyVisitors } from "#src/features/repository/infrastructure/adapters/out/module-dependency-visitors.js";
-import { staticModuleSpecifier } from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
+import { moduleDependencyVisitors } from "#src/features/repository/observations.js";
+import { createImportOrigins, staticModuleSpecifier } from "#src/features/repository/typescript.js";
 
 function bindingPath(pattern, name, path = []) {
   if (pattern.type === "Identifier") return pattern.name === name ? path : null;

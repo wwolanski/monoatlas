@@ -1,10 +1,8 @@
 import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
 import { providerIdentity } from "#src/features/analysis/composition/provider-cache.js";
-import { discoverCachedInventory } from "#src/features/repository/composition/cached-inventory.js";
-import { openAnalysisCache } from "#src/features/repository/infrastructure/adapters/out/analysis-cache.js";
-import { cacheDigest } from "#src/features/repository/infrastructure/adapters/out/analysis-snapshot.js";
-import { cachedWorkspaceResolver } from "#src/features/repository/infrastructure/adapters/out/cached-workspace-resolver.js";
-import { observeWorkspaceImports } from "#src/features/repository/infrastructure/adapters/out/workspace-imports.js";
+import { cacheDigest, openAnalysisCache } from "#src/features/repository/cache.js";
+import { discoverCachedInventory } from "#src/features/repository/inventory.js";
+import { cachedWorkspaceResolver, observeWorkspaceImports } from "#src/features/repository/workspace.js";
 
 function cachedGraph(input, cache) {
   if (!cache || input.projectErrors.length) return observeWorkspaceImports(input);
@@ -31,7 +29,8 @@ export function workspaceCache(context) {
     finish: (allowWrite, performance) => {
       if (!cache) return true;
       performance.cache = cache.stats;
-      return cache.commit(allowWrite && !context.signal?.aborted);
+      const stable = cache.commit(allowWrite && !context.signal?.aborted);
+      return !stable && cache.stats.freshness === "unknown" ? "unknown" : stable;
     },
   };
 }

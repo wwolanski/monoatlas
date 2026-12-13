@@ -7,10 +7,9 @@ import { lintDiagnostics } from "#src/features/analysis/infrastructure/adapters/
 import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
 import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/features/analysis/infrastructure/adapters/out/eslint/testing-assertion-helpers.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/vitest-eslint-config.js";
-import { testingSuiteRunner } from "#src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { vitestMessages } from "#src/features/rules/domain/registry/vitest/index.js";
-import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
+import { testingSuiteRunner } from "#src/features/repository/typescript.js";
+import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/features/rules/controls.js";
+import { lintMessageRegistry, vitestMessages } from "#src/features/rules/index.js";
 
 const FILES_PER_VITEST_LINT_BATCH = 96;
 

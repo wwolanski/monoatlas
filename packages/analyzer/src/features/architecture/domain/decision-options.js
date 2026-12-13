@@ -50,7 +50,11 @@ function composeReasons(reference, candidate, featureName, required, activeExten
   return reasons;
 }
 
-/** Return catalog choices relevant to a resolved architecture node. */
+/** Return catalog choices relevant to a resolved architecture node.
+ * @param {object} reference
+ * @param {object} node
+ * @param {{ featureName?: string }} [options]
+ */
 export function getArchitectureOptions(reference, node, { featureName } = {}) {
   const scope = featureName === undefined ? "repository" : "feature";
   const owner = scope === "repository" ? "repository" : featureName;

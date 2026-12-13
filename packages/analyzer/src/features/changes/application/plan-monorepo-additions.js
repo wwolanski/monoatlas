@@ -1,7 +1,7 @@
-import { getDisabledHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
-import { normalizeServerSeedDesign } from "#src/features/architecture/domain/server-seed.js";
+import {
+  getDisabledHttpRuntimeOptions, normalizeServerSeedDesign, readRepositoryConfiguration,
+} from "#src/features/architecture/index.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
 import { addTestingOwnerScope } from "#src/features/changes/application/testing-owner-scope.js";
 

@@ -1,68 +1,58 @@
-export { exploreArchitecture, changeExploration, compareExplorations } from "#src/features/architecture/domain/exploration.js";
-export { getChoiceGuide, getChoiceOptionGuide } from "#src/features/architecture/domain/choice-guide.js";
-export { getRoleGuide } from "#src/features/architecture/domain/role-guide.js";
-export { getRepositoryRuleLocations, getRuleGuide, getRuleInspection } from "#src/features/rules/domain/registry/rule-guide.js";
-export { createReferenceArchitecture, normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
-export { architectureDecisionCatalog, setArchitectureExtension } from "#src/features/architecture/domain/decisions.js";
-export { materializeArchitecture, validateExplicitArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
-export { materializeRepositoryConfig, repositoryConfigurationCatalog } from "#src/features/architecture/domain/repository-configuration.js";
-export { validateArchitectureCatalog } from "#src/features/architecture/domain/validate-catalog.js";
-export { architectureConfigSchema } from "#src/features/architecture/domain/schema.js";
-export { authoredRepositoryConfigSchema as repositoryConfigSchema } from "#src/features/architecture/domain/owner-architecture-config.js";
-export { getNodeInspection, resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
-export { importBoundaryPolicyCatalog, validateImportBoundaryCatalog, evaluateImportBoundaryPolicies } from "#src/features/architecture/domain/import-boundary-policies.js";
-export { resolveArchitectureImportModel } from "#src/features/architecture/domain/import-model.js";
-export { getArchitectureImportProjection } from "#src/features/architecture/domain/import-projection.js";
-export { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
-export { getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
-export { previewArchitectureDecision } from "#src/features/changes/composition/decision-preview.js";
-export { reconcileArchitectureDecision } from "#src/features/architecture/domain/decision-preview.js";
-export { resolveRuleApplications } from "#src/features/rules/composition/rule-applications.js";
-export { compareRuleApplications } from "#src/features/rules/domain/rule-applications.js";
-export { getPolicyEffectMetadata, getRuleArchitectureMetadata, validatePolicyEffectRegistry } from "#src/features/architecture/composition/policy-effects.js";
-export { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
-export { getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl } from "#src/features/architecture/domain/policy-projection.js";
-export { comparePolicyEffects } from "#src/features/changes/domain/policy-comparison.js";
-export { validatePolicyEffectDefinitions, validatePolicyEffectInstances } from "#src/features/architecture/domain/policy-effect-definitions.js";
-export { getControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
-export { getArchitectureSeedPlan } from "#src/features/seed/composition/client-seed.js";
-export { getSeedExclusionReason, getSeedExampleAvailability } from "#src/features/architecture/domain/seed-selection.js";
-export { compareArchitectureChange, compareArchitectureTransitions } from "#src/features/changes/composition/change-comparison.js";
-export { createSeedDesign, createSeedProject, getSeedCatalogFingerprint } from "#src/features/seed/composition/client-seed.js";
-export { createSeedDesignFromPreset } from "#src/features/seed/composition/client-seed.js";
+export {
+  TESTING_SYSTEM_RULE_IDS, TestingSystemError, applicationCatalog, applicationsConfigSchema,
+  architectureConfigSchema, architectureConfigSchemas, architectureDecisionCatalog,
+  authorOwnerArchitecture, authorRepositoryConfiguration, authoredRepositoryConfigSchema,
+  authoredRepositoryConfigSchema as repositoryConfigSchema, changeExploration, choiceLocation,
+  clientTestingCatalog, collectLibraryIntegrationDependencies, compareExplorations,
+  configureInventoryReservationExample, createReferenceArchitecture, createRepositoryDesign,
+  createServerArchitecture, createServerHttp, createServerSchedule, createServerWorkers,
+  createSystemSeedDesign, decisionExplanationNode, evaluateImportBoundaryPolicies, evaluateTestingFacts,
+  evaluateTestingSourceRoots, evaluateTestingSystemFile, explainArchitectureChoice,
+  explainArchitectureControl, exploreArchitecture, extensionRelationships,
+  getArchitectureImportProjection, getArchitectureOptions, getArchitecturePolicyInspection,
+  getArchitecturePolicyProjection, getChoiceGuide, getChoiceOptionGuide,
+  getDeclaredPortAdapterRelations, getDisabledHttpRuntimeOptions, getHttpRuntimeOptionsDefinition,
+  getNodeInspection, getRoleGuide, getSeedExampleAvailability, getSeedExclusionReason,
+  getTestingCapabilities, getTestingSystemProjection, importBoundaryPolicyCatalog, inspectTestFile,
+  isArchitectureDecisionVisible, isRepositoryDesign, libraryIntegrationCatalog, materializeArchitecture,
+  materializeRepositoryConfig, normalizeApplications, normalizeArchitecture, normalizeClientTesting,
+  normalizePackageTesting, normalizeScaffolding, normalizeSeedSelection, ownerArchitectureSchemas,
+  packageArchitecturePaths, packageLayerDefaults, previewHttpRuntimeOptions, projectOwnerArchitecture,
+  proposeTestingSystem, readRepositoryConfiguration, readRepositoryDesign,
+  reconcileArchitectureDecision, renderPackageBlueprint, repositoryConfigurationCatalog,
+  repositoryModelCatalog, repositoryModelConfigSchema, resolveApplicationPaths,
+  resolveArchitectureImportModel, resolveArchitecturePath, resolveClientApplication,
+  resolveClientTesting, resolveLibraryIntegrations, resolvePackageTesting, resolveRepositoryModel,
+  resolveRepositoryOwner, resolveTestingFileOwner, resolveTestingSystem, serverModuleBoundaryPaths,
+  setArchitectureExtension, testingSystemCatalog, testingSystemConfigSchema,
+  validateArchitectureCatalog, validateExplicitArchitecture, validateHttpRuntimeOptions,
+  validateImportBoundaryCatalog, validateLibraryIntegrationCatalog, validatePolicyEffectDefinitions,
+  validatePolicyEffectInstances, validateRepositoryModelConfig, validateTestingSystemConfig,
+} from "#src/features/architecture/index.js";
+export { compareRuleApplications, getRepositoryRuleLocations, getRuleGuide, getRuleInspection } from "#src/features/rules/index.js";
+export {
+  compareArchitectureChange, compareArchitectureTransitions, previewArchitectureDecision,
+} from "#src/features/changes/preview.js";
+export { resolveRuleApplications } from "#src/features/rules/applications.js";
+export {
+  getPolicyEffectMetadata, getRuleArchitectureMetadata, resolveArchitecturePolicyModel,
+  validatePolicyEffectRegistry,
+} from "#src/features/architecture/policies.js";
+export { comparePolicyEffects } from "#src/features/changes/comparison.js";
+export { compareRepositoryDesigns, getControlCoverage, readAnalysisReviewReport } from "#src/features/inspection/index.js";
+export {
+  createRepositorySeedProject, createSeedDesign, createSeedDesignFromPreset, createSeedProject,
+  createServerSeedDesign, createServerSeedProject, createSystemIntegrationPlan, createSystemSeedProject,
+  getArchitectureSeedPlan, getSeedCatalogFingerprint,
+} from "#src/features/seed/index.js";
 
-export { default as seedRuntimeCatalog } from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
-export { libraryIntegrationCatalog, validateLibraryIntegrationCatalog, resolveLibraryIntegrations, collectLibraryIntegrationDependencies } from "#src/features/architecture/domain/library-integrations.js";
-export { clientTestingCatalog, normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/features/architecture/domain/client-testing.js";
-export { applicationCatalog, applicationsConfigSchema, normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/features/architecture/domain/applications.js";
+export { seedRuntimeCatalog, systemIntegrationCatalog } from "#src/features/architecture/catalogs.js";
 
-export { normalizeSeedSelection, normalizeScaffolding } from "#src/features/architecture/domain/scaffolding.js";
-export { getSeedPresets } from "#src/features/seed/application/seed-presets.js";
-export { authoredRepositoryConfigSchema, authorOwnerArchitecture, authorRepositoryConfiguration, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-export { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
-export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
-export { repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
-export { architectureConfigSchemas } from "#src/features/architecture/domain/repository-model-schema.js";
-export { createServerArchitecture, serverModuleBoundaryPaths } from "#src/features/architecture/domain/server-architecture.js";
-export { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
-export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-export { createServerSeedDesign, createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
-export { createSystemSeedDesign } from "#src/features/architecture/domain/system-seed.js";
-export { createSystemSeedProject, createSystemIntegrationPlan } from "#src/features/seed/composition/system-seed.js";
-export { default as systemIntegrationCatalog } from "#src/features/architecture/domain/system-integration-catalog.json" with { type: "json" };
-export { createRepositoryDesign, isRepositoryDesign, readRepositoryDesign } from "#src/features/architecture/domain/repository-design.js";
-export { configureInventoryReservationExample } from "#src/features/architecture/domain/inventory-reservation-system.js";
-export { createRepositorySeedProject } from "#src/features/seed/composition/repository-seed.js";
-export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/features/inspection/domain/repository-review.js";
-export { compareAnalysisReports } from "#src/features/analysis/domain/analysis-comparison.js";
-export { getRepositoryDesignGraphs } from "#src/features/inspection/composition/repository-review.js";
-export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference, previewRepositoryHttpRuntimeOptions } from "#src/features/architecture/composition/repository-model.js";
-export { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
-export { packageArchitecturePaths } from "#src/features/architecture/domain/package-layers.js";
-export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/features/architecture/domain/testing-system.js";
-export { generatedTestSuite as createGeneratedTestingSuite } from "#src/features/seed/infrastructure/adapters/out/generation/testing-system-seed.js";
-export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
-export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/features/architecture/domain/testing-system.js";
+export { getSeedPresets } from "#src/features/seed/presets.js";
+export { compareAnalysisReports } from "#src/features/analysis/comparison.js";
+export { getRepositoryDesignGraphs } from "#src/features/inspection/review.js";
+export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference, previewRepositoryHttpRuntimeOptions } from "#src/features/architecture/inspection.js";
+export { generatedTestSuite as createGeneratedTestingSuite } from "#src/features/seed/generation.js";
+export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/index.js";
 
-export { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/domain/consumer-typescript.js";
-export { choiceLocation, decisionExplanationNode, extensionRelationships, explainArchitectureChoice, isArchitectureDecisionVisible } from "#src/features/architecture/domain/choice-explanation.js";
+export { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/primitives.js";

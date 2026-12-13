@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/features/architecture/domain/codegraph-source-index.js";
-import { detectRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/repository-layout.js";
-import { readCodeGraphGitignore } from "#src/features/repository/infrastructure/adapters/out/checks/codegraph-source-index.js";
-import { discoverPackageSourceEntrypoints } from "#src/features/repository/infrastructure/adapters/out/module-public-api.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
-import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/domain/extensions.js";
+import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/features/architecture/primitives.js";
+import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { readCodeGraphGitignore } from "#src/features/repository/observations.js";
+import { discoverPackageSourceEntrypoints } from "#src/features/repository/typescript.js";
+import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/validation.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/adapters/out/generation/agent-guide.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/features/seed/infrastructure/adapters/out/generation/discovered-tooling.js";
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/adapters/out/workspace/scaffold-state.js";

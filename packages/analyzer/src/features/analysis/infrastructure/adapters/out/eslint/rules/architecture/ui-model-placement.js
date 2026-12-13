@@ -1,8 +1,7 @@
 import path from "node:path";
 
 import { stateContext } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-context.js";
-import { classifyUiModelFile, isPresentationModel } from "#src/features/architecture/domain/ui-model-contract.js";
-import { evaluateUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
+import { classifyUiModelFile, evaluateUiPolicyEffect, isPresentationModel } from "#src/features/architecture/index.js";
 
 export default {
   meta: {

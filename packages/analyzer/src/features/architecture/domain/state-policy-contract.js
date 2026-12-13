@@ -66,6 +66,11 @@ export function evaluateStateSubscription(target, facts = {}) {
   return result(forbidden ? "forbidden" : known ? "allowed" : "conditional", `The actual store uses ${policy.subscriptions} subscriptions.`, conditions);
 }
 
+/**
+ * @param {object} source
+ * @param {object} target
+ * @param {{ separated?: boolean, ownSelector?: boolean }} [options]
+ */
 export function evaluateStateSelectorUse(source, target, { separated, ownSelector } = {}) {
   if (!source || !target?.statePolicy) return result("unknown", "Resolve the subscribed store before applying a selector layout.");
   if (source.statePolicy?.responsibility !== "binding" || source.statePolicy.engine !== "zustand" || !separated) {
@@ -82,7 +87,10 @@ export function hasStatePolicyEvaluator(id) {
   return Object.keys(catalog.modules).some((module) => catalog.modules[module].state && families.some((family) => id === `${module}-${family}`));
 }
 
-/** Spatial assessment describes the selected target owner; it does not infer a consumer's imported store. */
+/** Spatial assessment describes the selected target owner; it does not infer a consumer's imported store.
+ * @param {object} effect
+ * @param {{ reference?: object, node?: object, facts?: object }} [options]
+ */
 export function evaluateStatePolicyEffect(effect, { reference, node, facts = {} } = {}) {
   if (effect.applicability === "out-of-scope") return result("out-of-scope", "This state contract is inactive for its owner.");
   if (!node || !reference?.nodes) return result("unknown", "A resolved consumer and architecture boundaries are required.");

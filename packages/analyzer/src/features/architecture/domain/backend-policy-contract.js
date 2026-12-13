@@ -23,7 +23,10 @@ export function getBackendPolicyEffectProjection(definitionId) {
     : { support: "unsupported", reason: "This policy effect has no shared spatial evaluator." };
 }
 
-/** Project the owner and role reached by shared application, import and UI effects. */
+/** Project the owner and role reached by shared application, import and UI effects.
+ * @param {object} effect
+ * @param {{ reference?: object, node?: object, path?: string }} [options]
+ */
 export function evaluateBackendPolicyEffect(effect, { reference, node, path = node?.path } = {}) {
   if (!effect || !isBackendPolicyEffect(effect.definitionId)) return result("unknown", "The effective backend policy contract is unavailable.");
   if (effect.applicability === "out-of-scope") return result("out-of-scope", "The backend capability is inactive for this feature.");

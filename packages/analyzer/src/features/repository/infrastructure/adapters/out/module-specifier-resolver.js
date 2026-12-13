@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/domain/feature-public-entrypoints.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 import { typeScriptPathsForFile, typeScriptPathTargets } from "#src/features/repository/infrastructure/adapters/out/typescript-paths.js";
 
@@ -278,6 +278,16 @@ function packageImportsTarget(importerPath, specifier, cwd = process.cwd()) {
       try { manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")); } catch { return null; }
       const imports = manifest.imports;
       if (!imports || typeof imports !== "object" || Array.isArray(imports)) return null;
+      // Self-check observes the local sources. The package manifest describes
+      // installed artifacts and intentionally omits the Vitest-only test alias.
+      const owner = path.basename(directory);
+      const selfHosted = ["analyzer", "cli"].includes(owner) && manifest.name === "@monoatlas/" + owner &&
+        directory === path.resolve(cwd, "packages", owner);
+      if (selfHosted && owner === "analyzer" && specifier.startsWith("#tests/") && isInside(path.join(directory, "tests"), importer)) {
+        const tests = path.join(directory, "tests");
+        const helper = path.resolve(tests, specifier.slice("#tests/".length));
+        return isInside(tests, helper) ? helper : null;
+      }
       const keys = Object.keys(imports);
       const exact = Object.hasOwn(imports, specifier) ? specifier : null;
       const pattern = exact ? null : keys
@@ -296,6 +306,11 @@ function packageImportsTarget(importerPath, specifier, cwd = process.cwd()) {
         if (typeof value === "string") {
           if (!value.startsWith("./")) return null;
           const substituted = pattern ? value.replace("*", pattern.capture) : value;
+          if (selfHosted && substituted.startsWith("./dist/")) {
+            const source = path.join(directory, "src");
+            const filename = path.resolve(source, substituted.slice("./dist/".length));
+            return isInside(source, filename) ? filename : null;
+          }
           const target = path.resolve(directory, substituted);
           return isInside(directory, target) ? target : null;
         }

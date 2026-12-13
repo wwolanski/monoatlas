@@ -1,9 +1,8 @@
 import path from "node:path";
 
-import { hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { readRepositoryConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
-import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/features/repository/infrastructure/adapters/out/inspect-path.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
+import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
+import { readRepositoryConfig } from "#src/features/configuration/node.js";
+import { normalizeRepositoryTarget, observeRepositoryPath, resolveRepositoryRoot } from "#src/features/repository/index.js";
 
 /** @type {import("#src/features/inspection/application/ports/out/inspection-port.js").InspectPathPort} */
 export function observeInspectionPath({ root, target }) {

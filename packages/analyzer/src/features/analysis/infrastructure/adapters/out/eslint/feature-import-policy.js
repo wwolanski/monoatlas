@@ -1,4 +1,4 @@
-import { evaluateFeatureImportPolicy } from "#src/features/architecture/domain/feature-import-policy.js";
+import { evaluateFeatureImportPolicy } from "#src/features/architecture/index.js";
 
 /**
  * Adapt filesystem-resolved feature records to the pure owner-based policy.

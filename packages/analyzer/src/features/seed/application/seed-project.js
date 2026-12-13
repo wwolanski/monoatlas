@@ -1,15 +1,11 @@
-import { applicationCatalog, normalizeApplications, resolveApplicationPaths } from "#src/features/architecture/domain/applications.js";
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { normalizeClientTesting } from "#src/features/architecture/domain/client-testing.js";
-import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
-import { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
-import { resolveLibraryIntegrations } from "#src/features/architecture/domain/library-integrations.js";
-import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture, projectRepositoryArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { createReferenceArchitecture, normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
-import { normalizeSeedSelection, mapping, featureName } from "#src/features/architecture/domain/scaffolding.js";
-import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
-import { normalizeSeedRuntime } from "#src/features/architecture/domain/seed-runtime.js";
-import { getSeedExampleAvailability, selectActiveSeedSelection } from "#src/features/architecture/domain/seed-selection.js";
+import {
+  applicationCatalog, authorOwnerArchitecture, createReferenceArchitecture, featureName,
+  getSeedExampleAvailability, mapping, materializeArchitecture, normalizeApplications,
+  normalizeArchitecture, normalizeClientTesting, normalizeSeedRuntime, normalizeSeedSelection,
+  ownerArchitectureSchemas, projectOwnerArchitecture, projectRepositoryArchitecture,
+  resolveApplicationPaths, resolveLibraryIntegrations, selectActiveSeedSelection, validateDeclarations,
+} from "#src/features/architecture/index.js";
+import { canonicalJson, seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
 
 /**
  * @typedef {object} SeedOperations

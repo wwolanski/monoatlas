@@ -14,7 +14,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { analyzeRepository } from "@monoatlas/analyzer";
+import { explainAnalysisRun, parseRunTrace, filterRunEvents } from "@monoatlas/analyzer/run-events";
 
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
@@ -89,6 +91,36 @@ describe("public analyzeRepository API", () => {
       errors: [expect.objectContaining({ stage: "configuration", field: ".monoatlas/config.yaml", message: expect.stringContaining("configuration is missing") })],
     });
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it("observes cancellation before loading even when the checkout has no config", async () => {
+    const root = createRoot();
+    const events = [];
+    const finals = [];
+    const controller = new AbortController();
+    controller.abort();
+    const result = await analyzeRepository({ root, signal: controller.signal,
+      onRunEvent: (event) => events.push(event), onRunFinal: (final) => finals.push(final) });
+    expect(result.errors[0].code).toBe("PROVIDER_CANCELLED");
+    expect(events.map(({ type }) => type)).toEqual(["RUN_OPENED", "CANCEL_REQUESTED", "CANCEL_ACCEPTED", "RUN_TERMINATED"]);
+    expect(finals).toMatchObject([{ outcome: "cancelled", seq: 4, status: "error" }]);
+  });
+
+  it("allows an observer to cancel a frozen plan without starting its providers", async () => {
+    const root = createRoot();
+    writeConfig(root, JSON.stringify({ applications: {}, typescript: { projects: [], lintProject: null },
+      tools: { eslint: { enabled: false }, typecheck: { enabled: false, projects: [] }, knip: { enabled: false } } }));
+    const events = [];
+    const controller = new AbortController();
+    const result = await analyzeRepository({ root, command: "repo", signal: controller.signal, onRunEvent(event) {
+      events.push(event.type);
+      if (event.type === "PLAN_READY") controller.abort();
+    } });
+    expect(events).toContain("PLAN_READY");
+    expect(events).toContain("CANCEL_ACCEPTED");
+    expect(events).not.toContain("ATTEMPT_STARTED");
+    expect(events.at(-1)).toBe("RUN_TERMINATED");
+    expect(result.errors[0].code).toBe("PROVIDER_CANCELLED");
   });
 
   it("accepts an explicit command without depending on CLI argv", async () => {
@@ -232,6 +264,39 @@ rules:
       expect.objectContaining({ ruleId: "QUALITY-001", status: "completed", owner: expect.objectContaining({ kind: "application" }) }),
     ]));
     expect(snapshot(root)).toEqual(before);
+    const events = [];
+    const finals = [];
+    const records = [];
+    const traced = await analyzeRepository({ root, command: "repo", onRunEvent: (event) => events.push(event),
+      onRunFinal: (final) => finals.push(final), onRunRecord: (record) => records.push(record) });
+    expect(traced.evidenceFingerprint).toBe(result.evidenceFingerprint);
+    expect(traced).not.toHaveProperty("runId");
+    expect(records).toHaveLength(1);
+    expect(records[0].assessments.length).toBeGreaterThan(0);
+    expect(records[0].jobs.every(({ workId }) => records[0].attempts.some((entry) => entry.workId === workId))).toBe(true);
+    expect(events.map(({ type }) => type)).toEqual(expect.arrayContaining([
+      "RUN_OPENED", "PLAN_READY", "BINDING_SELECTED", "ATTEMPT_STARTED", "CLEANUP_CONFIRMED",
+      "WORK_SETTLED", "EVIDENCE_COMMITTED", "ASSESSMENT_RECORDED", "RUN_TERMINATED",
+    ]));
+    expect(events.filter(({ type }) => type === "RUN_TERMINATED")).toHaveLength(1);
+    expect(events.every(({ seq }, index) => seq === index + 1)).toBe(true);
+    const trace = (rows) => [...rows, ...finals].map(row => JSON.stringify(row) + "\n").join("");
+    const parsed = parseRunTrace(trace(events));
+    expect(parsed).toMatchObject({ ok: true, value: { gaps: [], truncated: false } });
+    const assessments = filterRunEvents(parsed.value.events, { type: "ASSESSMENT_RECORDED" });
+    expect(assessments).toHaveLength(records[0].assessments.length);
+    const observed = assessments.find(row => row.evidenceIds.length > 0 && row.verdict);
+    expect(observed).toBeDefined();
+    const explanation = explainAnalysisRun(records[0], { runId: observed.runId, ruleId: observed.rule });
+    const target = explanation.explanations.find(item => item.eventId === observed.eventId);
+    expect(target).toMatchObject({ missing: [], assessment: { verdict: observed.verdict } });
+    expect(target.evidence.map(item => item.eventId)).toEqual(events.filter(row =>
+      row.type === "EVIDENCE_COMMITTED" && row.evidenceIds.some(id => observed.evidenceIds.includes(id))).map(row => row.eventId));
+    expect(() => explainAnalysisRun(records[0], { runId: "foreign" })).toThrow();
+    const foreign = events.map(row => row.seq === observed.seq ? { ...row, evidenceIds: ["E999999999"] } : row);
+    expect(parseRunTrace(trace(foreign)).ok).toBe(false);
+    expect(finals).toMatchObject([{ outcome: "completed", status: "error", seq: events.length,
+      evidenceFingerprint: result.evidenceFingerprint }]);
   });
 
   it("returns runner failures as structured errors", async () => {
@@ -297,6 +362,50 @@ tools:
         ruleId, status: "completed", owner: "application",
       })) : []);
   });
+
+  it("binds a TypeScript violation to its project while a dependent owner lacks reference outputs", async () => {
+    const root = createRoot();
+    linkConsumerTypeScript(root);
+    const config = repositoryModelConfig({ apps: [], servers: [], unmanaged: [] });
+    const files = {
+      "package.json": { name: "fixture", private: true, workspaces: ["packages/*"] },
+      "packages/contracts/package.json": { name: "@example/contracts", type: "module" },
+      "packages/domain/package.json": { name: "@example/domain", type: "module" },
+      "packages/domain/tsconfig.json": { compilerOptions: { skipLibCheck: true }, include: ["src/**/*.ts"],
+        references: [{ path: "../contracts" }] },
+      "packages/contracts/tsconfig.json": { compilerOptions: { composite: true, skipLibCheck: true, outDir: "dist" },
+        include: ["src/**/*.ts"] },
+      "packages/domain/src/index.ts": "export const order = 1;",
+      "packages/contracts/src/index.ts": "export const shape: { value: string } = { value: 42 };",
+      "packages/contracts/src/excepted.ts": "export const ignored: string = false;",
+    };
+    const projects = ["packages/contracts/tsconfig.json", "packages/domain/tsconfig.json"];
+    config.tooling.typescript.projects = projects;
+    config.tooling.typescript.lintProject = null;
+    config.tooling.tools.typecheck = { enabled: true, projects };
+    config.tooling.rules["TYPECHECK-001"] = { enabled: true, severity: "warning", options: {},
+      exceptions: ["packages/contracts/src/excepted.ts"] };
+    for (const [file, value] of Object.entries({ ...files, ".monoatlas/config.yaml": config })) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
+    }
+    const records = [];
+    const events = [];
+    const result = await analyzeRepository({ root, command: "typecheck", cacheDirectory: null,
+      onRunRecord: (record) => records.push(record), onRunEvent: (event) => events.push(event) });
+    expect(result.errors.map(({ message }) => message)).toEqual([expect.stringContaining("Referenced TypeScript declarations")]);
+    expect(result.diagnostics).toMatchObject([{ ruleId: "TYPECHECK-001", severity: "warning",
+      location: { file: "packages/contracts/src/index.ts" } }]);
+    expect(result.execution.records.filter(({ ruleId }) => ruleId === "TYPECHECK-001").map(({ status }) => status).sort())
+      .toEqual(["completed", "prerequisite-missing"]);
+    expect(records[0].jobs.filter(({ provider }) => provider === "typecheck-project"))
+      .toMatchObject([{ project: projects[0] }]);
+    const checks = records[0].assessments.filter(({ ruleId }) => ruleId === "TYPECHECK-001");
+    expect(checks.map(({ verdict }) => verdict).sort()).toEqual(["inconclusive", "violated"]);
+    expect(checks.find(({ verdict }) => verdict === "inconclusive").gaps).toContain("PREREQUISITE_MISSING");
+    expect(events).toContainEqual(expect.objectContaining({ type: "ASSESSMENT_RECORDED", rule: "TYPECHECK-001", verdict: "violated" }));
+    expect(fs.existsSync(path.join(root, "packages/contracts/dist"))).toBe(false);
+  }, 30000);
 
   it.each([
     { command: "check", lintResults: [], expectedLintRules: ["file-lines"] },

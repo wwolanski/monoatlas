@@ -1,0 +1,151 @@
+{
+  "schema": "monoatlas.analysis-parity-inventory/v1",
+  "baseline": {
+    "revision": "bd101972",
+    "reviewDate": "2026-12-13",
+    "source": "docs/design/analysis-parity.md and docs/design/verification.md"
+  },
+  "referenceEnvironment": { "platform": "linux", "node": "24.22.1", "npm": "11.19.1" },
+  "checkoutObservations": {
+    "kind": "point-observation-not-permanent-assertion",
+    "commands": [
+      { "command": "check", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 108, "executionRecords": 16121, "unknownCoverageRecords": 110, "jsonBytes": 33064907 },
+      { "command": "lint", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 108, "executionRecords": 16071, "unknownCoverageRecords": 99, "jsonBytes": 32148595 },
+      { "command": "repo", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 108, "executionRecords": 15176, "unknownCoverageRecords": 113, "jsonBytes": 31388107 },
+      { "command": "typecheck", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 0, "executionRecords": 117, "unknownCoverageRecords": 111, "jsonBytes": 2407830 },
+      { "command": "dead-code", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 0, "executionRecords": 112, "unknownCoverageRecords": 112, "jsonBytes": 2329249 }
+    ],
+    "checkStatusUnknownRecords": 5,
+    "dynamicLoadReviewSites": 81,
+    "inventoryFiles": 1523,
+    "workspaceNodes": 6,
+    "graphEdges": 12224,
+    "projects": 6,
+    "plannedProviderTasks": 16
+  },
+  "commands": [
+    { "id": "check", "defaultArgs": ["check"], "selectionArgs": [[], ["--checks-only"], ["--eslint-only"]] },
+    { "id": "lint", "defaultArgs": ["lint"], "selectionArgs": [[], ["--checks-only"], ["--eslint-only"]] },
+    { "id": "repo", "defaultArgs": ["repo"], "selectionArgs": [[]] },
+    { "id": "typecheck", "defaultArgs": ["typecheck"], "selectionArgs": [[]] },
+    { "id": "dead-code", "defaultArgs": ["dead-code"], "selectionArgs": [[]] }
+  ],
+  "sharedOptions": {
+    "analysis": ["--owner", "--affected", "--since", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache"],
+    "presentation": ["--format", "--full", "--output", "--select", "--offset", "--limit"],
+    "eslintSelection": ["--checks-only", "--eslint-only"],
+    "eslintSelectionAppliesTo": ["check", "lint"],
+    "mutation": { "option": "--fix", "appliesTo": ["lint"] }
+  },
+  "selectionCases": [
+    { "id": "check-default", "command": "check", "args": [], "workspaceTools": ["eslint", "knip", "typecheck"], "repositoryNative": true, "clientNative": true, "runCli": true },
+    { "id": "check-checks-only", "command": "check", "args": ["--checks-only"], "workspaceTools": [], "repositoryNative": true, "clientNative": true, "runCli": true },
+    { "id": "check-eslint-only", "command": "check", "args": ["--eslint-only"], "workspaceTools": ["eslint"], "repositoryNative": false, "clientNative": false, "runCli": true },
+    { "id": "lint-default", "command": "lint", "args": [], "workspaceTools": ["eslint"], "repositoryNative": true, "clientNative": false, "runCli": true },
+    { "id": "lint-checks-only", "command": "lint", "args": ["--checks-only"], "workspaceTools": [], "repositoryNative": true, "clientNative": false, "runCli": true },
+    { "id": "lint-eslint-only", "command": "lint", "args": ["--eslint-only"], "workspaceTools": ["eslint"], "repositoryNative": false, "clientNative": false, "runCli": true },
+    { "id": "repo-default", "command": "repo", "args": [], "workspaceTools": [], "repositoryNative": true, "clientNative": true, "runCli": true },
+    { "id": "repo-eslint-only-selector", "command": "repo", "args": ["--eslint-only"], "workspaceTools": [], "repositoryNative": false, "clientNative": false, "runCli": false },
+    { "id": "typecheck-default", "command": "typecheck", "args": [], "workspaceTools": ["typecheck"], "repositoryNative": false, "clientNative": false, "runCli": true },
+    { "id": "dead-code-default", "command": "dead-code", "args": [], "workspaceTools": ["knip"], "repositoryNative": false, "clientNative": false, "runCli": true }
+  ],
+  "stages": [
+    { "id": "lint", "commands": ["check", "lint", "repo"] },
+    { "id": "type-locality", "commands": ["check", "lint", "repo"] },
+    { "id": "workspace-graph", "commands": ["check", "lint", "repo"] },
+    { "id": "operation-contracts", "commands": ["check", "lint", "repo"] },
+    { "id": "configuration-anchors", "commands": ["check", "lint", "repo"] },
+    { "id": "server-architecture", "commands": ["check", "lint", "repo"] },
+    { "id": "port-adapter-bindings", "commands": ["check", "lint", "repo"] },
+    { "id": "package-ports-and-adapters", "commands": ["check", "lint", "repo"] },
+    { "id": "system-contract", "commands": ["check", "lint", "repo"] },
+    { "id": "client-testing", "commands": ["check", "repo"] },
+    { "id": "testing-system", "commands": ["check", "repo", "lint"] },
+    { "id": "react-platform", "commands": ["check", "repo"] },
+    { "id": "reference-structure", "commands": ["check", "repo"] },
+    { "id": "style-policy", "commands": ["check", "repo"] },
+    { "id": "source-directory", "commands": ["check", "repo"] },
+    { "id": "file-lines", "commands": ["check", "repo"] },
+    { "id": "test-public-api", "commands": ["check", "repo"] },
+    { "id": "library-dependencies", "commands": ["check", "repo"] },
+    { "id": "codegraph-source-index", "commands": ["check", "repo"] },
+    { "id": "typecheck", "commands": ["check", "typecheck"], "tool": "typecheck" },
+    { "id": "dead-code", "commands": ["check", "dead-code"], "tool": "knip" }
+  ],
+  "requiredCases": [
+    { "id": "invalid-arguments", "kind": "admission", "fixture": "valid repository", "outcome": "preserve parser error and exit code", "failingControl": "repeat with a supported argument combination and require successful admission" },
+    { "id": "invalid-config", "kind": "admission", "fixture": "malformed .monoatlas/config.yaml", "outcome": "preserve configuration failure shape", "failingControl": "restore the valid configuration and require the configuration failure to clear" },
+    { "id": "missing-config", "kind": "admission", "fixture": "no .monoatlas/config.yaml", "outcome": "preserve configuration failure shape", "failingControl": "restore the configuration file and require the missing-config failure to clear" },
+    { "id": "empty-git-diff", "kind": "selection", "fixture": "Git checkout with no paths changed from supplied ref", "outcome": "analysis-skip/v1, not-run, no-changed-paths, exit 0", "failingControl": "change one tracked input and require analysis to start" },
+    { "id": "empty-eligible-selection", "kind": "selection", "fixture": "valid scope with no eligible jobs", "outcome": "distinguish from no-changed-paths skip", "failingControl": "select one owner with eligible work and require a planned record" },
+    { "id": "tool-missing", "kind": "provider", "fixture": "selected provider executable unavailable", "outcome": "preserve unavailable executor evidence", "failingControl": "restore a compatible executable and require its work to run" },
+    { "id": "tool-incompatible", "kind": "provider", "fixture": "selected provider version rejected by compatibility check", "outcome": "preserve compatibility failure evidence", "failingControl": "install a supported provider version and require compatibility to pass" },
+    { "id": "owner-scope", "kind": "scope", "fixture": "managed owner in a multi-owner repository", "outcome": "preserve selected and omitted owners", "failingControl": "run full scope and require all managed owners" },
+    { "id": "affected-scope", "kind": "scope", "fixture": "changed path with a known owner closure", "outcome": "preserve affected owners and fallback evidence", "failingControl": "change an unrelated owner path and require a different or empty affected set" },
+    { "id": "affected-fallback", "kind": "scope", "fixture": "changed path with an unsafe or unresolved dependency graph", "outcome": "preserve conservative expansion and fallback reason", "failingControl": "repair the graph and require the fallback to disappear" },
+    { "id": "lint-fix", "kind": "mutation", "fixture": "two independent disposable copies", "outcome": "at most one write pass per group followed by read-only analysis", "failingControl": "run without --fix and require no writes" },
+    { "id": "inspection", "kind": "public-output", "fixture": "same analysis fixture", "outcome": "compare full and projected report forms", "failingControl": "request a projection that omits an inspected field and verify the full output retains it" },
+    { "id": "context", "kind": "public-output", "fixture": "same analysis fixture", "outcome": "compare full and projected report forms", "failingControl": "request a different context path and require its context to change" }
+  ],
+  "performanceWorkloads": [
+    { "id": "five-command-checkout", "commands": ["check", "lint", "repo", "typecheck", "dead-code"], "projections": ["full", "projected"] },
+    { "id": "generated-multi-owner", "fixture": "scripts/performance/benchmark.mjs generated multi-owner corpus" },
+    { "id": "check-one-file-edit", "command": "check", "setup": "one identical source edit in each fixture" },
+    { "id": "owner-scope", "command": "check", "setup": "selected owner in each fixture" },
+    { "id": "affected-scope", "command": "check", "setup": "affected owner selection in each fixture" },
+    { "id": "inspection", "command": "inspect", "setup": "equivalent inspection request" },
+    { "id": "context", "command": "context", "setup": "equivalent context request" },
+    { "id": "browser-import", "setup": "public browser entry imported from each installed package" },
+    { "id": "project-worker", "command": "typecheck", "setup": "one real project worker" },
+    { "id": "trace-off", "command": "check", "setup": "trace collection disabled" },
+    { "id": "trace-local-sink", "command": "check", "setup": "fully consuming local trace sink" },
+    { "id": "trace-stalled-sink", "command": "check", "setup": "stalled sink; require bounded queue, explicit loss, and no deadline extension" },
+    { "id": "trace-buffer-boundaries", "setup": "file and ring limits at exact boundary and one byte above" },
+    { "id": "short-runs-100", "setup": "100 repeated short runs; no child, lease, or listener leak" }
+  ],
+  "measurement": {
+    "samplesPerMode": 5,
+    "modes": ["cold", "warm"],
+    "untimedWarmup": true,
+    "alternatePairOrder": true,
+    "coldCaches": "fresh analysis and compiler cache directories for every sample",
+    "warmCaches": "one identical priming run per installation and workload",
+    "process": "separate process per measured sample",
+    "processTreeRssIntervalMs": 200,
+    "noiseRangePercent": 25,
+    "semanticExclusions": ["performance telemetry", "graph cache counters", "volatile run IDs", "equivalent fixture-root prefixes"],
+    "durationRegression": { "percent": 10, "minimumMs": 100 },
+    "peakTreeRssRegression": { "percent": 15, "minimumMiB": 64 },
+    "traceSinkRegression": { "percent": 5, "minimumMs": 50 },
+    "packagePairSizeReviewPercent": 20,
+    "webGzipReviewPercent": 5
+  },
+  "releaseEvidenceFields": [
+    "gate step and owner role",
+    "candidate revision and artifact digests",
+    "fixture revision and hash",
+    "environment and executed commands",
+    "expected and observed outcomes",
+    "reproducible failing control",
+    "exact semantic differences",
+    "limitations and unavailable environments",
+    "rollback result"
+  ],
+  "releaseEvidenceCases": [
+    "trace-stalled-sink",
+    "trace-buffer-boundaries",
+    "short-runs-100",
+    "process-tree-termination-linux",
+    "process-tree-termination-windows",
+    "process-tree-termination-macos",
+    "rollback-rehearsal"
+  ],
+  "releaseChecks": [
+    "npm run check:monoatlas",
+    "npm run check",
+    "npm run test:acceptance:analysis-scaling",
+    "npm run test:acceptance:workspace-graph",
+    "npm run test:acceptance:consumer-tooling",
+    "package, web, and server commands from analyzer-execution.md verification checklist"
+  ]
+}

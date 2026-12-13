@@ -1,9 +1,9 @@
-import { resolveClientApplication } from "#src/features/architecture/domain/applications.js";
-import { clientTestingCatalog } from "#src/features/architecture/domain/client-testing.js";
-import { CODEGRAPH_GITIGNORE_LINES } from "#src/features/architecture/domain/codegraph-source-index.js";
-import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
-import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/features/architecture/domain/library-integrations.js";
-import catalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
+import { seedRuntimeCatalog as catalog } from "#src/features/architecture/catalogs.js";
+import {
+  architectureDecisionCatalog, clientTestingCatalog, collectLibraryIntegrationDependencies,
+  resolveClientApplication, resolveLibraryIntegrations,
+} from "#src/features/architecture/index.js";
+import { CODEGRAPH_GITIGNORE_LINES } from "#src/features/architecture/primitives.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/adapters/out/generation/authored-repository-config.js";
 import { createClientTestingSeed } from "#src/features/seed/infrastructure/adapters/out/generation/client-testing-seed.js";
 import { createGlobalStateSeedSource } from "#src/features/seed/infrastructure/adapters/out/generation/global-state-seed-source.js";

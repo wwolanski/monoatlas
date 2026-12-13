@@ -1,8 +1,10 @@
+import { featureEntries } from "./feature-entries.js";
+
 // Peer dependencies double as the inventory of declared layer owners.
 // Outbound adapters can have their own narrower dependency list within a feature.
 const analyzerOwnerDependencies = {
   domain: {
-    analysis: ["inspection"], architecture: [], changes: ["architecture"],
+    analysis: ["architecture", "diagnostics", "inspection", "rules"], architecture: [], changes: ["architecture"],
     configuration: ["architecture", "rules"], diagnostics: [], inspection: ["architecture"],
     rules: ["architecture", "configuration"], testing: ["architecture"],
   },
@@ -34,17 +36,25 @@ const layers = {
   infrastructure: Object.keys(analyzerOwnerDependencies.infrastructure).map((group) => group.split("/")[0]),
   composition: ["analysis", "architecture", "changes", "inspection", "repository", "rules", "seed", "testing"],
 };
-const features = new Set(Object.values(layers).flat());
+export const features = new Set(Object.values(layers).flat());
 
 /** One parser for source inventory, placement checks and dependency edges. */
 export function analyzerLocation(relative, isDirectory = false) {
   const [root, feature, layer, ...tail] = relative.split("/");
+  if (!isDirectory && /^index\.[jt]s$/.test(relative)) return { layer: "public", owner: "public" };
   if (root === "public" && (feature || isDirectory)) return { layer: "public", owner: "public" };
   if (relative === "features" && isDirectory) return {};
   if (root !== "features" || !features.has(feature) || (!layer && !isDirectory)) {
     return { error: `Analyzer source path ${relative} has no declared feature owner. Place it under features/<declared-feature>/<layer> or public.` };
   }
   if (!layer) return { owner: feature };
+  if (!isDirectory && !tail.length && /\.[jt]s$/.test(layer)) {
+    const entry = feature + "/" + layer.slice(0, -3);
+    if (!Object.hasOwn(featureEntries, entry)) {
+      return { error: `Undeclared feature entry ${relative}. Declare its environment and consumers or place it inside its owning layer.` };
+    }
+    return { layer: "entry", owner: feature, entry };
+  }
   if (!Object.hasOwn(layers, layer) || !layers[layer].includes(feature) || (!tail.length && !isDirectory)) {
     return { error: `Analyzer path ${relative} has no declared feature and layer. Use a declared feature's domain, application, infrastructure or composition layer.` };
   }

@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog } from "#src/features/architecture/domain/decisions.js";
+import { architectureDecisionCatalog as catalog } from "#src/features/architecture/index.js";
 
 // A catalog choice and a supported repository transformation are distinct contracts.
 // Add capabilities here only with a planner, semantic tasks and lifecycle evidence.

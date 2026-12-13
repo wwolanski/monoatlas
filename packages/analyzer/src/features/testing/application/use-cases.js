@@ -1,4 +1,4 @@
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { aggregateTestRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 

@@ -115,12 +115,18 @@ const packageRulesByRole = Object.freeze({
   application: Object.freeze(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]),
 });
 
-/** Public core rules supported by the resolved package layer role. */
+/** Public core rules supported by the resolved package layer role.
+ * @param {string | null} role
+ * @returns {readonly string[]}
+ */
 export function packageCoreBoundaryRuleIds(role) {
   return packageRulesByRole[role] ?? [];
 }
 
-/** Stable responsibility roots used for core-only application and comparison targets. */
+/** Stable responsibility roots used for core-only application and comparison targets.
+ * @param {string} definitionId
+ * @returns {readonly string[]}
+ */
 export function getCorePolicyEffectTargetRootIds(definitionId) {
   const target = applications[definitionId];
   return target ? (target.boundaryNodeIds ?? [target.boundaryNodeId]).filter(Boolean) : [];
@@ -190,7 +196,10 @@ export function classifyCoreDependency(specifier) {
   return null;
 }
 
-/** Pure interpretation of architecture ownership and recognized checker facts. */
+/** Pure interpretation of architecture ownership and recognized checker facts.
+ * @param {object} effect
+ * @param {{ reference?: object, node?: object, path?: string, packageRole?: string, facts?: object }} [options]
+ */
 export function evaluateCorePolicyEffect(effect, { reference, node, path, packageRole, facts = {} } = {}) {
   if (!effect || !applications[effect.definitionId]) {
     return result("unknown", "The core boundary contract is unavailable.");

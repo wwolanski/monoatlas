@@ -1,6 +1,11 @@
 import { fork, spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { performance as clock } from "node:perf_hooks";
 import process from "node:process";
+import { isDeepStrictEqual } from "node:util";
+import { serialize } from "node:v8";
+
+import { identity, isProviderOutput, isProviderReply, isProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
 
 const DEFAULT_EXECUTION = Object.freeze({
   concurrency: 1,
@@ -18,97 +23,6 @@ const EXECUTION_KEYS = new Set(Object.keys(DEFAULT_EXECUTION));
 const EVAL_PRINT_FLAGS = new Set(["--eval", "-e", "--print", "-p", "-pe", "-ep"]);
 const CONTEXT_KEYS_TO_OMIT = new Set(["signal", "write", "writeOutput", "resolverContext"]);
 
-/**
- * Run workspace providers in isolated Node processes with a bounded worker pool.
- * Memory reservations bound the number of V8 heaps; they do not bound aggregate
- * RSS from workers, native allocations, or their descendants.
- *
- * Composition supplies the worker entrypoint that implements the task protocol.
- */
-export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution = {}, signal, workerURL } = {}) {
-  if (!Array.isArray(suppliedTasks)) throw new TypeError("Provider pool tasks must be an array.");
-  const settings = executionSettings(execution);
-  if (signal !== undefined && (!signal || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function" || typeof signal.aborted !== "boolean")) {
-    throw new TypeError("Provider pool signal must be an AbortSignal.");
-  }
-  if (typeof workerURL !== "string" && !(workerURL instanceof URL)) {
-    throw new TypeError("Provider worker URL must be a file path or URL.");
-  }
-
-  // Validate task shapes before starting children; copy heavy contexts only as slots open.
-  const prepared = suppliedTasks.map((task, index) => {
-    if (!task || typeof task !== "object" || typeof task.id !== "string" || !task.id.trim()) {
-      throw new TypeError(`Provider pool task ${index} requires a non-empty id.`);
-    }
-    const context = task.context ?? {};
-    if (!context || typeof context !== "object" || Array.isArray(context)) {
-      throw new TypeError(`Provider pool task ${index} context must be an object.`);
-    }
-    return { id: task.id, context };
-  });
-  suppliedTasks = undefined;
-  if (!prepared.length) return [];
-
-  const limit = admittedWorkerCount(settings);
-  const results = new Array(prepared.length);
-
-  return new Promise((resolve) => {
-    let nextIndex = 0;
-    let completedCount = 0;
-    let aborted = Boolean(signal?.aborted);
-    const active = new Map();
-
-    const finish = (index, result, schedule = true) => {
-      if (results[index]) return;
-      results[index] = result;
-      completedCount += 1;
-      if (completedCount === prepared.length) {
-        signal?.removeEventListener("abort", onAbort);
-        resolve(results);
-        return;
-      }
-      if (schedule) pump();
-    };
-
-    const cancelQueued = () => {
-      while (nextIndex < prepared.length) {
-        const index = nextIndex++;
-        const task = prepared[index];
-        prepared[index] = undefined;
-        finish(index, cancelledResult(task.id), false);
-      }
-    };
-
-    const onAbort = () => {
-      aborted = true;
-      cancelQueued();
-      for (const handle of active.values()) handle.cancel("PROVIDER_CANCELLED", "Provider analysis was cancelled.");
-    };
-
-    function pump() {
-      if (aborted) {
-        cancelQueued();
-        return;
-      }
-      while (active.size < limit && nextIndex < prepared.length) {
-        const index = nextIndex++;
-        const task = prepared[index];
-        prepared[index] = undefined;
-        const handle = startWorker({ task, settings, workerURL, signal });
-        active.set(index, handle);
-        handle.promise.then((result) => {
-          active.delete(index);
-          finish(index, result);
-        });
-      }
-    }
-
-    signal?.addEventListener("abort", onAbort, { once: true });
-    if (aborted) onAbort();
-    else pump();
-  });
-}
-
 export function admittedWorkerCount({ concurrency, memoryBudgetMb, workerMemoryMb }) {
   return Math.min(concurrency, Math.floor(memoryBudgetMb / workerMemoryMb));
 }
@@ -117,7 +31,7 @@ export function workspaceProviderCapacity(execution = {}) {
   return admittedWorkerCount(executionSettings(execution));
 }
 
-function executionSettings(execution) {
+export function executionSettings(execution = {}) {
   if (!execution || typeof execution !== "object" || Array.isArray(execution)) {
     throw new TypeError("Provider execution settings must be an object.");
   }
@@ -140,14 +54,32 @@ function executionSettings(execution) {
   return settings;
 }
 
-function startWorker({ task, settings, workerURL, signal }) {
+/** Launch exactly one leased task. A reply is provisional until cleanup succeeds. */
+export function startWorker({
+  task, settings, workerURL, signal, supervisor, runId = randomUUID(), workId = task.id,
+  attempt = 1, inputDigest, timeoutMs = settings.timeoutMs, cold, deadlineMs, hostDeadlineMs = Infinity, cleanupTimeoutMs = 6000,
+}) {
   const startedAt = clock.now();
-  let context;
+  const deadline = Math.min(hostDeadlineMs, deadlineMs ?? Infinity, startedAt + timeoutMs);
+  const timeoutMessage = `Provider analysis exceeded ${timeoutMs} ms.`;
+  const earlyFailure = (code, message) => completedHandle(workerErrorResult(task.id, code, message, startedAt));
+  if (signal?.aborted) return completedHandle(cancelledResult(task.id));
+  if (clock.now() >= deadline) return earlyFailure("PROVIDER_TIMEOUT", timeoutMessage);
+  let request;
   try {
-    context = stripFunctions(providerContext(task.context));
+    const context = stripFunctions(providerContext(task.context ?? {}));
+    if (cold) context.cold = true;
+    const digest = inputDigest ?? createHash("sha256").update(serialize(context)).digest("hex");
+    request = {
+      ...identity({ id: task.id, runId, workId, attempt, inputDigest: digest }),
+      type: "run", context, workerMemoryMb: settings.workerMemoryMb,
+    };
   } catch (error) {
-    return completedHandle(task.id, workerErrorResult(task.id, "PROVIDER_CONTEXT", errorMessage(error), startedAt));
+    return earlyFailure("PROVIDER_SERIALIZATION", errorMessage(error));
   }
+  if (!isProviderRequest(request)) return earlyFailure("PROVIDER_PROTOCOL", "Invalid provider request.");
+  if (signal?.aborted) return completedHandle(cancelledResult(task.id));
+  if (clock.now() >= deadline) return earlyFailure("PROVIDER_TIMEOUT", timeoutMessage);
   let child;
   try {
     child = fork(workerURL, [], {
@@ -160,116 +92,145 @@ function startWorker({ task, settings, workerURL, signal }) {
       windowsHide: true,
     });
   } catch (error) {
-    return completedHandle(task.id, workerErrorResult(task.id, "WORKER_START", errorMessage(error), startedAt));
+    return earlyFailure("PROVIDER_WORKER_START", errorMessage(error));
   }
 
-  const stdout = captureStream(child.stdout);
-  const stderr = captureStream(child.stderr);
-  let response;
-  let forcedError;
-  let exitInfo;
-  let closeInfo;
-  let cleanupPromise;
-  let finalized = false;
+  if (process.platform === "win32") supervisor = undefined;
+  const receipt = Promise.withResolvers();
+  const closed = Promise.withResolvers();
+  let settled = false;
+  let dispatched = false;
+  let registered = false;
+  let reply;
+  let conflict;
   let timeout;
-  let resolveTask;
+  let disconnectTimer;
+  const overflow = () => fail("PROVIDER_OUTPUT_OVERFLOW", "Provider output exceeded the capture limit.");
+  const stdout = captureStream(child.stdout, overflow);
+  const stderr = captureStream(child.stderr, overflow);
 
-  const promise = new Promise((resolve) => { resolveTask = resolve; });
-  const cleanupTree = () => {
-    if (!cleanupPromise) {
-      cleanupPromise = terminateProcessTree(child).catch((error) => {
-        forcedError = { code: "PROVIDER_CLEANUP", message: `Provider process cleanup failed: ${errorMessage(error)}` };
-        try { child.kill("SIGKILL"); } catch { /* The worker may already have exited. */ }
-      });
-    }
-    return cleanupPromise;
-  };
-  const requestFailure = (code, message) => {
-    if (!response && !forcedError) forcedError = { code, message };
-    void cleanupTree();
-  };
-
-  const finalize = async () => {
-    if (finalized || !closeInfo) return;
-    finalized = true;
+  function settle(result) {
+    if (settled) return;
+    settled = true;
     clearTimeout(timeout);
-    signal?.removeEventListener("abort", onAbort);
-    await cleanupTree();
+    clearTimeout(disconnectTimer);
+    signal?.removeEventListener("abort", cancel);
+    receipt.resolve(result);
+  }
 
-    const durationMs = Math.max(0, clock.now() - startedAt);
-    let result;
-    if (forcedError) {
-      result = workerErrorResult(task.id, forcedError.code, forcedError.message, startedAt, durationMs, stdout.text(), stderr.text());
-    } else if (response?.ok === true) {
-      result = {
-        id: task.id,
-        output: response.output,
-        performance: { name: task.id, startedAtMs: startedAt, durationMs, ...(response.performance ?? {}) },
-      };
-      result.performance.durationMs = durationMs;
-    } else if (response?.ok === false) {
-      const detail = response.error ?? {};
-      result = workerErrorResult(task.id, detail.code ?? "PROVIDER_ERROR", detail.message ?? "Provider analysis failed.", startedAt,
-        durationMs, stdout.text(), stderr.text(), response.performance);
-    } else {
-      const captured = `${stdout.text()}\n${stderr.text()}`;
-      const outOfMemory = /heap out of memory|allocation failed|out of memory|ERR_WORKER_OUT_OF_MEMORY/i.test(captured);
-      const code = outOfMemory ? "PROVIDER_WORKER_OOM" : "PROVIDER_WORKER_CRASH";
-      const exit = exitInfo ? ` (exit ${exitInfo.code ?? exitInfo.signal ?? "unknown"})` : "";
-      result = workerErrorResult(task.id, code, `Provider worker exited without a result${exit}.`, startedAt, durationMs,
-        stdout.text(), stderr.text());
+  function fail(code, message, metrics) {
+    if (settled) return;
+    if (clock.now() >= deadline) {
+      code = "PROVIDER_TIMEOUT";
+      message = timeoutMessage;
     }
-    resolveTask(result);
-  };
+    settle(workerErrorResult(task.id, code, message, startedAt, null, stdout.text(), stderr.text(), metrics));
+  }
 
-  const onAbort = () => requestFailure("PROVIDER_CANCELLED", "Provider analysis was cancelled.");
+  function cancel() {
+    fail("PROVIDER_CANCELLED", "Provider analysis was cancelled.");
+  }
 
   child.on("message", (message) => {
-    if (response || forcedError) return;
-    response = message;
-    // The result is already in the parent. Stop the whole worker group so stray
-    // descendants cannot outlive a completed provider.
-    void cleanupTree();
+    if (settled) {
+      if (reply && !isDeepStrictEqual(reply, message)) conflict = true;
+      return;
+    }
+    if (clock.now() >= deadline) return fail("PROVIDER_TIMEOUT", timeoutMessage);
+    if (!dispatched || !isProviderReply(message, request) ||
+        (message.ok && !isProviderOutput(task.id, request.context, message.output))) {
+      return fail("PROVIDER_PROTOCOL", "Invalid or foreign provider reply.");
+    }
+    reply = message;
+    if (!message.ok) return fail(message.error.code, message.error.message, message.performance);
+    settle({
+      id: task.id,
+      output: message.output,
+      performance: { ...message.performance, startedAtMs: startedAt, durationMs: clock.now() - startedAt },
+    });
   });
-  child.on("error", (error) => {
-    if (!child.pid) requestFailure("PROVIDER_WORKER_START", errorMessage(error));
-    else requestFailure("PROVIDER_WORKER_CRASH", errorMessage(error));
+  child.on("error", (error) => fail(child.pid ? "PROVIDER_WORKER_LOST" : "PROVIDER_WORKER_START", errorMessage(error)));
+  child.once("disconnect", () => {
+    // IPC also closes on process exit. Give the exit notification one short grace period.
+    if (!settled) disconnectTimer = setTimeout(() => fail("PROVIDER_DISCONNECT", "Provider IPC disconnected."), 50);
   });
-  child.on("exit", (code, exitSignal) => {
-    exitInfo = { code, signal: exitSignal };
-    void cleanupTree();
+  child.once("exit", (code, exitSignal) => {
+    const oom = /heap out of memory|allocation failed|out of memory|ERR_WORKER_OUT_OF_MEMORY/i.test(stdout.text() + stderr.text());
+    const failure = oom ? "PROVIDER_WORKER_OOM" : exitSignal ? "PROVIDER_WORKER_LOST" : "PROVIDER_WORKER_CRASH";
+    fail(failure, `Provider worker exited without a result (exit ${code ?? exitSignal ?? "unknown"}).`);
   });
-  child.on("close", (code, exitSignal) => {
-    closeInfo = { code, signal: exitSignal };
-    void finalize();
+  child.once("close", () => {
+    fail("PROVIDER_WORKER_LOST", "Provider closed without an exit notification.");
+    closed.resolve();
   });
 
-  timeout = setTimeout(() => requestFailure("PROVIDER_TIMEOUT", `Provider analysis exceeded ${settings.timeoutMs} ms.`), settings.timeoutMs);
-  signal?.addEventListener("abort", onAbort, { once: true });
-  if (signal?.aborted) onAbort();
-
-  if (!forcedError) {
+  async function cleanupWorker() {
+    const cleanupDeadline = Math.min(hostDeadlineMs, clock.now() + Math.min(6000, cleanupTimeoutMs));
+    let timer;
     try {
-      child.send({ type: "run", id: task.id, context, workerMemoryMb: settings.workerMemoryMb }, (error) => {
-        if (error) requestFailure("PROVIDER_WORKER_START", errorMessage(error));
+      await Promise.race([
+        Promise.all([terminateProcessTree(child, cleanupDeadline), closed.promise, dispatchFinished]),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Cleanup deadline exceeded.")), Math.max(0, cleanupDeadline - clock.now()));
+        }),
+      ]);
+      if (clock.now() >= cleanupDeadline) throw new Error("Cleanup deadline exceeded.");
+      if (registered) supervisor.retire(child.pid);
+    } catch (error) {
+      try { child.kill("SIGKILL"); } catch { /* The process may already be gone. */ }
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      if (child.connected) child.disconnect();
+      child.unref();
+      throw Object.assign(new Error(`Provider cleanup failed for PID ${child.pid}: ${errorMessage(error)}`), {
+        code: "PROVIDER_CLEANUP", resourceId: String(child.pid),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (conflict) throw Object.assign(new Error("Conflicting replies for one provider attempt."), { code: "PROVIDER_PROTOCOL" });
+  }
+
+  const cleanup = receipt.promise.then(cleanupWorker);
+  timeout = setTimeout(() => fail("PROVIDER_TIMEOUT", timeoutMessage), Math.max(0, Math.ceil(deadline - clock.now())));
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
+
+  async function dispatch() {
+    if (settled || !child.pid) return;
+    try {
+      if (supervisor) {
+        await supervisor.register(child.pid);
+        registered = true;
+      }
+    } catch (error) {
+      return fail("PROVIDER_SUPERVISOR", errorMessage(error));
+    }
+    if (settled) return;
+    if (signal?.aborted) return cancel();
+    const remaining = Math.floor(deadline - clock.now());
+    if (remaining <= 0) return fail("PROVIDER_TIMEOUT", timeoutMessage);
+    request.context.timeoutMs = typeof request.context.timeoutMs === "number"
+      ? Math.min(request.context.timeoutMs, remaining) : remaining;
+    try {
+      dispatched = true;
+      child.send(request, (error) => {
+        if (error) fail("PROVIDER_DISCONNECT", errorMessage(error));
       });
     } catch (error) {
-      requestFailure("PROVIDER_WORKER_START", errorMessage(error));
+      fail("PROVIDER_SERIALIZATION", errorMessage(error));
     }
   }
 
+  const dispatchFinished = dispatch();
   return {
-    promise,
-    cancel(code, message) {
-      // A received response means the provider work itself completed; cleanup
-      // may still be in progress, but cancellation should retain that result.
-      if (!response) requestFailure(code, message);
-    },
+    promise: receipt.promise, cleanup, resourceId: child.pid ? String(child.pid) : undefined,
+    cancel(code = "PROVIDER_CANCELLED", message = "Provider analysis was cancelled.") { fail(code, message); },
   };
 }
 
-function completedHandle(id, result) {
-  return { promise: Promise.resolve(result), cancel() {} };
+function completedHandle(result) {
+  return { promise: Promise.resolve(result), cleanup: Promise.resolve(), cancel() {} };
 }
 
 function workerErrorResult(id, code, message, startedAt, durationMs = null, stdout = "", stderr = "", workerPerformance) {
@@ -305,7 +266,7 @@ function providerContext(context) {
   return copy;
 }
 
-function captureStream(stream) {
+function captureStream(stream, overflow) {
   const chunks = [];
   let size = 0;
   let truncated = false;
@@ -317,7 +278,10 @@ function captureStream(stream) {
       chunks.push(kept);
       size += kept.length;
     }
-    if (buffer.length > remaining) truncated = true;
+    if (buffer.length > remaining && !truncated) {
+      truncated = true;
+      overflow();
+    }
   });
   return {
     text() {
@@ -328,8 +292,10 @@ function captureStream(stream) {
 }
 
 function workerEnvironment(workerMemoryMb) {
+  const environment = { ...process.env };
+  delete environment.MONOATLAS_RUN_TRACE;
   return {
-    ...process.env,
+    ...environment,
     NODE_OPTIONS: cappedNodeOptions(process.env.NODE_OPTIONS ?? "", workerMemoryMb),
   };
 }
@@ -464,19 +430,22 @@ function stripFunctions(value, seen = new WeakMap()) {
   return copy;
 }
 
-async function terminateProcessTree(child) {
+async function terminateProcessTree(child, deadline) {
+  const remaining = () => Math.max(0, deadline - clock.now());
   if (process.platform === "win32") {
     if (!child.pid) return;
-    await terminateWindowsTree(child.pid);
+    await terminateWindowsTree(child.pid, Math.min(remaining(), WINDOWS_TASKKILL_TIMEOUT_MS));
     try { child.kill("SIGKILL"); } catch { /* The process may already have exited. */ }
     return;
   }
 
   if (!child.pid) return;
   sendGroupSignal(child.pid, "SIGTERM");
-  if (await waitForProcessGroupExit(child.pid, PROCESS_GROUP_TERM_GRACE_MS)) return;
+  if (await waitForProcessGroupExit(child.pid, Math.min(remaining(), PROCESS_GROUP_TERM_GRACE_MS))) return;
   sendGroupSignal(child.pid, "SIGKILL");
-  await waitForProcessGroupExit(child.pid, PROCESS_GROUP_KILL_GRACE_MS);
+  if (!await waitForProcessGroupExit(child.pid, Math.min(remaining(), PROCESS_GROUP_KILL_GRACE_MS))) {
+    throw new Error("Process group remained after SIGKILL.");
+  }
 }
 
 function sendGroupSignal(pid, signal) {
@@ -499,7 +468,7 @@ async function waitForProcessGroupExit(pid, graceMs) {
   return true;
 }
 
-function terminateWindowsTree(pid) {
+function terminateWindowsTree(pid, timeoutMs) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let killer;
@@ -513,7 +482,7 @@ function terminateWindowsTree(pid) {
     const timer = setTimeout(() => {
       try { killer?.kill("SIGKILL"); } catch { /* taskkill may already have exited. */ }
       finish(new Error("taskkill did not finish before the cleanup deadline."));
-    }, WINDOWS_TASKKILL_TIMEOUT_MS);
+    }, timeoutMs);
     try {
       killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
       killer.once("error", (error) => finish(error));

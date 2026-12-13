@@ -1,6 +1,7 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { isEmptyResponseSchema, pathParameterKind } from "#src/features/architecture/domain/fastify-contract.js";
-import { resolveServerLocation, serverPathInside } from "#src/features/architecture/domain/server-architecture.js";
+import {
+  isEmptyResponseSchema, pathParameterKind, resolveServerLocation, serverPathInside,
+} from "#src/features/architecture/index.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 
 const methods = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "ALL"]);
 const mediaType = /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/;

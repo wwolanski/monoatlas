@@ -1,4 +1,4 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
+import { canonicalJson } from "#src/features/architecture/primitives.js";
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);

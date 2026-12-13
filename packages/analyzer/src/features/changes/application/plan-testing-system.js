@@ -1,5 +1,5 @@
-import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
-import { resolveTestingSystem, resolveTestingFileOwner, inspectTestFile } from "#src/features/architecture/domain/testing-system.js";
+import { resolveTestingSystem, resolveTestingFileOwner, inspectTestFile } from "#src/features/architecture/index.js";
+import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { assertChangeFields, assertRepositoryPath, createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
 
 const LEVELS = new Set(["unit", "integration", "e2e"]);

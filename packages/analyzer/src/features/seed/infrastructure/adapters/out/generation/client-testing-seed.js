@@ -1,5 +1,4 @@
-import { resolveClientApplication } from "#src/features/architecture/domain/applications.js";
-import { resolveClientTesting } from "#src/features/architecture/domain/client-testing.js";
+import { resolveClientApplication, resolveClientTesting } from "#src/features/architecture/index.js";
 import { renderSeedModuleImports } from "#src/features/seed/infrastructure/adapters/out/generation/seed-import-order.js";
 
 const json = JSON.stringify;

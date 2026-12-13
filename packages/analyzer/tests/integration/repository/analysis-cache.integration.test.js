@@ -52,6 +52,9 @@ it("isolates pending writes, checks checksums and never fingerprints its own SQL
   const before = workspaceInputFingerprint(root);
   const first = open();
   const second = open();
+  expect(first.generation).toBeTruthy();
+  expect(first.generation).not.toBe(second.generation);
+  expect(first.freshness()).toBe("current");
   first.put("test", first.snapshot, new Map([["name", "a".repeat(9000)]]));
   expect(second.get("test", second.snapshot)).toBeUndefined();
   expect(first.commit()).toBe(true);
@@ -65,6 +68,18 @@ it("isolates pending writes, checks checksums and never fingerprints its own SQL
   second.put("test", second.snapshot, "repaired");
   expect(second.commit()).toBe(true);
   expect(first.get("test", first.snapshot)).toBe("repaired");
+});
+
+it.runIf(process.platform !== "win32")("quarantines staged writes when the open database has been replaced", () => {
+  const { open, database } = fixture();
+  const writer = open(true);
+  writer.put("test", writer.snapshot, "obsolete generation");
+  fs.renameSync(database, database + ".old");
+  fs.writeFileSync(database, "replacement");
+  expect(writer.commit()).toBe(true);
+  expect(writer.stats.bypassed.storage).toBe("database-replaced");
+  expect(writer.get("test", writer.snapshot)).toBeUndefined();
+  expect(fs.readFileSync(database, "utf8")).toBe("replacement");
 });
 
 it("discards a changed generation even if the source size and mtime were restored", () => {
@@ -85,6 +100,42 @@ it("discards a changed generation even if the source size and mtime were restore
   expect(open(true).snapshot).toBe(next.snapshot);
   write("node_modules/example/lib.d.ts", "export declare const item: number;");
   expect(open(true).installation).not.toBe(next.installation);
+});
+
+it("keeps a watcher on committed results while competing checks lose their source generation", () => {
+  const { write, open } = fixture();
+  const watcher = open(true);
+  const cancelled = open(true);
+  const obsolete = open(true);
+  const key = watcher.snapshot;
+  watcher.put("test", key, "original");
+  expect(watcher.commit()).toBe(true);
+  cancelled.put("test", key, "cancelled");
+  obsolete.put("test", key, "obsolete");
+  expect(cancelled.commit(false)).toBe(true);
+  expect(watcher.get("test", key)).toBe("original");
+  write("entry.js", "export const entry = 2;");
+  expect(obsolete.commit()).toBe(false);
+  const current = open(true);
+  current.put("test", current.snapshot, "current");
+  expect(watcher.get("test", current.snapshot)).toBeUndefined();
+  expect(current.commit()).toBe(true);
+  expect(watcher.get("test", current.snapshot)).toBe("current");
+  write("entry.js", "export const entry = 1;");
+  expect(cancelled.commit()).toBe(true);
+  expect(obsolete.commit()).toBe(true);
+  expect(watcher.get("test", key)).toBe("original");
+});
+
+it("reports stale and unknown freshness separately from storage availability", () => {
+  const { root, write, open } = fixture();
+  const cache = open(true);
+  write("entry.js", "export const entry = 2;");
+  expect(cache.freshness()).toBe("stale-inputs");
+  expect(cache.commit()).toBe(false);
+  const current = open(true);
+  fs.rmSync(root, { recursive: true, force: true });
+  expect(current.freshness()).toBe("unknown");
 });
 
 it("shares inventory across queries and checks while tracking asset paths and provider inputs separately", () => {
@@ -210,7 +261,16 @@ it("replays full check evidence including unknowns and invalidates on policy and
   const cold = await run();
   expect(cold.errors).toEqual([]);
   expect(cold.unknown).not.toHaveLength(0);
-  const warm = await run();
+  const events = [];
+  const records = [];
+  const warm = await analyzeRepository({ root, onRunEvent: (event) => events.push(event),
+    onRunRecord: (record) => records.push(record) });
+  const hits = events.filter(({ type }) => type === "CACHE_HIT");
+  expect(hits.length).toBeGreaterThan(0);
+  for (const { workId } of hits) {
+    expect(events.some((event) => event.workId === workId && event.type === "ATTEMPT_STARTED")).toBe(false);
+  }
+  expect(records[0].attempts.filter(({ disposition }) => disposition === "cached")).toHaveLength(hits.length);
   expect(warm.performance.cache.hits).toMatchObject({ inventory: 1, graph: 1, servers: 1, "tools:packages": 1 });
   expect(warm.evidenceFingerprint).toBe(cold.evidenceFingerprint);
   expect(warm.execution).toEqual(cold.execution);

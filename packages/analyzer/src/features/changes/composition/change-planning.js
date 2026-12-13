@@ -8,9 +8,8 @@ import { inspectFastifyRoutes } from "#src/features/changes/composition/fastify-
 import { observeMonorepoChange } from "#src/features/changes/composition/monorepo-change-observation.js";
 import { planningCatalogFingerprint } from "#src/features/changes/composition/planning-catalog.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/adapters/out/workspace/change-planning-operations.js";
-import { collectTestingInventory } from "#src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
-import { getArchitectureSeedPlan } from "#src/features/seed/composition/client-seed.js";
-import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
+import { collectTestingInventory } from "#src/features/repository/typescript.js";
+import { createServerSeedProject, getArchitectureSeedPlan } from "#src/features/seed/index.js";
 
 /**
  * @typedef {ReturnType<typeof createChangePlanningOperations> & {

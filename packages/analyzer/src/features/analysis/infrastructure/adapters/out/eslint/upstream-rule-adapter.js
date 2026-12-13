@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { getRuleControl, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
+import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 
 function renderMessage(rule, descriptor) {
   if (typeof descriptor.message === "string") return descriptor.message;

@@ -1,7 +1,7 @@
-import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { CODEGRAPH_GITIGNORE_LINES } from "#src/features/architecture/domain/codegraph-source-index.js";
-import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
-import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
+import {
+  CODEGRAPH_GITIGNORE_LINES, CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER, canonicalJson,
+  seedContentFingerprint, seedDataFingerprint,
+} from "#src/features/architecture/primitives.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/adapters/out/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/adapters/out/generation/authored-repository-config.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/adapters/out/generation/relative-seed-path.js";

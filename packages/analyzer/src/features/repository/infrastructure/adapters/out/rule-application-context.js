@@ -1,4 +1,4 @@
-import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
+import { createReferenceArchitecture } from "#src/features/architecture/index.js";
 
 /** Discover client reference owners only; server checks build their own module references. */
 export function ruleApplicationReferences(config) {

@@ -1,7 +1,7 @@
-import { hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 import { loadConfigurationFiles, stripOpenApiProjection } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
+import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 
 /** Read the configured contract without interpreting an unsupported architecture. */
 function readConfiguration(cwd) {

@@ -2,7 +2,7 @@ import tseslint from "typescript-eslint";
 
 import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/adapters/out/eslint/upstream-rule-adapter.js";
 import { createVitestTypedContextRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/vitest-typed-context.js";
-import { misusedPromiseMessages } from "#src/features/rules/domain/registry/typescript/no-misused-promises.js";
+import { misusedPromiseMessages } from "#src/features/rules/index.js";
 
 function misusedPromiseMapping() {
   const mapping = { messageIds: {}, publicIds: [] };

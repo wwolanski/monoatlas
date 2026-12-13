@@ -5,7 +5,7 @@ import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipAnalysis, nor
 import {
   invokeWorkspaceTool, workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage,
   workspaceToolRequireFrom, workspaceToolStatusRecord,
-} from "#src/features/repository/infrastructure/adapters/out/workspace-tool-support.js";
+} from "#src/features/repository/observations.js";
 
 export function runWorkspaceKnip(root, config, inventory, timeoutMs, invoke = invokeWorkspaceTool) {
   const tooling = workspaceToolConfig(config);

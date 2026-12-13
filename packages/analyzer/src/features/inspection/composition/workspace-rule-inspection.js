@@ -1,7 +1,6 @@
 import { minimatch } from "minimatch";
 
-import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
-import { composeRuleApplications } from "#src/features/rules/domain/rule-applications.js";
+import { composeRuleApplications, lintMessageRegistry } from "#src/features/rules/index.js";
 
 const IMPORT_ALIAS_RULE_ID = "IMPORT-002";
 const DOUBLE_ASSERTION_RULE_ID = "TYPESCRIPT-003";
