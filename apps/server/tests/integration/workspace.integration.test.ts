@@ -72,7 +72,26 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
   await writeFile(cliPath, `
     import { appendFileSync, existsSync, unlinkSync } from "node:fs";
     const [mode, logFile, label] = process.argv.slice(2);
-    if (mode === "record") {
+    if (mode === "events") {
+      const apiVersion = "monoatlas.run-ipc/v1";
+      process.send({ apiVersion, type: "HELLO", versions: [1] });
+      process.once("message", ({ runId }) => {
+        process.send({ apiVersion, type: "READY", eligible: true, runId });
+        const event = { apiVersion: "monoatlas.run-event/v1", type: "RUN_OPENED", command: "repo",
+          runId, eventId: "e1", origin: "root", elapsedMs: 0, seq: 1 };
+        process.send({ apiVersion, type: "EVENT", runId, event });
+        const timer = setInterval(() => {
+          if (existsSync(logFile)) {
+            unlinkSync(logFile);
+            process.send({ apiVersion, type: "LOSS", runId, first: 2, last: 3 });
+          }
+          if (existsSync(label)) {
+            clearInterval(timer);
+            process.disconnect();
+          }
+        }, 10);
+      });
+    } else if (mode === "record") {
       appendFileSync(logFile, label + "\\n");
       process.stdout.write(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));
     } else if (mode === "sleep") {
@@ -191,11 +210,12 @@ test("serves the operations workspace and bootstraps same-origin browser request
 
   const workspace = await fetch(`${origin}/api/workspace`, { headers: { "sec-fetch-site": "same-origin" } });
   assert.equal(workspace.status, 200);
-  assert.deepEqual(await workspace.json(), {
-    root,
-    label: root.split("/").at(-1),
-    token,
-  });
+  const bootstrap = await workspace.json() as { root: string; label: string; token: string; instanceId: string; capabilities: string[] };
+  assert.equal(bootstrap.root, root);
+  assert.equal(bootstrap.label, root.split("/").at(-1));
+  assert.equal(bootstrap.token, token);
+  assert.deepEqual(bootstrap.capabilities, ["runEventsV1", "requestLookupV1"]);
+  assert.match(bootstrap.instanceId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 });
 
 test("executes exact CLI arguments from the fixed repository root and streams complete output", async () => {
@@ -223,6 +243,54 @@ test("executes exact CLI arguments from the fixed repository root and streams co
   assert.equal(downloaded.headers.get("x-monoatlas-output-bytes"), String(Buffer.byteLength(String(completed.stdout))));
   assert.equal(await downloaded.text(), completed.stdout);
   assert.equal(await readFile(marker, "utf8"), "exact args\n");
+});
+
+test("deduplicates request UUIDs, supports reconciliation and exposes an unsupported event page for legacy CLI", async () => {
+  const { origin, token, root } = await startServer();
+  const marker = join(root, "deduplicated.txt");
+  const requestId = "8e1de9d8-3d78-4e51-95a0-f5b62a6d9ac1";
+  const post = () => fetch(`${origin}/api/runs`, {
+    method: "POST",
+    headers: { ...apiHeaders(origin, token), "content-type": "application/json" },
+    body: JSON.stringify({ requestId, args: ["record", marker, "once"] }),
+  });
+
+  const [first, retry] = await Promise.all([post(), post()]);
+  assert.equal(first.status, 202);
+  assert.equal(retry.status, 202);
+  const firstRun = await first.json() as { id: string };
+  const retriedRun = await retry.json() as { id: string };
+  assert.equal(retriedRun.id, firstRun.id);
+  await waitForRun(origin, token, firstRun.id);
+  assert.equal(await readFile(marker, "utf8"), "once\n");
+
+  const lookup = await fetch(`${origin}/api/run-requests/${requestId}`, { headers: apiHeaders(origin, token) });
+  assert.equal(lookup.status, 200);
+  assert.equal((await lookup.json() as { id: string }).id, firstRun.id);
+  const conflicting = await fetch(`${origin}/api/runs`, {
+    method: "POST",
+    headers: { ...apiHeaders(origin, token), "content-type": "application/json" },
+    body: JSON.stringify({ requestId, args: ["record", marker, "conflict"] }),
+  });
+  assert.equal(conflicting.status, 409);
+
+  const events = await fetch(`${origin}/api/runs/${firstRun.id}/events`, { headers: apiHeaders(origin, token) });
+  assert.equal(events.status, 200);
+  assert.deepEqual(await events.json(), {
+    apiVersion: "monoatlas.run-events-page/v1",
+    runId: firstRun.id,
+    firstAvailable: null,
+    highWatermark: 0,
+    nextAfter: 0,
+    gap: null,
+    events: [],
+    terminal: true,
+    reason: "unsupported",
+  });
+  const badCursor = await fetch(`${origin}/api/runs/${firstRun.id}/events?after=01`, { headers: apiHeaders(origin, token) });
+  assert.equal(badCursor.status, 400);
+  const unauthenticated = await fetch(`${origin}/api/run-requests/${requestId}`, { headers: { origin } });
+  assert.equal(unauthenticated.status, 403);
 });
 
 test("serializes CLI runs and reports nonzero exit results with both output streams", async () => {
@@ -410,6 +478,7 @@ test("binds authentication to the exact loopback origin and bounds downloaded ou
   assert.equal(download.status, 200);
   assert.equal(download.headers.get("x-monoatlas-output-truncated"), "true");
   assert.equal(Number(download.headers.get("content-length")), maxOutputFileBytes);
+  assert.equal((await download.arrayBuffer()).byteLength, maxOutputFileBytes);
 });
 
 test("cancels descendants of the CLI process", async () => {
@@ -443,4 +512,69 @@ test("rejects an authority whose port does not match the bound listener", async 
   const { origin, handle } = await startServer();
   const status = await requestWithHost(origin, `127.0.0.1:${handle.address().port + 1}`);
   assert.equal(status, 403);
+});
+
+test("validates direct run requests and all event cursors independently of the Operations catalog", async () => {
+  const { origin, token } = await startServer();
+  const headers = { ...apiHeaders(origin, token), "content-type": "application/json" };
+  const submit = (body: unknown) => fetch(origin + "/api/runs", { method: "POST", headers, body: JSON.stringify(body) });
+  for (const body of [
+    { args: ["check"], runId: "forged" }, { args: ["check"], approved: true },
+    { args: ["check"], requestId: "bad" }, { args: ["seed", "--design", "-"] },
+    { args: ["check"], stdin: "invalid" }, { args: ["bad\0value"] }, { args: [] },
+    { args: Array<string>(129).fill("a") }, { args: ["a".repeat(16385)] },
+  ]) assert.equal((await submit(body)).status, 400);
+
+  for (const args of [["unknown"], ["check", "--fix"], ["seed", "--design", "-"]]) {
+    const response = await submit({ args, ...(args[0] === "seed" ? { stdin: "{}" } : {}) });
+    assert.equal(response.status, 202);
+    const id = await submittedRunId(response);
+    const run = await waitForRun(origin, token, id);
+    assert.deepEqual(run.args, args);
+    const page = origin + "/api/runs/" + id + "/events";
+    for (const query of ["after=-1", "after=1.5", "after=1", "after=0&after=0", "after=9007199254740992",
+      "limit=0", "limit=501", "limit=1&limit=1", "limit=+1", "limit=1e2"]) {
+      assert.equal((await fetch(page + "?" + query, { headers })).status, 400);
+    }
+    assert.equal((await fetch(page + "?after=0&limit=500", { headers })).status, 200);
+    assert.equal((await fetch(page, { method: "DELETE", headers })).status, 405);
+    assert.equal((await fetch(page, { headers: { origin } })).status, 403);
+  }
+});
+
+test("drains event-only changes independently of a conditional 304 and reconnects after interruption", async () => {
+  const { origin, token, root } = await startServer();
+  const advance = join(root, "advance");
+  const stop = join(root, "stop");
+  const headers = apiHeaders(origin, token);
+  const id = await submittedRunId(await fetch(origin + "/api/runs", {
+    method: "POST", headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ args: ["events", advance, stop] }),
+  }));
+  const endpoint = origin + "/api/runs/" + id;
+  const page = async (after: number, watermark: number) => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const response = await fetch(endpoint + "/events?after=" + after, { headers });
+      assert.equal(response.status, 200);
+      const data = await response.json() as { highWatermark: number; terminal: boolean; gap: unknown; nextAfter: number };
+      if (data.highWatermark === watermark) return data;
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    assert.fail("Event page never advanced");
+  };
+  assert.equal((await page(0, 1)).terminal, false);
+  const status = await fetch(endpoint, { headers });
+  const etag = status.headers.get("etag");
+  assert.ok(etag);
+  await status.json();
+  await writeFile(advance, "");
+  const advanced = await page(1, 3);
+  assert.deepEqual(advanced.gap, { from: 2, to: 3 });
+  assert.equal(advanced.nextAfter, 3);
+  assert.equal((await fetch(endpoint, { headers: { ...headers, "if-none-match": etag } })).status, 304);
+  await writeFile(stop, "");
+  const run = await waitForRun(origin, token, id);
+  assert.deepEqual(run.analysis, { channel: "interrupted" });
+  assert.equal((await page(0, 3)).nextAfter, 1);
+  assert.equal((await page(1, 3)).terminal, true);
 });

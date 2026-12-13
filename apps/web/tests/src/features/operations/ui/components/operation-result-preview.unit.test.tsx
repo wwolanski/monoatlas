@@ -28,4 +28,19 @@ describe("operation result browser", () => {
     rerender(<OperationResultPreview stdout='{"message":' truncated={false} />);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
+
+  it("requires matching report version and evidence fingerprint when a run summary is available", () => {
+    const stdout = JSON.stringify({ apiVersion: "monoatlas.analysis/v2", command: "check", evidenceFingerprint: "evidence-1",
+      status: "passed", ok: true, diagnostics: [], errors: [], summary: {}, coverage: {}, freshness: {} });
+    const { rerender } = render(<OperationResultPreview stdout={stdout} truncated={false}
+      expectedVersion="monoatlas.analysis/v2" expectedFingerprint="evidence-1" expectedCommand="check" />);
+    expect(screen.getByRole("region", { name: "Structured result" })).toBeVisible();
+
+    rerender(<OperationResultPreview stdout={stdout} truncated={false}
+      expectedVersion="monoatlas.analysis/v2" expectedFingerprint="evidence-other" expectedCommand="check" />);
+    expect(screen.queryByRole("region", { name: "Structured result" })).not.toBeInTheDocument();
+    rerender(<OperationResultPreview stdout={stdout} truncated={false}
+      expectedVersion="monoatlas.analysis/v2" expectedFingerprint="evidence-1" expectedCommand="lint" />);
+    expect(screen.queryByRole("region", { name: "Structured result" })).not.toBeInTheDocument();
+  });
 });

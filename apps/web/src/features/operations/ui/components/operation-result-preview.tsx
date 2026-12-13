@@ -12,6 +12,28 @@ function isContainer(value: unknown): value is JsonContainer {
   return value !== null && typeof value === "object";
 }
 
+function isRecord(value: unknown): value is JsonObject {
+  return isContainer(value) && !Array.isArray(value);
+}
+
+function isCompleteAnalysisReport(value: unknown, version: string, fingerprint: string | null | undefined, command: string | undefined): value is JsonObject {
+  if (!isRecord(value)) return false;
+  const required = ["diagnostics", "errors", "summary", "coverage", "freshness", "command", "status", "ok", "evidenceFingerprint"];
+  return value.apiVersion === version
+    && required.every((key) => Object.hasOwn(value, key))
+    && Array.isArray(value.diagnostics)
+    && Array.isArray(value.errors)
+    && isRecord(value.summary)
+    && (value.coverage === null || isRecord(value.coverage))
+    && isRecord(value.freshness)
+    && typeof value.command === "string"
+    && (command === undefined || value.command === command)
+    && typeof value.status === "string"
+    && typeof value.ok === "boolean"
+    && typeof value.evidenceFingerprint === "string"
+    && value.evidenceFingerprint === fingerprint;
+}
+
 function describeValue(value: JsonValue): string {
   if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? "item" : "items"}`;
   if (!isContainer(value)) return String(value);
@@ -72,14 +94,18 @@ function ResultFields({ result }: { result: JsonContainer }): ReactElement {
   </section>;
 }
 
-export function OperationResultPreview({ stdout, truncated }: { stdout: string; truncated: boolean }): ReactElement | null {
+export function OperationResultPreview({ stdout, truncated, expectedVersion, expectedFingerprint, expectedCommand }: {
+  stdout: string; truncated: boolean; expectedVersion?: string; expectedFingerprint?: string | null; expectedCommand?: string;
+}): ReactElement | null {
   const result = useMemo(() => {
     const first = stdout.trimStart()[0];
     if (truncated || (first !== "{" && first !== "[")) return null;
     try {
       const parsed: unknown = JSON.parse(stdout);
-      return isContainer(parsed) ? parsed : null;
+      if (!isContainer(parsed)) return null;
+      if (expectedVersion !== undefined && !isCompleteAnalysisReport(parsed, expectedVersion, expectedFingerprint, expectedCommand)) return null;
+      return parsed;
     } catch { return null; }
-  }, [stdout, truncated]);
+  }, [stdout, truncated, expectedVersion, expectedFingerprint, expectedCommand]);
   return result ? <ResultFields key={stdout} result={result} /> : null;
 }

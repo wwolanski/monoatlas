@@ -1,7 +1,10 @@
+import type { RunEvent, RunFinal } from "@monoatlas/analyzer/run-events";
+
 export interface OperationsWorkspace {
   root: string;
   label: string;
-  token: string;
+  instanceId?: string;
+  capabilities?: string[];
 }
 
 type OperationRunState = "queued" | "running" | "completed" | "cancelled";
@@ -15,22 +18,39 @@ export interface OperationRun {
   exitCode?: number | null;
   signal?: string | null;
   cancellationReason?: string;
+  cleanup?: "confirmed" | "residual";
+  cancellation?: {
+    cause: "user" | "timeout" | "output-limit" | "stdin-failure" | "shutdown";
+    acknowledgement?: { accepted: boolean; reason: string };
+    forced?: boolean;
+    cleanup?: "confirmed" | "residual";
+  };
+  analysis?: {
+    channel: "unavailable" | "negotiating" | "streaming" | "complete" | "interrupted";
+    final?: RunFinal;
+    protocolFault?: boolean;
+  };
   stdout: string;
   stderr: string;
   outputDownloads?: Record<"stdout" | "stderr", { bytes: number; complete: boolean }>;
   outputTruncated: { stdout: boolean; stderr: boolean };
 }
 
-export interface QueuedOperation {
-  id: string;
-  state: "queued" | "running";
-  startedAt: string;
+export interface OperationHistory {
+  events: readonly RunEvent[];
+  gaps: readonly { from: number; to: number }[];
+  eventsDrained: boolean;
 }
+
+export type QueuedOperation = Pick<OperationRun, "id" | "state" | "startedAt">;
 
 export interface OperationsRunnerPort {
   workspace(): Promise<OperationsWorkspace>;
-  start(args: string[], stdin?: string): Promise<QueuedOperation>;
-  status(id: string): Promise<OperationRun>;
+  restore(signal: AbortSignal): Promise<OperationRun | null>;
+  forget(): void;
+  start(args: string[], stdin?: string, signal?: AbortSignal): Promise<QueuedOperation>;
+  status(id: string, signal?: AbortSignal): Promise<OperationRun>;
+  history(id: string, signal: AbortSignal): AsyncIterable<OperationHistory>;
   cancel(id: string): Promise<void>;
-  output(id: string, stream: "stdout" | "stderr"): Promise<Blob>;
+  output(id: string, stream: "stdout" | "stderr", signal?: AbortSignal): Promise<Blob>;
 }

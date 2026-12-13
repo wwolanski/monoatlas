@@ -269,3 +269,67 @@ test("previews a seed, lets the user cancel review, then writes only after confi
     await rm(targetRoot, { recursive: true, force: true });
   }
 });
+
+test("opens and filters a saved run trace locally", async ({ page }) => {
+  const workspace = await startWorkspace();
+  try {
+    await page.goto(`${workspace.origin}/operations`);
+    const trace = JSON.stringify({
+      apiVersion: "monoatlas.run-event/v1", runId: "a9362992-37dc-4d34-a21e-9882cb048250", seq: 1, eventId: "e1", elapsedMs: 0,
+      origin: "root", type: "RUN_OPENED", command: "check",
+    }) + "\n";
+    await page.getByLabel("Choose a trace file").setInputFiles({
+      name: "saved-run.ndjson", mimeType: "text/plain", buffer: Buffer.from(trace),
+    });
+    await expect(page.getByRole("heading", { name: "Historical trace: saved-run.ndjson" })).toBeVisible();
+    await expect(page.getByText(/No final result is retained/)).toBeVisible();
+    await expect(page.getByText("#1 RUN_OPENED", { exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Filter saved trace events by rule" }).fill("RULE-UNKNOWN");
+    await expect(page.getByText("No events match these filters.")).toBeVisible();
+  } finally {
+    await stopWorkspace(workspace.child);
+  }
+});
+
+test("reconciles one lost admission and reloads retained analysis events without replaying the CLI", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "monoatlas-workspace-recovery-"));
+  await mkdir(join(root, ".monoatlas"));
+  await writeFile(join(root, ".monoatlas/config.yaml"), "invalid: RUN_CANARY");
+  const workspace = await startWorkspace(root);
+  let starts = 0;
+  let lookups = 0;
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/runs" && request.method() === "POST") starts += 1;
+    if (pathname.startsWith("/api/run-requests/")) lookups += 1;
+  });
+  try {
+    await page.addInitScript(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await original(input, init);
+        if (input === "/api/runs" && init?.method === "POST" && response.status === 202) {
+          await response.arrayBuffer();
+          throw new TypeError("Simulated lost admission response");
+        }
+        return response;
+      };
+    });
+    await page.goto(`${workspace.origin}/operations?command=repo&format=json`);
+    await page.getByRole("button", { name: "Run operation", exact: true }).click();
+    const events = page.getByRole("region", { name: "Live analysis events" });
+    const result = page.getByRole("region", { name: "Analysis result" });
+    await expect(result).toContainText("failed", { timeout: 15_000 });
+    await expect(events).toContainText("RUN_TERMINATED");
+    await expect(events).not.toContainText("RUN_CANARY");
+    await page.reload();
+    await expect(result).toContainText("failed");
+    await expect(events).toContainText("RUN_OPENED");
+    await expect(events).toContainText("RUN_TERMINATED");
+    expect(starts).toBe(1);
+    expect(lookups).toBeGreaterThan(0);
+  } finally {
+    await stopWorkspace(workspace.child);
+    await rm(root, { recursive: true, force: true });
+  }
+});

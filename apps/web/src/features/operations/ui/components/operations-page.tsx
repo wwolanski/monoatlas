@@ -15,6 +15,7 @@ import { OperationInspector } from "@web/features/operations/ui/components/opera
 import { OperationOptionsForm } from "@web/features/operations/ui/components/operation-options-form.js";
 import { OperationResultPreview } from "@web/features/operations/ui/components/operation-result-preview.js";
 import styles from "@web/features/operations/ui/components/operations-page.module.css";
+import { RunTraceInspector } from "@web/features/operations/ui/components/run-trace-inspector.js";
 import { useOperationRun } from "@web/features/operations/ui/hooks/use-operation-run.js";
 import { readFastifyRouteReview } from "@web/features/operations/ui/model/fastify-route-review.model.js";
 import { argsPreview, makeOperationItems, toArgs, visibleMutation, visibleOptionEntries } from "@web/features/operations/ui/model/operation-form.js";
@@ -28,6 +29,7 @@ import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 const groupIcons = { verify: ShieldCheck, setup: SlidersHorizontal, explore: Compass, change: Workflow, policy: BookOpen, help: BookOpen };
 
 const operationItems = makeOperationItems(browserOperationCatalog);
+const analysisTraceCommands = new Set(["check", "lint", "repo", "typecheck", "dead-code"]);
 
 export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { readSeedPreview: () => string; renderWorkspace: (slots: WorkspaceSlots) => ReactElement; runner: OperationsRunnerPort }): ReactElement {
   const [initial] = useState(() => readOperationQuery(new URLSearchParams(window.location.search)));
@@ -58,11 +60,18 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const [routeSelection, setRouteSelection] = useState<{ applicationId: string; fingerprint: string; keys: string[] } | null>(null);
   const [routePlanPath, setRoutePlanPath] = useState(".monoatlas/fastify-routes-plan.json");
   const { workspace, loadingWorkspace, run, runError, submitting, downloadError,
-    downloadBusy, fullStdout, hasActiveRun, start, cancel, loadOutput, downloadOutput, clearRun } = useOperationRun(runner);
+    downloadBusy, fullStdout, hasActiveRun, events, gaps, eventError, eventsDrained, cancelling,
+    start, cancel, loadOutput, downloadOutput, clearRun } = useOperationRun(runner);
 
   const routeInspection = run?.state === "completed" && run.args?.[0] === "routes" && !run.args.includes("--adopt")
     ? readFastifyRouteReview(fullStdout ?? run.stdout)
     : null;
+  const analysisFinal = run?.analysis?.final;
+  const reportCommandMatches = analysisFinal?.kind !== "committed" || run?.args?.[0] === analysisFinal.command;
+  const traceEligible = analysisTraceCommands.has(run?.args?.[0] ?? "");
+  const outputOnlyView = !traceEligible || !run?.analysis || run.analysis.channel === "unavailable";
+  const canInspectReport = outputOnlyView || (analysisFinal?.kind === "committed"
+    && analysisFinal.reportVersion === "monoatlas.analysis/v2" && reportCommandMatches && Boolean(analysisFinal.evidenceFingerprint));
   const selectedApplicationId = positionals["<applicationId>"]?.trim();
   const routeReview = selection.command === "routes" && routeInspection?.applicationId === selectedApplicationId
     ? routeInspection : null;
@@ -347,17 +356,46 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
         <p>In your MonoAtlas checkout, build the app and start its local server with the path to your repository. Open the address printed in the terminal.</p>
         <pre><code>{"npm run build:web\nnpm run workspace:web -- --root /path/to/repository"}</code></pre>
       </details>}
-          {hasActiveRun && <button type="button" className={styles.subtleButton} onClick={() => { void cancel(); }}><StopIcon aria-hidden="true" />Cancel running task</button>}
+          {hasActiveRun && <button type="button" className={styles.subtleButton} disabled={cancelling || Boolean(run?.cancellation)} onClick={() => { void cancel(); }}><StopIcon aria-hidden="true" />Cancel running task</button>}
         </div>
       </section>
 
       {runError && <InlineNotice tone="error">{runError}</InlineNotice>}
+      {!run?.analysis?.channel && eventError && <InlineNotice tone="error">{eventError}</InlineNotice>}
       {run && <section ref={resultPanel} tabIndex={-1} className={styles.runPanel} aria-label="Operation result">
         <div className={styles.runHeading}><h2>Latest run</h2><span role="status" className={styles.runStatus} data-state={run.state} data-failed={run.state === "completed" && run.exitCode !== 0}>{run.state}{run.state === "completed" && typeof run.exitCode === "number" ? ` · exit ${run.exitCode}` : ""}</span></div>
         {run.cancellationReason && <p className={styles.fieldHelp}>{run.cancellationReason}</p>}
         {run.args && <p className={styles.runSummary}>Command: <code>{run.args.join(" ")}</code></p>}
         <div className={styles.runSummary}>{run.startedAt ? `Started ${new Date(run.startedAt).toLocaleString()}` : ""}{run.finishedAt ? ` · Finished ${new Date(run.finishedAt).toLocaleString()}` : ""}{run.signal ? ` · signal ${run.signal}` : ""}</div>
-        {run.state === "completed" && run.stdout && <OperationResultPreview stdout={fullStdout ?? run.stdout} truncated={run.outputDownloads?.stdout.complete === false || (fullStdout === null && run.outputTruncated.stdout)} />}
+        {run.cancellation && <p className={styles.fieldHelp}>Cancellation: {run.cancellation.cause}
+          {run.cancellation.acknowledgement ? ` · ${run.cancellation.acknowledgement.accepted ? "accepted" : "rejected"}: ${run.cancellation.acknowledgement.reason}` : " · no acknowledgement"}
+          {run.cancellation.forced ? " · forced close" : ""}{run.cancellation.cleanup ? ` · cleanup ${run.cancellation.cleanup}` : ""}</p>}
+        {run.cleanup === "residual" && <p role="alert">Some processes may still be running. Check them before restarting the workspace.</p>}
+        {run.analysis?.final && <section className={styles.runSummary} aria-label="Analysis result">
+          <h3>Analysis result</h3>
+          <p>The local runner retained a validated final summary.</p>
+          <p>Outcome: {run.analysis.final.kind === "committed" ? `${run.analysis.final.outcome} · ${run.analysis.final.status}` : `not started · ${run.analysis.final.reason}`}
+            {run.analysis.final.kind === "committed" ? ` · ${run.analysis.final.status === "partial" ? "partial · not a pass" : run.analysis.final.ok ? "reported ok" : "not ok"}` : ""}</p>
+          {run.analysis.final.kind === "committed" && <p>Coverage gaps: {run.analysis.final.coverageGaps ?? "unknown"} · Freshness: {run.analysis.final.freshness}
+            {run.analysis.final.evidenceFingerprint ? ` · Evidence: ${run.analysis.final.evidenceFingerprint}` : " · Evidence fingerprint unavailable"}</p>}
+          {run.analysis.final.kind === "committed" && <p>Unknown findings: {run.analysis.final.unknown ?? "unknown"} · Selected owners: {run.analysis.final.selectedOwners ?? "unknown"} · Omitted owners: {run.analysis.final.omittedOwners ?? "unknown"}</p>}
+          {run.analysis.final.kind === "committed" && run.analysis.final.limitations.map((limitation) => <p key={limitation}>{limitation}</p>)}
+        </section>}
+        {run.analysis?.channel === "interrupted" && (!analysisFinal || analysisFinal.kind !== "committed" || !analysisFinal.evidenceFingerprint)
+          && <p role="status">Analysis history was interrupted. The verdict, coverage or evidence may be unavailable.</p>}
+        {run.analysis?.channel === "interrupted" && !analysisFinal?.kind && <p role="status">No evidence fingerprint was retained for this interrupted run.</p>}
+        {cancelling && <p role="status">Waiting for cancellation acknowledgement and cleanup.</p>}
+        {run.state === "completed" && run.stdout && canInspectReport && <OperationResultPreview stdout={fullStdout ?? run.stdout}
+          truncated={run.outputDownloads?.stdout.complete === false || (fullStdout === null && run.outputTruncated.stdout)}
+          {...(run.analysis?.final?.kind === "committed" ? {
+            expectedVersion: run.analysis.final.reportVersion,
+            expectedFingerprint: run.analysis.final.evidenceFingerprint,
+            expectedCommand: run.analysis.final.command,
+          } : {})} />}
+        {run.state === "completed" && traceEligible && analysisFinal?.kind === "committed" && !canInspectReport
+          && <p role="status">Full report inspection is unavailable because its command or evidence fingerprint is missing or does not match the retained result.</p>}
+        {run.state === "completed" && traceEligible && run.analysis && !analysisFinal && run.stdout
+          && <p role="status">Full report inspection is unavailable because no validated final result was retained.</p>}
         {run.outputTruncated.stdout && <p className={styles.fieldHelp}>{run.outputDownloads?.stdout.complete === false
           ? "Output exceeded the local capture limit. Use the CLI output file option to save a larger report."
           : "Showing the last 128 KiB. Download the full output or open its structured result."}</p>}
@@ -366,7 +404,7 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
           {run.stdout ? <details key={run.id} className={styles.rawOutput} open={hasActiveRun || !/^[{[]/.test(run.stdout.trimStart())}>
             <summary>Raw output</summary><pre className={styles.output}><code>{run.stdout}</code></pre>
           </details> : <p className={styles.fieldHelp}>No standard output.</p>}
-          {!hasActiveRun && run.outputTruncated.stdout && run.outputDownloads?.stdout.complete !== false && fullStdout === null && <Button size="1" variant="soft" disabled={downloadBusy} onClick={() => { void loadOutput(); }}>Inspect full JSON</Button>}
+          {!hasActiveRun && canInspectReport && run.outputTruncated.stdout && run.outputDownloads?.stdout.complete !== false && fullStdout === null && <Button size="1" variant="soft" disabled={downloadBusy} onClick={() => { void loadOutput(); }}>Inspect full JSON</Button>}
         </div>
         {(run.stderr || run.outputTruncated.stderr) && <div className={styles.stream}>
           <div className={styles.streamLabel}><span>Errors and diagnostics</span><Button size="1" variant="ghost" disabled={hasActiveRun || downloadBusy} onClick={() => { void downloadOutput("stderr"); }}><DownloadIcon />{run.outputDownloads?.stderr.complete === false ? "Download captured errors" : "Download full errors"}</Button></div>
@@ -384,6 +422,9 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
         </div>}
         {!hasActiveRun && <div className={styles.actions}><Button size="1" variant="soft" onClick={() => { clearRun(); runButton.current?.focus(); }}>Clear run</Button></div>}
       </section>}
+
+      <RunTraceInspector liveEvents={events} liveGaps={gaps} liveError={eventError} liveDrained={eventsDrained}
+        channel={run?.analysis?.channel} protocolFault={run?.analysis?.protocolFault} />
 
       <AlertDialog.Root open={confirming} onOpenChange={setConfirming}>
         <AlertDialog.Content maxWidth="460px" className={styles.confirmDialog}>

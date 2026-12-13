@@ -1,9 +1,9 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { sep } from "node:path";
 
-import { WorkspaceRunManager } from "../../shared/run-manager.ts";
+import { RequestConflictError, WorkspaceRunManager } from "../../shared/run-manager.ts";
 import type { RunRecord } from "../../shared/run-manager.types.ts";
 import { requestAuthority, sendText, serveStatic, writeSecurityHeaders } from "../../shared/static-files.ts";
 
@@ -76,9 +76,21 @@ function isSameOrigin(request: IncomingMessage, authority: string, allowFetchMet
   return allowFetchMetadata && origin === undefined && request.headers["sec-fetch-site"] === "same-origin";
 }
 
-function runIdFrom(pathname: string): { id: string; output: boolean } | undefined {
-  const match = /^\/api\/runs\/([0-9a-f-]{36})(\/output)?$/.exec(pathname);
-  return match ? { id: match[1], output: Boolean(match[2]) } : undefined;
+function runIdFrom(pathname: string): { id: string; output: boolean; events: boolean } | undefined {
+  const match = /^\/api\/runs\/([0-9a-f-]{36})(\/output|\/events)?$/.exec(pathname);
+  return match ? { id: match[1], output: match[2] === "/output", events: match[2] === "/events" } : undefined;
+}
+
+function validRequestId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function decimalParameter(url: URL, name: string, fallback: number): number | undefined {
+  const values = url.searchParams.getAll(name);
+  if (values.length === 0) return fallback;
+  if (values.length !== 1 || !/^(0|[1-9][0-9]*)$/.test(values[0])) return undefined;
+  const value = Number(values[0]);
+  return Number.isSafeInteger(value) ? value : undefined;
 }
 
 function matchesIfNoneMatch(value: string | string[] | undefined, etag: string): boolean {
@@ -129,6 +141,7 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
   if (!(await fs.stat(cliPath)).isFile()) throw new Error("The installed MonoAtlas CLI executable was not found.");
   const port = options.port ?? 0;
   const token = randomBytes(32).toString("base64url");
+  const instanceId = randomUUID();
   const runs = new WorkspaceRunManager({
     repositoryRoot,
     cliPath,
@@ -171,6 +184,8 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
         root: repositoryRoot,
         label: repositoryRoot.split(sep).filter(Boolean).at(-1) ?? repositoryRoot,
         token,
+        instanceId,
+        capabilities: ["runEventsV1", "requestLookupV1"],
       });
       return;
     }
@@ -181,12 +196,23 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
     }
     if (url.pathname === "/api/runs" && request.method === "POST") {
       void readJsonBody(request).then(async (body) => {
-        const args = (body as { args?: unknown } | null)?.args;
+        const requestBody = typeof body === "object" && body !== null && !Array.isArray(body)
+          ? body as Record<string, unknown> : {};
+        if (Object.keys(requestBody).some((key) => !["args", "stdin", "requestId"].includes(key))) {
+          sendJson(response, 400, { error: "Unexpected command parameter." });
+          return;
+        }
+        const args = requestBody.args;
         if (!validArgs(args)) {
           sendJson(response, 400, { error: "args must contain 1–128 strings of at most 16384 characters." });
           return;
         }
-        const stdin = (body as { stdin?: unknown }).stdin;
+        const stdin = requestBody.stdin;
+        const requestId = requestBody.requestId;
+        if (requestId !== undefined && !validRequestId(requestId)) {
+          sendJson(response, 400, { error: "requestId must be a UUID v4." });
+          return;
+        }
         const designFlag = args.indexOf("--design");
         const readsDesign = args[0] === "seed" && designFlag !== -1 && args[designFlag + 1] === "-";
         if (readsDesign && (typeof stdin !== "string" || !stdin.trim())) {
@@ -202,16 +228,33 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
           return;
         }
         try {
-          const run = await runs.create(args, stdin);
+          const run = await runs.create(args, stdin, requestId?.toLowerCase());
           sendJson(response, 202, { id: run.id, state: run.state, startedAt: run.startedAt });
         } catch (error) {
           const full = error instanceof Error ? error.message : String(error);
-          sendJson(response, full.includes("queue is full") ? 429 : 503, { error: full });
+          sendJson(response, error instanceof RequestConflictError ? 409 : full.includes("queue is full") ? 429 : 503, { error: full });
         }
       }).catch((error: unknown) => {
         const status = error instanceof RangeError ? 413 : 400;
         sendJson(response, status, { error: error instanceof Error ? error.message : "Invalid request body." });
       });
+      return;
+    }
+
+    const requestMatch = /^\/api\/run-requests\/([^/]+)$/.exec(url.pathname);
+    if (requestMatch && request.method === "GET") {
+      if (!validRequestId(requestMatch[1])) {
+        sendJson(response, 400, { error: "requestId must be a UUID v4." });
+        return;
+      }
+      const lookup = runs.lookup(requestMatch[1].toLowerCase());
+      if (lookup === undefined) {
+        sendJson(response, 404, { error: "Run request not found." });
+      } else if (lookup === "pending") {
+        sendJson(response, 202, { state: "pending" });
+      } else {
+        sendJson(response, 200, { id: lookup.id, state: lookup.state, startedAt: lookup.startedAt });
+      }
       return;
     }
 
@@ -234,7 +277,21 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
       void run.settled.then(() => sendRunOutput(response, run, stream));
       return;
     }
-    if (!runRoute.output && request.method === "GET") {
+    if (runRoute.events && request.method === "GET") {
+      const after = decimalParameter(url, "after", 0);
+      const limit = decimalParameter(url, "limit", 100);
+      if (after === undefined || limit === undefined || limit < 1 || limit > 500) {
+        sendJson(response, 400, { error: "after must be a decimal safe integer and limit must be from 1 to 500." });
+        return;
+      }
+      try {
+        sendJson(response, 200, run.events.page(after, limit));
+      } catch (error) {
+        sendJson(response, error instanceof RangeError ? 400 : 500, { error: error instanceof Error ? error.message : "Unable to read run events." });
+      }
+      return;
+    }
+    if (!runRoute.output && !runRoute.events && request.method === "GET") {
       const etag = `"${run.id}:${run.statusRevision}"`;
       if (matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
         response.writeHead(304, { etag, "cache-control": "no-store" });
@@ -244,7 +301,7 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
       }
       return;
     }
-    if (!runRoute.output && request.method === "DELETE") {
+    if (!runRoute.output && !runRoute.events && request.method === "DELETE") {
       runs.cancel(run);
       sendJson(response, 202, { id: run.id, state: run.state });
       return;
