@@ -17,6 +17,7 @@ import { packagePortEntrypoints, packagePortReferences, providerCompatibilityIss
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
+type ConsumerIndex = NonNullable<NonNullable<Parameters<typeof runWorkspaceTypeLocality>[0]>["consumerIndex"]>;
 type Package = RepositoryModel["packages"][number];
 interface FileFact { path: string; workspaceId: string; toolingConfig?: boolean; testOnly?: boolean }
 interface Inventory { files?: readonly FileFact[] }
@@ -44,6 +45,7 @@ interface Input {
   inventory: Inventory;
   command?: string;
   ownerWorkspaceIds?: readonly string[];
+  consumerProjectsIndex?: ConsumerIndex["projects"];
   eslintArgs?: readonly string[];
   timeoutMs?: number;
   toolchain?: Parameters<typeof providerCompatibilityIssue>[0];
@@ -176,7 +178,8 @@ function membershipIssue({ root, file, owner, reason }: { root: string; file: st
   };
 }
 
-function packageTypeLocality({ root, config, pkg, owner, files, inventory, projects, command, eslintArgs, diagnostics, errors, execution }: PackageContext & Output & {
+function packageTypeLocality({ consumerIndex, root, config, pkg, owner, files, inventory, projects, command, eslintArgs, diagnostics, errors, execution }: PackageContext & Output & {
+  consumerIndex: ConsumerIndex;
   owner: Owner; files: string[]; inventory: Inventory; projects: readonly Project[]; command: string; eslintArgs: readonly string[];
 }) {
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
@@ -212,7 +215,7 @@ function packageTypeLocality({ root, config, pkg, owner, files, inventory, proje
           .map(({ path }) => path);
         return files.length ? [{ path: project.path, files }] : [];
       });
-      result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig, consumerProjects,
+      result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig, consumerProjects, consumerIndex,
         projects: ownerProjects, eligibleFiles, requiredFiles: typed, sourceRoots: [pkg.root],
         portReferences: packagePortReferences(pkg), publicApiFiles });
       diagnostics.push(...result.diagnostics);
@@ -278,6 +281,7 @@ export async function runWorkspacePackageAnalysis({
   config,
   inventory,
   ownerWorkspaceIds,
+  consumerProjectsIndex,
   projects = [],
   command = "check",
   eslintArgs = [],
@@ -302,13 +306,19 @@ export async function runWorkspacePackageAnalysis({
   const fix = eslintArgs.includes("--fix");
   let factsByPath: Map<string, FileFact> | undefined;
 
+  const owners = new Set(packages.map((pkg) => ownerFor(pkg).workspaceId));
+  const consumerIndex: ConsumerIndex = {
+    ownerFiles: new Set((inventory.files ?? []).filter((file) => owners.has(file.workspaceId))
+      .map((file) => path.resolve(repositoryRoot, file.path))),
+    projects: consumerProjectsIndex ?? new Map<string, Map<string, Set<string>>>(),
+  };
   const planPackage = (pkg: Package): Plan => {
     const output: Plan = { diagnostics: [], errors: [], execution: [], requests: [] };
     const { diagnostics, errors, execution, requests } = output;
     const owner = ownerFor(pkg);
     const files = packageFiles({ root: repositoryRoot, inventory, pkg, owner, ignores: tooling.ignores ?? [] });
     const relativeFiles = files.map((file) => relative(repositoryRoot, file));
-    packageTypeLocality({ root: repositoryRoot, config, pkg, owner, files, inventory, projects, command, eslintArgs,
+    packageTypeLocality({ consumerIndex, root: repositoryRoot, config, pkg, owner, files, inventory, projects, command, eslintArgs,
       diagnostics, errors, execution });
     if (!eslintSelected) {
       const flagSelection = selectionFlags.checksOnly || selectionFlags.eslintOnly;

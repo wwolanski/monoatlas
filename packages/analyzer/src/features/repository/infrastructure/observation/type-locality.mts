@@ -21,6 +21,11 @@ interface PublicOptions {
   packagePolicy?: Policy;
   entrypoints?: readonly string[];
 }
+interface LocalReferences {
+  files: Set<string>;
+  consumers: Map<string, Set<string>>;
+}
+interface ConsumerProject { path: string; files: readonly string[] }
 interface Options extends PublicOptions {
   root?: string;
   tsconfigPaths?: readonly string[];
@@ -31,7 +36,12 @@ interface Options extends PublicOptions {
   publicApiFiles?: readonly string[];
   onObservedPath?: (file: string) => void;
   eligibleFiles?: Iterable<string>;
-  consumerProjects?: readonly { path: string; files: readonly string[] }[];
+  consumerProjects?: readonly ConsumerProject[];
+  localReferences?: ReadonlyMap<string, LocalReferences>;
+  consumerIndex?: {
+    ownerFiles: ReadonlySet<string>;
+    projects: Map<string, Map<string, Set<string>>>;
+  };
   portReferences?: Parameters<typeof portContractSymbols>[0]["references"];
   portRoot?: string;
 }
@@ -357,6 +367,7 @@ function analyzeTypeLocalityProject(readProject: typeof readLocalityProject, {
   eligibleFiles,
   portReferences = [],
   portRoot = root,
+  localReferences,
  }: Options & {tsconfigPath: string}): LocalityFact[] {
   const absoluteRoot = path.resolve(root);
   const project = readProject(absoluteRoot, tsconfigPath);
@@ -442,10 +453,20 @@ function analyzeTypeLocalityProject(readProject: typeof readLocalityProject, {
 
   if (!contracts.size) return [];
 
-  collectConsumers(sourceFiles, checker, (symbol, node) => {
-    const contract = contracts.get(symbol);
-    return contract && !isWithinNode(node, contract.declaration) ? contract.consumers : undefined;
-  });
+  // Only reuse a compiler observation that covers every eligible source.
+  // A project may also include tests or files outside this owner's roots.
+  const prior = localReferences?.get(path.resolve(absoluteRoot, tsconfigPath));
+  if (prior && [...sourceFileSet].every((file) => prior.files.has(file))) {
+    for (const contract of contracts.values()) {
+      const paths = prior.consumers.get(typeDeclarationKey(contract.declaration));
+      for (const file of paths ?? []) if (sourceFileSet.has(file)) contract.consumers.add(file);
+    }
+  } else {
+    collectConsumers(sourceFiles, checker, (symbol, node) => {
+      const contract = contracts.get(symbol);
+      return contract && !isWithinNode(node, contract.declaration) ? contract.consumers : undefined;
+    });
+  }
 
   const ports = portContractSymbols({ root: portRoot, references: portReferences, contracts, checker, eligibleFiles: sourceFileSet });
   for (const [symbol, contract] of contracts) contract.portContract = ports.has(symbol);
@@ -457,6 +478,53 @@ function analyzeTypeLocalityProject(readProject: typeof readLocalityProject, {
     name: declaration.name.text,
     ...lineAndColumn(sourceFile, declaration.name),
   }));
+}
+
+// Keep only declaration identities and paths across owners. Retaining symbols
+// would keep every compiler program in the worker alive until the batch ends.
+function projectConsumers(readProject: typeof readLocalityProject, root: string, project: ConsumerProject,
+  ignored: readonly string[], ownerFiles: ReadonlySet<string>, inputs?: string[], local?: LocalReferences) {
+  const program = createProgram(readProject(root, project.path));
+  for (const source of program.getSourceFiles()) inputs?.push(relativePath(root, source.fileName));
+  const consumers = new Map<string, Set<string>>();
+  if (!local && !program.getSourceFiles().some((source) => ownerFiles.has(path.resolve(source.fileName)))) return consumers;
+  const files = project.files.flatMap((file) => {
+    const source = program.getSourceFile(path.resolve(root, file));
+    return source && isProductionSourceFile(root, source, ["."], ignored) ? [source] : [];
+  });
+  for (const source of files) local?.files.add(path.resolve(source.fileName));
+  collectConsumers(files, program.getTypeChecker(), (symbol, node) => {
+    if (local) for (const target of symbol.declarations ?? []) {
+      if (!isTypeDeclaration(target) || !local.files.has(path.resolve(target.getSourceFile().fileName)) ||
+          isWithinNode(node, target)) continue;
+      const key = typeDeclarationKey(target);
+      const uses = local.consumers.get(key) ?? new Set<string>();
+      uses.add(path.resolve(node.getSourceFile().fileName));
+      local.consumers.set(key, uses);
+    }
+    const declaration = symbol.declarations?.find(isTypeDeclaration);
+    if (!declaration || !ownerFiles.has(path.resolve(declaration.getSourceFile().fileName))) return;
+    const key = typeDeclarationKey(declaration);
+    let paths = consumers.get(key);
+    if (!paths) consumers.set(key, paths = new Set());
+    return paths;
+  });
+  return consumers;
+}
+
+export function isIsolatedLintModuleWith(read: typeof fs.readFileSync, file: string): boolean {
+  if (!/\.tsx?$/.test(file)) return false;
+  const source = ts.createSourceFile(file, read(file, "utf8"), ts.ScriptTarget.Latest);
+  return ts.isExternalModule(source) && !source.referencedFiles.length && !source.typeReferenceDirectives.length &&
+    !source.libReferenceDirectives.length && !source.statements.some(ts.isModuleDeclaration);
+}
+
+export function observeProjectConsumersWith(readProject: typeof readLocalityProject, root: string, project: ConsumerProject, ignored: readonly string[],
+  ownerFiles: ReadonlySet<string>, includeLocal = false): { inputs: string[]; consumers: Map<string, Set<string>>; local?: LocalReferences } {
+  const inputs: string[] = [];
+  const local: LocalReferences | undefined = includeLocal ? { files: new Set<string>(), consumers: new Map<string, Set<string>>() } : undefined;
+  const consumers = projectConsumers(readProject, root, project, ignored, ownerFiles, inputs, local);
+  return { inputs, consumers, local };
 }
 
 export function analyzeTypeLocalityWith(readProject: typeof readLocalityProject, options: Options = {}): { severity: "error" | "info" | "warning"; consumers: string[]; publicContract: boolean; line: number; column: number; code: string; name: string; file: string; }[] {
@@ -487,19 +555,19 @@ export function analyzeTypeLocalityWith(readProject: typeof readLocalityProject,
   }
   // External programs can supply consumers of already observed declarations.
   // Never infer owner project membership from another program's import graph.
-  const declarationFiles = new Set([...combined.values()].map(({ file }) => file));
+  const ownerFiles = options.consumerIndex?.ownerFiles ?? new Set([...combined.values()].map(({ file }) => file));
   if (combined.size) for (const project of options.consumerProjects ?? []) {
     const root = path.resolve(options.root ?? process.cwd());
-    const program = createProgram(readProject(root, project.path));
-    if (!program.getSourceFiles().some((source) => declarationFiles.has(path.resolve(source.fileName)))) continue;
-    const files = project.files.flatMap((file) => {
-      const source = program.getSourceFile(path.resolve(root, file));
-      return source && isProductionSourceFile(root, source, ["."], options.ignoredPrefixes ?? []) ? [source] : [];
-    });
-    collectConsumers(files, program.getTypeChecker(), (symbol) => {
-      const declaration = symbol.declarations?.find(isTypeDeclaration);
-      return declaration ? combined.get(typeDeclarationKey(declaration))?.consumers : undefined;
-    });
+    const ignored = options.ignoredPrefixes ?? [];
+    const key = JSON.stringify([root, project.path, project.files, ignored]);
+    let consumers = options.consumerIndex?.projects.get(key);
+    if (!consumers) {
+      consumers = projectConsumers(readProject, root, project, ignored, ownerFiles);
+      options.consumerIndex?.projects.set(key, consumers);
+    }
+    for (const contract of combined.values()) {
+      for (const file of consumers.get(contract.key) ?? []) contract.consumers.add(file);
+    }
   }
   return typeLocalityDiagnostics(combined.values(), {
     absoluteRoot: path.resolve(options.root ?? process.cwd()),

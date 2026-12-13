@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeTypeLocality } from "#src/features/repository/composition/operations/typescript.js";
+import { analyzeTypeLocality, observeProjectConsumers } from "#src/features/repository/composition/operations/typescript.js";
 import { discoverPublicApiFiles, formatTypeLocalityDiagnostic, formatTypeLocalityReport, shouldUseColor } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 
 const temporaryRoots: string[] = [];
@@ -47,6 +47,56 @@ function project(files: Record<string, string>, options: LocalityOptions = {}) {
 }
 
 describe("type locality project checker", () => {
+  it("reuses compiler references for aliases without counting recursive declarations as their own consumers", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "locality-index-"));
+    temporaryRoots.push(root);
+    const files = ["types.ts", "consumer.ts", "other.ts"];
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ files }));
+    fs.writeFileSync(path.join(root, files[0]), "export interface Tree { next: Tree }");
+    fs.writeFileSync(path.join(root, files[1]), "import type { Tree as Branch } from './types'; export const visit = (x: Branch) => x;");
+    fs.writeFileSync(path.join(root, files[2]), "import type { Tree } from './types'; export const other = (x: Tree) => x;");
+    const options = { root, sourceRoots: ["."], publicApiFiles: [], eligibleFiles: files.slice(0, 2) };
+    const expected = analyzeTypeLocality(options);
+    expect(expected).toMatchObject([{ consumers: ["consumer.ts"] }]);
+    for (const selection of [files, files.slice(0, 1)]) {
+      const { local } = observeProjectConsumers(root, { path: "tsconfig.json", files: selection }, [], new Set<string>(), true);
+      if (!local) throw new Error("Missing local type references.");
+      const localReferences = new Map([[path.join(root, "tsconfig.json"), local]]);
+      expect(analyzeTypeLocality({ ...options, localReferences })).toEqual(expected);
+    }
+  });
+
+  it("shares consumer observations across owners without mixing contracts or file scopes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "locality-consumers-"));
+    temporaryRoots.push(root);
+    for (const owner of ["first", "second"]) {
+      fs.writeFileSync(path.join(root, owner + ".ts"), "export interface Shared { text: string }");
+      fs.writeFileSync(path.join(root, owner + ".json"), JSON.stringify({ files: [owner + ".ts"] }));
+    }
+    const files = ["a.ts", "b.ts"];
+    for (const file of files) {
+      fs.writeFileSync(path.join(root, file), [
+        "import type { Shared as A } from './first';",
+        "import type { Shared as B } from './second';",
+        "export const both = (a: A, b: B) => [a, b];",
+      ].join("\n"));
+    }
+    fs.writeFileSync(path.join(root, "consumer.json"), JSON.stringify({ files }));
+    const ownerFiles = new Set(["first.ts", "second.ts"].map((file) => path.join(root, file)));
+    const consumerIndex = { ownerFiles, projects: new Map<string, Map<string, Set<string>>>() };
+    function inspect(owner: string, selected: string[]) {
+      return analyzeTypeLocality({ root, tsconfigPath: owner + ".json", sourceRoots: ["."],
+        publicApiFiles: [], consumerIndex, consumerProjects: [{ path: "consumer.json", files: selected }] });
+    }
+    for (const owner of ["first", "second"]) {
+      expect(inspect(owner, files)).toEqual([
+        expect.objectContaining({ code: "TYPE-001", file: owner + ".ts", consumers: files }),
+      ]);
+    }
+    expect(consumerIndex.projects.size).toBe(1);
+    expect(inspect("second", ["a.ts"])).toEqual([expect.objectContaining({ code: "TYPE-004", consumers: ["a.ts"] })]);
+    expect(consumerIndex.projects.size).toBe(2);
+  });
   it("recognizes example type files while preserving consumer-locality checks", () => {
     const files: Record<string, string> = {
       "src/_cart.types.example.ts": "export interface Cart { quantity: number }",

@@ -20,7 +20,7 @@ import { collectServerRuntimeFactsWith } from "#src/features/repository/infrastr
 import { collectServerStorageFactsWith, notesRepositoryFact } from "#src/features/repository/infrastructure/observation/server-storage-facts.js";
 import { collectRepositorySystemFactsWith, consumerFacts } from "#src/features/repository/infrastructure/observation/system-facts.js";
 import { collectTestingInventoryWith, resolveLocalRunnerBindingsWith, resolveLocalScript, testingSuiteRunnerWith } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
-import { analyzeTypeLocalityWith, readLocalityProject } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
+import { analyzeTypeLocalityWith, isIsolatedLintModuleWith, observeProjectConsumersWith, readLocalityProject } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 import { readPathConfig, typeScriptPathTargetsWith, typeScriptPathsForFileWith } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
 
 export const typeScriptPathsForFile = typeScriptPathsForFileWith.bind(undefined, readPathConfig);
@@ -54,3 +54,6 @@ export const resolveLocalRunnerBindings: BoundOperation<typeof resolveLocalRunne
 export const testingSuiteRunner = testingSuiteRunnerWith.bind(undefined, testingSystemCatalog);
 export const analyzeTypeLocality: BoundOperation<typeof analyzeTypeLocalityWith> = analyzeTypeLocalityWith.bind(undefined, readLocalityProject);
 export const typeScriptPathTargets = typeScriptPathTargetsWith.bind(undefined, path);
+
+export const isIsolatedLintModule: BoundOperation<typeof isIsolatedLintModuleWith> = isIsolatedLintModuleWith.bind(undefined, fs.readFileSync);
+export const observeProjectConsumers: BoundOperation<typeof observeProjectConsumersWith> = observeProjectConsumersWith.bind(undefined, readLocalityProject);
