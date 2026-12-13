@@ -9,6 +9,8 @@ import {
 } from "#src/features/analysis/application/command-selection.js";
 import type { ProviderContext, ProviderOutput, WorkspaceConfig, WorkspaceInventory, WorkspaceProject, WorkspaceRecord, WorkspaceScope } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { analysisStages } from "#src/features/analysis/application/stages.js";
+import { lintChangedFiles } from "#src/features/analysis/composition/incremental-lint.js";
+import type { LintGroups, PreviousLint } from "#src/features/analysis/composition/incremental-lint.types.js";
 import { checkLibraryDependencies } from "#src/features/analysis/composition/operations/library-dependencies.js";
 import { checkReactPlatform } from "#src/features/analysis/composition/operations/react-platform.js";
 import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
@@ -36,8 +38,10 @@ import { getRuleControl } from "#src/features/rules/controls.js";
 import { executorProducer, lintMessageRegistry } from "#src/features/rules/index.js";
 import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
+type LocalReferences = NonNullable<Parameters<typeof runWorkspaceTypeLocality>[0]>["localReferences"];
 type Application = ResolvedRepositoryApplication;
 interface ClientAnalysis extends Pick<ProviderOutput, "diagnostics" | "errors"> {
+  lintGroups?: LintGroups;
   execution: (Omit<WorkspaceRecord, "owner"> & { owner: Owner })[];
 }
 type ClientInput = Omit<ProviderContext, "projects" | "graph" | "toolchain" | "inventory" | "command" | "analysisScope"> & {
@@ -47,6 +51,9 @@ type ClientInput = Omit<ProviderContext, "projects" | "graph" | "toolchain" | "i
   projects?: WorkspaceProject[];
   ownerWorkspaceIds?: string[];
   clientPart?: string;
+  collectLintGroups?: boolean;
+  previousLint?: PreviousLint;
+  localReferences?: LocalReferences;
   toolchain?: Parameters<typeof providerCompatibilityIssue>[0];
 };
 type Testing = Parameters<typeof deriveApplicationTestingRoots>[1] & {
@@ -83,6 +90,7 @@ type Evidence = Record<string, StageEvidence>;
 type Reference = ReferenceArchitecture & { applicationId: string };
 type Diagnostic = ReturnType<typeof createDiagnostic>;
 interface StageContext {
+  localReferences?: LocalReferences;
   root: string;
   repositoryRoot: string;
   config: ScopedConfig;
@@ -228,9 +236,9 @@ function cleanExecutor({ control, ...executor }: CheckExecutor & {control: unkno
   return executor;
 }
 
-function typeLocalityDiagnostics(config: ScopedConfig, projects: WorkspaceProject[], evidence: Evidence, repositoryRoot: string, eligibleFiles: string[], requiredFiles: string[], portReferences: Reference[]) {
+function typeLocalityDiagnostics(config: ScopedConfig, projects: WorkspaceProject[], evidence: Evidence, repositoryRoot: string, eligibleFiles: string[], requiredFiles: string[], portReferences: Reference[], localReferences: LocalReferences) {
   return runWorkspaceTypeLocality({ root: config.root, repositoryRoot, config, projects, eligibleFiles,
-    requiredFiles,
+    requiredFiles, localReferences,
     sourceRoots: [config.paths.source, config.paths.packages].filter((path): path is string => !!path),
     featuresRoot: config.paths.features, packagesRoot: config.paths.packages, portReferences, evidence }).diagnostics;
 }
@@ -243,7 +251,7 @@ function providerForStage(stageId: string, context: StageContext, evidence: Evid
     case "reference-structure":
       return checkReferenceStructure(config, { onEvidence: (detail: StageEvidence) => { evidence.reference = detail; } });
     case "type-locality":
-      return typeLocalityDiagnostics(config, context.projects, evidence, repositoryRoot, context.eligibleFiles, context.requiredFiles, context.portReferences);
+      return typeLocalityDiagnostics(config, context.projects, evidence, repositoryRoot, context.eligibleFiles, context.requiredFiles, context.portReferences, context.localReferences);
     case "port-adapter-bindings":
       return portAdapterBindingDiagnostics(context, evidence);
     case "style-policy":
@@ -356,6 +364,7 @@ export async function runWorkspaceClientAnalysis({
   analysisScope,
   ownerWorkspaceIds,
   clientPart = "all",
+  collectLintGroups, previousLint, localReferences,
   command = "check",
   eslintArgs = [],
   resolverContext = createResolverContext(),
@@ -383,6 +392,7 @@ export async function runWorkspaceClientAnalysis({
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
   let portReferences: Reference[] | undefined;
 
+  const lintGroups: LintGroups = new Map();
   const runsNative = clientPart !== "lint";
   const runsLint = clientPart !== "native";
   const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs: timeout }) : null;
@@ -464,7 +474,7 @@ export async function runWorkspaceClientAnalysis({
           const ownerPortReferences = stage.id === "port-adapter-bindings" || stage.id === "type-locality"
             ? (portReferences ??= ruleApplicationReferences(config)).filter((reference) => reference.applicationId === application.id) : [];
           const found = providerForStage(stage.id, { root: ownerRoot, repositoryRoot, config: scopedConfig, resolverContext: resolverContext as ReturnType<typeof createResolverContext>,
-            projects: appProjects, eligibleFiles: eligibleTypeFiles, requiredFiles: typeSourceFiles,
+            projects: appProjects, localReferences, eligibleFiles: eligibleTypeFiles, requiredFiles: typeSourceFiles,
             ...(stage.id === "port-adapter-bindings" ? {
               executors,
               files: clientFiles.filter((file) => !isIgnoredPath(relative(ownerRoot, file), scopedConfig.ignores) &&
@@ -556,11 +566,13 @@ export async function runWorkspaceClientAnalysis({
         const observedFiles = [];
         const expectedFiles = [...eligibleFiles];
         for (const [project, files] of groups) {
-          const lint = await lintSession!.lint({ applicationId: application.id,
+          const key = JSON.stringify([application.id, project?.path]);
+          const lint = await lintChangedFiles(repositoryRoot, files, key, previousLint, (selected) => lintSession!.lint({ applicationId: application.id,
             fix: eslintArgs.includes("--fix"),
             eslintOnly: eslintArgs.includes("--eslint-only"),
             extensionPath, typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
-            files, timeoutMs: timeout });
+            files: selected, timeoutMs: timeout }));
+          if (collectLintGroups) lintGroups.set(key, lint);
           diagnostics.push(...lint.diagnostics);
           allErrors.push(...lint.errors);
           const failedRules = lint.execution.filter(({ status }) => status === "failed");
@@ -588,5 +600,5 @@ export async function runWorkspaceClientAnalysis({
     // The resolved TS project graph supplies exact typed-file membership without invoking tsc.
   }
   } finally { await lintSession?.close(); }
-  return { diagnostics, errors, execution };
+  return { diagnostics, errors, execution, ...(collectLintGroups && { lintGroups }) };
 }
