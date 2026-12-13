@@ -150,7 +150,7 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
     const count = (group: Record<string, number>, kind: string) => { group[kind] = (group[kind] ?? 0) + 1; };
     const entryKey = (kind: string, key: string) => cacheDigest(JSON.stringify([before.namespace, kind, key]));
     return {
-      ...before, generation, stats, dynamicInputs: declaredDynamicInputs, observeFile: observations.observeFile,
+      ...before, fileDigests: snapshotOptions.memo, generation, stats, dynamicInputs: declaredDynamicInputs, observeFile: observations.observeFile,
       observeScript: observations.observeScript,
       freshness() {
         try {

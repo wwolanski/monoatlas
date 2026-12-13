@@ -39,11 +39,13 @@ function hashFile(hash: Hash, filename: string, buffer: Buffer) {
   } finally { fs.closeSync(descriptor); }
 }
 
-// Binary assets and installed packages dominate full-check I/O. Only use
-// nanosecond change times on Linux. An mtime restored by an editor is not enough.
-function hashAsset(hash: Hash, filename: string, buffer: Buffer, memo?: Map<string, string>) {
+// Share length-prefixed content hashes across snapshot and workspace scans.
+// Re-stat every path. Avoid coarse timestamps and files still within a recent
+// filesystem clock tick, even if an editor restored the original mtime.
+export function fileContentDigest(filename: string, buffer: Buffer, memo?: Map<string, string>): string {
   const stat = process.platform === "linux" && memo ? fs.statSync(filename, { bigint: true }) : undefined;
-  const stamp = stat && stat.isFile() && stat.ctimeNs % 1000000n !== 0n
+  const stamp = stat && stat.isFile() && stat.ctimeNs % 1000000n !== 0n &&
+    stat.ctimeNs < BigInt(Date.now() - 1000) * 1000000n
     ? JSON.stringify([filename, String(stat.dev), String(stat.ino), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]) : null;
   let digest = stamp ? memo?.get(stamp) : undefined;
   if (!digest) {
@@ -52,7 +54,7 @@ function hashAsset(hash: Hash, filename: string, buffer: Buffer, memo?: Map<stri
     digest = content.digest("hex");
     if (stamp) memo?.set(stamp, digest);
   }
-  hash.update(digest);
+  return digest;
 }
 
 /**
@@ -104,11 +106,9 @@ export function analysisSnapshot({ root, config, providers, memo }: {root: strin
         visit(filename, dependency);
       } else if (entry.isFile()) {
         hash.update("file\0");
-        if (dependency) hashAsset(hash, filename, buffer, memo);
+        if (dependency) hash.update(fileContentDigest(filename, buffer, memo));
         else if (indexFile.test(entry.name) || manifests.has(filename)) {
-          const content = createHash("sha256");
-          hashFile(content, filename, buffer);
-          const digest = content.digest("hex");
+          const digest = fileContentDigest(filename, buffer, memo);
           hash.update(digest);
           if (/\.[cm]?[jt]sx?$/i.test(entry.name) && !/\.d\.[cm]?ts$/i.test(entry.name)) {
             modules.set(path.relative(physical, filename).split(path.sep).join("/"), digest);
@@ -116,7 +116,7 @@ export function analysisSnapshot({ root, config, providers, memo }: {root: strin
           if (!dependency && entry.name === "package.json") hashFile(layout, filename, buffer);
         } else if (providers) {
           assets.update(filename).update("\0");
-          hashAsset(assets, filename, buffer, memo);
+          assets.update(fileContentDigest(filename, buffer, memo));
         }
       } else if (entry.isSymbolicLink()) {
         hash.update("symlink\0").update(fs.readlinkSync(filename)).update("\0");

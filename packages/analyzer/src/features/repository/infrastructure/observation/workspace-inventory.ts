@@ -10,6 +10,7 @@ import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/index.js";
 import { matchesWorkspace } from "#src/features/repository/domain/workspace-membership.js";
 import { rootToolingConfigGlob } from "#src/features/repository/domain/workspace-tool-contract.js";
+import { fileContentDigest } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 import { testFilePatterns } from "#src/features/repository/infrastructure/observation/test-policy.js";
 import type { collectTestingInventory } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
@@ -24,6 +25,7 @@ interface WalkOptions {
   requiredPatterns?: string[];
   declaredAncestors?: Set<string>;
   filterIgnoredFiles?: boolean;
+  ignoredPaths?: Map<string, boolean>;
   ignorePatterns?: readonly string[];
 }
 interface FingerprintConfig {
@@ -109,8 +111,9 @@ function walk(root: string, issues: Issue[], directory = ".", result: string[] =
     const requiredBelow = options.requiredAncestors?.has(relative) ?? false;
     // A required descendant can force traversal of an ignored directory.
     // Carry its status down instead of rematching every ancestor per file.
-    const ignored = parentIgnored || ((entry.isDirectory() || options.filterIgnoredFiles) &&
-      !!options.ignorePatterns?.length && matchesIgnore(relative, options.ignorePatterns));
+    const ignored = parentIgnored || ((entry.isDirectory() || !!options.filterIgnoredFiles) &&
+      !!options.ignorePatterns?.length && (options.ignoredPaths?.get(relative) ?? matchesIgnore(relative, options.ignorePatterns)));
+    if (!parentIgnored) options.ignoredPaths?.set(relative, ignored);
     if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignored) &&
         !options.declaredAncestors?.has(relative) && !requiredBelow &&
         !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) continue;
@@ -338,22 +341,24 @@ function fingerprintInputs(root: string, observedPaths: readonly string[], confi
 }
 
 /** Re-enumeration includes additions/deletions, not just the files seen at start. */
-export function workspaceInputFingerprintWith(newHash: typeof createHash, root: string, observedPaths: readonly string[] = [], config: FingerprintConfig | null = null): string {
+export function workspaceInputFingerprintWith(newHash: typeof createHash, root: string, observedPaths: readonly string[] = [], config: FingerprintConfig | null = null,
+  memo?: { fileDigests?: Map<string, string>; ignoredPaths: Map<string, boolean> }): string {
   const directories: string[] = [];
   const issues: Issue[] = [];
-  const options = fingerprintInputs(root, observedPaths, config);
+  const options = { ...fingerprintInputs(root, observedPaths, config), ignoredPaths: memo?.ignoredPaths };
+  const buffer = Buffer.allocUnsafe(256 * 1024);
   const files = walk(root, issues, ".", [], directories, options);
   const hash = newHash("sha256");
   for (const directory of directories) hash.update(`directory:${directory}\0`);
   for (const issue of issues) hash.update(`unobserved:${issue.code}:${issue.field}\0`);
-  for (const filename of files) hash.update(filename).update("\0").update(fs.readFileSync(path.join(root, filename))).update("\0");
+  for (const filename of files) hash.update(filename).update("\0").update(fileContentDigest(path.join(root, filename), buffer, memo?.fileDigests)).update("\0");
   for (const filename of [...new Set(observedPaths)].sort()) {
     const absolute = path.resolve(root, filename);
     hash.update(absolute).update("\0");
     try {
       const target = fs.realpathSync(absolute);
       if (target !== absolute) hash.update(target).update("\0");
-      hash.update(fs.readFileSync(target));
+      hash.update(fileContentDigest(target, buffer, memo?.fileDigests));
     } catch (error) { hash.update((error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error))); }
     hash.update("\0");
   }

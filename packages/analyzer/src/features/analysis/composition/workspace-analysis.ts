@@ -406,12 +406,13 @@ export function prepareRepositoryWorkspace(context: WorkspaceContext, onCheckRes
     onCheckResources?.({ ...plan.resources, capacity: admittedWorkerCount(plan.execution) }, context.config.tooling.tools.output.format);
   }
   const { cache, discover, observe, finish, providerIdentity } = workspaceCache(context);
+  const fingerprintMemo = { fileDigests: cache?.fileDigests, ignoredPaths: new Map<string, boolean>() };
   runtime.close = () => cache?.close();
   if (context.command === "check" && (!context.scope || String(context.scope.mode) === "full") && context.cacheDirectory === undefined) {
     context = { ...context, cacheDirectory: defaultImportFactsCacheDirectory(context.root) };
   }
   return planWorkspace({ discover, createResolverContext, finish, providerIdentity, cleanupFailures: runtime.cleanupFailures,
-    fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config),
+    fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config, fingerprintMemo),
     discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph, runOwnerChecks: runWorkspaceOwnerChecks,
     readCodeGraphGitignore, createOperationCollector,
     ...providerOperations,

@@ -89,6 +89,32 @@ it.runIf(process.platform !== "win32")("quarantines staged writes when the open 
   expect(fs.readFileSync(database, "utf8")).toBe("replacement");
 });
 
+it("reuses content hashes without hiding edits, new paths or removed observed files", () => {
+  const { root, write, open } = fixture();
+  const file = path.join(root, "plan.json");
+  const observed = "dist/extra.ts";
+  write("plan.json", "1".repeat(300000));
+  write(observed, "export const extra = 1;");
+  const original = fs.statSync(file);
+  const session = open(true);
+  const memo = { fileDigests: session.fileDigests, ignoredPaths: new Map<string, boolean>() };
+  const fingerprint = () => workspaceInputFingerprint(root, [observed], null, memo);
+  const before = fingerprint();
+  expect(before).toBe(workspaceInputFingerprint(root, [observed]));
+  write("plan.json", "2".repeat(300000));
+  fs.utimesSync(file, original.atime, original.mtime);
+  expect(fingerprint()).not.toBe(before);
+  expect(session.freshness()).toBe("stale-inputs");
+  write("plan.json", "1".repeat(300000));
+  expect(fingerprint()).toBe(before);
+  write("new/untracked.ts", "export {};");
+  expect(fingerprint()).not.toBe(before);
+  fs.rmSync(path.join(root, "new"), { recursive: true });
+  expect(fingerprint()).toBe(before);
+  fs.unlinkSync(path.join(root, observed));
+  expect(fingerprint()).not.toBe(before);
+});
+
 it("discards a changed generation even if the source size and mtime were restored", () => {
   const { root, write, open } = fixture();
   const file = path.join(root, "entry.js");

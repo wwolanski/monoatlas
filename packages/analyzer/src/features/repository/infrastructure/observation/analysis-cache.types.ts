@@ -7,6 +7,7 @@ export interface Stats {
 
 export type AnalysisCache = ReturnType<typeof analysisSnapshot> & {
   generation: string;
+  fileDigests?: Map<string, string>;
   stats: Stats;
   dynamicInputs: string | null;
   observeFile(this: void, filename: string, exists: boolean): void;
