@@ -190,14 +190,10 @@ export function browserValueClosure(edges: readonly RuntimeLink[]) {
 function graphWalk({ root, workspaceId, owner, host, graph, nodes, edgesByHost, testOnlyPaths, stopAt, ruleId }: Walk) {
   const edgesBySource = edgesByHost.get(host);
   const queue: { path: string; chain: Step[] }[] = [{ path: root, chain: [] }];
-  const visited = new Set();
+  const visited = new Set([root]);
   const findings: Finding[] = [];
   const unknown: UnknownFact[] = [];
-  while (queue.length) {
-    const current = queue.shift();
-    if (!current) break;
-    if (visited.has(current.path)) continue;
-    visited.add(current.path);
+  for (const current of queue) {
     for (const edge of edgesBySource?.get(current.path) ?? []) {
       const step: Step = { path: edge.path, specifier: edge.specifier, target: edge.target, conditions: edge.conditions ?? [] };
       const chain = [...current.chain, step];
@@ -247,7 +243,10 @@ function graphWalk({ root, workspaceId, owner, host, graph, nodes, edgesByHost, 
         continue;
       }
       const target = targetPath;
-      if (text(target) && !target.startsWith("/")) queue.push({ path: target, chain });
+      if (text(target) && !target.startsWith("/") && !visited.has(target)) {
+        visited.add(target);
+        queue.push({ path: target, chain });
+      }
     }
   }
   return { findings, unknown };
@@ -262,6 +261,16 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
   const unknown = [...(graph.packageContractFacts?.unknown ?? [])];
   const facts = entryFacts(graph);
   const factByOwnerEntry = new Map(facts.map((fact) => [`${fact.workspaceId}\0${fact.key}\0${fact.host}`, fact]));
+  // Every traversal resolves an edge against the same target node. Retain
+  // ambiguous and missing entries as well as successful lookups for this graph.
+  const edgeEntries = new WeakMap<ContractEdge, ObservedEntry | null>();
+  function entryForEdge(target: ContractNode, edge: ContractEdge) {
+    const cached = edgeEntries.get(edge);
+    if (cached !== undefined) return cached;
+    const entry = entryForTarget(target, edge, graph)?.[1] ?? null;
+    edgeEntries.set(edge, entry);
+    return entry;
+  }
   const traversal = { graph, nodes, edgesByHost: runtimeEdgesByHost(graph.edges),
     testOnlyPaths: new Set(graph.packageContractFacts?.testOnlyPaths ?? []) };
   findings.push(...evaluatePublicExportCatalog(graph, nodes));
@@ -275,7 +284,7 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
     const result = graphWalk({ ...traversal, root: root.path, workspaceId: root.workspaceId, owner: root.owner, host: "browser",
       ruleId: RULES.browserNode,
       stopAt: (edge, target) => {
-        const entry = target && entryForTarget(target, edge, graph)?.[1];
+        const entry = target && entryForEdge(target, edge);
         const capabilities = entry?.capabilities ?? target?.capabilities;
         return Array.isArray(capabilities) && capabilities.includes("node") && !capabilities.includes("browser");
       } });
@@ -287,7 +296,7 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
     const result = graphWalk({ ...traversal, root: root.path, workspaceId: root.workspaceId, owner: root.owner, host: root.host,
       ruleId: RULES.productionTooling,
       stopAt: (edge, target) => {
-        const kind = target && entryForTarget(target, edge, graph)?.[1]?.kind;
+        const kind = target && entryForEdge(target, edge)?.kind;
         return kind === "tooling" ? RULES.productionTooling : kind === "test-support" ? "BOUNDARY-010" : false;
       } });
     findings.push(...result.findings.filter((item) => [RULES.productionTooling, "BOUNDARY-010"].includes(item.ruleId)));
@@ -324,7 +333,7 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
                   reason: "External package capability is not declared in the workspace graph." });
                 return false;
               }
-              const targetEntry = entryForTarget(target, edge, graph)?.[1];
+              const targetEntry = entryForEdge(target, edge);
               const capabilities = targetEntry?.capabilities ?? target.capabilities;
               return Array.isArray(capabilities) && capabilities.includes("node") && !capabilities.includes("browser");
             } });
@@ -335,7 +344,7 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
           const result = graphWalk({ ...traversal, root, workspaceId: node.id, owner: node.owner, host: graphHost,
             ruleId: RULES.productionTooling,
             stopAt: (edge, target) => {
-              const kind = target && entryForTarget(target, edge, graph)?.[1]?.kind;
+              const kind = target && entryForEdge(target, edge)?.kind;
               return kind === "tooling" ? RULES.productionTooling : kind === "test-support" ? "BOUNDARY-010" : false;
             } });
           findings.push(...result.findings.filter((item) => [RULES.productionTooling, "BOUNDARY-010"].includes(item.ruleId)));
