@@ -3,14 +3,13 @@ import {
 } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { isJsonObject, jsonObject } from "#src/features/changes/application/json-document.js";
-import {
-  createMonorepoPlanContext, finishMonorepoPlan, type PlanContext,
-} from "#src/features/changes/application/monorepo-plan.js";
+import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import type {
   ChangeInput, PlanningServices, RepositoryDraft, SeedFile, ServerDraft,
-} from "#src/features/changes/application/planning-services.js";
+} from "#src/features/changes/application/planning-services.types.js";
 import { addTestingOwnerScope } from "#src/features/changes/application/testing-owner-scope.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 
 type Design = ReturnType<typeof normalizeServerSeedDesign>;
 type ServerChange = { kind: "add-server"; name: string; design: Design };

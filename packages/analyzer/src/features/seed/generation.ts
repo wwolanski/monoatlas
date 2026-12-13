@@ -1,4 +1,4 @@
-export { createClientTestingSeed } from "#src/features/seed/infrastructure/generation/client-testing-seed.js";
-export { projectFastifyOptions } from "#src/features/seed/infrastructure/generation/fastify-option-projection.js";
-export { projectServerRuntimeRegistration } from "#src/features/seed/infrastructure/generation/server-runtime.js";
-export { generatedTestSuite } from "#src/features/seed/infrastructure/generation/testing-system-seed.js";
+export { createClientTestingSeed } from "#src/features/seed/domain/generation/client-testing-seed.js";
+export { projectFastifyOptions } from "#src/features/seed/domain/generation/fastify-option-projection.js";
+export { projectServerRuntimeRegistration } from "#src/features/seed/composition/operations/server-runtime-registration.js";
+export { generatedTestSuite } from "#src/features/seed/domain/generation/testing-system-seed.js";

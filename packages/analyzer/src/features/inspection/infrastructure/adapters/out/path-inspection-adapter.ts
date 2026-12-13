@@ -3,8 +3,10 @@ import path from "node:path";
 import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
 import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
 import { readRepositoryConfig } from "#src/features/configuration/node.js";
-import type { InspectPathPort, InspectTargetPort, PackageDirectoriesPort, PackageDirectoryConfig,
-  InspectionRequest, PathObservation, InspectionTargetObservation } from "#src/features/inspection/application/ports/out/inspection-port.js";
+import type {
+  InspectPathPort, InspectTargetPort, PackageDirectoriesPort, PackageDirectoryConfig,
+  InspectionRequest, PathObservation, InspectionTargetObservation
+} from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { normalizeRepositoryTarget, observeRepositoryPath, resolveRepositoryRoot } from "#src/features/repository/index.js";
 
 export const observeInspectionPath: InspectPathPort = ({ root, target }: InspectionRequest): PathObservation => {

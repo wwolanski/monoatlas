@@ -1,6 +1,6 @@
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import type { PlanContext } from "#src/features/changes/application/monorepo-plan.js";
-import type { ServerDraft, ServerUpdate } from "#src/features/changes/application/planning-services.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
+import type { ServerDraft, ServerUpdate } from "#src/features/changes/application/planning-services.types.js";
 
 type Runtime = { jobs?: unknown[]; consumers?: unknown[]; queues?: unknown[] };
 type Background = Record<"schedule" | "workers", Runtime | null>;

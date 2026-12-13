@@ -5,7 +5,4 @@ export {
   publicReadAnalysisReviewReport,
   compareRepositoryDesigns,
 } from "#src/features/inspection/domain/public-contract.js";
-export type {
-  ReviewEvidenceStatus, AnalysisReviewFingerprintComparison, AnalysisReviewGraphs,
-  AnalysisReviewProjection, RepositoryDesignComparison, RepositoryDesignGraphs,
-} from "#src/features/inspection/domain/public-contract.js";
+export type { ReviewEvidenceStatus, AnalysisReviewFingerprintComparison, AnalysisReviewGraphs, AnalysisReviewProjection, RepositoryDesignComparison, RepositoryDesignGraphs } from "#src/features/inspection/domain/public-contract.types.js";

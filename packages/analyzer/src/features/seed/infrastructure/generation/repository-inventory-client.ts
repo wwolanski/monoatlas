@@ -1,5 +1,5 @@
-import type { Transport, Operations, RenderedEntry } from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { renderSeedModuleImports } from "#src/features/seed/infrastructure/generation/seed-import-order.js";
+import type { Transport, Operations, RenderedEntry } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { renderSeedModuleImports } from "#src/features/seed/domain/generation/seed-import-order.js";
 
 interface EntryOptions { owner?: string; nodeId?: string; module?: string; role?: string; technical?: boolean }
 

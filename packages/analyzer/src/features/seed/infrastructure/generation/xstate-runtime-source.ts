@@ -1,4 +1,4 @@
-import { renderSeedImportBlock } from "#src/features/seed/infrastructure/generation/seed-import-order.js";
+import { renderSeedImportBlock } from "#src/features/seed/domain/generation/seed-import-order.js";
 
 const quote = JSON.stringify;
 const imported = (path: string, names: string, type = false) => [path, `import ${type ? "type " : ""}{ ${names} } from ${quote(path)};`];

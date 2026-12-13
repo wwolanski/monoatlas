@@ -1,4 +1,4 @@
-import type { RuntimeContribution } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { RuntimeContribution } from "#src/features/seed/domain/generation/generation-model.types.js";
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 function pathSegments(value: string) {

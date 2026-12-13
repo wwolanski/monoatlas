@@ -1,12 +1,12 @@
 import type { TestingSystemGate, TestingSystemModel as System, TestingSuiteDeclaration as Suite, TestingVariant as Variant } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
-import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.js";
+import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
+import type { InventoryFile, Snapshot, TestInvocation } from "#src/features/testing/application/use-cases.types.js";
 import { aggregateRuntimeRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
-import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport } from "#src/features/testing/domain/test-evidence.js";
+import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport } from "#src/features/testing/domain/test-evidence.types.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 
 type AsyncValue<T> = T | Promise<T>;
-type Snapshot = RuntimeFingerprint & { value: string; execution?: unknown };
 type Request = { suite: Suite; variant: Variant };
 type Model = System | { testingSystem: System };
 interface Checkpoint {
@@ -14,16 +14,6 @@ interface Checkpoint {
   generationFingerprint?: Snapshot;
   fingerprints: Record<string, Snapshot>;
 }
-type ScenarioFacts = { requirementRefs?: readonly string[] };
-export type InventoryFile = {
-  path: string;
-  role: string;
-  owner?: string | null;
-  executable?: boolean;
-  sha256?: string;
-  scenario?: { facts?: ScenarioFacts | null } | null;
-  scenarioFacts?: ScenarioFacts | null;
-};
 type Capabilities = Readonly<Record<string, {status: string; reason?: string; reasons?: readonly unknown[]}>>;
 interface StaticResult {
   status?: string;
@@ -52,15 +42,6 @@ interface UseCaseInput {
   source?: string;
   signal?: AbortSignal;
   onProgress?: (event: Partial<RunScope> & {phase: string; gateId?: string}) => void;
-}
-export interface TestInvocation {
-  root: string;
-  system: System;
-  suite: Suite;
-  variant: Variant & {shard: string};
-  signal?: AbortSignal;
-  expectedFingerprint: Snapshot;
-  inventory?: readonly InventoryFile[];
 }
 interface TestingDependencies {
   resolveSystem: (root: string, config?: unknown) => AsyncValue<Model>;

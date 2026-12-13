@@ -80,7 +80,7 @@ export interface ContextResolution {
   readonly reason?: string | null;
 }
 
-export interface ContextResolutionRequest {
+interface ContextResolutionRequest {
   readonly path: string;
   readonly specifier: string;
   readonly kind: "type" | "value";

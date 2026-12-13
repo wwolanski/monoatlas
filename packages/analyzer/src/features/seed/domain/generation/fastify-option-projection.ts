@@ -1,6 +1,6 @@
 import { systemIntegrationCatalog as catalog } from "#src/features/architecture/catalogs.js";
 import type { FastifyRuntimeOptions } from "#src/features/architecture/index.js";
-import { standaloneRateLimitBehaviorTest } from "#src/features/seed/infrastructure/generation/http-rate-limit-test.js";
+import { standaloneRateLimitBehaviorTest } from "#src/features/seed/domain/generation/http-rate-limit-test.js";
 
 interface FastifyProjection {
   dependencies: Record<string, string>;

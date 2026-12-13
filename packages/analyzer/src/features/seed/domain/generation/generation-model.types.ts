@@ -1,7 +1,6 @@
 import type {
-  ArchitectureSeedEntry, ArchitectureReferenceNode, ArchitectureOrigin, Applications, SeedPaths, SeedSelection,
-  ReferenceArchitecture, ResolvedLibraryIntegration, ExplicitArchitecture, ServerArchitectureConfig,
-  FastifyRuntimeOptions, RepositorySystemConfig, RepositoryModelConfig, SeedRuntime,
+  ArchitectureSeedEntry, ArchitectureReferenceNode, ArchitectureOrigin, Applications, SeedPaths, SeedSelection, ExplicitArchitecture, ServerArchitectureConfig,
+  FastifyRuntimeOptions, RepositorySystemConfig, RepositoryModelConfig, SeedRuntime
 } from "#src/features/architecture/index.js";
 
 export type Example = SeedSelection["examples"][number];
@@ -47,17 +46,6 @@ export interface RuntimeContribution {
     viteImport?: string;
     readme?: string;
   };
-}
-export type RuntimeAdapters = Record<string, (
-  design: ClientDesign, references: readonly ReferenceArchitecture[], entries: readonly SourceEntry[],
-  integrations: readonly ResolvedLibraryIntegration[], examples: readonly Example[], starters: boolean,
-) => RuntimeContribution>;
-export interface ServerDesign {
-  applicationId: string;
-  root: string;
-  units: readonly string[];
-  example: boolean;
-  exposeHeadRoutes?: boolean;
 }
 export type RuntimeExports = { scheduled: readonly string[]; worker: readonly string[] };
 export type Transport = NonNullable<RepositoryModelConfig["applications"][string]["transport"]>;

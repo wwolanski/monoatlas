@@ -4,9 +4,8 @@ import type {
 import {
   compareArchitectureChange as compare, compareArchitectureTransitions as transitions,
 } from "#src/features/changes/application/change-comparison.js";
-import {
-  type ArchitectureContractComparison, compareArchitectureContracts,
-} from "#src/features/changes/composition/decision-preview.js";
+import { compareArchitectureContracts } from "#src/features/changes/composition/decision-preview.js";
+import type { ArchitectureContractComparison } from "#src/features/changes/composition/decision-preview.types.js";
 import { getArchitectureSeedPlan } from "#src/features/seed/index.js";
 
 type PublicComparison = ArchitectureChangeComparison<ArchitectureContractComparison>;

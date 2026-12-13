@@ -1,6 +1,6 @@
-import type { Comparison } from "#src/features/changes/application/change-comparison.js";
-import type { PlanningServices, PathState } from "#src/features/changes/application/planning-services.js";
-import type { ChangeWork } from "#src/features/changes/domain/change-plan.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
+import type { PlanningServices, PathState } from "#src/features/changes/application/planning-services.types.js";
+import type { ChangeWork } from "#src/features/changes/domain/change-plan.types.js";
 const inside = (parent: string, target: string) => target.startsWith(`${parent}/`);
 const sourceFile = /\.[cm]?[jt]sx?$/i;
 

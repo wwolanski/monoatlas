@@ -4,7 +4,7 @@ import type {
   SeedSelection, ServerArchitectureConfig, SystemSeedDesign,
 } from "#src/features/architecture/index.js";
 import type { createServerSeedDesign } from "#src/features/architecture/index.js";
-import type { SeedProjectCompositionProjection } from "#src/features/seed/application/ports/out/seed-project-operations-port.js";
+import type { SeedProjectCompositionProjection } from "#src/features/seed/application/ports/out/types/seed-project-operations-port.js";
 
 interface ClientSeedProjectInput {
   readonly id: string;

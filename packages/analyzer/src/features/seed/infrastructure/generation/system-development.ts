@@ -1,5 +1,5 @@
 import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
-import type { RenderedOwner, Manifest } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { RenderedOwner, Manifest } from "#src/features/seed/domain/generation/generation-model.types.js";
 /** Start the client and API after the initial package and server watch builds succeed. */
 export function developmentSource({ packages, server, client }: { packages: readonly string[]; server: string; client: string }): string {
   const args = packages.map((root) => JSON.stringify(root)).join(", ");

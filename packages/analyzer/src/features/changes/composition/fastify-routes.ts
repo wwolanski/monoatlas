@@ -1,8 +1,9 @@
 import { discoverWorkspaceProjects } from "#src/features/analysis/projects.js";
 import { resolveTestingSystem, serverPathInside } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import { compareFastifyRoutes, type FastifyApp } from "#src/features/changes/domain/fastify-route-inspection.js";
-import type { FastifyRouteInspection } from "#src/features/changes/domain/http-public-contract.js";
+import { compareFastifyRoutes } from "#src/features/changes/domain/fastify-route-inspection.js";
+import type { FastifyApp } from "#src/features/changes/domain/fastify-route-inspection.types.js";
+import type { FastifyRouteInspection } from "#src/features/changes/domain/http-public-contract.types.js";
 import {
   contentFingerprint, observeChangePath,
 } from "#src/features/changes/infrastructure/repository/change-observation.js";

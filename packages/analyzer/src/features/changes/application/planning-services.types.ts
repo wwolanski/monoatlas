@@ -3,8 +3,8 @@ import type {
   ServerArchitectureConfig, TestingSystemDeclaration,
 } from "#src/features/architecture/index.js";
 import type { compareArchitectureChange } from "#src/features/changes/application/change-comparison.js";
-import type { ChangeIssue, PlanRequest } from "#src/features/changes/domain/change-plan.js";
-import type { FastifyRouteInspection } from "#src/features/changes/domain/http-public-contract.js";
+import type { ChangeIssue, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
+import type { FastifyRouteInspection } from "#src/features/changes/domain/http-public-contract.types.js";
 
 type Draft<T> = T extends object ? { -readonly [K in keyof T]: Draft<T[K]> } : T;
 export type RepositoryDraft = Draft<RepositoryModelConfig> & {
@@ -20,7 +20,6 @@ export type ServerDraft = Draft<ServerArchitectureConfig>;
 export type PathState = { path: string; kind: string; fingerprint?: string; code?: string };
 export type ChangeInput<T = PlanRequest> = { root?: string; change: T };
 export type Move = { from: string; to: string };
-export type Manifest = Partial<Record<"dependencies" | "devDependencies" | "peerDependencies" | "optionalDependencies" | "scripts", Record<string, string>>> & { name?: string; version?: string; packageManager?: string; workspaces?: unknown };
 interface FileInventory { parsed: unknown; authored?: unknown; files: ReadonlyMap<string, { source: string }> }
 export interface Observation {
   entries: PathState[];

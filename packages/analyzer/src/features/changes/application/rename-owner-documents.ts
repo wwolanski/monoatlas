@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { jsonObject } from "#src/features/changes/application/json-document.js";
-import type { PlanContext } from "#src/features/changes/application/monorepo-plan.js";
-import type { PlanningServices, RepositoryDraft } from "#src/features/changes/application/planning-services.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
+import type { PlanningServices, RepositoryDraft } from "#src/features/changes/application/planning-services.types.js";
 
 type PathApi = PlanningServices["path"];
 interface Source { root: string; declaration: { workspaceId: string; name?: string }; unit?: object | null }

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
+import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { observeRepositoryPath } from "#src/features/repository/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import {
@@ -20,7 +21,6 @@ interface Literal {
   specifier: string; position: number; end: number; syntax: string;
   literalSyntax: string; sourceKind: string; referenceKind: string;
 }
-export interface PathState { path: string; kind: string; fingerprint?: string; code?: string }
 interface Dependency extends Partial<Literal> {
   path: string; status: string; target: string | null; automatic: boolean;
 }

@@ -5,7 +5,7 @@ import {
 import { applicationCatalog, libraryIntegrationCatalog } from "#src/features/architecture/index.js";
 import type { ArchitectureSeedPlan, SeedDesign, SeedDesignOptions, SeedProject } from "#src/features/architecture/index.js";
 import { seedDataFingerprint } from "#src/features/architecture/primitives.js";
-import type { SeedProjectOperations } from "#src/features/seed/application/ports/out/seed-project-operations-port.js";
+import type { SeedProjectOperations } from "#src/features/seed/application/ports/out/types/seed-project-operations-port.js";
 import { getArchitectureSeedPlan as plan } from "#src/features/seed/application/seed-plan.js";
 import { createSeedDesignFromPreset as preset } from "#src/features/seed/application/seed-presets.js";
 import { createSeedDesign as design, createSeedProject as project } from "#src/features/seed/application/seed-project.js";

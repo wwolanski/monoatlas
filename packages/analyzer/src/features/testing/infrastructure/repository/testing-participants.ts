@@ -25,11 +25,11 @@ interface ScenarioFile { path: string; owner?: string | null; level?: string | n
 interface Inspection {
   root: string; system: System; files?: readonly ScenarioFile[]; graph?: { edges?: readonly Edge[] } | null;
 }
-export interface Observation {
+interface Observation {
   file: string; owner: string; kind: "mock" | "real";
   evidence: { kind: "mock-call"; line: number; specifier: string } | { kind: "workspace-process-entrypoint"; line: number };
 }
-export interface Limitation { capability: "participant-topology"; path: string; unknown?: boolean; reason: string }
+interface Limitation { capability: "participant-topology"; path: string; unknown?: boolean; reason: string }
 type Bindings = ReturnType<typeof imports>;
 
 const slash = (value: string) => value.split(path.sep).join("/");

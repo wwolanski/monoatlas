@@ -12,7 +12,7 @@ import type {
   SeedProjectEntry, SeedRuntime, SeedSelection,
 } from "#src/features/architecture/index.js";
 import { canonicalJson, seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
-import type { SeedPlanDesign, SeedProjectOperations, SeedProjectRenderDesign } from "#src/features/seed/application/ports/out/seed-project-operations-port.js";
+import type { SeedProjectOperations, SeedProjectRenderDesign } from "#src/features/seed/application/ports/out/types/seed-project-operations-port.js";
 
 const lexical = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0;
 const seedDesignVersion = "monoatlas.seed-design/v2";
@@ -61,6 +61,13 @@ function normalizePaths(value: SeedDesignOptions["paths"] = {}, applications: Ap
     throw new TypeError("paths.packages must be a normalized repository-relative path.");
   }
   return { ...resolveApplicationPaths(applications, { packages }), packages };
+}
+
+interface SeedPlanDesign {
+  readonly architecture: SeedProjectRenderDesign["architecture"] | NormalizedDecisionArchitecture;
+  readonly paths: SeedPaths;
+  readonly featureNames: readonly string[];
+  readonly selection: SeedSelection;
 }
 
 function sourceProjection(design: SeedPlanDesign, { getArchitectureSeedPlan }: Pick<SeedProjectOperations, "getArchitectureSeedPlan">) {

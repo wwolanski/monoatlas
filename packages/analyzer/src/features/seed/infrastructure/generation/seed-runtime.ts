@@ -5,18 +5,23 @@ import {
   resolveClientApplication, resolveLibraryIntegrations,
 } from "#src/features/architecture/index.js";
 import { CODEGRAPH_GITIGNORE_LINES } from "#src/features/architecture/primitives.js";
-import type { SeedProjectRuntimeProjection } from "#src/features/seed/application/ports/out/seed-project-operations-port.js";
-import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
-import { createClientTestingSeed } from "#src/features/seed/infrastructure/generation/client-testing-seed.js";
+import type { SeedProjectRuntimeProjection } from "#src/features/seed/application/ports/out/types/seed-project-operations-port.js";
+import { createClientTestingSeed } from "#src/features/seed/domain/generation/client-testing-seed.js";
 import type {
-  FileMetadata, SourceEntry, ClientDesign, RuntimeContribution, RuntimeAdapters,
-} from "#src/features/seed/infrastructure/generation/generation-model.js";
+  FileMetadata, SourceEntry, ClientDesign, RuntimeContribution, Example,
+} from "#src/features/seed/domain/generation/generation-model.types.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
+import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
 import { createGlobalStateSeedSource } from "#src/features/seed/infrastructure/generation/global-state-seed-source.js";
 import { createInjectedOperationSeedSource } from "#src/features/seed/infrastructure/generation/injected-operation-seed-source.js";
 import { createReactSeedSource } from "#src/features/seed/infrastructure/generation/react-seed-source.js";
 import { createReactStateSeedSource } from "#src/features/seed/infrastructure/generation/react-state-seed-source.js";
 import { exampleSourceMetadata, starterSourceMetadata } from "#src/features/seed/infrastructure/generation/seed-source-metadata.js";
-import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/infrastructure/generation/testing-system-seed.js";
+
+type RuntimeAdapters = Record<string, (
+  design: ClientDesign, references: readonly ReferenceArchitecture[], entries: readonly SourceEntry[],
+  integrations: readonly ResolvedLibraryIntegration[], examples: readonly Example[], starters: boolean,
+) => RuntimeContribution>;
 
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

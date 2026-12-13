@@ -1,6 +1,6 @@
 import type { ArchitectureChangeComparison, ArchitectureSeedEntry, ArchitectureContractTransition, AuthoredRepositoryConfig, RepositoryModelConfig } from "#src/features/architecture/index.js";
-import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.js";
-import type { ArchitectureContractComparison } from "#src/features/changes/domain/decision-preview.js";
+import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
+import type { ArchitectureContractComparison } from "#src/features/changes/domain/decision-preview.types.js";
 
 export interface ChangeIssue {
   code: string;

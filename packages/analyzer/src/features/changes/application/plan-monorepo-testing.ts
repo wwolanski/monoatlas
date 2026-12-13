@@ -5,8 +5,8 @@ import {
 import { planClientTesting } from "#src/features/changes/application/plan-client-testing.js";
 import type {
   ChangeInput, PathState, PlanningServices, RepositoryDraft,
-} from "#src/features/changes/application/planning-services.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 import { createClientAnalysisContext } from "#src/features/configuration/index.js";
 
 type TestingChange = { kind: string; scope: { kind: string; applicationId: string }; testing: RepositoryDraft["applications"][string]["testing"] };

@@ -5,8 +5,8 @@ import {
 import { isJsonObject, jsonObject } from "#src/features/changes/application/json-document.js";
 import type {
   PathState, PlanningServices,
-} from "#src/features/changes/application/planning-services.js";
-import type { ChangeWork } from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { ChangeWork } from "#src/features/changes/domain/change-plan.types.js";
 
 type Paths = { tests?: string | null; features?: string | null; source?: string };
 

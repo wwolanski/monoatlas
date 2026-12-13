@@ -1,7 +1,8 @@
 import path from "node:path";
 
 import { resolveRepositoryModel } from "#src/features/architecture/index.js";
-import { type PathState, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import { observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { discoverWorkspaceInventory, observeWorkspaceImports } from "#src/features/repository/workspace.js";
 

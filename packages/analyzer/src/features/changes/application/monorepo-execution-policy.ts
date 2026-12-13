@@ -1,5 +1,5 @@
 import { monorepoChangeKinds, assertRepositoryPath } from "#src/features/changes/application/monorepo-plan.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
 
 /** Validate the bounded operation vocabulary; apply also recomputes the entire plan. */

@@ -3,8 +3,8 @@ import {
   generatedBrowserPackageContracts, materializeRepositoryConfig, materializeRepositoryTooling,
   projectRepositoryTooling,
 } from "#src/features/architecture/index.js";
-import type { SourceEntry, ClientDesign } from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/infrastructure/generation/testing-system-seed.js";
+import type { SourceEntry, ClientDesign } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 /** React application tooling is rendered from data for identical browser and CLI output. */
@@ -27,7 +27,7 @@ export function createSeedTooling(design: ClientDesign, sourceEntries: readonly 
     ignores: ["**/coverage/**", "**/dist/**", "**/node_modules/**", "tmp/**", "**/test-results/**", "**/playwright-report/**"],
     typescript: { lintProject: ".monoatlas/tsconfig.eslint.json", projects: ["tsconfig.json"], manifest },
     typeLocality: { ignoredPrefixes: [] },
-    packagePolicy: { enabled: true, defaultLayout: "flat", typeLocality: false, packages: {} },
+    packagePolicy: { enabled: true, defaultLayout: "flat", packages: {} },
     tools: {
       eslint: { enabled: true, maxOldSpaceSizeMb: paths.packages ? 4096 : 1536 },
       typecheck: { enabled: true, projects: ["tsconfig.json"] },

@@ -3,7 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { type PathState, contentFingerprint, dependencyLiterals, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { preserveMigrationImportOrder } from "#src/features/changes/infrastructure/repository/migration-import-order.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/features/repository/typescript.js";

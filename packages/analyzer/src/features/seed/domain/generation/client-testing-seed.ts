@@ -1,7 +1,7 @@
 import type { ClientTestingOptions } from "#src/features/architecture/index.js";
 import { resolveClientApplication, resolveClientTesting } from "#src/features/architecture/index.js";
-import type { Example, SourceEntry, ClientDesign, TestSubject } from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { renderSeedModuleImports } from "#src/features/seed/infrastructure/generation/seed-import-order.js";
+import type { Example, SourceEntry, ClientDesign, TestSubject } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { renderSeedModuleImports } from "#src/features/seed/domain/generation/seed-import-order.js";
 
 const json = JSON.stringify;
 

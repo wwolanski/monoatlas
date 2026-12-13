@@ -1,6 +1,6 @@
 import type { FastifyRuntimeOptions } from "#src/features/architecture/index.js";
-import type { SystemSelection } from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { httpNewClientTestHelper, isolateHttpTestRequests, rateLimitBehaviorTest } from "#src/features/seed/infrastructure/generation/http-rate-limit-test.js";
+import type { SystemSelection } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { httpNewClientTestHelper, isolateHttpTestRequests, rateLimitBehaviorTest } from "#src/features/seed/domain/generation/http-rate-limit-test.js";
 
 interface BehaviorRequirement {
   id: string;

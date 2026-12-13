@@ -1,6 +1,6 @@
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import { clientTestingCatalog } from "#src/features/architecture/index.js";
-import type { Transport, RenderedEntry } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { Transport, RenderedEntry } from "#src/features/seed/domain/generation/generation-model.types.js";
 
 interface InventoryTestEntry {
   kind: "file";

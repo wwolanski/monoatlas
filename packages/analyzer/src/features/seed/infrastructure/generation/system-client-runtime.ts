@@ -1,6 +1,6 @@
 import type { ExplicitArchitecture } from "#src/features/architecture/index.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/primitives.js";
-import type { SystemDesign } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { SystemDesign } from "#src/features/seed/domain/generation/generation-model.types.js";
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path: string, content: string) => ({ kind: "file", path, content });
 

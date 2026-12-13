@@ -7,17 +7,24 @@ import {
 import {
   CODEGRAPH_GITIGNORE_LINES, CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER,
 } from "#src/features/architecture/primitives.js";
+import { projectFastifyOptions, projectFastifyTestEnvironment } from "#src/features/seed/domain/generation/fastify-option-projection.js";
+import { httpNewClientTestHelper, isolateHttpTestRequests } from "#src/features/seed/domain/generation/http-rate-limit-test.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
-import { projectFastifyOptions, projectFastifyTestEnvironment } from "#src/features/seed/infrastructure/generation/fastify-option-projection.js";
-import type { ServerDesign } from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { httpNewClientTestHelper, isolateHttpTestRequests } from "#src/features/seed/infrastructure/generation/http-rate-limit-test.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/generation/relative-seed-path.js";
 import { generatedEntry, serverModuleFiles } from "#src/features/seed/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/features/seed/infrastructure/generation/server-module-layout.js";
 import { backgroundLauncher, backgroundProcessFiles, backgroundStartup, renderBackgroundProcess } from "#src/features/seed/infrastructure/generation/server-runtime-process.js";
 import { workerExampleProducerEntries, workerExampleProducerUnit } from "#src/features/seed/infrastructure/generation/server-runtime-producer.js";
-import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/infrastructure/generation/testing-system-seed.js";
+
+interface ServerDesign {
+  applicationId: string;
+  root: string;
+  units: readonly string[];
+  example: boolean;
+  exposeHeadRoutes?: boolean;
+}
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -315,7 +322,7 @@ export interface WorkerRuntime extends WorkerRegistry {
   return [generatedEntry(`${workspaceRoot}/${sharedRoot}/server-runtime.types.ts`, `${declarations.join("\n\n")}\n`)];
 }
 
-function scheduleRuntimeFiles(workspaceRoot: string, configuration: ServerScheduleConfig, architecture: ServerArchitectureConfig) {
+export function scheduleRuntimeFiles(workspaceRoot: string, configuration: ServerScheduleConfig, architecture: ServerArchitectureConfig): ReturnType<typeof generatedEntry>[] {
   const contractPath = relativeSeedPath(configuration.entry.file, `${architecture.directories.shared}/server-runtime.types.ts`);
   const imports = configuration.jobs.map(({ handler }, index) =>
     `import { ${handler.export} as scheduledHandler${index} } from "${relativeSeedPath(configuration.entry.file, `${architecture.directories.units}/${handler.module}/${architecture.entries.public}`)}";`);
@@ -374,7 +381,7 @@ export class InMemoryScheduler implements Scheduler {
   ];
 }
 
-function workerRuntimeFiles(workspaceRoot: string, configuration: ServerWorkersConfig, architecture: ServerArchitectureConfig) {
+export function workerRuntimeFiles(workspaceRoot: string, configuration: ServerWorkersConfig, architecture: ServerArchitectureConfig): ReturnType<typeof generatedEntry>[] {
   const contractPath = relativeSeedPath(configuration.entry.file, `${architecture.directories.shared}/server-runtime.types.ts`);
   const imports = configuration.consumers.map(({ handler }, index) =>
     `import { ${handler.export} as workerHandler${index} } from "${relativeSeedPath(configuration.entry.file, `${architecture.directories.units}/${handler.module}/${architecture.entries.public}`)}";`);
@@ -439,17 +446,6 @@ export class InMemoryWorkerRuntime implements WorkerRuntime {
 }
 `),
   ];
-}
-
-/** Return the generated registration source for one background mechanism. */
-export function projectServerRuntimeRegistration(
-  kind: string, workspaceRoot: string, configuration: ServerWorkersConfig | ServerScheduleConfig,
-  architecture: ServerArchitectureConfig,
-): ReturnType<typeof generatedEntry> | null {
-  const entries = kind === "schedule"
-    ? scheduleRuntimeFiles(workspaceRoot, configuration as ServerScheduleConfig, architecture)
-    : kind === "workers" ? workerRuntimeFiles(workspaceRoot, configuration as ServerWorkersConfig, architecture) : [];
-  return entries.find(({ path: file }) => file === `${workspaceRoot}/${configuration.entry.file}`) ?? null;
 }
 
 function runtimeHandlerFile(

@@ -9,7 +9,7 @@ import {
   authorRepositoryConfiguration, materializeArchitecture, materializeRepositoryConfig,
   materializeRepositoryTooling, normalizeClientTesting,
 } from "#src/features/architecture/index.js";
-import { generatedTestingSystem } from "#src/features/seed/infrastructure/generation/testing-system-seed.js";
+import { generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
 
 interface Layout {
   source: string;
@@ -402,7 +402,6 @@ typeLocality:
 packagePolicy:
   enabled: true
   defaultLayout: flat
-  typeLocality: false
   packages: {}
 
 tools:

@@ -7,8 +7,8 @@ import {
 } from "#src/features/changes/application/monorepo-plan.js";
 import type {
   ChangeInput, PlanningServices, ReferencePlan, RepositoryDraft,
-} from "#src/features/changes/application/planning-services.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 
 interface TestingChange {
   kind: string;

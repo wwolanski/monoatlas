@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type * as Reference from "#src/features/architecture/domain/reference.js";
-import { loadConfig } from "#src/features/configuration/infrastructure/files/load-config.js";
+import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
 
 const roots: string[] = [];
 
@@ -41,7 +41,7 @@ it("generates exact required files only within selected parents and the checker 
     } };
   });
   const { seedWorkspace } = await import("#src/features/seed/composition/seed-workspace.js");
-  const { checkReferenceStructure } = await import("#src/features/analysis/infrastructure/checks/reference-structure.js");
+  const { checkReferenceStructure } = await import("#src/features/analysis/composition/operations/reference-structure.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-required-seed-"));
   roots.push(root);
   const applications = { client: { kind: "react-client" as const, root: "client" } };

@@ -9,35 +9,14 @@ import { isNode, isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
-import { resolveRepositoryRoot } from "#src/features/repository/index.js";
-import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/observations.js";
-import {
-  type Mapping,
-  createScaffoldState,
-  isObject,
-  getValue,
-  managedFields,
-  parseScaffoldFile,
-  setValue,
-  SYNC_STATE_FILE,
-} from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
-import { getScaffoldFiles } from "#src/features/seed/infrastructure/workspace/scaffold.js";
+import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
+import { createScaffoldState, isObject, getValue, managedFields, parseScaffoldFile, setValue, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
+import type { Mapping } from "#src/features/seed/infrastructure/workspace/scaffold-state.types.js";
+import type { Layout } from "#src/features/seed/infrastructure/workspace/scaffold.types.js";
+import type { FileChange, Preserved } from "#src/features/seed/infrastructure/workspace/sync-workspace.types.js";
 
 const equal = isDeepStrictEqual;
-interface FileChange {
-  file: string;
-  field: string;
-  before?: unknown;
-  after: unknown;
-  action?: "create";
-}
 type FieldChange = FileChange & { keys: string[] };
-interface Preserved {
-  file: string;
-  field: string;
-  workspace?: string;
-  reason?: "removed-workspace-config-preserved";
-}
 type Write = { name: string; contents: string; expected: string | null };
 const identity = (value: unknown) => isObject(value) && typeof value.path === "string"
   ? value.path : JSON.stringify(value);
@@ -183,10 +162,9 @@ function updateJsonContents(name: string, source: string, changes: FieldChange[]
   return source;
 }
 
-export function syncWorkspace(
-  root = process.cwd(), { dryRun = false } = {},
-): { root: string; dryRun: boolean; changes: FileChange[]; files: string[]; preserved: Preserved[]; baselineMissing: boolean; } {
-  const repositoryRoot = resolveRepositoryRoot(root);
+export function prepareWorkspaceSync(
+  repositoryRoot: string, getScaffoldFiles: (root: string, layout: Layout) => Record<string, string>,
+): { changes: FileChange[]; writes: Write[]; preserved: Preserved[]; baselineMissing: boolean } {
   const directory = path.join(repositoryRoot, ".monoatlas");
   const configPath = path.join(directory, "config.yaml");
   // Check managed paths before reading them so a linked config cannot redirect
@@ -348,21 +326,5 @@ export function syncWorkspace(
   if (!fs.existsSync(statePath) || fs.readFileSync(statePath, "utf8") !== stateContents) {
     writes.push({ name: SYNC_STATE_FILE, contents: stateContents, expected: stateSource });
   }
-  // All files are parsed and all edits prepared before the first write, including
-  // dry-run. No scaffold, provider, extension, or package-script mutation occurs.
-  if (!dryRun) {
-    writeFilesAtomically(repositoryRoot, writes.map(({ name, contents, expected }) => ({
-      path: `.monoatlas/${name}`,
-      contents,
-      expected,
-    })));
-  }
-  return {
-    root: repositoryRoot,
-    dryRun,
-    changes,
-    files: writes.map(({ name }) => `.monoatlas/${name}`),
-    preserved,
-    baselineMissing: !previous.files["config.yaml"],
-  };
+  return { changes, writes, preserved, baselineMissing: !previous.files["config.yaml"] };
 }

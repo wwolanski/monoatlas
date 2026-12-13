@@ -1,11 +1,8 @@
 import {
-  type ArchitectureContractChangeRequest, architectureDecisionCatalog as catalog,
-  type ReferenceArchitecture,
+  architectureDecisionCatalog as catalog,
+  type ReferenceArchitecture
 } from "#src/features/architecture/index.js";
-
-export type ChangeRequest = Omit<ArchitectureContractChangeRequest, "scope"> & {
-  scope?: { kind: "repository" } | { kind: "application"; application: string };
-};
+import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.types.js";
 interface Capability {
   id: "ports-and-adapters" | "global-styles";
   scope: "repository" | "feature";

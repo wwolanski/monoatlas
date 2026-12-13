@@ -6,12 +6,12 @@ import {
   type LibraryIntegrationPackage, type ReferenceArchitecture, type ReferenceArchitecturePaths,
   resolveLibraryIntegrationNode, resolveLibraryIntegrations,
 } from "#src/features/architecture/index.js";
-import type { Comparison } from "#src/features/changes/application/change-comparison.js";
-import type { PlanContext } from "#src/features/changes/application/monorepo-plan.js";
-import type { PlanningServices } from "#src/features/changes/application/planning-services.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
+import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 import type {
   ChangeIssue, ChangeTask, ChangeWork, LibraryIntegrationPlan, PackageDeclaration,
-} from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/domain/change-plan.types.js";
 
 type Integration = LibraryIntegrationDefinition & { id: string };
 type LibraryContext = { architecture: ArchitectureInput; paths: ReferenceArchitecturePaths & { features: string }; testing?: { roots?: { path: string }[] } };

@@ -14,7 +14,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemModel, TestingVariant } from "#src/features/architecture/index.js";
 import { parseScenarioHeader } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
-import { projectTestingEvidenceFindings, type EvidenceFinding } from "#src/features/testing/application/finding-controls.js";
+import { projectTestingEvidenceFindings } from "#src/features/testing/application/finding-controls.js";
+import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
 import { createTestingUseCases } from "#src/features/testing/application/use-cases.js";
 import { fingerprintTestInputs } from "#src/features/testing/infrastructure/evidence/fingerprint.js";
 import { createFileTestEvidenceStore } from "#src/features/testing/infrastructure/evidence/store.js";

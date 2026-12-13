@@ -1,6 +1,6 @@
 import type { ServerArchitectureConfig } from "#src/features/architecture/index.js";
 import { serverModuleBoundaryPaths } from "#src/features/architecture/index.js";
-import type { Operations } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { Operations } from "#src/features/seed/domain/generation/generation-model.types.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/generation/relative-seed-path.js";
 import { generatedEntry, runtimeHandlerFacadeExports } from "#src/features/seed/infrastructure/generation/server-module-files.js";
 

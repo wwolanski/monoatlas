@@ -1,19 +1,17 @@
 import type { ResolvedRepositoryApplication } from "#src/features/architecture/index.js";
 import { assertFeatureName } from "#src/features/architecture/primitives.js";
-import {
-  compareArchitectureChange, type Comparison,
-} from "#src/features/changes/application/change-comparison.js";
-import {
-  createMonorepoPlanContext, finishMonorepoPlan, type PlanContext,
-} from "#src/features/changes/application/monorepo-plan.js";
+import { compareArchitectureChange } from "#src/features/changes/application/change-comparison.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
+import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import { planFeatureOperations } from "#src/features/changes/application/plan-feature-operations.js";
 import {
   authorApplicationExternalPackageContracts, planLibraryIntegration,
 } from "#src/features/changes/application/plan-library-integration.js";
-import type { ChangeInput, PlanningServices } from "#src/features/changes/application/planning-services.js";
-import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.js";
-import type { Contract } from "#src/features/changes/domain/change-comparison.js";
-import type { ChangePlan, PlanRequest } from "#src/features/changes/domain/change-plan.js";
+import type { ChangeInput, PlanningServices } from "#src/features/changes/application/planning-services.types.js";
+import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.types.js";
+import type { Contract } from "#src/features/changes/domain/change-comparison.types.js";
+import type { ChangePlan, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { comparePolicyControls } from "#src/features/rules/validation.js";
 
 type ApplicationChange = Omit<ChangeRequest, "scope"> & { scope: { kind: "application"; applicationId: string } };

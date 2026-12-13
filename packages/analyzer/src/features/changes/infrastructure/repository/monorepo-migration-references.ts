@@ -3,7 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { type PathState, contentFingerprint, dependencyLiterals, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { moduleSpecifierCandidates } from "#src/features/repository/typescript.js";
 
 const slash = (value: string) => value.replaceAll("\\", "/");

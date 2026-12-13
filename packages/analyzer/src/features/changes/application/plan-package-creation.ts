@@ -1,21 +1,16 @@
 import {
-  authorRepositoryConfiguration, hasAuthoredArchitecture, renderPackageBlueprint, type RepositoryModel,
-  type RepositoryPackage,
+  authorRepositoryConfiguration, hasAuthoredArchitecture, renderPackageBlueprint, type RepositoryModel
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { isJsonObject, jsonObject } from "#src/features/changes/application/json-document.js";
+import type { PackageRequest } from "#src/features/changes/application/plan-package-creation.types.js";
 import type {
   ChangeInput, PathState, PlanningServices, RepositoryDraft,
-} from "#src/features/changes/application/planning-services.js";
+} from "#src/features/changes/application/planning-services.types.js";
 import { addTestingOwnerScope } from "#src/features/changes/application/testing-owner-scope.js";
-import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.js";
-import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.js";
+import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
+import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
-
-export interface PackageRequest extends PlanRequest {
-  packageId: string; workspaceId: string; name: string; root: string; blueprint: "pure" | "contracts" | "browser" | "node" | "tooling";
-  distribution: "source" | "publishable"; examples: boolean; consumers: string[]; policy?: RepositoryPackage["policy"];
-}
 
 const apiVersion = "monoatlas.change-plan/v3";
 const packageCreationApiVersion = "monoatlas.package-creation/v1";

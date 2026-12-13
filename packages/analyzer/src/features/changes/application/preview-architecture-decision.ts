@@ -2,7 +2,7 @@ import {
   architectureDecisionCatalog as catalog, decisionPreviewFingerprint, normalizeArchitecture,
   reconcileArchitectureDecision, resolveArchitectureSelections,
 } from "#src/features/architecture/index.js";
-import type { ArchitectureContractComparison, ArchitectureDecisionPreview, ContractComparisonInput, DecisionPreviewInput } from "#src/features/changes/domain/decision-preview.js";
+import type { ArchitectureContractComparison, ArchitectureDecisionPreview, ContractComparisonInput, DecisionPreviewInput } from "#src/features/changes/domain/decision-preview.types.js";
 
 /** Browser-safe proposal. No source is read, checks run or configuration written. */
 export function previewArchitectureDecision({ architecture, paths = {}, decision, value, featureName, featureNames = [], rules = {}, expectedFingerprint }: DecisionPreviewInput, {

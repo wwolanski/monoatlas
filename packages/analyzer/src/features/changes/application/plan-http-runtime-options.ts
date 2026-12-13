@@ -1,9 +1,11 @@
 import { type FastifyRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import type { PlanContext } from "#src/features/changes/application/monorepo-plan.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import type {
-  FastifyProjection, Manifest, PlanningServices, ServerDraft, ServerUpdate,
-} from "#src/features/changes/application/planning-services.js";
+  FastifyProjection, PlanningServices, ServerDraft, ServerUpdate,
+} from "#src/features/changes/application/planning-services.types.js";
+
+type Manifest = Partial<Record<"dependencies" | "devDependencies" | "peerDependencies" | "optionalDependencies" | "scripts", Record<string, string>>> & { name?: string; version?: string; packageManager?: string; workspaces?: unknown };
 
 function normalizedOptions(architecture: ServerDraft) {
   return architecture?.fastify?.options ?? null;

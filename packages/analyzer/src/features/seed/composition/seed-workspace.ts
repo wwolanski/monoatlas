@@ -3,7 +3,8 @@ import { createSeedDesign, createSeedProject } from "#src/features/seed/composit
 import { createRepositorySeedProject } from "#src/features/seed/composition/repository-seed.js";
 import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
 import { createSystemSeedProject } from "#src/features/seed/composition/system-seed.js";
-import { seedWorkspace as seed, type SeedResult, type SeedWorkspaceOptions } from "#src/features/seed/infrastructure/workspace/seed-workspace.js";
+import { seedWorkspace as seed } from "#src/features/seed/infrastructure/workspace/seed-workspace.js";
+import type { SeedResult, SeedWorkspaceOptions } from "#src/features/seed/infrastructure/workspace/seed-workspace.types.js";
 
 type ServerDesign = Parameters<typeof createServerSeedProject>[0];
 type Design = SeedDesign | SystemSeedDesign | RepositoryDesign | ServerDesign;

@@ -134,7 +134,7 @@ describe("repository design seed project", () => {
       "TYPECHECK-001": { enabled: false, severity: "warning", options: {}, exceptions: ["apps/storefront/src/generated/**"] },
     };
     Object.assign(config.packages.contracts.policy, {
-      enabled: false, allowedDependencies: ["@example/shared"], enforcePublicImports: false, typeLocality: true,
+      enabled: false, allowedDependencies: ["@example/shared"], enforcePublicImports: false,
     });
 
     const design = createRepositoryDesign(config);
@@ -267,7 +267,6 @@ describe("repository design seed project", () => {
     config.applications.client.architecture.features.notes.decisions["ports-and-adapters-layout"] = "flat";
     config.applications.client.architecture.decisions["http-client"] = "shared";
     config.applications.api.rules = { "TYPECHECK-001": { enabled: false, severity: "warning", exceptions: [], options: {} } };
-    config.packages.core.policy.typeLocality = true;
     const clientFiles = new Map(project().entries.map((entry) => [entry.path, entry]));
     expect(clientFiles.has("apps/client/src/features/notes/application/ports/notes-api-port.types.ts")).toBe(true);
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts")!.content).toContain('from "../api/notes-request.ts"');

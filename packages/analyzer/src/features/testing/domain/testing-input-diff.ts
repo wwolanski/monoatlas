@@ -1,4 +1,4 @@
-import type { TestEvidenceFingerprint } from "#src/features/testing/domain/test-evidence.js";
+import type { TestEvidenceFingerprint } from "#src/features/testing/domain/test-evidence.types.js";
 
 type Snapshot = Pick<TestEvidenceFingerprint, "inputs"> & { value: string; execution?: unknown };
 

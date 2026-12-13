@@ -6,7 +6,7 @@ import {
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import type {
   ApplicationChanges, ApplicationIdentity, ArchitectureContractComparison, ContractComparisonInput,
-} from "#src/features/changes/domain/decision-preview.js";
+} from "#src/features/changes/domain/decision-preview.types.js";
 import type { comparePolicyEffects } from "#src/features/changes/domain/policy-comparison.js";
 
 interface RuleApplicationModel { applications: readonly ApplicationIdentity[] }

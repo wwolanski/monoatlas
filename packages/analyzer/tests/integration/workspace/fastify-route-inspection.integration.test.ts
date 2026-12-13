@@ -13,8 +13,8 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { inspectFastifyRoutes } from "#src/public/http.js";

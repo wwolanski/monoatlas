@@ -1,7 +1,7 @@
 import { resolveClientTesting } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { eligibleMonorepoPlan } from "#src/features/changes/application/monorepo-execution-policy.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 import { CONFIG_FILE_NAME as configPath, isConfigFragmentPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
 
 const inside = (parent: string, target: string) => target === parent || target.startsWith(`${parent}/`);

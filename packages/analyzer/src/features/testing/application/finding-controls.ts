@@ -1,21 +1,7 @@
 import type { TestingSystemModel } from "#src/features/architecture/index.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
+import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
 import { testingOperations } from "#src/features/testing/application/ports/in/operations-port.js";
-
-export type EvidenceFinding = {
-  ruleId: string;
-  suiteId?: string;
-  owner?: string | null;
-  path?: string | null;
-  file?: string | null;
-  location?: {file?: string};
-  status?: string;
-  passed?: boolean | null;
-  enabled?: boolean;
-  excepted?: boolean;
-  severity?: string;
-  controlPath?: string;
-}
 interface ProjectionInput {
   findings?: readonly EvidenceFinding[];
   system: Pick<TestingSystemModel, "suites" | "owners">;

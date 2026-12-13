@@ -1,5 +1,5 @@
 import type { ReferenceArchitecture, ResolvedLibraryIntegration } from "#src/features/architecture/index.js";
-import type { Example, SeedNode, SourceEntry, ClientDesign, RuntimeContribution } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { Example, SeedNode, SourceEntry, ClientDesign, RuntimeContribution } from "#src/features/seed/domain/generation/generation-model.types.js";
 import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/features/seed/infrastructure/generation/seed-source-metadata.js";
 import {
   xstateActorProviderSource, xstateActorTypesSource, xstateBindingSource, xstateCompositionProviderSource,

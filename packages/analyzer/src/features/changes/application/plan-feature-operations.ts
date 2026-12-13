@@ -1,8 +1,8 @@
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
-import type { Comparison } from "#src/features/changes/application/change-comparison.js";
-import type { PlanningServices } from "#src/features/changes/application/planning-services.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
+import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 import { stateChangeTasks } from "#src/features/changes/application/state-change-tasks.js";
-import type { ChangeWork } from "#src/features/changes/domain/change-plan.js";
+import type { ChangeWork } from "#src/features/changes/domain/change-plan.types.js";
 
 const inside = (parent: string, target: string) => target === parent || target.startsWith(`${parent}/`);
 

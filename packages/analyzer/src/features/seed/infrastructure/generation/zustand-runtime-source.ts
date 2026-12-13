@@ -1,4 +1,4 @@
-import { renderSeedImportBlock } from "#src/features/seed/infrastructure/generation/seed-import-order.js";
+import { renderSeedImportBlock } from "#src/features/seed/domain/generation/seed-import-order.js";
 
 interface StoreSpec {
   prefix: string;

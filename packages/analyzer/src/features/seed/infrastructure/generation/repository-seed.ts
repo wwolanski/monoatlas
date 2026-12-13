@@ -3,9 +3,9 @@ import {
   CODEGRAPH_GITIGNORE_LINES, CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER, canonicalJson,
   seedContentFingerprint, seedDataFingerprint,
 } from "#src/features/architecture/primitives.js";
+import type { OwnerRef, RenderedEntry, RenderedOwner, Manifest } from "#src/features/seed/domain/generation/generation-model.types.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
-import type { OwnerRef, RenderedEntry, RenderedOwner, Manifest } from "#src/features/seed/infrastructure/generation/generation-model.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/generation/relative-seed-path.js";
 import { repositorySystemDevelopment } from "#src/features/seed/infrastructure/generation/system-development.js";
 

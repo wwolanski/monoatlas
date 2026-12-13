@@ -1,6 +1,6 @@
 import type { ReferenceArchitecture, ResolvedLibraryIntegration } from "#src/features/architecture/index.js";
-import type { SeedNode, SourceEntry, ClientDesign, RuntimeContribution, ExportedSource } from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { renderSeedImportBlock } from "#src/features/seed/infrastructure/generation/seed-import-order.js";
+import type { SeedNode, SourceEntry, ClientDesign, RuntimeContribution, ExportedSource } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { renderSeedImportBlock } from "#src/features/seed/domain/generation/seed-import-order.js";
 import { starterSourceMetadata } from "#src/features/seed/infrastructure/generation/seed-source-metadata.js";
 
 const quote = JSON.stringify;

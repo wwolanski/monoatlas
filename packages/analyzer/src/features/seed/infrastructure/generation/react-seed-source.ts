@@ -1,8 +1,8 @@
 import type { ReferenceArchitecture } from "#src/features/architecture/index.js";
 import type {
   TestSubject, Binding, Example, SeedNode, SourceEntry, ClientDesign, ScopedSource, RuntimeContribution,
-} from "#src/features/seed/infrastructure/generation/generation-model.js";
-import { renderSeedImportBlock, renderSeedModuleImports } from "#src/features/seed/infrastructure/generation/seed-import-order.js";
+} from "#src/features/seed/domain/generation/generation-model.types.js";
+import { renderSeedImportBlock, renderSeedModuleImports } from "#src/features/seed/domain/generation/seed-import-order.js";
 import {
   exampleNodeId,
   exampleSourceMetadata,

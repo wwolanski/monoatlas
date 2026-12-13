@@ -1,4 +1,4 @@
-export type Mapping = Record<string, { kind: string; profile?: string }>;
+import type { Mapping } from "#src/features/changes/application/propose-workspace-adoption.types.js";
 interface Candidate {
   root: string; manifest: string; packageName: string | null; dependencies: string[]; workspacePatternMatch?: boolean;
 }

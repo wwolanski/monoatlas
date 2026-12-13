@@ -12,10 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  assertSafeWriteTargets,
-  writeFilesAtomically,
-} from "#src/features/repository/infrastructure/observation/safe-write.js";
+import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/composition/operations/observations.js";
 
 const roots: string[] = [];
 

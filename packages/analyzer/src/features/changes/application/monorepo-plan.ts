@@ -2,31 +2,15 @@ import {
   authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture,
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import type { Comparison } from "#src/features/changes/application/change-comparison.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
 import { jsonObject } from "#src/features/changes/application/json-document.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import type {
   Observation, PathState, PlanningServices, RepositoryDraft,
-} from "#src/features/changes/application/planning-services.js";
-import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.js";
-import type { ChangePlan, ChangeWork, MonorepoPlan, PlanRequest } from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
+import type { ChangePlan, ChangeWork, MonorepoPlan, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
-
-export interface PlanContext extends ChangeWork {
-  root: string;
-  parsed: RepositoryDraft;
-  configuration: ReturnType<PlanningServices["loadConfigurationFiles"]>;
-  config: ReturnType<typeof resolveRepositoryConfig>;
-  target: RepositoryDraft;
-  observed: Map<string, PathState>;
-  adapter: PlanningServices;
-  block(code: string, path: string | null | undefined, message: string): void;
-  task(code: string, path: string | null | undefined, message: string): void;
-  observe(path: string): PathState;
-  read(path: string): string;
-  mkdir(path: string): void;
-  create(path: string, contents: string, reason?: string): void;
-  update(path: string, contents: string, reason?: string): void;
-}
 type Review = Pick<Comparison, "choices" | "comparison" | "boundaries" | "moduleBoundaries" | "stateChange" | "contractTransition" | "portTransition" | "libraryIntegration">;
 interface PlanDetails<S extends object> {
   change: PlanRequest;

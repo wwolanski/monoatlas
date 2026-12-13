@@ -4,7 +4,7 @@ import { inspectRepositoryModelReference, projectModelReference } from "#src/fea
 import { previewArchitectureDecision } from "#src/features/changes/preview.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { inspectRepositoryPath as inspect } from "#src/features/inspection/application/inspect-repository-path.js";
-import type { InspectionRequest as InspectionTarget, PathObservation } from "#src/features/inspection/application/ports/out/inspection-port.js";
+import type { InspectionRequest as InspectionTarget, PathObservation } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
 import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
 

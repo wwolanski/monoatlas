@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, expect, it } from "vitest";
 
-import { checkReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
+import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, inspectRepositoryPath } from "@monoatlas/analyzer";
 import { createReferenceArchitecture, getArchitectureOptions } from "@monoatlas/analyzer/architecture";

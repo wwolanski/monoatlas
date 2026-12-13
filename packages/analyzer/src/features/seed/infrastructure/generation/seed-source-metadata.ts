@@ -1,4 +1,4 @@
-import type { Example, SeedNode, SourceEntry } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { Example, SeedNode, SourceEntry } from "#src/features/seed/domain/generation/generation-model.types.js";
 const STARTER_REASON = Object.freeze({
   code: "runtime-starter",
   message: "Optional neutral starter source for the selected architecture.",

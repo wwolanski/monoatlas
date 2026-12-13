@@ -11,6 +11,4 @@ export {
   publicGetArchitectureSeedPlan,
   createSeedDesign, createSeedProject,
 } from "#src/features/seed/composition/public-contract.js";
-export type {
-  ServerSeedOptions, ServerSeedDesign, RepositorySeedProject,
-} from "#src/features/seed/composition/public-contract.js";
+export type { ServerSeedOptions, ServerSeedDesign, RepositorySeedProject } from "#src/features/seed/composition/public-contract.types.js";

@@ -4,7 +4,7 @@ import {
   hasAuthoredArchitecture, packagePortReferences,
 } from "#src/features/architecture/index.js";
 import { getRepositoryModelReference } from "#src/features/architecture/inspection.js";
-import type { RepositoryDesignGraphs } from "#src/features/inspection/domain/public-contract.js";
+import type { RepositoryDesignGraphs } from "#src/features/inspection/domain/public-contract.types.js";
 
 /** Project declared graph facts through the same repository resolver used by inspection. */
 export function getRepositoryDesignGraphs(config: RepositoryModelConfig): RepositoryDesignGraphs {

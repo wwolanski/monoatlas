@@ -1,9 +1,8 @@
 import type {
   ArchitectureNodeInspection, ControlExecutor, ExecutionEvidence, ControlCoverage,
 } from "#src/features/architecture/index.js";
-import {
-  type CoverageAssessmentEvidence, getControlCoverage as implementGetControlCoverage,
-} from "#src/features/inspection/domain/control-coverage.js";
+import { getControlCoverage as implementGetControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
+import type { CoverageAssessmentEvidence } from "#src/features/inspection/domain/control-coverage.types.js";
 import type {
   RuleApplicationModel,
 } from "#src/features/rules/index.js";

@@ -8,7 +8,7 @@ import type { ArchitectureContentKind, ServerArchitectureConfig } from "#src/fea
 import {
   CODEGRAPH_GITIGNORE_PATH, canonicalJson, seedContentFingerprint, seedDataFingerprint,
 } from "#src/features/architecture/primitives.js";
-import type { ServerDesign, ServerSeedOperations } from "#src/features/seed/application/ports/out/runtime-operations-port.js";
+import type { ServerDesign, ServerSeedOperations } from "#src/features/seed/application/ports/out/types/runtime-operations-port.js";
 
 type Route = Parameters<typeof fastifySeedRoutes>[0][number];
 type DeclaredRuntime = { [K in "fastify" | "workers" | "schedule"]?: ServerArchitectureConfig[K] | null } &

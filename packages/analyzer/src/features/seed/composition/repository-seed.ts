@@ -1,6 +1,6 @@
 import { createServerArchitecture, renderPackageBlueprint } from "#src/features/architecture/index.js";
 import type { RepositoryDesign } from "#src/features/architecture/index.js";
-import type { RepositorySeedOperations, RepositorySeedResult } from "#src/features/seed/application/ports/out/repository-seed-operations-port.js";
+import type { RepositorySeedOperations, RepositorySeedResult } from "#src/features/seed/application/ports/out/types/repository-seed-operations-port.js";
 import { createRepositorySeedProject as project } from "#src/features/seed/application/repository-seed-project.js";
 import { createSeedDesign, createClientSeedProject } from "#src/features/seed/composition/client-seed.js";
 import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";

@@ -3,7 +3,7 @@ import {
   serverModuleBoundaryPaths,
 } from "#src/features/architecture/index.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
-import type { SystemSeedOperations } from "#src/features/seed/application/ports/out/runtime-operations-port.js";
+import type { SystemSeedOperations } from "#src/features/seed/application/ports/out/types/runtime-operations-port.js";
 
 interface SystemProject {
   apiVersion: "monoatlas.seed-project/v1";

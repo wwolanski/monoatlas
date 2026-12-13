@@ -13,7 +13,8 @@ import path from "node:path";
 import { test } from "vitest";
 
 import { createTestingUseCases } from "#src/features/testing/application/use-cases.js";
-import { evaluateTestExecution, type TestCoverageReport } from "#src/features/testing/domain/test-evidence.js";
+import { evaluateTestExecution } from "#src/features/testing/domain/test-evidence.js";
+import type { TestCoverageReport } from "#src/features/testing/domain/test-evidence.types.js";
 import { discoverTestSuite, runTestSuite } from "#src/features/testing/infrastructure/adapters/out/runner/runner-adapter.js";
 import { runProcess } from "#src/features/testing/infrastructure/runner/process.js";
 import { testingOwner, testingSuite } from "#tests/support/testing-system.js";

@@ -2,23 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/features/architecture/primitives.js";
-import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
-import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { readCodeGraphGitignore } from "#src/features/repository/observations.js";
 import { discoverPackageSourceEntrypoints } from "#src/features/repository/typescript.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/validation.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
-import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
+import { isLegacyScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
 import { createScaffoldState, isObject, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
+import type { Layout } from "#src/features/seed/infrastructure/workspace/scaffold.types.js";
 
-type Layout = ReturnType<typeof detectRepositoryLayout> & {
-  packagePolicy?: NonNullable<Parameters<typeof discoverPackageSourceEntrypoints>[1]>["packagePolicy"];
-  excludedKnipWorkspaces?: readonly string[];
-};
-
-export const CUSTOM_RULES_DIR = ".monoatlas";
-
-const SCAFFOLD_FILES = {
+export const SCAFFOLD_FILES = {
   "AGENTS.md": REPOSITORY_AGENT_GUIDE,
   "README.md": `# Repository-specific MonoAtlas rules
 
@@ -147,24 +139,6 @@ const LEGACY_DEFAULT_INDEX = [
   "",
 ].join("\n");
 
-export function getScaffoldFiles(
-  repositoryRoot: string,
-  layout: Layout = detectRepositoryLayout(repositoryRoot),
-): Record<string, string> {
-  const scaffoldLayout = { ...layout };
-  const files: Record<string, string> = {
-    ...SCAFFOLD_FILES,
-    "config.yaml": createScaffoldConfig(scaffoldLayout, repositoryRoot),
-    "knip.json": createScaffoldKnipConfig(scaffoldLayout, repositoryRoot),
-  };
-  if (scaffoldLayout.usesFallbackTsconfig) {
-    files["tsconfig.json"] = createScaffoldTsconfig(scaffoldLayout);
-  } else {
-    files["tsconfig.eslint.json"] = createScaffoldEslintTsconfig(scaffoldLayout);
-  }
-  return files;
-}
-
 const KNIP_SOURCE_EXTENSIONS = "{js,mjs,cjs,jsx,ts,tsx,mts,cts}";
 const KNIP_SOURCE_DIRECTORY_NAMES = [
   "src",
@@ -246,7 +220,7 @@ function sourceEntrypointPatterns(root: string, directory: string, layout: Layou
   return [...new Set(entry)];
 }
 
-function createScaffoldKnipConfig(layout: Layout, root: string) {
+export function createScaffoldKnipConfig(layout: Layout, root: string): string {
   const workspaceConfigs: Record<string, { entry?: string[]; project: string[] }> = {};
   for (const directory of layout.workspaceDirectories ?? []) {
     if ((layout.unmanagedScopes ?? []).includes(directory) || layout.excludedKnipWorkspaces?.includes(directory)) continue;
@@ -286,7 +260,7 @@ function createScaffoldKnipConfig(layout: Layout, root: string) {
   )}\n`;
 }
 
-function installFrontendCheckScript(repositoryRoot: string, layout: Layout) {
+export function installFrontendCheckScript(repositoryRoot: string, layout: Layout): string | null {
   const packageDirectory = layout.frontendRoot ?? ".";
   const manifestPath = path.join(repositoryRoot, packageDirectory, "package.json");
   if (!fs.existsSync(manifestPath)) return null;
@@ -315,7 +289,7 @@ function writeMissingFile(filePath: string, contents: string) {
   }
 }
 
-function ensureCodeGraphGitignore(repositoryRoot: string) {
+export function ensureCodeGraphGitignore(repositoryRoot: string): boolean {
   const filePath = path.join(repositoryRoot, CODEGRAPH_GITIGNORE_PATH);
   const contents = readCodeGraphGitignore(repositoryRoot);
   const missing = missingCodeGraphPatterns(contents);
@@ -338,17 +312,10 @@ function ensureCodeGraphGitignore(repositoryRoot: string) {
   return true;
 }
 
-export function ensureCustomRulesScaffold(
-  root = process.cwd(),
-  { installScripts = false } = {},
-): { directory: string; configPath: string; entryPath: string; created: string[]; updated: string[]; packageScripts: string[]; layout: Layout; } {
-  const repositoryRoot = resolveRepositoryRoot(root);
-  const directory = path.resolve(repositoryRoot, CUSTOM_RULES_DIR);
-  const layout: Layout = detectRepositoryLayout(repositoryRoot);
+export function writeScaffoldFiles(directory: string, layout: Layout, files: Record<string, string>): { created: string[]; updated: string[] } {
   fs.mkdirSync(directory, { recursive: true });
   const created: string[] = [];
   const updated: string[] = [];
-  const files = getScaffoldFiles(repositoryRoot, layout);
   for (const [name, contents] of Object.entries(files)) {
     const filePath = path.join(directory, name);
     if (writeMissingFile(filePath, contents)) {
@@ -371,17 +338,5 @@ export function ensureCustomRulesScaffold(
       created.push(SYNC_STATE_FILE);
     }
   }
-  if (ensureCodeGraphGitignore(repositoryRoot)) updated.push(CODEGRAPH_GITIGNORE_PATH);
-  const packageScript = installScripts
-    ? installFrontendCheckScript(repositoryRoot, layout)
-    : null;
-  return {
-    directory,
-    configPath: path.join(directory, "config.yaml"),
-    entryPath: path.join(directory, "index.js"),
-    created,
-    updated,
-    packageScripts: packageScript ? [packageScript] : [],
-    layout,
-  };
+  return { created, updated };
 }

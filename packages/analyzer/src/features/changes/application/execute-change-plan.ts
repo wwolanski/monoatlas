@@ -1,22 +1,8 @@
 import { eligible } from "#src/features/changes/application/change-execution-policy.js";
-import type { ChangeIssue, ChangePlan } from "#src/features/changes/domain/change-plan.js";
-
-type Verification = { ok: boolean; diagnostics?: unknown; errors?: unknown; unknown?: unknown; summary?: unknown; providerSummary?: unknown; execution?: unknown; coverage?: unknown };
+import type { ExecutionResult, Verification } from "#src/features/changes/application/execute-change-plan.types.js";
+import type { ChangeIssue, ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 type Verify = (root: string) => Promise<Verification>;
 type ExecutionOptions = { root: string; plan?: ChangePlan; dryRun?: boolean; verify?: Verify };
-export interface ExecutionResult {
-  apiVersion: string;
-  root: string;
-  planId?: string;
-  status: string;
-  dryRun: boolean;
-  ok: boolean;
-  issues: ChangeIssue[];
-  verification: { status: string; reason?: string; tasks?: ChangePlan["tasks"]; command?: string } & Partial<Verification>;
-  journal?: string;
-  alreadyApplied?: boolean;
-  operations?: ChangePlan["operations"];
-}
 interface State { journal: { plan: ChangePlan; status: string }; source: string }
 interface Step { path: string; kind: string }
 interface ExecutionServices<S extends State, T extends Step> {

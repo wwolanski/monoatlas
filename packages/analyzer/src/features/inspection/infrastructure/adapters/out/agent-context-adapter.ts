@@ -14,7 +14,7 @@ import type {
   ContextSourcesPort,
   ContextSourcesRequest,
   ContextSourcesResult,
-} from "#src/features/inspection/application/ports/out/inspection-port.js";
+} from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { collectModuleTypedefs } from "#src/features/repository/typescript.js";
 
 type DeclarationKind = "class" | "function" | "interface" | "type" | "enum" | "namespace" | "variable";
@@ -517,7 +517,7 @@ function projectContextIndex({ root, target, symbol, tests, index }: ProjectCont
 /**
  * Observe named declarations and static import relationships over the managed file inventory.
  * The graph reports import and re-export evidence. It does not establish execution or calls.
- * @type {import("#src/features/inspection/application/ports/out/inspection-port.js").ContextSourcesPort}
+ * @type {import("#src/features/inspection/application/ports/out/types/inspection-port.js").ContextSourcesPort}
  */
 export const observeAgentContextSources: ContextSourcesPort = ({
   root,

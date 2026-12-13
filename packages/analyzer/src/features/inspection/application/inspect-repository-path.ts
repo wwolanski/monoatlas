@@ -1,5 +1,5 @@
 import type { ControlCoverage, RepositoryModelConfig } from "#src/features/architecture/index.js";
-import type { InspectionTargetObservation, PackageDirectoriesPort, PathObservation } from "#src/features/inspection/application/ports/out/inspection-port.js";
+import type { InspectionTargetObservation, PackageDirectoriesPort, PathObservation } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 
 interface InspectionRequest<Model> {
   readonly observed: InspectionTargetObservation;

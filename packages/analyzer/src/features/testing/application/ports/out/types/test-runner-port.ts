@@ -1,5 +1,5 @@
 import type { TestingSuiteDeclaration, TestingVariant } from "#src/features/architecture/index.js";
-import type { TestEvidenceFingerprint } from "#src/features/testing/domain/test-evidence.js";
+import type { TestEvidenceFingerprint } from "#src/features/testing/domain/test-evidence.types.js";
 
 export interface RunnerSuite extends TestingSuiteDeclaration {
   expectedFiles?: readonly string[];

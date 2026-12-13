@@ -5,7 +5,7 @@ import {
   serverPortBoundaryContexts,
 } from "#src/features/architecture/index.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
-import type { ContextImporter } from "#src/features/inspection/application/ports/out/inspection-port.js";
+import type { ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { queryAgentContext } from "#src/features/inspection/application/query-agent-context.js";
 import { inspectResolvedPath } from "#src/features/inspection/composition/inspection.js";
 import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-adapter.js";

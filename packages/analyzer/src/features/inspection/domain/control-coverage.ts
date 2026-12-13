@@ -1,33 +1,10 @@
 import type { ArchitectureNodeInspection, ControlCoverage, ControlExecutor, ControlStatus, ExecutionEvidence } from "#src/features/architecture/index.js";
 import { lintToolForRuleExecutor } from "#src/features/architecture/primitives.js";
+import type { ControlApplicationInspection, CoverageApplication, CoverageAssessmentEvidence } from "#src/features/inspection/domain/control-coverage.types.js";
 
 type Finding = ControlCoverage["rules"][number]["findings"][number] & { readonly evidence?: { readonly owner?: string } };
 type ExecutionRecord = ExecutionEvidence["records"][number];
-type ControlApplicationInspection = NonNullable<ControlCoverage["rules"][number]["applications"]>[number];
-type CoverageApplication = Pick<ControlApplicationInspection,
-  "id" | "ruleId" | "owner" | "scope" | "applicability" | "target" | "parameters" | "conditions" | "origins" | "controls"> &
-  { readonly unresolvedInputs?: readonly unknown[] };
 type RuleApplicationSources = { readonly applications: readonly CoverageApplication[] };
-type Obligation = NonNullable<ControlApplicationInspection["obligations"]>[number];
-type Binding = Obligation["bindings"][number];
-/** Narrow persisted run data accepted by this projection. Storage remains consumer-owned. */
-export interface CoverageAssessmentEvidence {
-  readonly runId: string;
-  readonly planDigest: string;
-  readonly freshness: "current" | "stale" | "unknown";
-  readonly plan: {
-    readonly applications: readonly CoverageApplication[];
-    readonly obligations: readonly (Pick<Obligation, "obligationId" | "workspaceId" | "kind" | "controls" | "selection"> & {
-      readonly applicationId: string; readonly ruleId: string; readonly keys: readonly string[];
-    })[];
-    readonly bindings: readonly Omit<Binding, "evidence">[];
-    readonly owners: readonly { readonly id: string; readonly root: string; readonly owner?: Obligation["workspaceOwner"] }[];
-  };
-  readonly evidence: readonly (Binding["evidence"][number] & { readonly bindingId: string })[];
-  readonly assessments: readonly { readonly obligationId: string; readonly applicationId: string; readonly ruleId: string;
-    readonly bindingIds: readonly string[]; readonly evidenceIds: readonly string[];
-    readonly verdict: "passed" | "violated" | "inconclusive" | null; readonly gaps: readonly string[]; readonly reason: string }[];
-}
 interface CoverageOptions {
   rules?: readonly string[]; reviews?: ArchitectureNodeInspection["reviews"]; path?: string | null;
   definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;

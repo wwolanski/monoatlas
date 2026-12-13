@@ -1,6 +1,5 @@
 import type {
-  ArchitectureSeedEntry, ArchitectureSeedPlan, DecisionReferenceArchitecture, ExplicitArchitecture,
-  NormalizedDecisionArchitecture, RepositoryModelConfig, SeedDesign, SeedPaths, SeedProjectEntry, SeedSelection, SeedRuntime,
+  ArchitectureSeedEntry, ArchitectureSeedPlan, DecisionReferenceArchitecture, ExplicitArchitecture, RepositoryModelConfig, SeedDesign, SeedProjectEntry, SeedSelection, SeedRuntime
 } from "#src/features/architecture/index.js";
 
 export interface SeedProjectRenderDesign extends Omit<SeedDesign, "architecture"> {
@@ -51,11 +50,4 @@ export interface SeedProjectOperations {
     readonly config: RepositoryModelConfig;
     readonly owners: readonly SeedProjectCompositionOwner[];
   }) => SeedProjectCompositionProjection;
-}
-
-export interface SeedPlanDesign {
-  readonly architecture: SeedProjectRenderDesign["architecture"] | NormalizedDecisionArchitecture;
-  readonly paths: SeedPaths;
-  readonly featureNames: readonly string[];
-  readonly selection: SeedSelection;
 }

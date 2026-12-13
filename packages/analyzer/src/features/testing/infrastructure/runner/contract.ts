@@ -5,43 +5,10 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 
 import type { TestingParticipant } from "#src/features/architecture/index.js";
-import type { FingerprintInput, RunnerFingerprint, RunnerSuite, RunnerVariant } from "#src/features/testing/application/ports/out/test-runner-port.js";
-import type { TestEvidenceAttempt } from "#src/features/testing/domain/test-evidence.js";
-import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.js";
+import type { FingerprintInput, RunnerSuite, RunnerVariant } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
+import type { RunReport, RunReportInput, RunScope, RunnerIdentity } from "#src/features/testing/infrastructure/runner/contract.types.js";
 
-export interface RunnerIdentity { id: string; version: string | null; manifest?: string }
-export interface RunnerCase {
-  id: string; file: string; title: string; project?: string | null; expectedStatus?: string; focused?: boolean;
-}
-export interface RunnerAttempt extends TestEvidenceAttempt {
-  caseId: string; attempt: number; title?: string; durationMs?: number; error?: string; suiteAttempt?: number; runnerRunId?: string;
-}
-export interface RunnerError { code?: string; phase: string; message: string; file?: string; details?: { stdout: string; stderr: string } }
-export interface RunnerCoverage {
-  status: string; reason?: string; files?: readonly object[]; format?: string; fingerprint?: RunnerFingerprint | null; limitations?: readonly string[];
-}
-export interface RunReportInput {
-  suite: RunnerSuite;
-  variant: RunnerVariant;
-  runner: RunnerIdentity;
-  fingerprint: RunnerFingerprint;
-  discovery: { level: string; selectedFiles: string[]; cases: RunnerCase[]; expectedFiles: readonly string[] };
-  attempts: RunnerAttempt[];
-  processResult: Pick<ProcessResult, "runId" | "status" | "exitCode" | "startedAt" | "finishedAt">;
-  coverage?: RunnerCoverage;
-  errors?: RunnerError[];
-  limitations?: string[];
-  capabilities?: { id: string; status: string; reason?: string }[];
-  focused?: boolean | null;
-  retryPolicy?: { declared: number; observed: number } | null;
-  observedFingerprint?: RunnerFingerprint | null;
-  inputsUnchanged?: boolean | null;
-  runnerInputChanges?: object | null;
-  tool?: RunnerIdentity;
-}
-
-
-const TEST_RUN_API_VERSION = "monoatlas.test-run/v1";
+export const TEST_RUN_API_VERSION = "monoatlas.test-run/v1";
 export const TEST_BRIDGE_API_VERSION = "monoatlas.test-bridge/v1";
 
 const outcomes: Record<string, string> = {
@@ -57,31 +24,6 @@ export function normalizedShard(variant: RunnerVariant): string {
     return `${variant.shard.current}/${variant.shard.total}`;
   }
   return "default";
-}
-
-interface RunScope {
-  suiteId: string;
-  owner: RunnerSuite["owner"];
-  variantId: string;
-  shard: string;
-  participants: (Pick<TestingParticipant, "kind" | "owner" | "resource" | "deployment"> & { id?: string })[];
-}
-
-export type RunReport = Pick<RunReportInput, "runner" | "fingerprint" | "discovery" | "attempts"> & {
-  apiVersion: typeof TEST_RUN_API_VERSION;
-  runId: string;
-  scope: RunScope;
-  observedFingerprint: RunnerFingerprint | null;
-  inputsUnchanged: boolean | null;
-  runnerInputChanges?: object;
-  errors: RunnerError[];
-  execution: Omit<RunReportInput["processResult"], "runId"> & { result: string };
-  coverage: RunnerCoverage;
-  capabilities: NonNullable<RunReportInput["capabilities"]>;
-  focused: boolean | null;
-  retryPolicy: NonNullable<RunReportInput["retryPolicy"]>;
-  tool: RunnerIdentity;
-  limitations: string[];
 }
 
 export function testRunScope(suite: RunnerSuite, variant: RunnerVariant = {}): RunScope {

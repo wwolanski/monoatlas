@@ -4,16 +4,18 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { RunnerOptions, RunnerFingerprint, RunnerSuite, RunnerVariant, TestRunnerPort } from "#src/features/testing/application/ports/out/test-runner-port.js";
+import type { RunnerOptions, RunnerFingerprint, RunnerSuite, RunnerVariant, TestRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
-import type { RunnerAttempt, RunnerCase, RunnerCoverage, RunnerError, RunnerIdentity, RunReport, RunReportInput } from "#src/features/testing/infrastructure/runner/contract.js";
-import { TEST_BRIDGE_API_VERSION, createRunReport, failedPreflight, fingerprintInputs,
-  matchesSuiteFile, normalizeOutcome, normalizedShard, prepareInvocation, testRunScope } from "#src/features/testing/infrastructure/runner/contract.js";
-import type { IstanbulFile } from "#src/features/testing/infrastructure/runner/coverage.js";
+import {
+  TEST_BRIDGE_API_VERSION, createRunReport, failedPreflight, fingerprintInputs,
+  matchesSuiteFile, normalizeOutcome, normalizedShard, prepareInvocation, testRunScope
+} from "#src/features/testing/infrastructure/runner/contract.js";
+import type { RunnerAttempt, RunnerCase, RunnerCoverage, RunnerError, RunnerIdentity, RunReport, RunReportInput } from "#src/features/testing/infrastructure/runner/contract.types.js";
 import { normalizeIstanbulCoverage, normalizeV8Coverage } from "#src/features/testing/infrastructure/runner/coverage.js";
+import type { IstanbulFile } from "#src/features/testing/infrastructure/runner/coverage.types.js";
 import { startSuiteLifecycle, stopSuiteLifecycle } from "#src/features/testing/infrastructure/runner/lifecycle.js";
-import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.js";
 import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/features/testing/infrastructure/runner/process.js";
+import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.types.js";
 import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 
 type Mode = "discover" | "run";

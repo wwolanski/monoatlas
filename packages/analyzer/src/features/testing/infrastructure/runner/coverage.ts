@@ -7,22 +7,14 @@ import { minimatch } from "minimatch";
 import v8ToIstanbul from "v8-to-istanbul";
 
 import type { TestingSuiteDeclaration } from "#src/features/architecture/index.js";
-import type { RunnerFingerprint } from "#src/features/testing/application/ports/out/test-runner-port.js";
+import type { RunnerFingerprint } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
+import type { IstanbulFile } from "#src/features/testing/infrastructure/runner/coverage.types.js";
 
 interface V8Function {
   functionName: string;
   isBlockCoverage: boolean;
   ranges: { startOffset: number; endOffset: number; count: number }[];
 }
-export interface IstanbulFile {
-  s: Record<string, number>;
-  f: Record<string, number>;
-  b: Record<string, number[]>;
-  statementMap: Record<string, { start: { line: number } }>;
-  inputSourceMap?: { version?: number };
-  sourceMap?: { version?: number };
-}
-
 
 const count = (values: number[]) => {
   const all = values.flat(Infinity);

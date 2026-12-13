@@ -1,6 +1,8 @@
 import ts from "typescript";
 import { parse } from "yaml";
 
+import type { Mapping } from "#src/features/seed/infrastructure/workspace/scaffold-state.types.js";
+
 export const SYNC_STATE_FILE = "sync-state.json";
 
 const CONFIG_FIELDS = [
@@ -13,8 +15,6 @@ const CONFIG_FIELDS = [
   ["tooling", "tools", "knip", "directory"],
   ["tooling", "tools", "knip", "project"],
 ];
-
-export type Mapping = Record<string, unknown>;
 
 export function isObject(value: unknown): value is Mapping {
   return value !== null && typeof value === "object" && !Array.isArray(value);

@@ -1,30 +1,13 @@
 import {
-  type ApplicationDeclaration, type ArchitectureBoundaryShape, architectureDecisionCatalog as catalog, type ArchitectureInput,
-  type ArchitecturePresetSelection, type ArchitectureReferenceNode, extensionRequirements,
+  type ArchitectureBoundaryShape, architectureDecisionCatalog as catalog, type ArchitectureReferenceNode, extensionRequirements,
   libraryIntegrationCatalog, type LibraryIntegrationDefinition, materializeArchitecture,
-  normalizeClientTesting, type ReferenceArchitecturePaths, resolveApplicationPaths,
-  resolveClientApplication, resolveClientTesting, type SeedSelection,
+  normalizeClientTesting, resolveApplicationPaths,
+  resolveClientApplication, resolveClientTesting
 } from "#src/features/architecture/index.js";
 import { assertFeatureName, canonicalJson } from "#src/features/architecture/primitives.js";
-import {
-  type ChangeRequest, getArchitectureChangeCapability, validateArchitectureChangeCapability,
-} from "#src/features/changes/domain/change-capabilities.js";
-
-interface Choices {
-  blueprint?: string;
-  extensions?: Record<string, boolean>;
-  decisions?: Record<string, string>;
-  presets?: Record<string, ArchitecturePresetSelection>;
-}
-export interface Contract extends Record<string, unknown> {
-  architecture: ArchitectureInput & { features?: Record<string, Choices> };
-  applications?: Record<string, { -readonly [K in keyof ApplicationDeclaration]: ApplicationDeclaration[K] }>;
-  paths?: ReferenceArchitecturePaths;
-  scaffolding?: { selection?: { examples?: SeedSelection["examples"] } };
-  rules?: Record<string, unknown>;
-  tools?: Record<string, object>;
-  ignores?: readonly string[];
-}
+import { getArchitectureChangeCapability, validateArchitectureChangeCapability } from "#src/features/changes/domain/change-capabilities.js";
+import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.types.js";
+import type { Choices, Contract } from "#src/features/changes/domain/change-comparison.types.js";
 
 function mapping(value: unknown, field: string, keys?: string[]): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${field} must be a mapping.`);

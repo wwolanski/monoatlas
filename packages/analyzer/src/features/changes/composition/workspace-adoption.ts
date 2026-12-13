@@ -1,6 +1,7 @@
 import { parse } from "yaml";
 
-import { buildWorkspaceAdoptionProposal, type Mapping } from "#src/features/changes/application/propose-workspace-adoption.js";
+import { buildWorkspaceAdoptionProposal } from "#src/features/changes/application/propose-workspace-adoption.js";
+import type { Mapping } from "#src/features/changes/application/propose-workspace-adoption.types.js";
 import { inspectWorkspaceAdoption } from "#src/features/changes/infrastructure/repository/workspace-adoption.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { getScaffoldFiles } from "#src/features/seed/workspace.js";

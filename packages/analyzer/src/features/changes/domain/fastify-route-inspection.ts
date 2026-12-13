@@ -1,19 +1,12 @@
-import {
-  type FastifyArchitectureConfig, isEmptyResponseSchema, pathParameterKind,
-  type ResolvedRepositoryApplication, resolveServerLocation, type ServerArchitectureConfig,
-  serverPathInside,
-} from "#src/features/architecture/index.js";
+import { isEmptyResponseSchema, pathParameterKind, resolveServerLocation, serverPathInside } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
+import type { FastifyApp, RouteKey } from "#src/features/changes/domain/fastify-route-inspection.types.js";
 import type {
   FastifyRouteInspectionRow, FastifyRouteObservation, FastifyRoutePolicy, FastifySchemaBinding,
-} from "#src/features/changes/domain/http-public-contract.js";
+} from "#src/features/changes/domain/http-public-contract.types.js";
 
 type Response = FastifyRoutePolicy["success"][number];
-type RouteKey = Pick<FastifyRouteObservation, "method" | "url">;
 type Route = Omit<FastifyRouteObservation, "file" | "kind" | "schema" | "synthetic"> & { schema?: Record<string, unknown>; synthetic?: boolean };
-export type FastifyApp = ResolvedRepositoryApplication & { architecture: ServerArchitectureConfig & { fastify: FastifyArchitectureConfig & {
-  openapiEvidence?: { limitations: (RouteKey & { reason: string })[]; fingerprint: string };
-} } };
 
 const methods = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "ALL"]);
 const mediaType = /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/;

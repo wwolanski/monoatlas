@@ -4,9 +4,9 @@ import {
 } from "#src/features/changes/application/monorepo-plan.js";
 import type {
   ChangeInput, PlanningServices, ServerDraft,
-} from "#src/features/changes/application/planning-services.js";
-import type { MonorepoPlan } from "#src/features/changes/domain/change-plan.js";
-import type { FastifyRoutePolicy } from "#src/features/changes/domain/http-public-contract.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { MonorepoPlan } from "#src/features/changes/domain/change-plan.types.js";
+import type { FastifyRoutePolicy } from "#src/features/changes/domain/http-public-contract.types.js";
 
 interface RouteSummary {
   method: string; url: string; status: string; weakens: boolean; allowWeakening?: boolean;

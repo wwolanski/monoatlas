@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ProviderContext, WorkspaceInventory } from "#src/features/analysis/application/ports/out/workspace-operations-port.js";
+import type { ProviderContext, WorkspaceInventory } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { runWorkspaceOwnerChecks } from "#src/features/analysis/composition/workspace-owner-checks.js";
 import { checkWorkspaceTests } from "#src/features/analysis/composition/workspace-tests.js";
 import { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";

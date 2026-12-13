@@ -3,12 +3,12 @@ import {
   saveRepositoryChangePlan as save,
   validateRepositoryChangePlan as validate,
 } from "#src/features/changes/application/plan-repository-change.js";
-import type { PlanningServices } from "#src/features/changes/application/planning-services.js";
+import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 import { compareArchitectureContracts } from "#src/features/changes/composition/decision-preview.js";
 import { inspectFastifyRoutes } from "#src/features/changes/composition/fastify-routes.js";
 import { observeMonorepoChange } from "#src/features/changes/composition/monorepo-change-observation.js";
 import { planningCatalogFingerprint } from "#src/features/changes/composition/planning-catalog.js";
-import type { ChangePlan, PlanRequest } from "#src/features/changes/domain/change-plan.js";
+import type { ChangePlan, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/workspace/change-planning-operations.js";
 import { collectTestingInventory } from "#src/features/repository/typescript.js";
 import { createServerSeedProject, getArchitectureSeedPlan } from "#src/features/seed/index.js";

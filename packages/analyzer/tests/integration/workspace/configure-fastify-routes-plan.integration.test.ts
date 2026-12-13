@@ -14,11 +14,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { planFastifyRoutes } from "#src/features/changes/application/plan-fastify-routes.js";
-import type { PlanningServices } from "#src/features/changes/application/planning-services.js";
+import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 // Keep the planner and the execution with an injected verifier on the same catalog.
 import { executeRepositoryChangePlan } from "#src/features/changes/composition/change-execution.js";
 import { planRepositoryChange } from "#src/features/changes/composition/change-planning.js";
-import type { FastifyRouteInspection, FastifyRoutePolicy } from "#src/features/changes/domain/http-public-contract.js";
+import type { FastifyRouteInspection, FastifyRoutePolicy } from "#src/features/changes/domain/http-public-contract.types.js";
 import { makeSteps } from "#src/features/changes/infrastructure/workspace/change-execution.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/workspace/change-planning-operations.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";

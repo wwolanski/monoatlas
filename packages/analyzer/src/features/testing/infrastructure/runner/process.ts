@@ -6,19 +6,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-export interface ProcessResult {
-  runId: string;
-  status: "completed" | "timeout" | "cancelled" | "error";
-  exitCode: number | null;
-  startedAt: string;
-  finishedAt: string;
-  stdout: string;
-  stderr: string;
-  outputBytes?: number;
-  outputTruncated?: boolean;
-  error?: string;
-  bridgeError?: string;
-}
+import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.types.js";
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const TERM_GRACE_MS = 200;

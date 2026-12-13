@@ -1,5 +1,5 @@
 import type { ArchitectureContentKind } from "#src/features/architecture/index.js";
-import type { RuntimeExports } from "#src/features/seed/infrastructure/generation/generation-model.js";
+import type { RuntimeExports } from "#src/features/seed/domain/generation/generation-model.types.js";
 export const generatedEntry = (path: string, content: string, contentKind: ArchitectureContentKind = "base"): { kind: "file"; path: string; content: string; contentKind: ArchitectureContentKind; technical: true; reason: { code: string; message: string; }; } => ({
   kind: "file" as const,
   path,

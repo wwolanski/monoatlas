@@ -26,7 +26,7 @@ import {
 import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { type FixtureConfig, repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { projectFastifyOptions } from "../../../src/features/seed/infrastructure/generation/fastify-option-projection.js";
+import { projectFastifyOptions } from "../../../src/features/seed/domain/generation/fastify-option-projection.js";
 
 const roots: string[] = [];
 const contract = {

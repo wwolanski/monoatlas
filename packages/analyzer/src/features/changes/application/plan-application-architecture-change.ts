@@ -1,21 +1,19 @@
 import type { ResolvedRepositoryApplication } from "#src/features/architecture/index.js";
-import {
-  compareArchitectureChange, type Comparison, recordPortTransitionObservation,
-} from "#src/features/changes/application/change-comparison.js";
+import { compareArchitectureChange, recordPortTransitionObservation } from "#src/features/changes/application/change-comparison.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
 import { recordContractTransitionObservation } from "#src/features/changes/application/contract-transition.js";
-import {
-  createMonorepoPlanContext, finishMonorepoPlan, type PlanContext,
-} from "#src/features/changes/application/monorepo-plan.js";
+import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import { planApiMigration } from "#src/features/changes/application/plan-api-migration.js";
 import {
   authorApplicationExternalPackageContracts, planLibraryIntegration,
 } from "#src/features/changes/application/plan-library-integration.js";
 import type {
   ChangeInput, Observation, PlanningServices, RepositoryDraft,
-} from "#src/features/changes/application/planning-services.js";
-import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.js";
-import type { Contract } from "#src/features/changes/domain/change-comparison.js";
-import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.types.js";
+import type { Contract } from "#src/features/changes/domain/change-comparison.types.js";
+import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { createClientAnalysisContext } from "#src/features/configuration/index.js";
 import { comparePolicyControls } from "#src/features/rules/validation.js";
 

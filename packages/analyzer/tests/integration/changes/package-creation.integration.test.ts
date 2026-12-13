@@ -189,7 +189,7 @@ describe("package blueprint matrix", () => {
 
   it("preserves supported policy controls and rejects unsafe layer roots", () => {
     const policy = { enabled: true, layout: "layered" as const, portsAndAdapters: true, portsAndAdaptersLayout: "flat" as const,
-      allowedDependencies: ["@shop/contracts"], enforcePublicImports: false, typeLocality: true };
+      allowedDependencies: ["@shop/contracts"], enforcePublicImports: false };
     const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: true, policy });
     expect(rendered.policy).toMatchObject(policy);
     expect(() => renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: true,
@@ -320,7 +320,7 @@ describe("add-package change planning", () => {
 
     expect((planned.targetContract as AuthoredRepositoryConfig).architectureVersion).toBe(3);
     expect((planned.targetContract as AuthoredRepositoryConfig).packages.money.architecture).toMatchObject({
-      extensions: { "package-policy": true, "public-imports": true, "type-locality": false },
+      extensions: { "package-policy": true, "public-imports": true, "source-lint": true },
       decisions: { layout: expect.any(String), contract: expect.objectContaining({ kind: "pure" }) },
     });
     expect(planned.targetContract.packages.money).not.toHaveProperty("policy");

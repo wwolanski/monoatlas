@@ -5,18 +5,16 @@ import {
   validateDeclarations,
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import {
-  assertChangeFields, assertRepositoryPath, createMonorepoPlanContext, finishMonorepoPlan,
-  type PlanContext,
-} from "#src/features/changes/application/monorepo-plan.js";
+import { assertChangeFields, assertRepositoryPath, createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
+import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import { planHttpRuntimeOptions } from "#src/features/changes/application/plan-http-runtime-options.js";
 import {
   isServerRuntimeSettingsChange, planServerBackgroundRuntime,
 } from "#src/features/changes/application/plan-server-background-runtime.js";
 import type {
   ChangeInput, PlanningServices, RepositoryDraft, ServerDraft,
-} from "#src/features/changes/application/planning-services.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+} from "#src/features/changes/application/planning-services.types.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 
 type Package = RepositoryDraft["packages"][string];
 type Entry = NonNullable<Package["contract"]>["entries"][string];
@@ -271,7 +269,7 @@ export function planMonorepoContract(input: ChangeInput, operations: PlanningSer
           if (change.policy.enabled === false && pkg.policy.enabled !== false) {
             throw new TypeError("Disabling package policy requires a separate policy review and cannot be auto-applied.");
           }
-          for (const field of ["enforcePublicImports", "typeLocality", "sourceEntrypoints", "allowedDependencies"] as const) {
+          for (const field of ["enforcePublicImports", "sourceEntrypoints", "allowedDependencies"] as const) {
             if (Object.hasOwn(change.policy, field) && canonicalJson(change.policy[field]) !== canonicalJson(pkg.policy[field])) {
               throw new TypeError(`Changing package policy ${field} requires a separate policy review and cannot be auto-applied.`);
             }

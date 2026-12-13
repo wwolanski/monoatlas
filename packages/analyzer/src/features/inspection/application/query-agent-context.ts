@@ -1,5 +1,5 @@
 import type { ArchitectureNodeInspection } from "#src/features/architecture/index.js";
-import type { ContextImporter } from "#src/features/inspection/application/ports/out/inspection-port.js";
+import type { ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 
 function registryOrigin(origin: unknown): boolean {
   return typeof origin === "object" && origin !== null && "kind" in origin && origin.kind === "registry";

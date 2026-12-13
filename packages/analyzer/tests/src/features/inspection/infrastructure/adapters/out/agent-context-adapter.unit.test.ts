@@ -5,11 +5,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type {
-  ContextResolutionRequest,
   ContextSourceCache,
   ContextSourceFile,
   ContextSourcesRequest,
-} from "#src/features/inspection/application/ports/out/inspection-port.js";
+} from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-adapter.js";
 
 type Observation = ReturnType<typeof observeAgentContextSources>;
@@ -260,7 +259,7 @@ describe("observeAgentContextSources", () => {
     });
     const cache = analysisCache();
     const projectResult = { projects: [], errors: [] };
-    const resolverCalls: ContextResolutionRequest[] = [];
+    const resolverCalls: Parameters<ContextSourcesRequest["resolve"]>[0][] = [];
     const resolve: Resolver = (request) => {
       resolverCalls.push(request);
       const base = path.resolve(root, path.dirname(request.path), request.specifier);

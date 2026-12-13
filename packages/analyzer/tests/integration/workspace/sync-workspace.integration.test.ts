@@ -19,11 +19,11 @@ import { repositoryConfigurationCatalog } from "#src/features/architecture/domai
 import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import type { AuthoredRepositoryConfig, RepositoryModelConfig, TestingSystemDeclaration } from "#src/features/architecture/index.js";
-import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
-import { loadConfig } from "#src/features/configuration/infrastructure/files/load-config.js";
+import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
+import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.types.js";
+import { ensureCustomRulesScaffold } from "#src/features/seed/composition/operations/scaffold.js";
+import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
-import { ensureCustomRulesScaffold } from "#src/features/seed/infrastructure/workspace/scaffold.js";
-import { syncWorkspace } from "#src/features/seed/infrastructure/workspace/sync-workspace.js";
 
 const roots: string[] = [];
 
@@ -209,7 +209,6 @@ function declarePackageOwner(root: string, name: string, packageRoot = `packages
         sourceEntrypoints: [],
         allowedDependencies: null,
         enforcePublicImports: true,
-        typeLocality: false,
       },
     };
     declareTestingOwner(config, `package:${name}`);
@@ -289,7 +288,6 @@ describe("workspace synchronization", () => {
           sourceEntrypoints: [],
           allowedDependencies: null,
           enforcePublicImports: true,
-          typeLocality: false,
         },
       };
       declareTestingOwner(config, "package:contract");

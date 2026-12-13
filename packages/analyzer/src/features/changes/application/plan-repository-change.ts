@@ -1,6 +1,6 @@
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import type { Comparison } from "#src/features/changes/application/change-comparison.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
 import {
   planApplicationArchitectureChange,
 } from "#src/features/changes/application/plan-application-architecture-change.js";
@@ -13,9 +13,9 @@ import { planMonorepoMigration } from "#src/features/changes/application/plan-mo
 import { planMonorepoTesting } from "#src/features/changes/application/plan-monorepo-testing.js";
 import { planPackageCreation } from "#src/features/changes/application/plan-package-creation.js";
 import { planTestingSystemChange } from "#src/features/changes/application/plan-testing-system.js";
-import type { PlanningServices } from "#src/features/changes/application/planning-services.js";
+import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 import { stateChangeTasks } from "#src/features/changes/application/state-change-tasks.js";
-import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.js";
+import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 
 type SavedPlan = { root?: string; plan?: ChangePlan; target?: string };
 

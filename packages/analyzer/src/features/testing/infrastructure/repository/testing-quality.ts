@@ -29,7 +29,7 @@ interface Finding {
   kind: keyof typeof messages;
 }
 
-export interface TestQualityOptions {
+interface TestQualityOptions {
   source: string;
   runner: Runner;
   file?: string;
@@ -40,7 +40,7 @@ export interface TestQualityOptions {
   runnerModuleCache?: Map<string, RunnerBindings>;
 }
 
-export interface TestQualityResult {
+interface TestQualityResult {
   diagnostics: {
     ruleId: string;
     severity: "error" | "warning" | "info";

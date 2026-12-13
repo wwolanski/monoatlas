@@ -13,7 +13,7 @@ import {
 } from "#src/features/architecture/primitives.js";
 import type {
   PackageBlueprintInput, RepositorySeedOperations, RepositorySeedResult,
-} from "#src/features/seed/application/ports/out/repository-seed-operations-port.js";
+} from "#src/features/seed/application/ports/out/types/repository-seed-operations-port.js";
 
 type ApplicationOwner = {
   readonly kind: "application" | "server";
@@ -284,7 +284,7 @@ function validatePackage(owner: PackageOwner, operations: RepositorySeedOperatio
       "Use the capabilities returned by renderPackageBlueprint for the declared kind.");
   }
   const fields = ["layout", "layers", "sourceEntrypoints", "portsAndAdapters", "portsAndAdaptersLayout", "features",
-    "sourceLint", "facade", "publicProducts", "portable"] as const;
+    "sourceLint", "facade", "portable"] as const;
   for (const field of fields) {
     if (!Object.hasOwn(pkg.policy, field)) continue;
     if (!same(generated.policy[field], pkg.policy[field])) {
@@ -416,7 +416,6 @@ function renderSystemProject(config: RepositoryModelConfig, operations: Reposito
       enabled: authored.policy.enabled,
       allowedDependencies: authored.policy.allowedDependencies,
       enforcePublicImports: authored.policy.enforcePublicImports,
-      typeLocality: authored.policy.typeLocality,
     } };
   }
   const field = firstDifference(config, { ...expectedModel, tooling, applications, packages });

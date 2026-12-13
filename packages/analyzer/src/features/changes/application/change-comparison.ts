@@ -1,31 +1,22 @@
 import {
-  type ArchitectureChangeComparison, type ArchitectureChangeObservation,
+  type ArchitectureChangeObservation,
   architectureDecisionCatalog as catalog, type ArchitecturePortTransitionPreview,
   type ArchitectureSeedPlan, compareConfigurationChanges, createReferenceArchitecture,
   getDeclaredPortAdapterRelations, libraryIntegrationCatalog, normalizeScaffolding,
   type ReferenceArchitecture, type ReferenceArchitecturePaths, resolveApplicationPaths, type SeedSelection,
-  selectActiveSeedSelection,
+  selectActiveSeedSelection
 } from "#src/features/architecture/index.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
 import { recordContractTransitionObservation } from "#src/features/changes/application/contract-transition.js";
-import {
-  architectureTransitionRequests, type ChangeRequest, getArchitectureChangeCapability,
-} from "#src/features/changes/domain/change-capabilities.js";
-import {
-  type Contract, differences, integrationPrerequisiteExtensions, proposeArchitectureContract,
-  recordChanges, structure,
-} from "#src/features/changes/domain/change-comparison.js";
-import type { LibraryIntegrationPlan } from "#src/features/changes/domain/change-plan.js";
+import { architectureTransitionRequests, getArchitectureChangeCapability } from "#src/features/changes/domain/change-capabilities.js";
+import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.types.js";
+import { differences, integrationPrerequisiteExtensions, proposeArchitectureContract, recordChanges, structure } from "#src/features/changes/domain/change-comparison.js";
+import type { Contract } from "#src/features/changes/domain/change-comparison.types.js";
 import type {
   ArchitectureContractComparison, ContractComparisonInput,
-} from "#src/features/changes/domain/decision-preview.js";
+} from "#src/features/changes/domain/decision-preview.types.js";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-export interface Comparison<C extends ArchitectureContractComparison = ArchitectureContractComparison> extends Omit<ArchitectureChangeComparison<C>, "change" | "targetContract"> {
-  observation: { -readonly [K in keyof ArchitectureChangeObservation]: ArchitectureChangeObservation[K] extends readonly (infer T)[] ? T[] : ArchitectureChangeObservation[K] };
-  libraryIntegration?: LibraryIntegrationPlan;
-  change: ChangeRequest;
-  targetContract: Contract;
-}
 interface Services<C extends ArchitectureContractComparison> {
   getArchitectureSeedPlan(this: void, reference: ReferenceArchitecture, options: { includeRoots: ("packages" | "tests")[]; selection: SeedSelection }): Pick<ArchitectureSeedPlan, "entries">;
   compareArchitectureContracts(this: void, input: ContractComparisonInput): C;

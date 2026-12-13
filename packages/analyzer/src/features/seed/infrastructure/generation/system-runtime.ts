@@ -9,16 +9,16 @@ import {
   CODEGRAPH_GITIGNORE_LINES, CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER,
   seedContentFingerprint,
 } from "#src/features/architecture/primitives.js";
+import type { SystemDesign } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
-import type { SystemDesign } from "#src/features/seed/infrastructure/generation/generation-model.js";
 import { backgroundProcessFiles, backgroundProcessScripts } from "#src/features/seed/infrastructure/generation/server-runtime-process.js";
 import { createSystemClientRuntime } from "#src/features/seed/infrastructure/generation/system-client-runtime.js";
 import { developmentSource } from "#src/features/seed/infrastructure/generation/system-development.js";
 import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/features/seed/infrastructure/generation/system-package-runtime.js";
 import { createSystemServerRuntime } from "#src/features/seed/infrastructure/generation/system-server-runtime.js";
 import { notesHttpBehaviorRequirements, notesStorageBehaviorRequirement } from "#src/features/seed/infrastructure/generation/system-server-test-source.js";
-import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/infrastructure/generation/testing-system-seed.js";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path: string, content: string) => ({ kind: "file", path, content });

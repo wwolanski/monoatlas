@@ -1,6 +1,6 @@
 import { createReferenceArchitecture } from "#src/features/architecture/index.js";
-import type { Comparison } from "#src/features/changes/application/change-comparison.js";
-import type { ChangeTask } from "#src/features/changes/domain/change-plan.js";
+import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
+import type { ChangeTask } from "#src/features/changes/domain/change-plan.types.js";
 
 type Locations = readonly { path: string; kind: string }[];
 

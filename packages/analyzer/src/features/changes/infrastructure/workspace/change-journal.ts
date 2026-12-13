@@ -2,23 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { canonicalJson } from "#src/features/architecture/primitives.js";
-import type { ExpandedOperation } from "#src/features/changes/domain/change-plan-operations.js";
-import type { ChangePlan } from "#src/features/changes/domain/change-plan.js";
+import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 import { contentFingerprint, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import type { Identity, Journal, JournalState, JournalStep } from "#src/features/changes/infrastructure/workspace/change-journal.types.js";
 import { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repository/observations.js";
-
-type Identity = Pick<fs.Stats, "dev" | "ino">;
-export interface JournalStep {
-  path: string; kind: ExpandedOperation["kind"]; state: "pending" | "intent" | "done" | "reverted";
-  before: string | null; after?: string | null; sourceFingerprint?: string; mode?: number;
-  moveSource?: string; stage?: string; restoreStage?: string;
-  identity?: Identity; beforeIdentity?: Identity; restoreIdentity?: Identity;
-}
-interface Journal {
-  apiVersion: "monoatlas.change-journal/v1"; plan: ChangePlan; status: string;
-  steps: JournalStep[]; fingerprint?: string;
-}
-export interface JournalState { journal: Journal; source: string }
 
 const directory = ".monoatlas/changes";
 const active = `${directory}/active.json`;
