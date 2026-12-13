@@ -4,11 +4,11 @@
 
 ```ts
 
-import { RuleConfiguration as RuleConfiguration_2 } from '../model.js';
-import { RuleDefinition as RuleDefinition_2 } from '../model.js';
-import { RuleExecutor as RuleExecutor_2 } from '../model.js';
-import { RuleInput as RuleInput_2 } from '../model.js';
-import { RuleSchema as RuleSchema_2 } from '../model.js';
+import { RuleConfiguration as RuleConfiguration_2 } from '../model.types.js';
+import { RuleDefinition as RuleDefinition_2 } from '../model.types.js';
+import { RuleExecutor as RuleExecutor_2 } from '../model.types.js';
+import { RuleInput as RuleInput_2 } from '../model.types.js';
+import { RuleSchema as RuleSchema_2 } from '../model.types.js';
 
 // Warning: (ae-forgotten-export) The symbol "RuleDefinition" needs to be exported by the entry point registry.d.ts
 // Warning: (ae-missing-release-tag) "architectureMessages" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)

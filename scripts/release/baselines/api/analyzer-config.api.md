@@ -4,11 +4,12 @@
 
 ```ts
 
-// Warning: (ae-forgotten-export) The symbol "ResolvedRepositoryConfig" needs to be exported by the entry point config.d.ts
+import { ResolvedRepositoryConfig } from '../../domain/resolve-config.types.js';
+
 // Warning: (ae-missing-release-tag) "loadConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function loadConfig(cwd?: string): ResolvedRepositoryConfig;
+export const loadConfig: (cwd?: string | undefined) => ResolvedRepositoryConfig;
 
 // Warning: (ae-forgotten-export) The symbol "RepositoryModelConfig" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "materializeRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -21,23 +22,24 @@ export function materializeRepositoryConfig(input?: Partial<RepositoryModelConfi
 // Warning: (ae-missing-release-tag) "readRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function readRepositoryConfig(cwd?: string): {
+export const readRepositoryConfig: (cwd?: string | undefined) => {
     directory: string;
     parsed: unknown;
     authored?: unknown;
 };
 
+// Warning: (ae-forgotten-export) The symbol "ResolvedRepositoryConfig_2" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "resolveRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function resolveRepositoryConfig(parsed: unknown, directory: string, input?: {
     ownerConfigurationVersion?: number;
-}): ResolvedRepositoryConfig;
+}): ResolvedRepositoryConfig_2;
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryRoot" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function resolveRepositoryRoot(start?: string): string;
+// @public (undocumented)
+export const resolveRepositoryRoot: (start?: string | undefined) => string;
 
 // Warning: (ae-forgotten-export) The symbol "RepositoryModelIssue" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "validateExplicitRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -50,16 +52,12 @@ export function validateExplicitRepositoryConfig(parsed: unknown): readonly Repo
 // @public (undocumented)
 export function validateRepositoryConfigValues(parsed: unknown): void;
 
-// Warning: (ae-forgotten-export) The symbol "LayoutIssue" needs to be exported by the entry point config.d.ts
+// Warning: (ae-forgotten-export) The symbol "BoundOperation" needs to be exported by the entry point config.d.ts
+// Warning: (ae-forgotten-export) The symbol "validateRepositoryLayoutWith" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "validateRepositoryLayout" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function validateRepositoryLayout(config: RepositoryModelConfig & {
-    root?: string;
-    model?: unknown;
-}, input?: {
-    command?: string | undefined;
-}): LayoutIssue[];
+// @public (undocumented)
+export const validateRepositoryLayout: BoundOperation<typeof validateRepositoryLayoutWith>;
 
 // (No @packageDocumentation comment for this package)
 

@@ -259,9 +259,9 @@ export interface RunTrace {
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/domain/explain-run.d.ts:6:5 - (ae-forgotten-export) The symbol "WorkIdentity" needs to be exported by the entry point run-events.d.ts
-// dist/features/analysis/domain/run-schemas.d.ts:14:5 - (ae-forgotten-export) The symbol "WireSchema" needs to be exported by the entry point run-events.d.ts
-// dist/features/analysis/domain/run-types.d.ts:80:9 - (ae-forgotten-export) The symbol "Count" needs to be exported by the entry point run-events.d.ts
+// dist/features/analysis/domain/explain-run.types.d.ts:6:5 - (ae-forgotten-export) The symbol "WorkIdentity" needs to be exported by the entry point run-events.d.ts
+// dist/features/analysis/domain/run-schemas.d.ts:9:5 - (ae-forgotten-export) The symbol "WireSchema" needs to be exported by the entry point run-events.d.ts
+// dist/features/analysis/domain/run-types.types.d.ts:80:9 - (ae-forgotten-export) The symbol "Count" needs to be exported by the entry point run-events.d.ts
 
 // (No @packageDocumentation comment for this package)
 

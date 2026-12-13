@@ -19,11 +19,11 @@ export function ensureCustomRulesScaffold(root?: string, input?: {
     layout: Layout;
 };
 
-// Warning: (ae-forgotten-export) The symbol "WorkspaceCustomization" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "loadExtensionAt" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "loadWorkspaceCustomization" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function loadWorkspaceCustomization(root?: string): Promise<WorkspaceCustomization>;
+export function loadWorkspaceCustomization(root?: string): ReturnType<typeof loadExtensionAt>;
 
 // Warning: (ae-forgotten-export) The symbol "PlanRequest" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-forgotten-export) The symbol "ChangePlan" needs to be exported by the entry point workspace.d.ts
@@ -57,8 +57,8 @@ export function recoverRepositoryChangePlan(options?: Omit<Parameters<typeof exe
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryRoot" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function resolveRepositoryRoot(start?: string): string;
+// @public (undocumented)
+export const resolveRepositoryRoot: (start?: string | undefined) => string;
 
 // Warning: (ae-forgotten-export) The symbol "saveRepositoryChangePlan_2" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "saveRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -107,14 +107,14 @@ export function validateRepositoryChangePlan(input?: Parameters<typeof validateR
 
 // Warnings were encountered during analysis:
 //
-// dist/features/changes/application/execute-change-plan.d.ts:100:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// dist/features/changes/application/execute-change-plan.d.ts:100:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
-// dist/features/changes/application/execute-change-plan.d.ts:101:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
-// dist/features/changes/application/execute-change-plan.d.ts:101:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
-// dist/features/changes/composition/workspace-adoption.d.ts:7:5 - (ae-forgotten-export) The symbol "Mapping" needs to be exported by the entry point workspace.d.ts
-// dist/features/seed/infrastructure/workspace/scaffold.d.ts:18:5 - (ae-forgotten-export) The symbol "Layout" needs to be exported by the entry point workspace.d.ts
-// dist/features/seed/infrastructure/workspace/sync-workspace.d.ts:19:5 - (ae-forgotten-export) The symbol "FileChange" needs to be exported by the entry point workspace.d.ts
-// dist/features/seed/infrastructure/workspace/sync-workspace.d.ts:21:5 - (ae-forgotten-export) The symbol "Preserved" needs to be exported by the entry point workspace.d.ts
+// dist/features/changes/application/execute-change-plan.d.ts:73:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
+// dist/features/changes/application/execute-change-plan.d.ts:73:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// dist/features/changes/application/execute-change-plan.d.ts:74:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
+// dist/features/changes/application/execute-change-plan.d.ts:74:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
+// dist/features/changes/composition/workspace-adoption.d.ts:8:5 - (ae-forgotten-export) The symbol "Mapping" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/composition/operations/scaffold.d.ts:13:5 - (ae-forgotten-export) The symbol "Layout" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/composition/operations/sync-workspace.d.ts:7:5 - (ae-forgotten-export) The symbol "FileChange" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/composition/operations/sync-workspace.d.ts:9:5 - (ae-forgotten-export) The symbol "Preserved" needs to be exported by the entry point workspace.d.ts
 
 // (No @packageDocumentation comment for this package)
 

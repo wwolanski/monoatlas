@@ -5,14 +5,15 @@
 ```ts
 
 import { SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
+import ts from 'typescript';
 
 // Warning: (ae-forgotten-export) The symbol "Config" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-forgotten-export) The symbol "Options" needs to be exported by the entry point providers.d.ts
-// Warning: (ae-forgotten-export) The symbol "Diagnostic" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "Diagnostic_3" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function checkClientTesting(config?: Config, options?: Options): Diagnostic[];
+export function checkClientTesting(config?: Config, options?: Options): Diagnostic_3[];
 
 // Warning: (ae-forgotten-export) The symbol "createDiagnostic" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkFileLines" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -27,11 +28,11 @@ export function checkFileLines(input?: {
     onEvidence?: (paths: string[]) => void;
 }): ReturnType<typeof createDiagnostic>[];
 
-// Warning: (ae-forgotten-export) The symbol "Config_2" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "Config_3" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkLibraryDependencies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function checkLibraryDependencies(config?: Config_2): ReturnType<typeof createDiagnostic>[];
+export function checkLibraryDependencies(config?: Config_3): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-forgotten-export) The symbol "ReactOptions" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkReactPlatform" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -59,14 +60,14 @@ export function checkSourceDirectory(input?: {
     ruleControls?: object;
 }): ReturnType<typeof createDiagnostic>[];
 
-// Warning: (ae-forgotten-export) The symbol "Settings_2" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "Settings_3" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "checkTestOnlyPublicExports" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function checkTestOnlyPublicExports(input?: Settings_2 & {
+export function checkTestOnlyPublicExports(input?: Settings_3 & {
     ignores?: readonly string[];
     ruleControls?: object;
-    graph?: ObservedConsumers;
+    graph?: ObservedConsumers_2;
 }): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_FILES_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -151,12 +152,12 @@ export const KNIP_ISSUE_RULES: Readonly<{
 }>;
 
 // Warning: (ae-forgotten-export) The symbol "KnipReport" needs to be exported by the entry point providers.d.ts
-// Warning: (ae-forgotten-export) The symbol "ReportOptions" needs to be exported by the entry point providers.d.ts
-// Warning: (ae-forgotten-export) The symbol "KnipResult" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "ReportOptions_2" needs to be exported by the entry point providers.d.ts
+// Warning: (ae-forgotten-export) The symbol "KnipResult_2" needs to be exported by the entry point providers.d.ts
 // Warning: (ae-missing-release-tag) "normalizeKnipReport" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function normalizeKnipReport(report: KnipReport, input?: ReportOptions): KnipResult;
+export function normalizeKnipReport(report: KnipReport, options?: ReportOptions_2): KnipResult_2;
 
 // Warning: (ae-missing-release-tag) "reactPlatformScope" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -177,7 +178,7 @@ export function resolveTypeScriptBin(root?: string, fromDirectory?: string): str
 // Warning: (ae-missing-release-tag) "runKnip" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function runKnip(input?: RunOptions): KnipResult;
+export function runKnip(options?: RunOptions): KnipResult_2;
 
 // Warning: (ae-missing-release-tag) "runTypecheck" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -207,8 +208,8 @@ export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/infrastructure/checks/test-only-public-exports.d.ts:27:5 - (ae-forgotten-export) The symbol "ObservedConsumers" needs to be exported by the entry point providers.d.ts
-// dist/features/analysis/infrastructure/typescript/typecheck.d.ts:16:5 - (ae-forgotten-export) The symbol "Execute_2" needs to be exported by the entry point providers.d.ts
+// dist/features/analysis/composition/operations/test-only-public-exports.d.ts:8:5 - (ae-forgotten-export) The symbol "ObservedConsumers_2" needs to be exported by the entry point providers.d.ts
+// dist/features/analysis/composition/operations/typecheck.d.ts:10:5 - (ae-forgotten-export) The symbol "Execute_2" needs to be exported by the entry point providers.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -48,17 +48,17 @@ export function getRuleControl(ruleControls: unknown, ruleId: string): RuleContr
 
 // Warning: (ae-missing-release-tag) "isRuleEnabled" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function isRuleEnabled(ruleControls: unknown, ruleId: string, filePath?: string, input?: {
+// @public (undocumented)
+export const isRuleEnabled: (ruleControls: unknown, ruleId: string, filePath?: string | undefined, args_3?: {
     root?: string;
-}): boolean;
+} | undefined) => boolean;
 
 // Warning: (ae-missing-release-tag) "isRuleExcepted" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function isRuleExcepted(ruleControls: unknown, ruleId: string, filePath?: string, input?: {
+// @public (undocumented)
+export const isRuleExcepted: (ruleControls: unknown, ruleId: string, filePath?: string | undefined, args_3?: {
     root?: string;
-}): boolean;
+} | undefined) => boolean;
 
 // Warning: (ae-missing-release-tag) "normalizeExtensionRules" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //

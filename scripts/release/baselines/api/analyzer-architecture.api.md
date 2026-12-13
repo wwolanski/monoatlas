@@ -1801,7 +1801,6 @@ export interface AuthoredPackageArchitecture {
         readonly "allowed-dependencies": readonly string[] | null;
         readonly "ports-and-adapters-layout"?: "flat" | "directional" | null;
         readonly facade: RepositoryPackage["policy"]["facade"];
-        readonly "public-products": RepositoryPackage["policy"]["publicProducts"];
         readonly portable: PortableArchitecture | null;
         readonly "shared-layers"?: NonNullable<RepositoryPackage["policy"]["sharedLayers"]> | null;
         readonly contract: PackageContract | null;
@@ -1810,7 +1809,6 @@ export interface AuthoredPackageArchitecture {
     readonly extensions: {
         readonly "package-policy": boolean;
         readonly "public-imports": boolean;
-        readonly "type-locality": boolean;
         readonly "ports-and-adapters"?: boolean;
         readonly "source-lint": boolean;
     };
@@ -2202,28 +2200,6 @@ export const authoredRepositoryConfigSchema: {
                                     } | {
                                         anyOf: ({
                                             type: string;
-                                            uniqueItems: boolean;
-                                            items: {
-                                                type: string;
-                                                additionalProperties: boolean;
-                                                required: string[];
-                                                properties: {
-                                                    path: {
-                                                        type: string;
-                                                        minLength: number;
-                                                    };
-                                                    symbol: {
-                                                        type: string;
-                                                        minLength: number;
-                                                    };
-                                                };
-                                            };
-                                        } | {
-                                            type: string;
-                                        })[];
-                                    } | {
-                                        anyOf: ({
-                                            type: string;
                                             additionalProperties: boolean;
                                             required: string[];
                                             properties: {
@@ -2426,8 +2402,6 @@ export const authoredRepositoryConfigSchema: {
                                         type: string;
                                     } | {
                                         type: string;
-                                    } | {
-                                        type: string;
                                     };
                                 } & Record<string, object>;
                                 required: readonly string[];
@@ -2441,9 +2415,6 @@ export const authoredRepositoryConfigSchema: {
                                 additionalProperties: false;
                                 properties: {
                                     facade: {
-                                        anyOf: unknown[];
-                                    };
-                                    "public-products": {
                                         anyOf: unknown[];
                                     };
                                     portable: {
@@ -2692,9 +2663,6 @@ export const authoredRepositoryConfigSchema: {
                         defaultLayout: {
                             enum: string[];
                         };
-                        typeLocality: {
-                            type: string;
-                        };
                         packages: {
                             type: string;
                             additionalProperties: {
@@ -2740,9 +2708,6 @@ export const authoredRepositoryConfigSchema: {
                                     enforcePublicImports: {
                                         type: string;
                                     };
-                                    typeLocality: {
-                                        type: string;
-                                    };
                                     portsAndAdapters: {
                                         type: string;
                                     };
@@ -2772,29 +2737,6 @@ export const authoredRepositoryConfigSchema: {
                                                 };
                                                 directEntries: {
                                                     type: string;
-                                                };
-                                            };
-                                        } | {
-                                            type: string;
-                                        })[];
-                                    };
-                                    publicProducts: {
-                                        anyOf: ({
-                                            type: string;
-                                            uniqueItems: boolean;
-                                            items: {
-                                                type: string;
-                                                additionalProperties: boolean;
-                                                required: string[];
-                                                properties: {
-                                                    path: {
-                                                        type: string;
-                                                        minLength: number;
-                                                    };
-                                                    symbol: {
-                                                        type: string;
-                                                        minLength: number;
-                                                    };
                                                 };
                                             };
                                         } | {
@@ -5342,28 +5284,6 @@ export const ownerArchitectureSchemas: Readonly<{
                     } | {
                         anyOf: ({
                             type: string;
-                            uniqueItems: boolean;
-                            items: {
-                                type: string;
-                                additionalProperties: boolean;
-                                required: string[];
-                                properties: {
-                                    path: {
-                                        type: string;
-                                        minLength: number;
-                                    };
-                                    symbol: {
-                                        type: string;
-                                        minLength: number;
-                                    };
-                                };
-                            };
-                        } | {
-                            type: string;
-                        })[];
-                    } | {
-                        anyOf: ({
-                            type: string;
                             additionalProperties: boolean;
                             required: string[];
                             properties: {
@@ -5566,8 +5486,6 @@ export const ownerArchitectureSchemas: Readonly<{
                         type: string;
                     } | {
                         type: string;
-                    } | {
-                        type: string;
                     };
                 } & Record<string, object>;
                 required: readonly string[];
@@ -5581,9 +5499,6 @@ export const ownerArchitectureSchemas: Readonly<{
                 additionalProperties: false;
                 properties: {
                     facade: {
-                        anyOf: unknown[];
-                    };
-                    "public-products": {
                         anyOf: unknown[];
                     };
                     portable: {
@@ -6964,7 +6879,6 @@ export interface RepositoryPackage {
         readonly sourceEntrypoints: readonly string[];
         readonly allowedDependencies: readonly string[] | null;
         readonly enforcePublicImports: boolean;
-        readonly typeLocality: boolean;
         readonly portsAndAdapters?: boolean;
         readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
         readonly sourceLint?: boolean;
@@ -6973,10 +6887,6 @@ export interface RepositoryPackage {
             readonly stableNames: boolean;
             readonly directEntries: boolean;
         } | null;
-        readonly publicProducts?: readonly {
-            readonly path: string;
-            readonly symbol: string;
-        }[] | null;
         readonly portable?: PortableArchitecture | null;
         readonly sharedLayers?: {
             readonly shared: string | null;
@@ -8737,19 +8647,19 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
 
 // Warnings were encountered during analysis:
 //
-// dist/features/architecture/domain/model.d.ts:380:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/model.d.ts:802:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/portable-options.d.ts:19:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:21:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:229:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:381:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/model.types.d.ts:380:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/model.types.d.ts:802:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.d.ts:22:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.types.d.ts:49:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.types.d.ts:201:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
 // dist/features/inspection/composition/review-public-contract.d.ts:32:5 - (ae-forgotten-export) The symbol "CoverageAssessmentEvidence" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:4:5 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:37:9 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:240:5 - (ae-forgotten-export) The symbol "QuarantineRecord" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:248:5 - (ae-forgotten-export) The symbol "RuntimeFingerprint" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:263:9 - (ae-forgotten-export) The symbol "RequirementReview" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:352:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:20:5 - (ae-forgotten-export) The symbol "QuarantineRecord" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:28:5 - (ae-forgotten-export) The symbol "RuntimeFingerprint" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:43:9 - (ae-forgotten-export) The symbol "RequirementReview" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:132:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
 
 // (No @packageDocumentation comment for this package)
 

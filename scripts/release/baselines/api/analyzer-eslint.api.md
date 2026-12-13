@@ -6,11 +6,11 @@
 
 import { ESLint } from 'eslint';
 import { Linter } from 'eslint';
-import { Rule } from './rules/rule-context.js';
-import { RuleConfiguration } from '../../../rules/domain/registry/model.js';
-import { RuleDefinition } from '../../../rules/domain/registry/model.js';
-import { RuleInput } from '../../../rules/domain/registry/model.js';
-import { RuleSchema } from '../../../rules/domain/registry/model.js';
+import { Rule } from '../../infrastructure/eslint/rules/rule-context.types.js';
+import { RuleConfiguration } from '../../../rules/domain/registry/model.types.js';
+import { RuleDefinition } from '../../../rules/domain/registry/model.types.js';
+import { RuleInput } from '../../../rules/domain/registry/model.types.js';
+import { RuleSchema } from '../../../rules/domain/registry/model.types.js';
 import { RuleTester } from 'eslint';
 
 // Warning: (ae-forgotten-export) The symbol "ConfigOptions" needs to be exported by the entry point eslint.d.ts
@@ -19,14 +19,11 @@ import { RuleTester } from 'eslint';
 // @public (undocumented)
 export function createConfig(input?: ConfigOptions): Linter.Config[];
 
+// Warning: (ae-forgotten-export) The symbol "createExtensionPlugin" needs to be exported by the entry point eslint.d.ts
 // Warning: (ae-missing-release-tag) "createExtensionRuleConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public
-export function createExtensionRuleConfig(rules?: unknown): {
-    config: Linter.Config[];
-    bindings: Map<string, Set<string>>;
-    rules: ReturnType<typeof normalizeExtensionRules>;
-};
+// @public (undocumented)
+export function createExtensionRuleConfig(rules?: unknown): ReturnType<typeof createExtensionPlugin>;
 
 export { ESLint }
 
@@ -225,8 +222,7 @@ export { RuleTester }
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/infrastructure/eslint/extension-config.d.ts:11:5 - (ae-forgotten-export) The symbol "normalizeExtensionRules" needs to be exported by the entry point eslint.d.ts
-// dist/features/analysis/infrastructure/eslint/provider-rule-inspection.d.ts:77:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
+// dist/features/analysis/composition/operations/rule-inspection.d.ts:77:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
 
 // (No @packageDocumentation comment for this package)
 
