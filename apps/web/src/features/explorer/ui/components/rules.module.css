@@ -9,6 +9,8 @@
   font-size: 12px;
 }
 
+.applicability { display: inline-flex; align-items: center; gap: 7px; }
+.applicability > button:disabled { color: var(--muted); opacity: .45; cursor: not-allowed; }
 .filters label { display: inline-flex; align-items: center; gap: 6px; }
 .filters select { max-width: 105px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); padding: 4px 6px; font: inherit; }
 .filters > button { margin-left: auto; }
@@ -23,7 +25,7 @@
   margin-left: auto;
   color: var(--muted);
 }
-.workspaces > span { display: grid; place-items: center; width: 22px; height: 24px; }
+.workspaces > span { color: var(--accent); display: grid; place-items: center; width: 22px; height: 24px; }
 .workspaces svg { width: 16px; height: 16px; }
-.workspaces > span:hover { color: var(--primary); }
+.workspaces > span:hover { background: var(--soft); border-radius: 4px; }
 span.workspaces + svg:last-child { margin-left: 0; flex-shrink: 0; }

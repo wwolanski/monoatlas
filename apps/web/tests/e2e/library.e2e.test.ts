@@ -74,23 +74,69 @@ test("routes rule inspection links into accepted workspace and provider forms", 
   await expect(page.getByRole("textbox", { name: "--provider-rule" })).toHaveValue(providerRule ?? "");
 });
 
-test("shows potential workspaces without filtering or changing selection", async ({ page }) => {
+test("filters rules by any selected target and preserves every icon on matching rules", async ({ page }) => {
   await page.goto("/rules?rule=BOUNDARY-039&q=");
   const toggle = page.getByRole("switch", { name: "Show applicability" });
+  const settings = page.getByRole("button", { name: "Filter by applicability" });
   const rows = page.getByRole("list", { name: "Rules catalog" }).getByRole("button");
   const shared = rows.filter({ hasText: "BOUNDARY-039" });
-  await expect(toggle).not.toBeChecked();
-  const count = await rows.count();
-  await toggle.click();
-  await expect(rows).toHaveCount(count);
-  await expect(shared).toHaveAttribute("aria-pressed", "true");
-  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByRole("img", { name: label })).toBeVisible();
   const server = rows.filter({ hasText: "SCHEDULE-001" });
-  await expect(server.getByTitle("Server")).toBeVisible();
-  await expect(server.getByTitle("Client")).toHaveCount(0);
-  await page.reload();
   await expect(toggle).toBeChecked();
-  await toggle.click();
-  await expect(shared.getByTitle("Packages")).toHaveCount(0);
+  await expect(server).toBeVisible();
+  const count = await rows.count();
+  await settings.click();
+  await page.getByRole("menuitemcheckbox", { name: "Server" }).click();
+  await page.keyboard.press("Escape");
+  await expect(server).toHaveCount(0);
+  expect(await rows.count()).toBeLessThan(count);
   await expect(shared).toHaveAttribute("aria-pressed", "true");
+  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByTitle(label)).toBeVisible();
+
+  await toggle.click();
+  await expect(settings).toBeDisabled();
+  await expect(rows).toHaveCount(count);
+  await expect(shared.getByTitle("Client")).toHaveCount(0);
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(server).toHaveCount(0);
+  await settings.click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Server" })).not.toBeChecked();
+  for (const name of ["Client", "Packages"]) await page.getByRole("menuitemcheckbox", { name }).click();
+  await page.keyboard.press("Escape");
+  await expect(shared).toHaveCount(0);
+  await expect(rows.first().getByTitle("Repository only")).toBeVisible();
+  await expect(rows.filter({ hasNot: page.getByTitle("Repository only") })).toHaveCount(0);
+  await settings.click();
+  await page.getByRole("menuitemcheckbox", { name: "Repository only" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("No rules match these filters.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(rows).toHaveCount(count);
+});
+
+test("uses the same workspace icons and colors in Rules, Learn and the add dialog", async ({ page }) => {
+  const workspaces = [
+    { label: "Client", kind: "react-client", icon: "monitor" },
+    { label: "Server", kind: "node-server", icon: "server" },
+    { label: "Packages", kind: "package", icon: "package" },
+  ];
+  await page.goto("/structure");
+  await page.getByRole("button", { name: "Add application or package" }).click();
+  const colors = new Map<string, string>();
+  for (const { kind, icon } of workspaces) {
+    const mark = page.getByRole("dialog").locator(`[data-kind="${kind}"] .lucide-${icon}`);
+    await expect(mark).toBeVisible();
+    colors.set(kind, await mark.evaluate((svg) => getComputedStyle(svg).stroke));
+  }
+  expect(new Set(colors.values()).size).toBe(3);
+  await page.keyboard.press("Escape");
+  const client = page.locator('[data-workspace-kind="react-client"] .lucide-monitor').first();
+  await expect(client).toHaveCSS("stroke", colors.get("react-client")!);
+
+  await page.goto("/rules?rule=BOUNDARY-039&q=");
+  const row = page.getByRole("button", { name: /BOUNDARY-039/ }).first();
+  for (const { label, kind, icon } of workspaces) {
+    await expect(row.getByTitle(label).locator(`.lucide-${icon}`)).toHaveCSS("stroke", colors.get(kind)!);
+  }
 });
