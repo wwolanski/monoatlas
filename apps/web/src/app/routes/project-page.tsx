@@ -1,9 +1,9 @@
-import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, type ReactElement } from "react";
 
 import { openSeedPreview } from "@web/app/routes/seed-handoff.js";
 import { Navigation } from "@web/shared/ui/components/navigation.js";
+import { webRoutes } from "@web/shared/ui/routes.js";
 
 import { ArchitectureExplorer, RepositoryReview } from "@web/features/architecture-explorer/index.js";
 import { ContractChangesFeature } from "@web/features/contract-changes/index.js";
@@ -34,7 +34,7 @@ export default function ProjectPage({ page }: { page: Page }): ReactElement {
     onOpenSeed={openSeedPreview} renderRuleReference={renderRuleReference}>{(workspace) =>
     page === "operations" ? null : page === "rules" ?
     <RuleLibrary reference={workspace.repositoryReference} nodes={workspace.project.entries}>
-      <a href={workspaceRoutes.structure}><ArrowLeft size={15} />Back to project</a>
+      <a href={webRoutes.structure}><ArrowLeft size={15} />Back to project</a>
     </RuleLibrary> : <>
       <LocationLink select={workspace.onSelectPath} entries={workspace.project.entries} />
       <ArchitectureExplorer {...workspace} renderRuleReference={renderRuleReference}

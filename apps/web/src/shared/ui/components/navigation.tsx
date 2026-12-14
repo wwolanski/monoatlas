@@ -1,10 +1,10 @@
-import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { BookOpen, FolderTree, SquareTerminal } from "lucide-react";
 import { createContext, useContext, useLayoutEffect, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import styles from "@web/shared/ui/components/navigation.module.css";
 import { navigate } from "@web/shared/ui/navigation.js";
+import { webRoutes } from "@web/shared/ui/routes.js";
 
 import type { Page } from "@web/shared/ui/navigation.types.js";
 import type { ReactElement, ReactNode } from "react";
@@ -12,9 +12,9 @@ import type { ReactElement, ReactNode } from "react";
 declare const __MONOATLAS_VERSION__: string;
 
 const destinations = [
-  { id: "structure", href: workspaceRoutes.structure, icon: FolderTree, label: "Structure" },
-  { id: "rules", href: workspaceRoutes.rules, icon: BookOpen, label: "Rule library" },
-  { id: "operations", href: workspaceRoutes.operations, icon: SquareTerminal, label: "Operations" },
+  { id: "structure", href: webRoutes.structure, icon: FolderTree, label: "Structure" },
+  { id: "rules", href: webRoutes.rules, icon: BookOpen, label: "Rule library" },
+  { id: "operations", href: webRoutes.operations, icon: SquareTerminal, label: "Operations" },
 ] as const;
 
 const Slots = createContext<{ project: HTMLDivElement; actions: HTMLDivElement } | null>(null);
@@ -36,8 +36,8 @@ export function NavigationFrame({ page, children }: { page: Page; children: Reac
   }, [page]);
   return <div className={styles.frame} onClick={followLink}>
     <header className={styles.bar}>
-      <a className={styles.brand} href={workspaceRoutes.structure} aria-label="MonoAtlas home" title={`MonoAtlas v${__MONOATLAS_VERSION__}`}>
-        <img src="/monoatlas.png" alt="" />MonoAtlas</a>
+      <a className={styles.brand} href={webRoutes.structure} aria-label="MonoAtlas home" title={__MONOATLAS_VERSION__ ? `MonoAtlas v${__MONOATLAS_VERSION__}` : "MonoAtlas"}>
+        <img src={import.meta.env.BASE_URL + "monoatlas.png"} alt="" />MonoAtlas</a>
       <nav aria-label="Main navigation">
         {destinations.map(({ id, href, icon: Icon, label }) => <a key={id} href={href} aria-current={page === id ? "page" : undefined}>
           <Icon size={17} />{label}</a>)}

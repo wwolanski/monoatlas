@@ -20,6 +20,7 @@ export class OperationsRunner implements OperationsRunnerPort {
   private readonly snapshots = new Map<string, { etag: string; run: OperationRun }>();
 
   private connect(): Promise<Session> {
+    if (import.meta.env.BASE_URL !== "/") return Promise.reject(new Error("Start the local workspace server to run commands."));
     this.connection ??= request("/api/workspace", { redirect: "error" }).then(json).then(bootstrap).then(session => {
       this.original ??= session.workspace;
       if (session.workspace.instanceId !== this.original.instanceId) {

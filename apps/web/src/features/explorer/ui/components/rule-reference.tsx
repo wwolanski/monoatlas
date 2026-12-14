@@ -1,5 +1,4 @@
 import { getRepositoryRuleLocations, getRuleInspection } from "@monoatlas/analyzer/architecture";
-import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { Button, Dialog, IconButton } from "@radix-ui/themes";
 import { ArrowUpRight, ChevronDown, ChevronRight, Lightbulb, Wrench, X } from "lucide-react";
 import { useMemo, useState, type ReactElement } from "react";
@@ -11,6 +10,7 @@ import { Badge } from "@web/shared/ui/components/badge.js";
 import { Entity } from "@web/shared/ui/components/entity.js";
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { StructureIcon } from "@web/shared/ui/components/structure-icon.js";
+import { webRoutes } from "@web/shared/ui/routes.js";
 
 import styles from "@web/features/explorer/ui/components/rule-reference.module.css";
 import { useExplorer } from "@web/features/explorer/ui/hooks/ui-state/use-explorer.js";
@@ -108,7 +108,7 @@ function RuleReader({ code }: { code: string }): ReactElement {
       <p>This guide describes the check. Open an analysis report to see findings in source code.</p>
       <pre>matlas inspect-rule {code}</pre>
     </details>
-    <footer><Button asChild><a href={workspaceRoutes.rules + "?rule=" + encodeURIComponent(code)} target="_blank" rel="noreferrer">Open in rule library<ArrowUpRight size={15} /></a></Button></footer>
+    <footer><Button asChild><a href={webRoutes.rules + "?rule=" + encodeURIComponent(code)} target="_blank" rel="noreferrer">Open in rule library<ArrowUpRight size={15} /></a></Button></footer>
   </Dialog.Content>;
 }
 

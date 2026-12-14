@@ -1,5 +1,4 @@
 import { getRuleArchitectureMetadata, getRuleInspection } from "@monoatlas/analyzer/architecture";
-import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { Check, Copy, Lightbulb, ShieldCheck, Wrench } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
@@ -9,6 +8,7 @@ import { IconButton, Row, Sections, TabPanel } from "@web/shared/ui/components/c
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { StructureIcon } from "@web/shared/ui/components/structure-icon.js";
 import { navigate } from "@web/shared/ui/navigation.js";
+import { webRoutes } from "@web/shared/ui/routes.js";
 
 import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
@@ -42,7 +42,7 @@ function CatalogCoverage({ code }: { code: string }) {
 
 function Guidance({ rule, nodes, targets }: { targets?: ReadonlySet<string>; nodes: readonly ArchitectureReferenceNode[]; rule: Inspection["rule"] }) {
   const locations = nodes.filter((node) => targets?.has(node.path) || node.rules.includes(rule.id));
-  const inspect = (path: string) => navigate(workspaceRoutes.structure + "?path=" + encodeURIComponent(path));
+  const inspect = (path: string) => navigate(webRoutes.structure + "?path=" + encodeURIComponent(path));
   return <>
     <h3><Lightbulb />Reason</h3><Template text={rule.reason} />
     {rule.details.length > 0 && <><h3>Guidance</h3>{rule.details.map((text) => <Template key={text} text={text} />)}</>}
@@ -84,7 +84,7 @@ function Technical({ rule }: { rule: Inspection["rule"] }) {
   const inspectionUrl = (form: "workspace" | "provider", providerRule?: string) => {
     const query = new URLSearchParams({ command: "inspect-rule", form });
     if (providerRule) query.set("--provider-rule", providerRule);
-    return `${workspaceRoutes.operations}?${query.toString()}`;
+    return `${webRoutes.operations}?${query.toString()}`;
   };
   return <>
     <h3>Inspect with the CLI</h3><code>matlas inspect-rule {rule.id} --format text</code>

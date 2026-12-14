@@ -1,10 +1,7 @@
 import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";
 import { resolveWorkspacePage } from "@monoatlas/workspace-routes";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
-
-const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
 const pages: Connect.NextHandleFunction = (request, response, next) => {
   if (request.method === "GET" || request.method === "HEAD") {
@@ -20,8 +17,9 @@ const pages: Connect.NextHandleFunction = (request, response, next) => {
 };
 
 export default defineConfig({
+  base: process.env.MONOATLAS_PAGES_BASE ?? "/",
   appType: "mpa",
-  define: { __MONOATLAS_VERSION__: JSON.stringify(version), __MONOATLAS_OPERATION_CATALOG__: JSON.stringify(await loadBrowserOperationCatalog()) },
+  define: { __MONOATLAS_VERSION__: JSON.stringify(process.env.MONOATLAS_VERSION ?? ""), __MONOATLAS_OPERATION_CATALOG__: JSON.stringify(await loadBrowserOperationCatalog()) },
   plugins: [{
     name: "explorer-pages",
     configureServer(server) { server.middlewares.use(pages); },

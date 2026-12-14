@@ -1,5 +1,3 @@
-
-import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, Table, Tooltip } from "@radix-ui/themes";
 import { FlaskConical } from "lucide-react";
@@ -9,6 +7,7 @@ import { FileImportField } from "@web/shared/ui/components/file-import-field.js"
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
+import { webRoutes } from "@web/shared/ui/routes.js";
 
 import styles from "@web/features/test-system/ui/components/testing-evidence-panel.module.css";
 import { normalizeTestingReport } from "@web/features/test-system/ui/model/testing-report.js";
@@ -32,7 +31,7 @@ function operationsHref(report?: TestingReportView): string {
   } else if (report?.operation && TESTING_TOPICS.has(report.operation)) {
     query.set("topic", report.operation);
   }
-  return `${workspaceRoutes.operations}?${query.toString()}`;
+  return `${webRoutes.operations}?${query.toString()}`;
 }
 
 function SuiteTable({ suites }: { suites: TestingReportView["suites"] }): ReactElement {
