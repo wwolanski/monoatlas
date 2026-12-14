@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { collectProjectionBaseline } from "../../../../../scripts/restructuring/projection-baseline.mjs";
+import { collectProjectionBaseline } from "../../../../../scripts/baselines/projection-baseline.mjs";
 
 const expected = JSON.parse(fs.readFileSync(new URL("../../fixtures/restructuring/projections.json", import.meta.url), "utf8")) as {
   seedEntryFields: string[];

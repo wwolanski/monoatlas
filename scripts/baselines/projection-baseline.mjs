@@ -287,7 +287,7 @@ function formatBaseline(value, depth = 0, key = null) {
 
 function run() {
   if (process.argv.length !== 3 || process.argv[2] !== "--write") {
-    throw new Error("Regenerate the projection baseline explicitly with: node scripts/restructuring/projection-baseline.mjs --write");
+    throw new Error("Regenerate the projection baseline explicitly with: node scripts/baselines/projection-baseline.mjs --write");
   }
   const filename = fileURLToPath(new URL("../../packages/analyzer/tests/fixtures/restructuring/projections.json", import.meta.url));
   fs.mkdirSync(path.dirname(filename), { recursive: true });

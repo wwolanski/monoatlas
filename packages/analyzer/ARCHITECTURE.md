@@ -75,11 +75,6 @@ runtime cycles and exercise all declared browser entries. The workspace
 checks SELF-028 through SELF-031 cover missing roots, implementation bypasses,
 self-imports and restricted audiences.
 
-To audit the original 769 cross-feature import sites, run
-`node scripts/baselines/analyzer-feature-imports.mjs <checkout-at-bd101972>`
-from the repository root. The JSON report pairs each original target and
-layer with the current entry, usage, environment and verification test.
-
 ### Follow one provider request
 
 The [worker composition](src/features/analysis/composition/workspace-provider-worker.ts)

@@ -349,22 +349,12 @@
   column: 84
   code: "import(pathToFileURL(\n    installerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
-- path: scripts/experiments/r7-plugins.mjs
-  line: 45
-  column: 10
-  code: "import(pathToFileURL(require.resolve(packageName)).href)"
-  reason: "Load the selected candidate plugin from the temporary experiment installation."
 - path: scripts/performance/benchmark.mjs
   line: 278
   column: 30
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: "Load the architecture API from the installed analyzer in the generated benchmark corpus."
-- path: scripts/restructuring/benchmark.mjs
-  line: 20
-  column: 24
-  code: "import(kind === \"import\" ? `@monoatlas/analyzer${argument}` : \"@monoatlas/analyzer\")"
-  reason: "Select an analyzer public subpath at runtime to benchmark each package entrypoint."
-- path: scripts/restructuring/inventory.mjs
+- path: scripts/baselines/source-inventory.mjs
   line: 65
   column: 33
   code: "import(pathToFileURL(path.join(source, \"..\", file)).href)"

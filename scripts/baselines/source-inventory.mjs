@@ -9,7 +9,7 @@ import { analyzerLocation } from "../../.monoatlas/rules/architecture/analyzer-l
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "tmp/restructuring/source-inventory.json");
+const destination = path.join(repository, "tmp/source-inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization",
   "inspectTestingSystem", "discoverTestingSystem", "runTestingSystem", "verifyTestingEvidence", "importTestingEvidence"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision",
@@ -144,7 +144,7 @@ export async function createInventory() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 3 || !["--write", "--check"].includes(process.argv[2])) {
-    throw new Error("Use --check to validate the current source inventory, or --write to save a report under tmp/restructuring/.");
+    throw new Error("Use --check to validate the current source inventory, or --write to save a report under tmp/.");
   }
   const actual = await createInventory();
   if (process.argv[2] === "--write") {

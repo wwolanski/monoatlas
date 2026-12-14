@@ -14,7 +14,6 @@ export default {
         "tests/support/**/*.d.ts",
         "scripts/check-*.mjs",
         "scripts/baselines/*.mjs",
-        "scripts/restructuring/*.mjs",
         "tests/scripts/**/*.unit.test.{js,mjs,ts,mts}",
         "tests/integration/**/*.integration.test.{js,mjs,ts,mts}"
       ]

@@ -42,7 +42,7 @@ function synchronous<T>(value: T): T {
 
 describe("public API contracts", () => {
   it("loads current runtime export modules and assigns every source file to an owner", () => {
-    const child = spawnSync(process.execPath, ["scripts/restructuring/inventory.mjs", "--check"], {
+    const child = spawnSync(process.execPath, ["scripts/baselines/source-inventory.mjs", "--check"], {
       cwd: repository, encoding: "utf8", timeout: 20_000,
     });
     expect(child.error).toBeUndefined();
