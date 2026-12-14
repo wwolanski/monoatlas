@@ -79,8 +79,8 @@ const rank: Record<string, number> = { error: 0, warning: 1, info: 2 };
 
 export function matchingRules({ category, query, kind, severity, showWorkspaces, hiddenTargets, sort }: Filters): typeof rules {
   const terms = query.toLowerCase().trim().split(/\s+/);
-  index ??= searchableRules();
-  return index.filter(({ rule, text }) => {
+  const entries = query.trim() ? (index ??= searchableRules()) : rules.map((rule) => ({ rule, text: "" }));
+  return entries.filter(({ rule, text }) => {
     return (!category.id || category.id === rule.category || category.id === rule.category + "/" + rule.groupId)
       && (kind === "all" || rule.kind === kind) && (severity === "all" || rule.severity === severity)
       && (!showWorkspaces || ruleTargets(rule).some((target) => !hiddenTargets.includes(target)))

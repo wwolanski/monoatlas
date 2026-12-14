@@ -11,8 +11,14 @@ import { expect, test } from "@playwright/test";
 test("browses and reopens an Architecture subcategory", async ({ page }) => {
   await page.goto("/rules");
   const categories = page.getByRole("navigation", { name: "Filter rules by category" });
-  await categories.getByRole("button", { name: /^Architecture/ }).click();
   const subcategories = categories.getByRole("group", { name: "Architecture subcategories" });
+  await expect(subcategories).toBeVisible();
+  await categories.getByRole("button", { name: "Collapse Architecture" }).click();
+  await expect(subcategories).toBeHidden();
+  await expect(categories.getByRole("button", { name: /^All rules/ })).toHaveAttribute("aria-pressed", "true");
+  await categories.getByRole("button", { name: "Expand Architecture" }).click();
+  await expect(subcategories).toBeVisible();
+  await categories.getByRole("button", { name: /^Architecture/ }).click();
   const scheduledJobs = subcategories.getByRole("button", { name: /^Scheduled jobs/ });
   await scheduledJobs.click();
   const rules = page.getByRole("list", { name: "Rules catalog" });
@@ -103,7 +109,7 @@ test("filters rules by any selected target and preserves every icon on matching 
   expect(await rows.count()).toBeLessThan(count);
   await expect(shared).toHaveAttribute("aria-pressed", "true");
   for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByTitle(label)).toBeVisible();
-  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByText(label, { exact: true })).toBeVisible();
+  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByText(label, { exact: true })).toBeHidden();
 
   await toggle.click();
   await expect(settings).toBeDisabled();
@@ -152,4 +158,16 @@ test("uses the same workspace icons and colors in Rules, Structure and the add d
   for (const { label, kind, icon } of workspaces) {
     await expect(row.getByTitle(label).locator(`.lucide-${icon}`)).toHaveCSS("stroke", colors.get(kind)!);
   }
+});
+
+test("uses compact profile icons through Full HD and shows labels above it", async ({ page }) => {
+  await page.goto("/rules?rule=BOUNDARY-039");
+  const row = page.getByRole("list", { name: "Rules catalog" }).getByRole("button", { name: /BOUNDARY-039/ });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  for (const profile of ["Client", "Server", "Packages"]) {
+    await expect(row.getByTitle(profile).locator("svg")).toBeVisible();
+    await expect(row.getByText(profile, { exact: true })).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1921, height: 1080 });
+  for (const profile of ["Client", "Server", "Packages"]) await expect(row.getByText(profile, { exact: true })).toBeVisible();
 });

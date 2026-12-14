@@ -29,3 +29,21 @@
 .workspaces svg { width: 16px; height: 16px; }
 .workspaces > span:hover { background: var(--soft); border-radius: 4px; }
 span.workspaces + svg:last-child { margin-left: 0; flex-shrink: 0; }
+
+.category { display: flex; align-items: center; }
+.category button[aria-expanded] { flex: 0 0 32px; justify-content: center; padding-inline: 0; }
+.category button[aria-expanded] svg { transition: transform 180ms ease; }
+.category button[aria-expanded=true] svg { transform: rotate(90deg); }
+.disclosure { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 180ms ease, opacity 160ms ease; }
+.disclosure[inert] { grid-template-rows: 0fr; opacity: 0; }
+.disclosure > div { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .disclosure, .category button[aria-expanded] svg { transition: none; }
+}
+@container rule-results (max-width: 520px) {
+  .workspaces { gap: 2px; }
+  .workspaces > span { padding-inline: 1px; }
+}
+@media (max-width: 1920px) {
+  .workspaces > span > span { display: none; }
+}
