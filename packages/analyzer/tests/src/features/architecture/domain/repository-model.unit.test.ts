@@ -1,8 +1,7 @@
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 
-import { authorRepositoryConfiguration as authorSource, migrateAuthoredRepositoryConfiguration, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { readRepositoryConfiguration as readSource } from "#src/features/architecture/domain/repository-model.js";
+import { migrateAuthoredRepositoryConfiguration, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import {
   type ServerArchitectureOptions,
   type AuthoredClientArchitecture,
@@ -114,16 +113,16 @@ describe("explicit repository ownership model", () => {
   });
 
   it.each([2, 3])("discards retired package overrides when reading authored v%i", (version) => {
-    const current = authorSource(repositoryModelConfig());
+    const current = authorRepositoryConfiguration(repositoryModelConfig());
     const legacy = { ...structuredClone(current), architectureVersion: version };
     const owner = legacy.packages.domain.architecture;
     Object.assign(owner.extensions, { "type-locality": false });
     Object.assign(owner.decisions, { "public-products": [{ path: "src/infra/adapter.ts", symbol: "adapter" }] });
-    const parsed = readSource(legacy);
+    const parsed = readRepositoryConfiguration(legacy);
     expect(parsed.packages.domain.policy).not.toHaveProperty("typeLocality");
     expect(parsed.packages.domain.policy).not.toHaveProperty("publicProducts");
     expect(parsed.tooling.typeLocality).toEqual(current.tooling.typeLocality);
-    expect(authorSource(parsed)).toEqual(current);
+    expect(authorRepositoryConfiguration(parsed)).toEqual(current);
     expect(migrateAuthoredRepositoryConfiguration(legacy)).toEqual(current);
     expect(owner.extensions).toHaveProperty("type-locality", false);
   });
@@ -131,7 +130,7 @@ describe("explicit repository ownership model", () => {
   it("migrates authored v2 declarations to complete v3 choices without enabling lint on disabled packages", () => {
     const config = repositoryModelConfig();
     config.packages.domain.policy.enabled = false;
-    const current = authorSource(config);
+    const current = authorRepositoryConfiguration(config);
     const legacy = { ...structuredClone(current), architectureVersion: 2 };
     const packageArchitecture = legacy.packages.domain.architecture;
     Reflect.deleteProperty(packageArchitecture.extensions, "source-lint");
@@ -150,9 +149,9 @@ describe("explicit repository ownership model", () => {
     expect(migrated.packages.domain.architecture.extensions["source-lint"]).toBe(false);
     expect(migrated.packages.domain.architecture.decisions).toMatchObject({ facade: null, portable: null });
     expect(migrated.packages.domain.architecture.decisions).not.toHaveProperty("shared-layers");
-    expect(readSource(legacy)).toMatchObject({ packages: { domain: { policy: { enabled: false, sourceLint: false } } } });
+    expect(readRepositoryConfiguration(legacy)).toMatchObject({ packages: { domain: { policy: { enabled: false, sourceLint: false } } } });
 
-    const enabledLegacy = authorSource(repositoryModelConfig());
+    const enabledLegacy = authorRepositoryConfiguration(repositoryModelConfig());
     const enabledV2 = { ...structuredClone(enabledLegacy), architectureVersion: 2 };
     Reflect.deleteProperty(enabledV2.packages.domain.architecture.extensions, "source-lint");
     Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "facade");
@@ -163,11 +162,11 @@ describe("explicit repository ownership model", () => {
     const independent = structuredClone(enabledMigration) as Mutable<typeof enabledMigration>;
     independent.packages.domain.architecture.extensions["source-lint"] = false;
     independent.packages.domain.architecture.extensions["package-policy"] = false;
-    expect(readSource(independent)).toMatchObject({ packages: { domain: { policy: {
+    expect(readRepositoryConfiguration(independent)).toMatchObject({ packages: { domain: { policy: {
       enabled: false, sourceLint: false,
     } } } });
     independent.packages.domain.architecture.extensions["package-policy"] = true;
-    expect(readSource(independent)).toMatchObject({ packages: { domain: { policy: {
+    expect(readRepositoryConfiguration(independent)).toMatchObject({ packages: { domain: { policy: {
       enabled: true, sourceLint: false,
     } } } });
   });

@@ -2,7 +2,7 @@ import { resolveClientTesting } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { eligibleMonorepoPlan } from "#src/features/changes/application/monorepo-execution-policy.js";
 import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
-import { CONFIG_FILE_NAME as configPath, isConfigFragmentPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { CONFIG_FILE_NAME, isConfigFragmentPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
 
 const inside = (parent: string, target: string) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code: string, message: string) => ({ code, message });
@@ -86,7 +86,7 @@ export function eligible(plan: ChangePlan | undefined, contentFingerprint: (text
         (op.kind === "create-directory" ? entry.kind === "directory" :
           op.kind === "create-file" && entry.kind === "file" && entry.content === op.contents));
     if (op.kind === "update-config") {
-      if (op.path !== configPath || packageCreation &&
+      if (op.path !== CONFIG_FILE_NAME || packageCreation &&
           (op.reason?.code !== "package-model-addition" || ++configurationUpdates > 1 ||
            !packageCreation.configurationPaths.includes(`packages.${plan.change.packageId}`) ||
            !packageCreation.configurationPaths.includes(`workspaces.${plan.change.workspaceId}`))) {
@@ -97,7 +97,7 @@ export function eligible(plan: ChangePlan | undefined, contentFingerprint: (text
           return [issue("unsupported-operation", "Only package creation may update reviewed configuration fragments.")];
         }
         for (const file of op.configurationFiles) {
-          const safePath = file?.path === configPath || isConfigFragmentPath(file?.path);
+          const safePath = file?.path === CONFIG_FILE_NAME || isConfigFragmentPath(file?.path);
           const baseline = preconditions.get(file?.path);
           if (!safePath || configurationOutputs.has(file.path.toLowerCase()) || baseline?.kind !== "file" ||
               !/^sha256:[a-f0-9]{64}$/.test(file.sourceFingerprint ?? "") || baseline.fingerprint !== file.sourceFingerprint) {
@@ -161,7 +161,7 @@ export function eligible(plan: ChangePlan | undefined, contentFingerprint: (text
     }
     if (migration && op.kind === "update-file") {
       const precondition = preconditions.get(op.path);
-      if (op.path === configPath || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents) ||
+      if (op.path === CONFIG_FILE_NAME || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents) ||
           !/^sha256:[a-f0-9]{64}$/.test(op.sourceFingerprint ?? "") ||
           precondition?.kind !== "file" || precondition.fingerprint !== op.sourceFingerprint) {
         return [issue("unsupported-operation", "Importer updates must include contents and a matching fingerprint for the existing file.")];

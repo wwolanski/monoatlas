@@ -1,6 +1,6 @@
 import type { ArchitectureChangeComparison, ArchitectureSeedEntry, ArchitectureContractTransition, AuthoredRepositoryConfig, RepositoryModelConfig } from "#src/features/architecture/index.js";
 import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
-import type { ArchitectureContractComparison } from "#src/features/changes/domain/decision-preview.types.js";
+import type { DomainArchitectureContractComparison } from "#src/features/changes/domain/decision-preview.types.js";
 
 export interface ChangeIssue {
   code: string;
@@ -67,8 +67,8 @@ export interface ChangePlan extends ChangeWork {
   boundaries: ArchitectureChangeComparison["boundaries"];
   moduleBoundaries: ArchitectureChangeComparison["moduleBoundaries"];
   portTransition?: ArchitectureChangeComparison["portTransition"];
-  comparison?: ArchitectureContractComparison;
-  architectureReview?: Pick<ArchitectureChangeComparison<ArchitectureContractComparison>, "comparison" | "choices" | "boundaries" | "moduleBoundaries" | "stateChange" | "contractTransition" | "portTransition"> & {
+  comparison?: DomainArchitectureContractComparison;
+  architectureReview?: Pick<ArchitectureChangeComparison<DomainArchitectureContractComparison>, "comparison" | "choices" | "boundaries" | "moduleBoundaries" | "stateChange" | "contractTransition" | "portTransition"> & {
     libraryIntegration?: ChangePlan["libraryIntegration"];
   };
   impact: { publicEntrypoints: readonly string[]; consumers: readonly string[]; imports: { path: string; specifier?: string | null; target?: string | null; automatic?: boolean }[]; analysis: string };

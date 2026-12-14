@@ -5,7 +5,7 @@ import ts from "typescript";
 
 import { discoverPackageSourceEntrypoints } from "#src/features/repository/infrastructure/observation/module-public-api.js";
 import { publicEntrypointsForSettings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { isRuleEnabled } from "#src/features/repository/infrastructure/observation/rule-controls.js";
+import { isRepositoryRuleEnabled } from "#src/features/repository/infrastructure/observation/rule-controls.js";
 import { isConsumerTypeCompanion, localTypeSignatureMembers, typeDeclarationKey } from "#src/features/repository/infrastructure/observation/type-locality-ownership.js";
 import { portContractSymbols } from "#src/features/repository/infrastructure/observation/type-locality-ports.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
@@ -314,7 +314,7 @@ function typeLocalityDiagnostics(contracts: Iterable<LocalityFact>, {
 
   return diagnostics
     .filter((diagnostic) =>
-      isRuleEnabled(ruleControls, diagnostic.code, diagnostic.file, {
+      isRepositoryRuleEnabled(ruleControls, diagnostic.code, diagnostic.file, {
         root: absoluteRoot,
       }),
     )

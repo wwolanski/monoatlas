@@ -18,10 +18,10 @@ import { describe, expect, it } from "vitest";
 import passThroughRule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import { createServerArchitecture, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
-import { createConfig as createPublicConfig } from "@monoatlas/analyzer/eslint";
+import { createConfig } from "@monoatlas/analyzer/eslint";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 describe("config paths", () => {
   it("explains the supported ESLint projection when a server application is selected", () => {
@@ -29,7 +29,7 @@ describe("config paths", () => {
     config.workspaces.api = { root: "api", manifest: "api/package.json" };
     Object.assign(config.applications, { api: { workspaceId: "api", profile: { id: "node-server", version: 1 }, units: ["orders"],
       architecture: createServerArchitecture({ units: ["orders"] }), testing: null, scaffolding: null, rules: {} } });
-    expect(() => createPublicConfig({ config, applicationId: "api" }))
+    expect(() => createConfig({ config, applicationId: "api" }))
       .toThrow(/application "api" uses profile "node-server".*matlas check/);
   });
   it("recomputes owner selection and paths instead of trusting reader model arrays", () => {
@@ -39,11 +39,11 @@ describe("config paths", () => {
     Object.assign(forged.model.applications[0], { id: "forged-owner" });
     Object.assign(forged.model.applications[0].paths, { source: "attacker/src" });
 
-    const config = createPublicConfig({ config: forged, applicationId: "client" });
+    const config = createConfig({ config: forged, applicationId: "client" });
     const configuredFiles = config.flatMap((entry) => entry.files ?? []);
     expect(configuredFiles.some((pattern) => pattern.includes("attacker/src"))).toBe(false);
     expect(configuredFiles.some((pattern) => typeof pattern === "string" && pattern.startsWith("client/src/"))).toBe(true);
-    expect(() => createPublicConfig({ config: forged, applicationId: "forged-owner" }))
+    expect(() => createConfig({ config: forged, applicationId: "forged-owner" }))
       .toThrow('Unknown ESLint applicationId "forged-owner".');
   });
 
@@ -57,7 +57,7 @@ describe("config paths", () => {
     try {
       const authored = { root, paths: { source: "src", features: "src/features" } };
       const lintConfig = () => [
-        ...createConfig({ config: authored })
+        ...createFixtureConfig({ config: authored })
           .filter((entry) => entry.settings?.monoatlas)
           .map(({ files, settings }) => ({ files, settings })),
         {
@@ -83,7 +83,7 @@ describe("config paths", () => {
   });
 
   it("supports a root source and omits patterns for disabled optional scopes", () => {
-    const config = createConfig({
+    const config = createFixtureConfig({
       config: {
         applicationRoot: ".",
         paths: { packages: null, tsconfig: "tsconfig.json" },
@@ -107,7 +107,7 @@ describe("config paths", () => {
 
   it("applies package rules to package sources and accepts path-specific exceptions", () => {
     const authored = createAuthoredPackageConfig();
-    const config = createConfig({
+    const config = createFixtureConfig({
       config: authored,
       packageId: "legacy",
       root: "/repo",
@@ -137,7 +137,7 @@ describe("config paths", () => {
     const packagePath = "packages/analyzer";
     const authored = createAuthoredPackageConfig();
     authored.workspaces.legacy = { root: packagePath, manifest: `${packagePath}/package.json` };
-    const packageConfig = createConfig({
+    const packageConfig = createFixtureConfig({
       config: authored,
       packageId: "legacy",
       root: repositoryRoot,
@@ -165,14 +165,14 @@ describe("config paths", () => {
     expect(packageLinter.verify(missingGroupLine, packageConfig, { filename })
       .filter(({ ruleId }) => ruleId === "import-x/order")).toHaveLength(1);
 
-    const clientConfig = createConfig({ config: explicitFixtureConfig(), root: repositoryRoot });
+    const clientConfig = createFixtureConfig({ config: explicitFixtureConfig(), root: repositoryRoot });
     const clientOrderConfig = clientConfig.find((entry) => entry.rules?.["import-x/order"]);
     expect((clientOrderConfig!.rules!["import-x/order"] as [string, { pathGroups: unknown[] }])[1].pathGroups)
       .not.toContainEqual({ pattern: "#**", group: "internal", position: "after" });
   });
 
   it("scopes IMPORT-002 to paths.source and uses the configured alias", () => {
-    const config = createConfig({
+    const config = createFixtureConfig({
       config: {
         alias: "~app",
       },
@@ -193,7 +193,7 @@ describe("config paths", () => {
   });
 
   it("allows IMPORT-002 to override files and canonical alias", () => {
-    const config = createConfig({
+    const config = createFixtureConfig({
       config: {
         rules: {
           "IMPORT-002": {
@@ -231,14 +231,14 @@ describe("config paths", () => {
       { files: ["!src/generated/**"] },
     ]) {
       expect(() =>
-        createConfig({ config: { rules: { "IMPORT-002": { options } } } }),
+        createFixtureConfig({ config: { rules: { "IMPORT-002": { options } } } }),
       ).toThrow(/IMPORT-002/);
     }
   });
 
   it("uses the configured MonoAtlas project instead of nearest-tsconfig discovery", () => {
     const root = "/repo";
-    const config = createConfig({
+    const config = createFixtureConfig({
       config: {
         root,
         paths: { tsconfig: ".monoatlas/tsconfig.json" },
@@ -260,7 +260,7 @@ describe("config paths", () => {
 
   it("passes every detected TypeScript project to typed ESLint", () => {
     const root = "/repo";
-    const config = createConfig({
+    const config = createFixtureConfig({
       config: {
         root,
         paths: { source: "client/src", tsconfig: "client/tsconfig.json" },

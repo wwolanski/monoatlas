@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { materializeRepositoryConfig, packageFeatureRuleIds, packageLayerDefaults } from "#src/features/architecture/index.js";
-import { publicGetRepositoryModelReference as getRepositoryModelReference, inspectRepositoryModelPath } from "#src/features/architecture/inspection.js";
+import { publicGetRepositoryModelReference, publicInspectRepositoryModelPath } from "#src/features/architecture/inspection.js";
 import { resolveRuleApplications } from "#src/features/rules/composition/rule-applications.js";
 import { packageFeatureMessages } from "#src/features/rules/domain/registry/architecture/package-feature-boundaries.js";
 import { inspectRule } from "#src/features/rules/domain/registry/inspect-rule.js";
@@ -31,9 +31,9 @@ it("projects feature rules only for selected packages and retains their independ
       enforcePublicImports: true, features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null } },
     } } },
   };
-  const applications = getRepositoryModelReference(config).packages[0].ruleApplications;
+  const applications = publicGetRepositoryModelReference(config).packages[0].ruleApplications;
   expect(applications.filter(item => packageFeatureRuleIds.includes(item.ruleId))).toHaveLength(packageFeatureRuleIds.length);
-  const inspected = inspectRepositoryModelPath(config, "shop/src/features/orders/domain/order.ts");
+  const inspected = publicInspectRepositoryModelPath(config, "shop/src/features/orders/domain/order.ts");
   expect(inspected.ruleApplications.find(item => item.ruleId === "BOUNDARY-070")).toMatchObject({
     applicability: "applicable", repositoryOwner: { kind: "package", packageId: "shop" },
     controls: { enabled: false }, execution: { status: "not-run" },

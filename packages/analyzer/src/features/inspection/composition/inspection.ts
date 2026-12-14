@@ -3,8 +3,8 @@ import { resolveRepositoryOwner } from "#src/features/architecture/index.js";
 import { inspectRepositoryModelReference, projectModelReference } from "#src/features/architecture/inspection.js";
 import { previewArchitectureDecision } from "#src/features/changes/preview.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
-import { inspectRepositoryPath as inspect } from "#src/features/inspection/application/inspect-repository-path.js";
-import type { InspectionRequest as InspectionTarget, PathObservation } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
+import { inspectRepositoryPath } from "#src/features/inspection/application/inspect-repository-path.js";
+import type { InspectionRequest, PathObservation } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
 import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
 
@@ -16,7 +16,7 @@ type DecisionPreview = Omit<ReturnType<typeof previewArchitectureDecision>, "can
   repositoryScope: RepositoryModelInspection["scope"];
   candidate: RepositoryModelConfig | null;
 };
-type InspectionOptions = Pick<InspectionTarget, "target"> & Partial<Pick<InspectionTarget, "root">>;
+type InspectionOptions = Pick<InspectionRequest, "target"> & Partial<Pick<InspectionRequest, "root">>;
 type ProjectionOptions = NonNullable<Parameters<typeof inspectRepositoryModelReference>[2]>;
 type CoverageInput = Parameters<NonNullable<ProjectionOptions["resolveCoverage"]>>[0] & { root: string };
 
@@ -31,16 +31,17 @@ function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling,
 /** Synchronous inspection observes repository state without executing checks or extensions.
  * @param {{ root?: string, target: string }} [options]
  */
-export function inspectRepositoryPath({ root = process.cwd(), target }: InspectionOptions): PathInspection {
+function inspectRepositoryPathAtTarget({ root = process.cwd(), target }: InspectionOptions): PathInspection {
   const observed = observeInspectionTarget({ root, target });
   return inspectResolvedPath(observed, resolveRepositoryConfig(observed.parsed, observed.directory));
 }
+export { inspectRepositoryPathAtTarget as inspectRepositoryPath };
 
 /** A symbol lookup can select another path under the same validated configuration. */
 export function inspectResolvedPath(initial: ReturnType<typeof observeInspectionTarget>, config: ReturnType<typeof resolveRepositoryConfig>, selectedPath = initial.relativePath): PathInspection {
   const observed = selectedPath === initial.relativePath ? initial
     : { ...initial, ...observeInspectionPath({ root: initial.repositoryRoot, target: selectedPath }) };
-  return inspect({ observed, model: config.model }, {
+  return inspectRepositoryPath({ observed, model: config.model }, {
     observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
   });
 }

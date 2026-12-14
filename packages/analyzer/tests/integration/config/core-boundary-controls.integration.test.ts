@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-controls-"));
 const applicationFile = "src/features/orders/application/use-cases/action.js";
@@ -30,7 +30,7 @@ for (const [filename, source] of [[applicationFile, applicationSource], [otherAp
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const ids = ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"];
 async function lint(rules = {}, files = [applicationFile, domainFile]) {
-  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config: {
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {
     root, paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null }, architecture: { version: 2 }, rules,
   } }) });

@@ -14,7 +14,7 @@ import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/li
 import { createVitestEslintConfigs } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const paths = {
   source: "client/src",
@@ -35,7 +35,7 @@ function vitestConfig(overrides: {
     ...(clientTesting ? [{ path: "client/tests/src/features", ownership: "mirrored" }] : []),
     ...(authoredTesting.packages ?? []).map((pkg) => ({ path: `${pkg.path}/${pkg.tests}`, ownership: "external" })),
   ];
-  return createConfig({
+  return createFixtureConfig({
     config: {
       root: process.cwd(),
       applications: { client: { kind: "react-client", root: "client", testing: clientTesting } },
@@ -56,7 +56,7 @@ function mappedVitestConfig(ruleControls = {}) {
   });
 }
 
-async function lint(filePath: string, source: string, config: ReturnType<typeof createVitestEslintConfigs> | ReturnType<typeof createConfig>) {
+async function lint(filePath: string, source: string, config: ReturnType<typeof createVitestEslintConfigs> | ReturnType<typeof createFixtureConfig>) {
   const eslint = new ESLint({
     cwd: process.cwd(),
     overrideConfigFile: true,

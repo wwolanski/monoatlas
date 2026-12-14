@@ -19,7 +19,7 @@ import { portableDomainBoundaryRules } from "#src/features/analysis/infrastructu
 import publicEntrypointOnly from "#src/features/analysis/infrastructure/eslint/rules/architecture/public-entrypoint-only.js";
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
-import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
+import { selectorRuntimeDependenciesRule, selectorExternalEffectsRule, selectorInputMutationRule } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
 import uiHookPlacement from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import uiModelPlacement from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-placement.js";
@@ -47,9 +47,9 @@ export const localArchitectureRules = {
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
     ...libraryBoundaryRules,
     ...engineRules,
-    "selector-runtime-dependencies": selectorRuntimeDependencies,
-    "selector-external-effects": selectorExternalEffects,
-    "selector-input-mutation": selectorInputMutation,
+    "selector-runtime-dependencies": selectorRuntimeDependenciesRule,
+    "selector-external-effects": selectorExternalEffectsRule,
+    "selector-input-mutation": selectorInputMutationRule,
     ...accessRules,
     "zustand-selected": zustandSelected,
     "zustand-stable-selector": zustandStableSelector,

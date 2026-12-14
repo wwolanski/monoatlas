@@ -1,13 +1,13 @@
 import type {
   ArchitectureNodeInspection, ControlExecutor, ExecutionEvidence, ControlCoverage,
 } from "#src/features/architecture/index.js";
-import { getControlCoverage as implementGetControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
+import { getControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
 import type { CoverageAssessmentEvidence } from "#src/features/inspection/domain/control-coverage.types.js";
 import type {
   RuleApplicationModel,
 } from "#src/features/rules/index.js";
 
-export const getControlCoverage: (options?: {
+export const publicGetControlCoverage: (options?: {
   rules?: readonly string[]; reviews?: ArchitectureNodeInspection["reviews"]; path?: string | null;
   definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;
     readonly defaultSeverity?: string; readonly executors: readonly ControlExecutor[] }[];
@@ -17,4 +17,4 @@ export const getControlCoverage: (options?: {
   execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
   ruleApplications?: RuleApplicationModel | null;
   assessmentEvidence?: CoverageAssessmentEvidence | null;
-}) => ControlCoverage = implementGetControlCoverage;
+}) => ControlCoverage = getControlCoverage;

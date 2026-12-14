@@ -3,7 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { collect } from "#src/features/analysis/infrastructure/operation-contracts/graph.js";
+import { collectGraphFacts } from "#src/features/analysis/infrastructure/operation-contracts/graph.js";
 
 const root = "/repo";
 
@@ -17,7 +17,7 @@ function sourceMap(files: Record<string, string>) {
   }));
 }
 
-function context(files: Record<string, string>, resolutionTable: Record<string, string> = {}, config: Parameters<typeof collect>[2]["config"] = {}) {
+function context(files: Record<string, string>, resolutionTable: Record<string, string> = {}, config: Parameters<typeof collectGraphFacts>[2]["config"] = {}) {
   const sources = sourceMap(files);
   const resolveCalls: { specifier: string; containingFile: string; host?: string }[] = [];
   const relative = (filename: string) => path.relative(root, filename).split(path.sep).join("/");
@@ -75,7 +75,7 @@ describe("operation-contract graph facts", () => {
       [key("./deferred.js", "src/entry.ts", "browser")]: "src/deferred.ts",
     });
 
-    const facts = collect("BOUNDARY-067", { file: "src/entry.ts", host: "browser" }, state);
+    const facts = collectGraphFacts("BOUNDARY-067", { file: "src/entry.ts", host: "browser" }, state);
 
     expect(facts.stylesheet).toMatchObject({
       stylesheet: "src/short.css",
@@ -110,7 +110,7 @@ describe("operation-contract graph facts", () => {
       [key("./private-helper.js", "apps/web/src/tooling.ts", "node")]: "apps/web/src/private-helper.ts",
     });
 
-    const facts = collect("BOUNDARY-069", {
+    const facts = collectGraphFacts("BOUNDARY-069", {
       file: "scripts/generate.ts",
       applicationRoot: "apps/web",
       applicationEntrypoints: ["apps/web/src/tooling.ts"],
@@ -130,7 +130,7 @@ describe("operation-contract graph facts", () => {
       "src/entry.ts": 'export { run } from "@web/missing.js";',
     });
 
-    const facts = collect("BOUNDARY-067", { file: "src/entry.ts", host: "node" }, state);
+    const facts = collectGraphFacts("BOUNDARY-067", { file: "src/entry.ts", host: "node" }, state);
 
     expect(facts.stylesheet).toBeNull();
     expect(facts.unknowns).toEqual([expect.objectContaining({ reason: expect.stringContaining("Could not resolve static import") })]);
@@ -141,7 +141,7 @@ describe("operation-contract graph facts", () => {
       "scripts/generate.ts": 'import { generate } from "@tooling/missing.js";',
     }, {}, { tooling: { alias: "@tooling" } });
 
-    const facts = collect("BOUNDARY-069", {
+    const facts = collectGraphFacts("BOUNDARY-069", {
       file: "scripts/generate.ts",
       applicationRoot: "apps/web",
       applicationEntrypoints: [],

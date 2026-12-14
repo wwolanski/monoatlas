@@ -1,4 +1,4 @@
-import { seedRuntimeCatalog as catalog } from "#src/features/architecture/catalogs.js";
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import type { ReferenceArchitecture, RepositoryModelConfig, ResolvedLibraryIntegration } from "#src/features/architecture/index.js";
 import {
   architectureDecisionCatalog, clientTestingCatalog, collectLibraryIntegrationDependencies,
@@ -100,7 +100,7 @@ export function createSeedRuntime(
   const startersEnabled = design.selection.starters !== false;
   const integrations = references.flatMap((reference) => resolveLibraryIntegrations(reference));
   const dependencies = collectLibraryIntegrationDependencies(references);
-  const adapter = catalog["react-vite"];
+  const adapter = seedRuntimeCatalog["react-vite"];
   for (const name of [...Object.values(design.paths).filter((path): path is string => !!path), ...sourceEntries.map((entry) => entry.path)]) {
     const parts = name.split("/");
     const reserved = parts.find((part) => adapter.reservedPathSegments.includes(part)) ??

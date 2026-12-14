@@ -1,4 +1,4 @@
-import { executeRepositoryChangePlan as execute, recoverRepositoryChangePlan as recover } from "#src/features/changes/application/execute-change-plan.js";
+import { executeRepositoryChangePlan, recoverRepositoryChangePlan } from "#src/features/changes/application/execute-change-plan.js";
 import type { ExecutionResult } from "#src/features/changes/application/execute-change-plan.types.js";
 import { validateRepositoryChangePlan } from "#src/features/changes/composition/change-planning.js";
 import { contentFingerprint } from "#src/features/changes/infrastructure/repository/change-observation.js";
@@ -16,10 +16,12 @@ const operations = { resolveRepositoryRoot, contentFingerprint, validateReposito
   saveChangeJournal, finishChangeJournal, commitChangeStep, cleanupChangeStages,
   rollbackChangeJournal, makeSteps, assertJournal, outputStateIssues, unchangedInheritedConfiguration };
 
-export function executeRepositoryChangePlan(options: Omit<Parameters<typeof execute>[0], "root"> & { root?: string } = {}): Promise<ExecutionResult> {
-  return execute({ root: process.cwd(), ...options }, operations);
+function composeRepositoryChangeExecution(options: Omit<Parameters<typeof executeRepositoryChangePlan>[0], "root"> & { root?: string } = {}): Promise<ExecutionResult> {
+  return executeRepositoryChangePlan({ root: process.cwd(), ...options }, operations);
 }
 
-export function recoverRepositoryChangePlan(options: Omit<Parameters<typeof execute>[0], "root"> & { root?: string } = {}): ExecutionResult {
-  return recover({ root: process.cwd(), ...options }, operations);
+function recoverRepositoryChangeExecution(options: Omit<Parameters<typeof executeRepositoryChangePlan>[0], "root"> & { root?: string } = {}): ExecutionResult {
+  return recoverRepositoryChangePlan({ root: process.cwd(), ...options }, operations);
 }
+
+export { composeRepositoryChangeExecution as executeRepositoryChangePlan, recoverRepositoryChangeExecution as recoverRepositoryChangePlan };

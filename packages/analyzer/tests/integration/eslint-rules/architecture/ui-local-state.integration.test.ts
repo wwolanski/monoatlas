@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelPurityRules as modelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 
 import { eslintPlugin, type ArchitectureOverrides } from "../eslint-compat.js";
 
@@ -44,8 +44,8 @@ function lint(code: string, location: string, changes: ArchitectureOverrides = {
   const filename = file(`client/modules/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { ui: eslintPlugin({ ...localStateRules, ...engineRules, ...modelPurityRules }) },
-    rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(modelPurityRules)].map((name) => [`ui/${name}`, "error"])),
+    plugins: { ui: eslintPlugin({ ...localStateRules, ...engineRules, ...uiModelPurityRules }) },
+    rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(uiModelPurityRules)].map((name) => [`ui/${name}`, "error"])),
     settings: { monoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + code + JSON.stringify(architecture) } },
   }], { filename });
 }

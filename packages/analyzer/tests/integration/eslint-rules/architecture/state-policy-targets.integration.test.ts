@@ -15,12 +15,20 @@ import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
-import * as selectors from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
+import {
+  selectorRuntimeDependenciesRule, selectorExternalEffectsRule, selectorInputMutationRule,
+} from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
 import atomic from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
 import selected from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import stable from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
 
 import { eslintPlugin } from "../eslint-compat.js";
+
+const selectors = {
+  selectorRuntimeDependencies: selectorRuntimeDependenciesRule,
+  selectorExternalEffects: selectorExternalEffectsRule,
+  selectorInputMutation: selectorInputMutationRule,
+};
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-policy-targets-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

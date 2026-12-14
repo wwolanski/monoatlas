@@ -21,7 +21,7 @@ import { fixturePath } from "#tests/support/fixture-path.js";
 import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 
 const root = fixturePath("shared", "eslint-project");
@@ -30,7 +30,7 @@ async function lintWithRules(filePath: string, source: string, rules = {}) {
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    overrideConfig: createConfig({
+    overrideConfig: createFixtureConfig({
       config: {
         root,
         featureNames: ["canvas"],
@@ -221,7 +221,7 @@ describe("MonoAtlas rule controls", () => {
       const source = 'const input: unknown = "value";\nexport const unsafe = input as unknown as string;\nexport const safe = input as unknown;\n';
       fs.writeFileSync(file, source);
       const eslint = new ESLint({ cwd: root, overrideConfigFile: true,
-        overrideConfig: createConfig({ config, packageId: "alpha", root }) });
+        overrideConfig: createFixtureConfig({ config, packageId: "alpha", root }) });
       const [result] = await eslint.lintText(source, { filePath: file });
 
       expect(result.messages.filter(({ message }) => message.startsWith("TYPESCRIPT-003:"))).toHaveLength(1);
@@ -284,7 +284,7 @@ describe("MonoAtlas rule controls", () => {
 
   it("rejects unknown rule identifiers", () => {
     expect(() =>
-      createConfig({ config: { rules: { "UNKNOWN-999": false } } }),
+      createFixtureConfig({ config: { rules: { "UNKNOWN-999": false } } }),
     ).toThrow(/Unknown.*MonoAtlas rule.*"UNKNOWN-999"/);
   });
 
@@ -295,7 +295,7 @@ describe("MonoAtlas rule controls", () => {
     ["monoatlas-boundaries/dependencies-warning", "BOUNDARY-001"],
     ["internal-import-alias/no-relative-imports", "IMPORT-002"],
   ])("rejects executor %s with its public replacement", (executor, replacement) => {
-    expect(() => createConfig({ config: { rules: { [executor]: false } } }))
+    expect(() => createFixtureConfig({ config: { rules: { [executor]: false } } }))
       .toThrow(new RegExp(replacement));
   });
 });

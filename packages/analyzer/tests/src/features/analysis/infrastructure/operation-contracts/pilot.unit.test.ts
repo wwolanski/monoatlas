@@ -1,10 +1,10 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { collect } from "#src/features/analysis/infrastructure/operation-contracts/pilot.js";
-import { entrySchemas, evaluate } from "#src/features/architecture/domain/operation-contracts/pilot.js";
+import { collectPilotFacts } from "#src/features/analysis/infrastructure/operation-contracts/pilot.js";
+import { pilotEntrySchemas, evaluatePilot } from "#src/features/architecture/domain/operation-contracts/pilot.js";
 
-function analyze(ruleId: string, file: string, source: string, entry: Parameters<typeof collect>[1]) {
+function analyze(ruleId: string, file: string, source: string, entry: Parameters<typeof collectPilotFacts>[1]) {
   const absolute = `/virtual/${file}`;
   const sourceFile = ts.createSourceFile(absolute, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const options = { noResolve: true, types: [], noLib: ruleId !== "BOUNDARY-068", target: ts.ScriptTarget.Latest };
@@ -13,7 +13,7 @@ function analyze(ruleId: string, file: string, source: string, entry: Parameters
   host.getSourceFile = (name, version, ...rest) => name === absolute ? sourceFile : getSourceFile(name, version, ...rest);
   const program = ts.createProgram([absolute], options, host);
   const context = { cwd: "/virtual", testOnly: false, program, sourceFile, checker: program.getTypeChecker(), relative: () => file, source: () => sourceFile, resolve: () => null };
-  return evaluate(ruleId, entry, collect(ruleId, entry, context));
+  return evaluatePilot(ruleId, entry, collectPilotFacts(ruleId, entry, context));
 }
 
 describe("operation-contract pilot rules", () => {
@@ -83,8 +83,8 @@ describe("operation-contract pilot rules", () => {
   });
 
   it("provides closed per-rule schemas with required file declarations", () => {
-    expect(Object.keys(entrySchemas).sort()).toEqual(["BOUNDARY-068", "PLACEMENT-005", "QUALITY-003"]);
-    for (const schema of Object.values(entrySchemas)) {
+    expect(Object.keys(pilotEntrySchemas).sort()).toEqual(["BOUNDARY-068", "PLACEMENT-005", "QUALITY-003"]);
+    for (const schema of Object.values(pilotEntrySchemas)) {
       expect(schema.additionalProperties).toBe(false);
       expect(schema.required).toContain("file");
     }

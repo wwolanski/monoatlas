@@ -1,9 +1,9 @@
-import { entrySchemas as dataSchemas, evaluate as evaluateData } from "#src/features/architecture/domain/operation-contracts/data.js";
+import { dataEntrySchemas, evaluateData } from "#src/features/architecture/domain/operation-contracts/data.js";
 import type { Issue } from "#src/features/architecture/domain/operation-contracts/entry-schema.types.js";
-import { entrySchemas as graphSchemas, evaluate as evaluateGraph } from "#src/features/architecture/domain/operation-contracts/graph.js";
-import { entrySchemas as pilotSchemas, evaluate as evaluatePilot } from "#src/features/architecture/domain/operation-contracts/pilot.js";
-import { entrySchemas as protocolSchemas, evaluate as evaluateProtocol } from "#src/features/architecture/domain/operation-contracts/protocol.js";
-import { entrySchemas as rolesSchemas, evaluate as evaluateRoles } from "#src/features/architecture/domain/operation-contracts/roles.js";
+import { graphEntrySchemas, evaluateGraph } from "#src/features/architecture/domain/operation-contracts/graph.js";
+import { pilotEntrySchemas, evaluatePilot } from "#src/features/architecture/domain/operation-contracts/pilot.js";
+import { protocolEntrySchemas, evaluateProtocol } from "#src/features/architecture/domain/operation-contracts/protocol.js";
+import { rolesEntrySchemas, evaluateRoles } from "#src/features/architecture/domain/operation-contracts/roles.js";
 
 interface Requirement {
   group: string;
@@ -24,11 +24,11 @@ function requirements<Entry extends object, Facts extends object>(
 }
 
 export const operationRequirements = Object.freeze(Object.fromEntries([
-  ...requirements("data", dataSchemas, evaluateData),
-  ...requirements("graph", graphSchemas, evaluateGraph),
-  ...requirements("pilot", pilotSchemas, evaluatePilot),
-  ...requirements("protocol", protocolSchemas, evaluateProtocol),
-  ...requirements("roles", rolesSchemas, evaluateRoles),
+  ...requirements("data", dataEntrySchemas, evaluateData),
+  ...requirements("graph", graphEntrySchemas, evaluateGraph),
+  ...requirements("pilot", pilotEntrySchemas, evaluatePilot),
+  ...requirements("protocol", protocolEntrySchemas, evaluateProtocol),
+  ...requirements("roles", rolesEntrySchemas, evaluateRoles),
 ]));
 
 type OperationOptionsSchema = {

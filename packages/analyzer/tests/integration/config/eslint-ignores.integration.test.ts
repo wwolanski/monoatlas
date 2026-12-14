@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const roots: string[] = [];
 
@@ -38,7 +38,7 @@ describe("bundled ESLint ignores", () => {
     const eslint = new ESLint({
       cwd: root,
       overrideConfigFile: true,
-      overrideConfig: createConfig({
+      overrideConfig: createFixtureConfig({
         config: {
           root,
           paths: {

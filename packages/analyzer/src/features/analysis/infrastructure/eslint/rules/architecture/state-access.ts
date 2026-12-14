@@ -8,7 +8,7 @@ import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules
 import type { Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
 import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse, workflowBindingConflict } from "#src/features/architecture/index.js";
-import { stateAccessRules as definitions } from "#src/features/rules/index.js";
+import { stateAccessRules } from "#src/features/rules/index.js";
 
 const messages: Record<string, string> = {
   binding: 'This UI module imports the "{{module}}" state implementation directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',
@@ -19,7 +19,7 @@ const messages: Record<string, string> = {
   selector: 'This "{{module}}" binding has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore instead of defining the projection here or importing it from the store. Context, store types and named actions keep their own roles; action-only hooks do not need a dummy selector import.',
 };
 
-function accessRule(requirement: string, definition: (typeof definitions)[keyof typeof definitions]): Rule {
+function accessRule(requirement: string, definition: (typeof stateAccessRules)[keyof typeof stateAccessRules]): Rule {
   return {
     meta: {
       type: "problem", schema: [],
@@ -125,6 +125,6 @@ function accessPass(context: Context, state: State, report: (kind: string, node:
   };
 }
 
-export const accessRules = Object.fromEntries(Object.entries(definitions).map(([requirement, definition]) => [
+export const accessRules = Object.fromEntries(Object.entries(stateAccessRules).map(([requirement, definition]) => [
   definition.code.toLowerCase(), accessRule(requirement, definition),
 ]));

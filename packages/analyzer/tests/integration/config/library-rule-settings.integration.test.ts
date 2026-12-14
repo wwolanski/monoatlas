@@ -18,7 +18,7 @@ import { eslintConfigForFile } from "#tests/support/eslint-config.js";
 import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const roots: string[] = [];
 
@@ -31,7 +31,7 @@ function createRoot() {
 }
 
 function createRepoConfig(root: string, extra = {}) {
-  return createConfig({
+  return createFixtureConfig({
     config: {
       root,
       paths: {

@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { describeAnalysisToolchain as describeToolchain } from "../../../src/features/analysis/composition/analysis-toolchain.js";
+import { describeAnalysisToolchain } from "../../../src/features/analysis/composition/analysis-toolchain.js";
 import { computeAnalyzerSourceFingerprint } from "../../../src/features/repository/infrastructure/observation/analyzer-runtime.js";
 
 interface ToolchainFixture {
@@ -20,14 +20,14 @@ interface ToolchainFixture {
   inventory: { nodes: { id: string; root: string; manifestPath: string; manifest: { name: string } }[] };
   projects: { path: string; workspaceId: string }[];
 }
-function describeAnalysisToolchain({ root, inventory, projects }: ToolchainFixture) {
-  return describeToolchain({
+function describeFixtureAnalysisToolchain({ root, inventory, projects }: ToolchainFixture) {
+  return describeAnalysisToolchain({
     root, inventory: { nodes: inventory.nodes.map((node) => ({ ...node, managed: true })), files: [], issues: [], excluded: [] },
     projects: projects.map((project) => ({ ...project, fileNames: [] })),
   });
 }
 
-function dependencies(provider: ReturnType<typeof describeToolchain>["providers"][number] | undefined) {
+function dependencies(provider: ReturnType<typeof describeAnalysisToolchain>["providers"][number] | undefined) {
   if (!provider || !("runtimeDependencies" in provider) || !provider.runtimeDependencies) {
     throw new Error("Missing provider runtime dependencies");
   }
@@ -70,7 +70,7 @@ describe("analysis toolchain identity", () => {
     fs.writeFileSync(path.join(root, "apps/client/tsconfig.json"), "{}");
     installTypeScript(root, "apps/client");
     const inventory = { nodes: [{ id: "client", root: "apps/client", manifestPath: "apps/client/package.json", manifest: { name: "@fixture/client" } }] };
-    const result = describeAnalysisToolchain({ root, inventory, projects: [{ path: "apps/client/tsconfig.json", workspaceId: "client" }] });
+    const result = describeFixtureAnalysisToolchain({ root, inventory, projects: [{ path: "apps/client/tsconfig.json", workspaceId: "client" }] });
     const typescript = result.providers.find(({ name }) => name === "typescript");
 
     expect(result).toMatchObject({ node: process.version, platform: process.platform, architecture: process.arch,
@@ -96,7 +96,7 @@ describe("analysis toolchain identity", () => {
 
   it("reports missing consumer TypeScript as unavailable", () => {
     const root = makeRoot();
-    const result = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [{ path: "tsconfig.json", workspaceId: "$root" }] });
+    const result = describeFixtureAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [{ path: "tsconfig.json", workspaceId: "$root" }] });
     const typescript = result.providers.find(({ name }) => name === "typescript");
     expect(typescript).toMatchObject({ workspaceId: "$root", status: "unavailable", requiredRange: "7.0.2", compatible: null });
     expect(typescript?.resolvedFrom).toBe("tsconfig.json");
@@ -107,7 +107,7 @@ describe("analysis toolchain identity", () => {
     const root = makeRoot();
     fs.mkdirSync(path.join(root, "apps/client/node_modules/typescript"), { recursive: true });
     fs.writeFileSync(path.join(root, "apps/client/node_modules/typescript/index.js"), "module.exports = {};\n");
-    const result = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [{ path: "apps/client/tsconfig.json", workspaceId: "client" }] });
+    const result = describeFixtureAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [{ path: "apps/client/tsconfig.json", workspaceId: "client" }] });
     const typescript = result.providers.find(({ name }) => name === "typescript");
     expect(typescript).toMatchObject({ workspaceId: "client", version: null, status: "unavailable", manifest: null, compatible: null });
     expect(typescript && "error" in typescript && typescript.error).toMatch(/no TypeScript installation/);
@@ -146,9 +146,9 @@ describe("analysis toolchain identity", () => {
     const root = makeRoot();
     const { binary } = installTypeScript(root, "apps/client");
     const project = { path: "apps/client/tsconfig.json", workspaceId: "client" };
-    const first = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [project] }).providers.find(({ name }) => name === "typescript");
+    const first = describeFixtureAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [project] }).providers.find(({ name }) => name === "typescript");
     fs.writeFileSync(binary, "updated platform binary");
-    const second = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [project] }).providers.find(({ name }) => name === "typescript");
+    const second = describeFixtureAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [project] }).providers.find(({ name }) => name === "typescript");
     if (!first || !second) throw new Error("Missing compiler observations");
     expect(second.version).toBe(first.version);
     expect(second.contentFingerprint).not.toBe(first.contentFingerprint);
@@ -161,12 +161,12 @@ describe("analysis toolchain identity", () => {
     fs.writeFileSync(library, "export type Value = 1;\n");
     const projects = ["apps/client/tsconfig.json", "apps/client/second.tsconfig.json"]
       .map((project, index) => ({ path: project, workspaceId: `client-${index}` }));
-    const first = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects });
+    const first = describeFixtureAnalysisToolchain({ root, inventory: { nodes: [] }, projects });
     const firstTypeScript = first.providers.find((provider) => provider.name === "typescript" && "project" in provider && provider.project === projects[0].path);
     const firstHelper = dependencies(firstTypeScript).find(({ name }) => name === platformPackage);
 
     fs.writeFileSync(library, "export type Value = 2;\n");
-    const second = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects });
+    const second = describeFixtureAnalysisToolchain({ root, inventory: { nodes: [] }, projects });
     const secondTypeScript = second.providers.find((provider) => provider.name === "typescript" && "project" in provider && provider.project === projects[0].path);
     const secondHelper = dependencies(secondTypeScript).find(({ name }) => name === platformPackage);
 

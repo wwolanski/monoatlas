@@ -1,21 +1,21 @@
 import {
-  resolveArchitecturePolicyModel as implementResolveArchitecturePolicyModel,
-  getPolicyEffectMetadata as implementGetPolicyEffectMetadata,
-  getRuleArchitectureMetadata as implementGetRuleArchitectureMetadata,
-  validatePolicyEffectRegistry as implementValidatePolicyEffectRegistry,
+  resolveArchitecturePolicyModel,
+  getPolicyEffectMetadata,
+  getRuleArchitectureMetadata,
+  validatePolicyEffectRegistry,
 } from "#src/features/architecture/composition/policy-effects.js";
 import type {
   DecisionReferenceArchitecture, ArchitectureReferenceNode, ArchitecturePolicyModel,
   PolicyEffectMetadata, RuleArchitectureMetadata, ArchitectureDecisionCatalog, PolicyEffectCatalog,
 } from "#src/features/architecture/domain/model.types.js";
 
-export const publicResolveArchitecturePolicyModel = implementResolveArchitecturePolicyModel as (options?: {
+export const publicResolveArchitecturePolicyModel = resolveArchitecturePolicyModel as (options?: {
   readonly references?: readonly DecisionReferenceArchitecture[];
   readonly nodes?: readonly Pick<ArchitectureReferenceNode, "path" | "kind">[];
 }) => ArchitecturePolicyModel;
 
-export const getPolicyEffectMetadata: (references?: readonly DecisionReferenceArchitecture[]) => PolicyEffectMetadata = implementGetPolicyEffectMetadata;
+export const publicGetPolicyEffectMetadata: (references?: readonly DecisionReferenceArchitecture[]) => PolicyEffectMetadata = getPolicyEffectMetadata;
 
-export const getRuleArchitectureMetadata: (ruleId: string) => RuleArchitectureMetadata = implementGetRuleArchitectureMetadata;
+export const publicGetRuleArchitectureMetadata: (ruleId: string) => RuleArchitectureMetadata = getRuleArchitectureMetadata;
 
-export const publicValidatePolicyEffectRegistry = implementValidatePolicyEffectRegistry as (catalog?: ArchitectureDecisionCatalog, registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>) => PolicyEffectCatalog;
+export const publicValidatePolicyEffectRegistry = validatePolicyEffectRegistry as (catalog?: ArchitectureDecisionCatalog, registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>) => PolicyEffectCatalog;

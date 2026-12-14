@@ -1,5 +1,5 @@
 import type { ArchitectureContentKind, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/index.js";
-import { scheduleRuntimeFiles, workerRuntimeFiles } from "#src/features/seed/infrastructure/generation/server-runtime.js";
+import { scheduleRuntimeFiles, workerRuntimeFiles } from "#src/features/seed/infrastructure/generation/server-background-runtime.js";
 
 /** Stable result contract for projecting a generated server registration file. */
 interface ServerRuntimeRegistration {

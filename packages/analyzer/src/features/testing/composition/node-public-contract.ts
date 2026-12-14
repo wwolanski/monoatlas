@@ -1,18 +1,18 @@
 import type { TestingOperationOptions, TestingOperationReport } from "#src/features/testing/composition/node-public-contract.types.js";
 import {
-  inspectTestingSystem as implementInspectTestingSystem,
-  discoverTestingSystem as implementDiscoverTestingSystem,
-  runTestingSystem as implementRunTestingSystem,
-  verifyTestingEvidence as implementVerifyTestingEvidence,
-  importTestingEvidence as implementImportTestingEvidence,
+  inspectTestingSystem,
+  discoverTestingSystem,
+  runTestingSystem,
+  verifyTestingEvidence,
+  importTestingEvidence,
 } from "#src/features/testing/composition/testing-system.js";
 
-export const inspectTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = implementInspectTestingSystem;
+export const publicInspectTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = inspectTestingSystem;
 
-export const discoverTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = implementDiscoverTestingSystem;
+export const publicDiscoverTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = discoverTestingSystem;
 
-export const runTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = implementRunTestingSystem;
+export const publicRunTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = runTestingSystem;
 
-export const verifyTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = implementVerifyTestingEvidence;
+export const publicVerifyTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = verifyTestingEvidence;
 
-export const importTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = implementImportTestingEvidence;
+export const publicImportTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport> = importTestingEvidence;

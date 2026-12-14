@@ -4,22 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import { repositoryRelativeRulePath } from "#src/features/repository/composition/operations/paths.js";
 import { isRuleEnabled, isRuleExcepted } from "#src/features/rules/domain/rule-controls.js";
-import {
-  isRuleEnabled as isExtensionRuleEnabled,
-  isRuleExcepted as isExtensionRuleExcepted,
-} from "@monoatlas/analyzer/extension";
 
 const rules = { CUSTOM: { exceptions: ["src/private/**"] } };
 
 describe("rule exception path policy", () => {
-  it("matches normalized repository paths and delegates absolute filenames to the adapter", () => {
-    const root = "/repositories/app";
+  it("matches normalized repository paths", () => {
     for (const file of ["src/private/file.js", "./src/private/../private/file.js"]) {
       expect(isRuleExcepted(rules, "CUSTOM", file)).toBe(true);
       expect(isRuleEnabled(rules, "CUSTOM", file)).toBe(false);
     }
-    expect(isExtensionRuleExcepted(rules, "CUSTOM", "/repositories/app/src/private/file.js", { root })).toBe(true);
-    expect(isExtensionRuleExcepted(rules, "CUSTOM", "/repositories/other/src/private/file.js", { root })).toBe(false);
     expect(isRuleExcepted(rules, "CUSTOM", "src\\private\\file.js")).toBe(true);
   });
 
@@ -41,10 +34,4 @@ describe("rule exception path policy", () => {
     expect(isRuleExcepted(rules, "CUSTOM", relative)).toBe(false);
   });
 
-  it("keeps public extension matching relative to CWD when root is omitted", () => {
-    const file = path.resolve("src/private/file.js");
-    expect(isExtensionRuleExcepted(rules, "CUSTOM", file)).toBe(true);
-    expect(isExtensionRuleEnabled(rules, "CUSTOM", file)).toBe(false);
-    expect(isExtensionRuleExcepted(rules, "CUSTOM", file, { root: path.resolve("elsewhere") })).toBe(false);
-  });
 });

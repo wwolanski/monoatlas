@@ -1,4 +1,4 @@
-import { serverRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { serverRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import { fastifySeedRoutes } from "#src/features/architecture/contracts.js";
 import type { RepositoryModelConfig, RepositoryPackage, RepositorySystemConfig, ExplicitArchitecture, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/index.js";
 import {
@@ -120,19 +120,19 @@ function repositoryConfig(
   const buildPackages = [{ argv: ["npm", "run", "build:packages"], cwd: ".", timeoutMs: 120_000 }];
   const suites = [
     generatedTestSuite({ id: "api-integration", owner: "application:api", kind: "integration", runner: "node-test",
-      runnerVersion: runtimeCatalog.node.reference, cwd: "apps/api", files: ["tests/integration/notes-api.integration.test.ts"],
+      runnerVersion: serverRuntimeCatalog.node.reference, cwd: "apps/api", files: ["tests/integration/notes-api.integration.test.ts"],
       environment: "node", prerequisites: buildPackages }),
     ...(design.modules.notes.storage === "postgres" ? [generatedTestSuite({ id: "api-postgres-integration", owner: "application:api",
-      kind: "integration", runner: "node-test", runnerVersion: runtimeCatalog.node.reference, cwd: "apps/api",
+      kind: "integration", runner: "node-test", runnerVersion: serverRuntimeCatalog.node.reference, cwd: "apps/api",
       files: ["tests/integration/postgres-repository.integration.test.ts"], environment: "node", prerequisites: buildPackages,
       environmentVariables: { DATABASE_URL: { classification: "secret", required: true } } })] : []),
     generatedTestSuite({ id: "client-unit", owner: "application:client", kind: "unit", runner: "node-test",
-      runnerVersion: runtimeCatalog.node.reference, cwd: "apps/client", files: ["tests/src/**/*.unit.test.ts"], environment: "node" }),
+      runnerVersion: serverRuntimeCatalog.node.reference, cwd: "apps/client", files: ["tests/src/**/*.unit.test.ts"], environment: "node" }),
     generatedTestSuite({ id: "contracts-unit", owner: "package:contracts", kind: "unit", runner: "node-test",
-      runnerVersion: runtimeCatalog.node.reference, cwd: "packages/contracts", files: ["tests/src/**/*.unit.test.ts"], environment: "node",
+      runnerVersion: serverRuntimeCatalog.node.reference, cwd: "packages/contracts", files: ["tests/src/**/*.unit.test.ts"], environment: "node",
       prerequisites: buildPackages }),
     generatedTestSuite({ id: "core-unit", owner: "package:core", kind: "unit", runner: "node-test",
-      runnerVersion: runtimeCatalog.node.reference, cwd: "packages/core", files: ["tests/src/**/*.unit.test.ts"], environment: "node",
+      runnerVersion: serverRuntimeCatalog.node.reference, cwd: "packages/core", files: ["tests/src/**/*.unit.test.ts"], environment: "node",
       prerequisites: buildPackages }),
   ];
   Object.assign(config, { testingSystem: generatedTestingSystem(config, suites, {}, [
@@ -177,7 +177,7 @@ export function createSystemRuntime(
     allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true },
     include: ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"], exclude: ["dist", "node_modules"] };
   const entries = [...createSystemPackageRuntime(), ...createSystemClientRuntime(design, config.applications.client.architecture as ExplicitArchitecture), ...backend.entries,
-    file("package.json", json({ name: "example-system", version: "1.0.0", private: true, type: "module", engines: { node: runtimeCatalog.node.engines },
+    file("package.json", json({ name: "example-system", version: "1.0.0", private: true, type: "module", engines: { node: serverRuntimeCatalog.node.engines },
       workspaces: ["packages/*", "apps/*"], scripts: {
         "build:packages": "npm run build --workspace @example/contracts && npm run build --workspace @example/core",
         build: "npm run build:packages && npm run build --workspace @example/api && npm run build --workspace @example/client",
@@ -186,10 +186,10 @@ export function createSystemRuntime(
         typecheck: "npm run build:packages && npm run typecheck --workspace @example/contracts && npm run typecheck --workspace @example/core && npm run typecheck --workspace @example/api && npm run typecheck --workspace @example/client && tsc --noEmit -p tsconfig.tools.json",
         dev: "node scripts/dev.mjs", start: "npm start --workspace @example/api", generate: "npm run build --workspace @example/contracts && node --import tsx scripts/generate.ts",
         check: "matlas check", "check:contracts": "matlas repo" },
-      devDependencies: { "@example/contracts": "1.0.0", "@monoatlas/cli": "2.0.0", "@types/node": runtimeCatalog.devDependencies["@types/node"], knip: runtimeCatalog.rootDevDependencies.knip, tsx: runtimeCatalog.devDependencies.tsx,
+      devDependencies: { "@example/contracts": "1.0.0", "@monoatlas/cli": "2.0.0", "@types/node": serverRuntimeCatalog.devDependencies["@types/node"], knip: serverRuntimeCatalog.rootDevDependencies.knip, tsx: serverRuntimeCatalog.devDependencies.tsx,
         [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER } })),
     file("apps/api/package.json", json({ name: "@example/api", version: "1.0.0", private: true, type: "module",
-      exports: { ".": "./dist/src/app/assembly/build-app.js" }, engines: { node: runtimeCatalog.node.engines }, scripts: {
+      exports: { ".": "./dist/src/app/assembly/build-app.js" }, engines: { node: serverRuntimeCatalog.node.engines }, scripts: {
         build: "tsc -p tsconfig.build.json", start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",
         dev: "node --env-file-if-exists=.env --import tsx --watch src/app/bootstrap/main.ts",
         ...backgroundProcessScripts(architecture, "src/app/bootstrap/main.ts"),
@@ -218,9 +218,9 @@ export function createSystemRuntime(
     file("packages/contracts/generated/contract-document.json", json({
       sourceFingerprint: config.system!.artifacts["contract-document"].sourceFingerprint, version: "1.0.0", schemas: systemSchemas })),
     file("scripts/dev.mjs", developmentSource({ packages: ["packages/contracts", "packages/core"], server: "apps/api", client: "apps/client" })), file("scripts/generate.ts", generatorSource()),
-    file(".node-version", `${runtimeCatalog.node.reference}\n`),
+    file(".node-version", `${serverRuntimeCatalog.node.reference}\n`),
     file(".gitignore", `node_modules/\n**/dist/\n**/*.tsbuildinfo\n.env\n**/.env\n${httpOptions.openapiExport?.artifact === "openapi.json" ? "/apps/api/openapi.json\n" : ""}\n${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`),
-    file("README.md", `# Notes system\n\nNode ${runtimeCatalog.node.reference}. Run npm install, npm run build, npm test and npm run dev.\n\`matlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](.monoatlas/AGENTS.md).\nClient: http://127.0.0.1:5173. API: http://127.0.0.1:3000; GET /health reports liveness; GET /ready checks dependency/schema readiness.\nDev watches built public workspace exports. npm start runs the emitted API. Stop dev with SIGINT/SIGTERM.\n${exportOpenApi ? `\nThe API build generates \`apps/api/${httpOptions.openapiExport!.artifact}\`. Run \`npm run openapi:export\` to build and export just the API.\n` : ""}\nTransport: ${design.applications.client.transport.mode}. CORS origin and credentials are configured by the API HTTP declaration.\n${httpOptions.jwt ? `Auth uses a JWT with tenant and subject claims; configure ${httpOptions.jwt.secretEnv} in the API process and enter a token in the client.\n` : ""}Do not put secrets in VITE_ variables.\n\nPersistence: ${design.modules.notes.storage}. PostgreSQL requires DATABASE_URL and the explicit npm run migrate --workspace @example/api deployment task.\nStart/check never migrate; readiness fails for an incompatible schema. npm run test:postgres --workspace @example/api requires a dedicated migrated test database.\nMemory state is local to each application instance. Request context, timeout, idempotency and retry limits are documented in docs/server-behavior.md.\n\nEdit packages/contracts/src/v1.ts for API v1; types, runtime validation and serialization share this schema.\nRun npm run generate explicitly and review the system artifact fingerprint printed by the generator. Check only verifies drift.\nA breaking v1 change requires consumer migration or a new explicit public subpath/endpoint; no implicit version fallback.\n`),
+    file("README.md", `# Notes system\n\nNode ${serverRuntimeCatalog.node.reference}. Run npm install, npm run build, npm test and npm run dev.\n\`matlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](.monoatlas/AGENTS.md).\nClient: http://127.0.0.1:5173. API: http://127.0.0.1:3000; GET /health reports liveness; GET /ready checks dependency/schema readiness.\nDev watches built public workspace exports. npm start runs the emitted API. Stop dev with SIGINT/SIGTERM.\n${exportOpenApi ? `\nThe API build generates \`apps/api/${httpOptions.openapiExport!.artifact}\`. Run \`npm run openapi:export\` to build and export just the API.\n` : ""}\nTransport: ${design.applications.client.transport.mode}. CORS origin and credentials are configured by the API HTTP declaration.\n${httpOptions.jwt ? `Auth uses a JWT with tenant and subject claims; configure ${httpOptions.jwt.secretEnv} in the API process and enter a token in the client.\n` : ""}Do not put secrets in VITE_ variables.\n\nPersistence: ${design.modules.notes.storage}. PostgreSQL requires DATABASE_URL and the explicit npm run migrate --workspace @example/api deployment task.\nStart/check never migrate; readiness fails for an incompatible schema. npm run test:postgres --workspace @example/api requires a dedicated migrated test database.\nMemory state is local to each application instance. Request context, timeout, idempotency and retry limits are documented in docs/server-behavior.md.\n\nEdit packages/contracts/src/v1.ts for API v1; types, runtime validation and serialization share this schema.\nRun npm run generate explicitly and review the system artifact fingerprint printed by the generator. Check only verifies drift.\nA breaking v1 change requires consumer migration or a new explicit public subpath/endpoint; no implicit version fallback.\n`),
     file("docs/server-behavior.md", `# Server behavior contract\n\nEach request owns its tenant, subject, request ID and abort signal. The reference uses bearer JWT when auth is enabled; cookies and credentials are off.\nPOST idempotency is scoped to tenant and request key. A transaction stores the note and key atomically; conflicting reuse must not produce a second effect.\nThe PostgreSQL pool owns at most 10 clients: connection acquisition is bounded to 1500 ms, statement execution to 5000 ms, the driver query wait to 6000 ms, and lock waits to 1000 ms. There is no automatic retry. A caller may retry a failed write with the same tenant, key and payload; changing the payload for that key returns 409. Callers receive a stable sanitized error DTO. Client disconnect aborts in-flight work through the request signal; the adapter rolls back an uncommitted transaction and releases or destroys its owned connection. For active PostgreSQL queries the adapter attempts an explicit CancelRequest before destroying the connection. Each lease may open one temporary cancel channel and remains held through the cancel-channel wait and first query-settlement wait (1500 ms each). After destroying the connection, the final callback-settlement wait is bounded to 1500 ms; all three cleanup waits total at most 4500 ms. If cancel transport fails, connection destruction and the statement/query timeouts provide the bounded fallback. Memory checks the same abort signal before committing. Cancellation after a commit cannot undo that commit.\nWithout auth the explicit x-tenant-id header selects a tenant (default public); with auth only the signed tenantId claim is authoritative, and a subject claim is required. Request ID and abort signal remain request-local. Log redaction and response sanitization are separate tests; redaction covers the declared structured fields and is not a promise to sanitize arbitrary free-form strings.\nReadiness checks the declared database schema version. Migration is a separate deployment step; application startup, analyzer check and architecture apply do not invoke it.\nThe optional OpenAPI document route is declared technical; its runtime-generated document is checked by integration tests. The optional multipart example has explicit size limits and is not a general streaming/queue/WebSocket integration. Unrecognized wrappers require their own behavior tests.\n`),
   ];
   return { entries, config };

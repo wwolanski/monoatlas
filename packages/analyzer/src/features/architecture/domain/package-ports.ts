@@ -1,5 +1,5 @@
 import { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
-import type { PortAdapterGraph } from "#src/features/architecture/domain/model.types.js";
+import type { PortAdapterGraph } from "#src/features/architecture/domain/import-boundaries.types.js";
 import { packageFeatureEntries, packageFeaturePolicy } from "#src/features/architecture/domain/package-layers.js";
 import type { Package, PackagePortReference, PortEffect, PortNode } from "#src/features/architecture/domain/package-ports.types.js";
 import { evaluatePortAdapterEffect, portAdapterSourceFile } from "#src/features/architecture/domain/port-adapter-contract.js";

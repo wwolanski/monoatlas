@@ -1,4 +1,4 @@
-import { seedPresetCatalog as catalog } from "#src/features/architecture/catalogs.js";
+import { seedPresetCatalog } from "#src/features/architecture/catalogs.js";
 import type { ArchitectureInput, SeedDesign, SeedDesignOptions, SeedPresetMetadata, SeedSelection } from "#src/features/architecture/index.js";
 
 interface SeedPresetOperations {
@@ -8,8 +8,8 @@ interface SeedPresetOperations {
 type JsonRecord = Record<string, unknown>;
 type ArchitectureOverride = SeedDesignOptions["architecture"];
 
-type SeedPresetRecipe = (typeof catalog.presets)[number];
-const presets: readonly SeedPresetRecipe[] = catalog.presets;
+type SeedPresetRecipe = (typeof seedPresetCatalog.presets)[number];
+const presets: readonly SeedPresetRecipe[] = seedPresetCatalog.presets;
 const lexical = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0;
 
 function clone<T>(value: T): T {

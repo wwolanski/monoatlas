@@ -1,9 +1,9 @@
 import type { OperationCollectorFactory } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
-import { collect as data } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
-import { collect as graph } from "#src/features/analysis/infrastructure/operation-contracts/graph.js";
-import { collect as pilot } from "#src/features/analysis/infrastructure/operation-contracts/pilot.js";
-import { collect as protocol } from "#src/features/analysis/infrastructure/operation-contracts/protocol.js";
-import { collect as roles } from "#src/features/analysis/infrastructure/operation-contracts/roles.js";
+import { collectDataFacts } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
+import { collectGraphFacts } from "#src/features/analysis/infrastructure/operation-contracts/graph.js";
+import { collectPilotFacts } from "#src/features/analysis/infrastructure/operation-contracts/pilot.js";
+import { collectProtocolFacts } from "#src/features/analysis/infrastructure/operation-contracts/protocol.js";
+import { collectRoleFacts } from "#src/features/analysis/infrastructure/operation-contracts/roles.js";
 import { createSourceContexts } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
 import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
 import { collectYamlAnchors } from "#src/features/analysis/infrastructure/operation-contracts/yaml.js";
@@ -13,8 +13,8 @@ function collector<Entry extends { file: string }>(collect: (ruleId: string, ent
   return (ruleId: string, entry: { file: string }, context: SourceContext) => collect(ruleId, entry as Entry, context);
 }
 
-const collectors = { data: collector(data), graph: collector(graph), pilot: collector(pilot),
-  protocol: collector(protocol), roles: collector(roles) };
+const collectors = { data: collector(collectDataFacts), graph: collector(collectGraphFacts), pilot: collector(collectPilotFacts),
+  protocol: collector(collectProtocolFacts), roles: collector(collectRoleFacts) };
 
 export const createOperationCollector: OperationCollectorFactory = ({ root, config, projects, inventory, entries }) => {
   const sourceFor = createSourceContexts({ root, config, projects, inventory, entries });

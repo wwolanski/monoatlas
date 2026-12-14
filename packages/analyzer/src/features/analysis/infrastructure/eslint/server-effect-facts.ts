@@ -11,7 +11,7 @@ import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/
 import { oxlintFilePattern, oxlintInputBatches } from "#src/features/analysis/infrastructure/eslint/oxlint-input-batches.js";
 import {
   coreIoVisitors,
-  processEnvironmentVisitors,
+  coreProcessEnvironmentVisitors,
 } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
 import type { Settings } from "#src/features/repository/resolver.js";
 import { createImportOrigins, staticModuleSpecifier } from "#src/features/repository/typescript.js";
@@ -109,7 +109,7 @@ export const serverEffectsRule = (effects: EffectCapture[], unknown: UnknownCapt
       coreIoVisitors(coreContext,
         (node, fact) => effects.push({ node, fact: { ...fact } }),
         (node, reason) => unknown.push({ node, reason })),
-      processEnvironmentVisitors(coreContext,
+      coreProcessEnvironmentVisitors(coreContext,
         (node, fact) => effects.push({ node, fact: { ...fact } })),
       dependencyVisitors,
       {

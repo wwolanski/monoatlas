@@ -6,7 +6,7 @@ import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/features/a
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { getArchitecturePolicyProjection } from "#src/features/architecture/domain/policy-projection.js";
 import { resolveRuleApplications } from "#src/features/rules/composition/rule-applications.js";
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -17,7 +17,7 @@ const reference = createReferenceArchitecture({
   },
   featureName: "orders",
 });
-const effects = resolvePolicyEffectMetadata(catalog, [reference]).effects;
+const effects = resolvePolicyEffectMetadata(architectureDecisionCatalog, [reference]).effects;
 const effect = (definitionId: string) => effects.find((entry) => entry.definitionId === definitionId)!;
 const roleNode = (role: string) => reference.nodes.find((node) => node.owner === "orders" && node.role === role)!;
 
@@ -123,7 +123,7 @@ describe("backend privacy policy effects", () => {
       architecture: { extensions: { "backend-integration": false }, features: { orders: { extensions: { "backend-integration": false } } } },
       featureName: "orders",
     });
-    const inactive = resolvePolicyEffectMetadata(catalog, [disabled]).effects.find(({ definitionId }) => definitionId === "backend-adapter-privacy");
+    const inactive = resolvePolicyEffectMetadata(architectureDecisionCatalog, [disabled]).effects.find(({ definitionId }) => definitionId === "backend-adapter-privacy");
     expect(inactive!.applicability).toBe("out-of-scope");
     expect(evaluatePolicyEffect(inactive!, { reference: disabled, node: roleNode("ui") }).permission).toBe("out-of-scope");
   });

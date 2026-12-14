@@ -3,7 +3,7 @@ import type { ProviderOperation } from "#src/features/analysis/application/ports
 import { createRunProvider } from "#src/features/analysis/application/run-provider.js";
 import { recordProviderObservations } from "#src/features/analysis/composition/provider-observations.js";
 import { listenForProviderTasks } from "#src/features/analysis/infrastructure/adapters/in/provider-worker-adapter.js";
-import type { runWorkspaceTypecheckProject as runProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
+import type { runWorkspaceTypecheckProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
 
 interface WorkerContext extends WorkspaceContext {
   expectedRecordIds?: string[];
@@ -24,7 +24,7 @@ interface WorkerContext extends WorkspaceContext {
 type WorkerResult = unknown;
 type WorkspaceProvider = ProviderOperation<WorkerContext, WorkerResult>;
 type LoadOperation = () => Promise<WorkspaceProvider>;
-type TypecheckJob = NonNullable<Parameters<typeof runProject>[0]>["job"];
+type TypecheckJob = NonNullable<Parameters<typeof runWorkspaceTypecheckProject>[0]>["job"];
 
 function isTypeScriptCompiler(value: unknown): value is { binary: string; version: string } {
   return typeof value === "object" && value !== null && "binary" in value && typeof value.binary === "string" &&

@@ -12,7 +12,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
-import { granularSelectorsPlugin as granularSelectors } from "#src/features/analysis/infrastructure/eslint/zustand-eslint-config.js";
+import { granularSelectorsPlugin } from "#src/features/analysis/infrastructure/eslint/zustand-eslint-config.js";
 
 const require = createRequire(import.meta.url);
 const monoatlasRuleNamespaces = new Set([
@@ -38,7 +38,7 @@ const providers: Record<string, { id: string; plugin: object }> = Object.freeze(
   "react-hooks": { id: "eslint-plugin-react-hooks", plugin: reactHooks },
   react: { id: "eslint-plugin-react", plugin: react },
   "react-refresh": { id: "eslint-plugin-react-refresh", plugin: reactRefresh },
-  "granular-selectors": { id: "eslint-plugin-granular-selectors", plugin: granularSelectors },
+  "granular-selectors": { id: "eslint-plugin-granular-selectors", plugin: granularSelectorsPlugin },
   vitest: { id: "@vitest/eslint-plugin", plugin: vitestEslintPlugin },
 });
 

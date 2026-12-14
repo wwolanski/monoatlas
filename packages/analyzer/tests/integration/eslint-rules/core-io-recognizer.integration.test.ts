@@ -10,7 +10,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import { coreIoVisitors, processEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
+import { coreIoVisitors, coreProcessEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
 
 import { eslintPlugin } from "./eslint-compat.js";
 
@@ -28,7 +28,7 @@ const rule = {
 const environmentRule = {
   meta: { messages: { fact: "env" } },
   create(context: Parameters<typeof coreIoVisitors>[0]) {
-    return processEnvironmentVisitors(context, (node, fact) =>
+    return coreProcessEnvironmentVisitors(context, (node, fact) =>
       context.report({ node, messageId: "fact", data: fact }));
   },
 };

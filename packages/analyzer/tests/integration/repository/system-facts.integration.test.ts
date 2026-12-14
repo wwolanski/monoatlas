@@ -13,14 +13,14 @@ import path from "node:path";
 import { Ajv } from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runWorkspaceSystemAnalysis as runAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
+import { runWorkspaceSystemAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
 import type { RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { seedContentFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
 import { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
 import { repositorySystemSchema } from "#src/features/architecture/domain/system-model-schema.js";
-import { validateRepositorySystemConfig as validateConfig } from "#src/features/architecture/domain/system-model.js";
+import { validateRepositorySystemConfig } from "#src/features/architecture/domain/system-model.js";
 import { collectRepositorySystemFacts } from "#src/features/repository/composition/operations/typescript.js";
-import { composeSystemRuleApplications as composeApplications } from "#src/features/rules/composition/system-rule-applications.js";
+import { composeSystemRuleApplications } from "#src/features/rules/composition/system-rule-applications.js";
 
 type Mutable<T> = { -readonly [Key in keyof T]: Mutable<T[Key]> };
 type SystemFixture = ReturnType<typeof fixture>;
@@ -33,18 +33,18 @@ interface FixturePackage {
 }
 
 // Exercise the system slice in isolation, including deliberately incomplete declarations.
-function validateRepositorySystemConfig(value: { workspaces: object; applications: object; packages: object; system: object }) {
-  return validateConfig(value as Parameters<typeof validateConfig>[0]);
+function validateFixtureSystemConfig(value: { workspaces: object; applications: object; packages: object; system: object }) {
+  return validateRepositorySystemConfig(value as Parameters<typeof validateRepositorySystemConfig>[0]);
 }
-function composeSystemRuleApplications(model: SystemFixture["model"]) {
-  return composeApplications(model as SystemFixture["model"] & Parameters<typeof composeApplications>[0]);
+function composeFixtureSystemApplications(model: SystemFixture["model"]) {
+  return composeSystemRuleApplications(model as SystemFixture["model"] & Parameters<typeof composeSystemRuleApplications>[0]);
 }
-function runWorkspaceSystemAnalysis(input: {
+function runFixtureSystemAnalysis(input: {
   root: string; config: SystemFixture["model"] | { model: SystemFixture["model"] };
-  graph?: Pick<NonNullable<Parameters<typeof runAnalysis>[0]["graph"]>, "edges">;
+  graph?: Pick<NonNullable<Parameters<typeof runWorkspaceSystemAnalysis>[0]["graph"]>, "edges">;
   inventory: { files: (SystemFixture["inventory"]["files"][number] | null)[] }; command?: "check";
 }) {
-  return runAnalysis(input as typeof input & Parameters<typeof runAnalysis>[0]);
+  return runWorkspaceSystemAnalysis(input as typeof input & Parameters<typeof runWorkspaceSystemAnalysis>[0]);
 }
 
 const roots: string[] = [];
@@ -186,7 +186,7 @@ describe("optional system contract declaration", () => {
     const legacyArtifactOwner = structuredClone(authored.system);
     Object.assign(legacyArtifactOwner.artifacts["contract-document"], { owner: "contracts" });
     expect(validate(legacyArtifactOwner)).toBe(false);
-    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    expect(validateFixtureSystemConfig(authored)).toEqual([]);
 
     const missingSelector = structuredClone(authored);
     Reflect.deleteProperty(missingSelector.system.operations["list-notes"].contract, "responseStatuses");
@@ -194,25 +194,25 @@ describe("optional system contract declaration", () => {
 
     const emptySelector = structuredClone(authored);
     emptySelector.system.operations["list-notes"].contract.responseStatuses = [];
-    expect(validateRepositorySystemConfig(emptySelector).some(({ code, field }) =>
+    expect(validateFixtureSystemConfig(emptySelector).some(({ code, field }) =>
       code === "missing-response-status-selector" && field === "system.operations.list-notes.contract.responseStatuses")).toBe(true);
 
     const invalidStatus = structuredClone(authored);
     invalidStatus.system.operations["list-notes"].contract.responseStatuses = [99];
     expect(validate(invalidStatus.system)).toBe(false);
-    expect(validateRepositorySystemConfig(invalidStatus).some(({ code }) => code === "invalid-response-status")).toBe(true);
+    expect(validateFixtureSystemConfig(invalidStatus).some(({ code }) => code === "invalid-response-status")).toBe(true);
 
     const unexpectedSelector = structuredClone(authored);
     delete unexpectedSelector.system.operations["list-notes"].contract.schemas.response;
     unexpectedSelector.system.operations["list-notes"].contract.responseStatuses = [200];
-    expect(validateRepositorySystemConfig(unexpectedSelector).some(({ code }) => code === "unexpected-response-status-selector")).toBe(true);
+    expect(validateFixtureSystemConfig(unexpectedSelector).some(({ code }) => code === "unexpected-response-status-selector")).toBe(true);
 
     const noResponse = structuredClone(authored);
     delete noResponse.system.operations["list-notes"].contract.schemas.response;
     noResponse.system.operations["list-notes"].contract.schemas.body = "createNoteBodySchema";
     noResponse.system.operations["list-notes"].contract.responseStatuses = [];
     expect(validate(noResponse.system)).toBe(true);
-    expect(validateRepositorySystemConfig(noResponse)).toEqual([]);
+    expect(validateFixtureSystemConfig(noResponse)).toEqual([]);
   });
 
   it("recognizes canonical route schema imports, supported consumer entries, and deterministic artifacts", () => {
@@ -246,7 +246,7 @@ describe("optional system contract declaration", () => {
     write(root, scopePath, securedScope);
     inventory.files.push({ path: scopePath, owner: { applicationId: "api" } });
 
-    let result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    let result = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(result.ruleApplications).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "AUTH-002", repositoryOwner: { kind: "application", applicationId: "api" },
         target: expect.objectContaining({ id: "system:operation-authentication:list-notes" }),
@@ -255,7 +255,7 @@ describe("optional system contract declaration", () => {
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "AUTH-002")).toEqual([]);
 
     model.system.authentication.routes["list-notes"] = { access: "role-based" };
-    result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    result = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(result.ruleApplications).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "AUTH-002", origins: [{ kind: "system-operation-authentication", id: "list-notes" }],
         execution: { status: "passed" } }),
@@ -266,13 +266,13 @@ describe("optional system contract declaration", () => {
     model.system.authentication.routes["list-notes"] = { access: "authenticated" };
 
     write(root, scopePath, securedScope.replace("await request.jwtVerify();", "await request.decodeToken();"));
-    result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    result = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(result.diagnostics).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "AUTH-002", severity: "warning", message: expect.stringContaining("does not call request.jwtVerify()") }),
     ]));
 
     write(root, scopePath, securedScope.replace("authenticatedNotesScope", "customNotesWrapper"));
-    result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    result = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(result.unknown).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "AUTH-002", reason: expect.stringContaining("Could not statically establish") }),
     ]));
@@ -346,7 +346,7 @@ describe("optional system contract declaration", () => {
     authored.system.consumers["client-v2"] = {
       owner: "client", contract: "notes-v2", publicEntry: "./v2", version: "2.0.0",
     };
-    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    expect(validateFixtureSystemConfig(authored)).toEqual([]);
     const facts = collectRepositorySystemFacts({ root, model, inventory });
     expect(facts.consumers.client.status).toBe("passed");
     expect(facts.consumers["client-v2"].status).toBe("passed");
@@ -357,10 +357,10 @@ describe("optional system contract declaration", () => {
     const declaration = { owner: "api", contract: "notes-v1", publicEntry: "./v1", version: "1.0.0" };
     authored.system.consumers.api = declaration;
     model.system.consumers.api = { ...declaration };
-    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    expect(validateFixtureSystemConfig(authored)).toEqual([]);
     const unknownOwner = structuredClone(authored);
     unknownOwner.system.consumers.api.owner = "contracts";
-    expect(validateRepositorySystemConfig(unknownOwner)).toContainEqual(expect.objectContaining({ code: "unknown-consumer-application" }));
+    expect(validateFixtureSystemConfig(unknownOwner)).toContainEqual(expect.objectContaining({ code: "unknown-consumer-application" }));
 
     write(root, "apps/api/package.json", JSON.stringify({ name: "@example/api", dependencies: { "@example/contracts": "*" } }));
     const sibling = "apps/api/private-tool/src/index.ts";
@@ -381,7 +381,7 @@ describe("optional system contract declaration", () => {
       status: "violation", reasons: [expect.stringContaining("supported version is 1.0.0")],
     });
     model.applications.find(({ id }) => id === "api")!.rules = { "API-009": { severity: "warn" } };
-    const applications = composeSystemRuleApplications(model);
+    const applications = composeFixtureSystemApplications(model);
     expect(applications.find(({ ruleId, owner }) => ruleId === "API-009" && owner === "api")?.controls.severity).toBe("warning");
   });
 
@@ -401,7 +401,7 @@ describe("optional system contract declaration", () => {
     model.system.consumers.sdk = declaration;
     authored.system.consumers.sdk = declaration;
 
-    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    expect(validateFixtureSystemConfig(authored)).toEqual([]);
     expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk).toMatchObject({
       status: "passed", expectedSpecifier: "@example/contracts/v1",
     });
@@ -415,7 +415,7 @@ describe("optional system contract declaration", () => {
     });
     model.packages.find(({ id }) => id === "sdk")!.capabilities = ["node"];
     expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.sdk.status).toBe("passed");
-    const application = composeSystemRuleApplications(model).find(({ ruleId, repositoryScope }) =>
+    const application = composeFixtureSystemApplications(model).find(({ ruleId, repositoryScope }) =>
       ruleId === "API-009" && repositoryScope.kind === "package" && repositoryScope.packageId === "sdk");
     expect(application).toBeDefined();
 
@@ -444,7 +444,7 @@ describe("optional system contract declaration", () => {
       sourceFingerprint: model.system.artifacts["contract-document"].sourceFingerprint,
     };
 
-    const applications = composeSystemRuleApplications(model).filter(({ ruleId }) => ruleId === "ARTIFACT-001");
+    const applications = composeFixtureSystemApplications(model).filter(({ ruleId }) => ruleId === "ARTIFACT-001");
     const applicationDocument = applications.find(({ origins }) => (origins[0] as { id: string }).id === "applicationDocument");
     const packageDocument = applications.find(({ origins }) => (origins[0] as { id: string }).id === "packageDocument");
     expect(applicationDocument).toMatchObject({ repositoryScope: { kind: "application", applicationId: "api" },
@@ -459,9 +459,9 @@ describe("optional system contract declaration", () => {
     authored.packages.api = { workspaceId: "api-package", contract: { kind: "contracts", entries: { "./v1": { source: "src/v1.ts" } } } };
     authored.system.artifacts.applicationDocument = structuredClone(model.system.artifacts.applicationDocument);
     authored.system.artifacts.packageDocument = structuredClone(model.system.artifacts.packageDocument);
-    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    expect(validateFixtureSystemConfig(authored)).toEqual([]);
 
-    const result = runWorkspaceSystemAnalysis({ root, config: model, inventory });
+    const result = runFixtureSystemAnalysis({ root, config: model, inventory });
     const applicationEvidence = result.execution.find((entry) => "ruleApplicationId" in entry && entry.ruleApplicationId === applicationDocument.id);
     const packageEvidence = result.execution.find((entry) => "ruleApplicationId" in entry && entry.ruleApplicationId === packageDocument.id);
     expect(applicationEvidence?.owner).toEqual(applicationDocument.repositoryOwner);
@@ -484,7 +484,7 @@ describe("optional system contract declaration", () => {
         environment: { keys: {} }, authentication: { applications: {}, routes: {} },
       },
     };
-    expect(validateRepositorySystemConfig(config)).toEqual([]);
+    expect(validateFixtureSystemConfig(config)).toEqual([]);
   });
 
   it("reports actual schema-binding drift, generated artifact drift, undeclared browser keys, and missing access declarations", () => {
@@ -500,7 +500,7 @@ describe("optional system contract declaration", () => {
     write(root, schemaPath, `${schemaSource}\nexport const anotherSchema = true;\n`);
     write(root, clientPath, 'import { notesResponseSchema } from "@example/contracts/v1";\nvoid notesResponseSchema;\nexport const unknown = import.meta.env.VITE_NOT_DECLARED;\n');
     const facts = collectRepositorySystemFacts({ root, model, inventory });
-    const applications = composeSystemRuleApplications(model);
+    const applications = composeFixtureSystemApplications(model);
     const result = evaluateSystemContracts({ model, applications, facts });
     expect(facts.operations["list-notes"].status).toBe("violation");
     expect(facts.artifacts["contract-document"].status).toBe("violation");
@@ -626,14 +626,14 @@ describe("optional system contract declaration", () => {
     const driftedFacts = collectRepositorySystemFacts({ root, model, inventory });
     expect(driftedFacts.artifacts["contract-document"])
       .toMatchObject({ status: "violation", reasonCode: "artifact-drift" });
-    const evaluated = evaluateSystemContracts({ model, applications: composeSystemRuleApplications(model), facts: driftedFacts });
+    const evaluated = evaluateSystemContracts({ model, applications: composeFixtureSystemApplications(model), facts: driftedFacts });
     expect(evaluated.findings.find(({ ruleId }) => ruleId === "ARTIFACT-001")!.path).toBe(artifact.path);
   });
 
   it("returns failed execution with errors for unreadable or syntactically invalid source", () => {
     const { root, model, inventory } = fixture();
     write(root, routePath, "export function registerNotesRoutes( {\n");
-    const parseResult = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    const parseResult = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(parseResult.errors).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "source-parse-error", field: routePath }),
     ]));
@@ -641,7 +641,7 @@ describe("optional system contract declaration", () => {
 
     fs.unlinkSync(path.join(root, routePath));
     fs.mkdirSync(path.join(root, routePath), { recursive: true });
-    const readResult = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    const readResult = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(readResult.errors).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "read-error", field: routePath }),
     ]));
@@ -663,7 +663,7 @@ describe("optional system contract declaration", () => {
       ({ path, sourceTarget, runtime, host, status: "resolved" });
     const graph = { edges: [edge(clientPath, schemaPath), edge(other, schemaPath), edge(schemaPath, read),
       edge(read, schemaPath), edge(schemaPath, ignored, "erased"), edge(read, ignored, "value", "node")] };
-    const run = () => runWorkspaceSystemAnalysis({ root, config: { model }, inventory, graph });
+    const run = () => runFixtureSystemAnalysis({ root, config: { model }, inventory, graph });
     const result = run();
     expect(result.diagnostics.filter(({ ruleId, location }) => ruleId === "ENV-002" && location?.file === read))
       .toMatchObject([{ message: expect.stringContaining("other"), location: { line: 1 } }]);
@@ -676,7 +676,7 @@ describe("optional system contract declaration", () => {
   it("keeps separate declarations at the same path from multiplying each other's findings", () => {
     const { root, model, inventory } = fixture();
     model.system.environment.keys.ANOTHER = { classification: "secret", browserExports: ["client"], browserUses: [] };
-    const result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory });
+    const result = runFixtureSystemAnalysis({ root, config: { model }, inventory });
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "ENV-001")).toHaveLength(2);
   });
 
@@ -696,7 +696,7 @@ describe("optional system contract declaration", () => {
       "ENV-001": { exceptions: ["apps/client"] },
       "ENV-002": { severity: "warning" },
     };
-    const result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    const result = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "AUTH-001")).toEqual([]);
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "ENV-001")).toEqual([]);
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "API-008").every(({ severity }) => severity === "warning")).toBe(true);
@@ -707,7 +707,7 @@ describe("optional system contract declaration", () => {
 
   it("converts a checker failure into error evidence instead of claiming a pass", () => {
     const { root, model } = fixture();
-    const result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory: { files: [null] }, command: "check" });
+    const result = runFixtureSystemAnalysis({ root, config: { model }, inventory: { files: [null] }, command: "check" });
     expect(result.status).toBe("error");
     expect(result.errors).toEqual(expect.arrayContaining([expect.objectContaining({ stage: "system-contract-analysis", code: "checker-error" })]));
     expect(result.execution.some(({ status }) => status === "failed")).toBe(true);
@@ -718,7 +718,7 @@ describe("optional system contract declaration", () => {
     write(root, clientPath, "const broken = ;\n");
     model.applications.find(({ id }) => id === "client")!.rules = { "ENV-002": false };
 
-    const partiallyEnabled = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    const partiallyEnabled = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(partiallyEnabled.errors).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "API-009", code: "source-parse-error", field: clientPath }),
     ]));
@@ -730,7 +730,7 @@ describe("optional system contract declaration", () => {
       "API-009": { enabled: true, exceptions: [clientPath] },
       "ENV-002": { enabled: true, exceptions: [clientPath] },
     };
-    const excepted = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    const excepted = runFixtureSystemAnalysis({ root, config: { model }, inventory, command: "check" });
     expect(excepted.errors).toEqual([]);
     expect(excepted.execution.find(({ ruleId }) => ruleId === "API-008")?.status).toBe("completed");
     expect(excepted.execution.find(({ ruleId }) => ruleId === "API-009")!.status).not.toBe("failed");

@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
-import { selectorRuntimeDependencies } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
+import { selectorRuntimeDependenciesRule } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
 import hookPlacement from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
@@ -35,7 +35,7 @@ const checks = { "PLACEMENT-001": hookPlacement,
   ...Object.fromEntries(Object.entries(localStateRules).map(([id, rule]) => [id.toUpperCase(), rule])),
   "BOUNDARY-033": uiModelRuntimeBoundary, "BOUNDARY-034": uiFormatterMapperBoundary,
   "PURITY-001": uiModelExternalEffects, "PURITY-002": uiModelInputMutation,
-  "BOUNDARY-031": selectorRuntimeDependencies };
+  "BOUNDARY-031": selectorRuntimeDependenciesRule };
 const hook = 'import { local } from "@/shared/react.js"; export function useFilter() { return local(0); }';
 const component = 'import { local } from "@/shared/react.js"; export function Panel() { return local(0); }';
 

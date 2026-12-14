@@ -1,16 +1,16 @@
 import {
-  architectureDecisionCatalog as catalog, decisionPreviewFingerprint, normalizeArchitecture,
+  architectureDecisionCatalog, decisionPreviewFingerprint, normalizeArchitecture,
   reconcileArchitectureDecision, resolveArchitectureSelections,
 } from "#src/features/architecture/index.js";
-import type { ArchitectureContractComparison, ArchitectureDecisionPreview, ContractComparisonInput, DecisionPreviewInput } from "#src/features/changes/domain/decision-preview.types.js";
+import type { DomainArchitectureContractComparison, DomainArchitectureDecisionPreview, ContractComparisonInput, DecisionPreviewInput } from "#src/features/changes/domain/decision-preview.types.js";
 
 /** Browser-safe proposal. No source is read, checks run or configuration written. */
 export function previewArchitectureDecision({ architecture, paths = {}, decision, value, featureName, featureNames = [], rules = {}, expectedFingerprint }: DecisionPreviewInput, {
   compareArchitectureContracts,
-}: { compareArchitectureContracts(this: void, input: ContractComparisonInput): ArchitectureContractComparison }): ArchitectureDecisionPreview {
+}: { compareArchitectureContracts(this: void, input: ContractComparisonInput): DomainArchitectureContractComparison }): DomainArchitectureDecisionPreview {
   const input = { architecture, paths, rules, featureName: featureName ?? null, featureNames: [...new Set(featureNames)].sort() };
   const fingerprint = decisionPreviewFingerprint(input);
-  const definition = catalog.decisions[decision];
+  const definition = architectureDecisionCatalog.decisions[decision];
   if (expectedFingerprint !== undefined && expectedFingerprint !== fingerprint) return {
     apiVersion: "monoatlas.decision-preview/v1", status: "unresolved", outcome: "unresolved",
     request: { decision, value, before: null, after: value, scope: definition?.scope ?? null, module: definition?.module ?? null,

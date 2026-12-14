@@ -40,7 +40,7 @@ const resourceReference = { oneOf: [typeReference, moduleReference] };
 const nonEmptyResources = { type: "array", minItems: 1, items: resourceReference };
 
 /** Closed, per-entry schemas for the recognized operation-contract roles. */
-export const entrySchemas = Object.freeze({
+export const rolesEntrySchemas = Object.freeze({
   "BOUNDARY-064": {
     type: "object", additionalProperties: false,
     properties: { file: sourceFile,
@@ -153,7 +153,7 @@ function evaluatePolicyPlacement(entry: Entry, facts: Facts) {
 }
 
 /** Apply requirement meaning to facts recognized by the TypeScript repository adapter. */
-export function evaluate(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
+export function evaluateRoles(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
   if (!Object.hasOwn(RULES, ruleId)) return [{ unknown: `No operation-contract evaluator is available for ${ruleId}.` }];
   if (!facts || typeof facts !== "object" || Array.isArray(facts)) return [{ unknown: "Recognized operation-contract facts are required." }];
   if (ruleId === "BOUNDARY-064") return [...evaluateHostOperations(facts as Facts<HostCall>), ...unknownIssues(facts)];

@@ -15,7 +15,7 @@ import { eslintConfigForFile } from "#tests/support/eslint-config.js";
 import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 function packageTestingFixture() {
   const config = explicitFixtureConfig({
@@ -54,7 +54,7 @@ describe("package owner Vitest ESLint config", () => {
     const eslint = new ESLint({
       cwd: root,
       overrideConfigFile: true,
-      overrideConfig: createConfig({ config: packageTestingFixture(), packageId: "domain", root }),
+      overrideConfig: createFixtureConfig({ config: packageTestingFixture(), packageId: "domain", root }),
     });
     const selected = await eslintConfigForFile(eslint, path.join(root, "modules/domain/checks/src/code/domain.unit.test.ts"));
     const unselected = await eslintConfigForFile(eslint, path.join(root, "modules/storage/specs/src/lib/storage.unit.test.ts"));
@@ -68,7 +68,7 @@ describe("package owner Vitest ESLint config", () => {
     const eslint = new ESLint({
       cwd: root,
       overrideConfigFile: true,
-      overrideConfig: createConfig({ config: packageTestingFixture(), packageId: "catalog", root }),
+      overrideConfig: createFixtureConfig({ config: packageTestingFixture(), packageId: "catalog", root }),
     });
     const configured = await eslintConfigForFile(eslint, path.join(root, "modules/catalog/code/index.ts"));
     expect(configured.plugins).not.toHaveProperty("vitest");

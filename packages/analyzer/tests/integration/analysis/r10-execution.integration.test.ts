@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { analyzeRepository as analyzePublicRepository } from "@monoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -386,7 +386,7 @@ describe("R10 workspace analysis execution and scope", () => {
       });
       fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
 
-      const result = await analyzePublicRepository({ root, command: "repo" });
+      const result = await analyzeRepository({ root, command: "repo" });
 
       expect(result.errors).toEqual([]);
       expect(result.diagnostics).toContainEqual(expect.objectContaining({

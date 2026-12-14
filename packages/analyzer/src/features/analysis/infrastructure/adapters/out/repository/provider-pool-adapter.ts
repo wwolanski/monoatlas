@@ -7,7 +7,7 @@ import { serialize } from "node:v8";
 
 import type { ProviderHandle, ProviderLaunch, ProviderReply } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
 import { identity, isProviderOutput, isProviderReply, isProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
-import type { ProviderReply as WireReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
+import type { ProviderProtocolReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
 import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 
 type Settings = Required<NonNullable<AnalysisOptions["execution"]>>;
@@ -73,7 +73,7 @@ export function startWorker({
   let settled = false;
   let dispatched = false;
   let registered = false;
-  let reply: WireReply | undefined;
+  let reply: ProviderProtocolReply | undefined;
   let conflict = false;
   let disconnectTimer: NodeJS.Timeout | undefined;
   const overflow = () => fail("PROVIDER_OUTPUT_OVERFLOW", "Provider output exceeded the capture limit.");
@@ -89,7 +89,7 @@ export function startWorker({
     receipt.resolve(result);
   }
 
-  function fail(code: string, message: string, metrics?: WireReply["performance"]) {
+  function fail(code: string, message: string, metrics?: ProviderProtocolReply["performance"]) {
     if (settled) return;
     if (clock.now() >= deadline) {
       code = "PROVIDER_TIMEOUT";
@@ -204,7 +204,7 @@ function completedHandle(result: ProviderReply) {
   return { promise: Promise.resolve(result), cleanup: Promise.resolve(), cancel() {} };
 }
 
-function workerErrorResult(id: string, code: string, message: string, startedAt: number, durationMs: number | null = null, stdout = "", stderr = "", workerPerformance?: WireReply["performance"]) {
+function workerErrorResult(id: string, code: string, message: string, startedAt: number, durationMs: number | null = null, stdout = "", stderr = "", workerPerformance?: ProviderProtocolReply["performance"]) {
   const elapsed = durationMs ?? Math.max(0, clock.now() - startedAt);
   const details = [message, stdout && `stdout: ${stdout}`, stderr && `stderr: ${stderr}`].filter(Boolean).join("\n");
   return {

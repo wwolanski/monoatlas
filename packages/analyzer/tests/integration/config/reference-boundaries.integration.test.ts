@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -29,7 +29,7 @@ for (const file of [...files, ...files.map((file) => file.replace(/\.js$/, ".ts"
 fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } }, include: [`${source}/**/*`] }));
 
 async function lint(from: string, to: string, rules = {}, statement = "import", version = 2) {
-  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config: {
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {
     root, architecture: { profile: "feature-layered", layers, version },
     featureNames: ["cart"],
     paths: { source, features: `${source}/features`, packages: null, tests: null, tsconfig: "tsconfig.json" },

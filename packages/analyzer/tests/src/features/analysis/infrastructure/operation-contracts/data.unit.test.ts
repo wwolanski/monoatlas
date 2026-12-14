@@ -3,11 +3,11 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { collect } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
-import { entrySchemas, evaluate } from "#src/features/architecture/domain/operation-contracts/data.js";
+import { collectDataFacts } from "#src/features/analysis/infrastructure/operation-contracts/data.js";
+import { dataEntrySchemas, evaluateData } from "#src/features/architecture/domain/operation-contracts/data.js";
 
-type OperationSourceContext = Parameters<typeof collect>[2];
-type OperationEntry = Parameters<typeof collect>[1];
+type OperationSourceContext = Parameters<typeof collectDataFacts>[2];
+type OperationEntry = Parameters<typeof collectDataFacts>[1];
 
 function context(file: string, text: string): OperationSourceContext {
   const root = path.resolve("/virtual-data-contracts");
@@ -39,7 +39,7 @@ function context(file: string, text: string): OperationSourceContext {
 
 function analyze(ruleId: string, entry: OperationEntry, text: string) {
   const sourceContext = context(entry.file, text);
-  return evaluate(ruleId, entry, collect(ruleId, entry, sourceContext));
+  return evaluateData(ruleId, entry, collectDataFacts(ruleId, entry, sourceContext));
 }
 
 describe("operation-contract data rules", () => {
@@ -103,12 +103,12 @@ describe("operation-contract data rules", () => {
   });
 
   it("publishes closed schemas for only these entries, with a repository-relative file", () => {
-    expect(Object.keys(entrySchemas).sort()).toEqual(["API-013", "API-014", "API-016"]);
-    for (const schema of Object.values(entrySchemas)) {
+    expect(Object.keys(dataEntrySchemas).sort()).toEqual(["API-013", "API-014", "API-016"]);
+    for (const schema of Object.values(dataEntrySchemas)) {
       expect(schema.additionalProperties).toBe(false);
       expect(schema.required).toContain("file");
       expect(schema.properties.file.pattern).toContain("\\.\\.");
     }
-    expect(entrySchemas["API-014"].required).not.toContain("operation");
+    expect(dataEntrySchemas["API-014"].required).not.toContain("operation");
   });
 });

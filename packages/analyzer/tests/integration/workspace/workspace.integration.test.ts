@@ -17,14 +17,14 @@ import { parse, stringify } from "yaml";
 
 import { loadWorkspaceCustomization } from "#src/features/analysis/composition/operations/extensions.js";
 import type { ValidatedTooling } from "#src/features/architecture/domain/repository-tooling-validation.types.js";
-import { loadConfig as loadRepositoryConfig } from "#src/features/configuration/composition/operations/node.js";
+import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/composition/operations/workspace.js";
 import {
   CUSTOM_RULES_DIR,
   ensureCustomRulesScaffold,
 } from "#src/features/seed/composition/operations/scaffold.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const temporaryRoots: string[] = [];
 
@@ -40,8 +40,8 @@ function createTemporaryRoot(prefix: string) {
   return root;
 }
 
-function loadConfig(root: string) {
-  const config = loadRepositoryConfig(root);
+function loadWorkspaceConfigFixture(root: string) {
+  const config = loadConfig(root);
   return { ...config, tooling: config.tooling as typeof config.tooling & ValidatedTooling };
 }
 
@@ -72,7 +72,7 @@ describe("repository custom-rules scaffold", () => {
     const filePath = path.join(root, "src", `value.${extension}`);
     fs.writeFileSync(filePath, "export const value: any = 1;\n");
     ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
     const tsconfig = config.tooling.paths.tsconfig;
     if (!tsconfig) throw new Error("Missing scaffold tsconfig path");
     const projectPath = path.join(root, tsconfig);
@@ -81,7 +81,7 @@ describe("repository custom-rules scaffold", () => {
     );
     expect(parsedProject.fileNames).toContain(filePath);
     const eslint = new ESLint({
-      cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config }),
+      cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config }),
     });
     const [invalid] = await eslint.lintFiles([filePath]);
     expect(invalid.messages.filter((message) => message.fatal)).toEqual([]);
@@ -134,7 +134,7 @@ describe("repository custom-rules scaffold", () => {
     fs.mkdirSync(path.join(root, "packages", "adapters", "canvas", "src"), { recursive: true });
     fs.writeFileSync(path.join(root, "packages", "adapters", "canvas", "package.json"), JSON.stringify({ name: "@example/canvas" }));
     ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
     expect(config.tooling.paths.source).toBe("apps/web/src");
     expect(config.tooling.paths.packages).toBe("packages");
     expect(config.tooling.tools.typecheck.projects).toContain("apps/web/tsconfig.json");
@@ -171,14 +171,14 @@ describe("repository custom-rules scaffold", () => {
     expect(generatedGitignore).toContain("# Keep source ports and adapters in the CodeGraph index.");
     expect(generatedGitignore).toContain("!**/application/ports/out/");
     expect(generatedGitignore).toContain("!**/infrastructure/adapters/out/");
-    expect(loadConfig(root).tooling.paths).toMatchObject({
+    expect(loadWorkspaceConfigFixture(root).tooling.paths).toMatchObject({
       source: ".",
       features: null,
       packages: null,
       tests: null,
       tsconfig: ".monoatlas/tsconfig.json",
     });
-    expect(loadConfig(root).tooling.tools.typecheck).toEqual({
+    expect(loadWorkspaceConfigFixture(root).tooling.tools.typecheck).toEqual({
       enabled: false,
       projects: [".monoatlas/tsconfig.json"],
     });
@@ -242,7 +242,7 @@ describe("repository custom-rules scaffold", () => {
     expect(loaded.configPath).toBe(
       path.join(root, CUSTOM_RULES_DIR, "config.yaml"),
     );
-    expect(loadConfig(root).tooling.rules).toEqual({});
+    expect(loadWorkspaceConfigFixture(root).tooling.rules).toEqual({});
   });
 
   it("adds the CodeGraph patterns to an existing gitignore without losing its contents", () => {
@@ -283,7 +283,7 @@ describe("repository custom-rules scaffold", () => {
     fs.mkdirSync(path.join(root, "tests"));
 
     const scaffold = ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
 
     expect(config.tooling.paths).toMatchObject({
       source: "src",
@@ -330,7 +330,7 @@ describe("repository custom-rules scaffold", () => {
     fs.mkdirSync(path.join(root, "e2e/specs"), { recursive: true });
 
     const scaffold = ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
 
     expect(config.tooling.paths.tests).toBe("test");
     expect(config.tooling.testing.roots).toEqual([
@@ -358,7 +358,7 @@ describe("repository custom-rules scaffold", () => {
     );
 
     const scaffold = ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
 
     expect(config.tooling.tools.knip.directory).toBe("client");
     expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
@@ -397,7 +397,7 @@ describe("repository custom-rules scaffold", () => {
     );
 
     const scaffold = ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
     expect(scaffold.created).not.toContain("tsconfig.json");
     expect(scaffold.created).toContain("tsconfig.eslint.json");
     expect(config.tooling.paths.tsconfig).toBe("client/tsconfig.json");
@@ -507,7 +507,7 @@ describe("repository custom-rules scaffold", () => {
     );
 
     const scaffold = ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
     const knip = JSON.parse(
       fs.readFileSync(path.join(scaffold.directory, "knip.json"), "utf8"),
     ) as { ignoreWorkspaces: string[] };
@@ -577,7 +577,7 @@ describe("repository custom-rules scaffold", () => {
     }
 
     const scaffold = ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
     const knip = JSON.parse(fs.readFileSync(path.join(scaffold.directory, "knip.json"), "utf8")) as { workspaces: Record<string, unknown> };
 
     expect(config.tooling.paths.packages).toBe("packages");
@@ -618,7 +618,7 @@ describe("repository custom-rules scaffold", () => {
 
     ensureCustomRulesScaffold(root);
 
-    expect(loadConfig(root).tooling.paths.source).toBe("client/src");
+    expect(loadWorkspaceConfigFixture(root).tooling.paths.source).toBe("client/src");
   });
 
   it.each(["frontend/src", "web/src", "www/src"])(
@@ -628,7 +628,7 @@ describe("repository custom-rules scaffold", () => {
       fs.mkdirSync(path.join(root, source), { recursive: true });
 
       const scaffold = ensureCustomRulesScaffold(root);
-      const config = loadConfig(root);
+      const config = loadWorkspaceConfigFixture(root);
 
       expect(config.tooling.paths.source).toBe(source);
       expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
@@ -648,7 +648,7 @@ describe("repository custom-rules scaffold", () => {
     fs.mkdirSync(path.join(root, "client/tests/editor"), { recursive: true });
 
     ensureCustomRulesScaffold(root);
-    const config = loadConfig(root);
+    const config = loadWorkspaceConfigFixture(root);
 
     expect(config.tooling.paths.tests).toBe("client/tests");
     expect(config.tooling.testing.roots).toEqual([

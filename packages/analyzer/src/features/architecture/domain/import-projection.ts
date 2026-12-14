@@ -1,10 +1,10 @@
 import { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
 import { evaluateFeatureImportPolicy } from "#src/features/architecture/domain/feature-import-policy.js";
-import { createImportBoundaryEvaluator } from "#src/features/architecture/domain/import-boundary-policies.js";
 import type {
   ArchitectureImportContext, ArchitectureImportExplicitPortPolicy, ArchitectureImportPortAdapterPolicy,
   ArchitectureImportTarget, ArchitectureImportModel, ArchitectureImportProjection,
-} from "#src/features/architecture/domain/model.types.js";
+} from "#src/features/architecture/domain/import-boundaries.types.js";
+import { createImportBoundaryEvaluator } from "#src/features/architecture/domain/import-boundary-policies.js";
 import {
   directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
 } from "#src/features/architecture/domain/port-adapter-contract.js";

@@ -15,10 +15,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/features/seed/domain/generation/seed-import-order.js";
 import { seedJson, seedObject } from "#tests/support/seed-json.js";
-import { createReferenceArchitecture, createSeedDesign as createSeedDesignForPaths, createSeedProject,
+import { createReferenceArchitecture, createSeedDesign, createSeedProject,
   projectOwnerArchitecture, readRepositoryConfiguration, seedRuntimeCatalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
 import { loadConfig } from "@monoatlas/analyzer/config";
-import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@monoatlas/analyzer/workspace";
+import { seedWorkspace, syncWorkspace } from "@monoatlas/analyzer/workspace";
 
 function records(value: unknown) {
   if (!Array.isArray(value)) throw new TypeError("Expected a list in the analysis report.");
@@ -38,12 +38,12 @@ const exampleFile = (project: ReturnType<typeof createSeedProject>, exampleSet: 
   entry.exampleSet === exampleSet && entry.path.includes(pathHint) && entry.path.includes(`_${artifact}.example.`));
 // These tests exercise React runtime behavior; path layout is covered by seed-workspace.test.js.
 const clientApplication = { client: { kind: "react-client" as const, root: "client" } };
-const createSeedDesign = (options = {}) => createSeedDesignForPaths({ applications: clientApplication, ...options });
-const seedWorkspace = (root: string, options = {}) => seedWorkspaceForApplication(root, { applications: clientApplication, ...options });
+const createClientSeedDesign = (options = {}) => createSeedDesign({ applications: clientApplication, ...options });
+const seedClientWorkspace = (root: string, options = {}) => seedWorkspace(root, { applications: clientApplication, ...options });
 
 describe("React runtime seed", () => {
   it("builds the required React base and reports its unsupported static facts without errors", () => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       featureNames: ["orders"],
       selection: { starters: false, examples: [] },
     }));
@@ -106,7 +106,7 @@ describe("React runtime seed", () => {
   }, 30_000);
 
   it("keeps active optional integrations usable without materializing neutral runtime starters", () => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       featureNames: ["orders"],
       architecture: {
         extensions: {
@@ -146,7 +146,7 @@ describe("React runtime seed", () => {
     ["tanstack-query-orders", { extensions: { "backend-integration": true, "server-cache": true }, decisions: { "server-cache-library": "tanstack-query" } }],
     ["inventory-reservation", {}],
   ])("keeps the %s example pack namespaced and optional with starters disabled", (exampleSet, architecture) => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       featureNames: ["orders"], architecture,
       selection: { starters: false, examples: [{ id: exampleSet, owner: "orders" }] },
     }));
@@ -189,14 +189,14 @@ describe("React runtime seed", () => {
   });
 
   it("always generates React and installs nothing during preview or generation", () => {
-    const content = files(createSeedProject(createSeedDesign()));
+    const content = files(createSeedProject(createClientSeedDesign()));
     expect(content["client/index.html"]).toContain("/src/app/main.ts");
     expect(seedJson(content["client/package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     const root = repository();
     const options = { featureName: "orders" };
-    const preview = seedWorkspace(root, { ...options, dryRun: true });
+    const preview = seedClientWorkspace(root, { ...options, dryRun: true });
     expect(fs.readdirSync(root)).toEqual([]);
-    const generated = seedWorkspace(root, options);
+    const generated = seedClientWorkspace(root, options);
     expect(generated.design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(generated.projection).toEqual(preview.projection);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
@@ -212,15 +212,15 @@ describe("React runtime seed", () => {
     expect(manifest.dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     expect(manifest.devDependencies).toEqual({ ...seedRuntimeCatalog["react-vite"].devDependencies, ...clientTestingCatalog.devDependencies });
     expect(loadConfig(root).applications.client.scaffolding?.runtime).toBe("react-vite");
-    expect(seedWorkspace(root, options).files).toEqual([]);
+    expect(seedClientWorkspace(root, options).files).toEqual([]);
     fs.writeFileSync(path.join(root, "client/src/app/main.ts"), "// My application\n");
-    expect(() => seedWorkspace(root, options)).toThrow("different content");
+    expect(() => seedClientWorkspace(root, options)).toThrow("different content");
     expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toBe("// My application\n");
   });
 
   it("persists the generated test root and keeps a first sync from changing its paths", () => {
     const root = repository();
-    const { design } = seedWorkspace(root);
+    const { design } = seedClientWorkspace(root);
     expect(design).toHaveProperty("paths.tests", "client/tests");
     const configPath = path.join(root, ".monoatlas/config.yaml");
     const before = seedJson(fs.readFileSync(configPath, "utf8"));
@@ -230,7 +230,7 @@ describe("React runtime seed", () => {
   });
 
   it.each(["flat", "read-write"])("uses resolved roles with %s operations, renamed layers and multiple features", (organization) => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite", featureNames: ["orders", "billing"],
       applications: { client: { kind: "react-client" as const, root: "web/client" } },
       architecture: { layers: { domain: "business", application: "logic", ui: "ui" },
@@ -268,13 +268,13 @@ describe("React runtime seed", () => {
     { runtime: "react-vite", selection: { excluded: [{ nodeId: "feature.ui-components", owner: "orders" }] } },
   ])("rejects unsupported or contradictory runtime selections before writing: %j", (options) => {
     const root = repository();
-    expect(() => seedWorkspace(root, { featureName: "orders", ...options, paths: { source: "src", ...options.paths } })).toThrow();
+    expect(() => seedClientWorkspace(root, { featureName: "orders", ...options, paths: { source: "src", ...options.paths } })).toThrow();
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
 
   it("preserves selected domain examples and required public entrypoint identity", () => {
-    const project = createSeedProject(createSeedDesign({ runtime: "react-vite", featureNames: ["orders"],
+    const project = createSeedProject(createClientSeedDesign({ runtime: "react-vite", featureNames: ["orders"],
       selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] },
     }));
     const entry = project.entries.find((item) => item.path === "client/src/features/orders/index.ts");
@@ -286,14 +286,14 @@ describe("React runtime seed", () => {
   });
 
   it("allows a nested tmp layer while reserving the ignored repository tmp root", () => {
-    const content = files(createSeedProject(createSeedDesign({ runtime: "react-vite",
+    const content = files(createSeedProject(createClientSeedDesign({ runtime: "react-vite",
       architecture: { layers: { domain: "tmp" } },
     })));
     expect(content["client/src/features/example/tmp/greeting.ts"]).toContain("normalizeName");
   });
 
   it("keeps the required global stylesheet import with starters disabled", () => {
-    const content = files(createSeedProject(createSeedDesign({ runtime: "react-vite",
+    const content = files(createSeedProject(createClientSeedDesign({ runtime: "react-vite",
       selection: { starters: false, examples: [] },
     })));
     expect(content["client/src/shared/ui/styles/globals.css"]).toBeDefined();
@@ -308,7 +308,7 @@ describe("TanStack Query runtime seed", () => {
   };
 
   it("generates a local HTTP orders example within resolved roles and pins its v5 packages", () => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite", featureNames: ["orders"], architecture,
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
     }));
@@ -336,7 +336,7 @@ describe("TanStack Query runtime seed", () => {
   });
 
   it("adds selected Query integration to the default React application without enabling its example", () => {
-    const foundation = files(createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture })));
+    const foundation = files(createSeedProject(createClientSeedDesign({ featureNames: ["orders"], architecture })));
     const foundationManifest = seedJson(foundation["client/package.json"]);
     expect(foundationManifest.dependencies).toMatchObject({
       "@tanstack/query-core": expect.stringMatching(/^5\./),
@@ -346,12 +346,12 @@ describe("TanStack Query runtime seed", () => {
     expect(foundation["client/src/features/orders/infrastructure/api/cache/orders-queries.ts"]).toBeUndefined();
     expect(foundation["client/src/app/providers/query-client-provider.tsx"]).toContain("QueryClientProvider");
 
-    const plain = files(createSeedProject(createSeedDesign({ runtime: "react-vite", featureNames: ["plain"] })));
+    const plain = files(createSeedProject(createClientSeedDesign({ runtime: "react-vite", featureNames: ["plain"] })));
     expect(seedJson(plain["client/package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
   });
 
   it("generates only the integration provider unless its orders example is selected", () => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite", featureNames: ["orders"], architecture,
     }));
     const content = files(project);
@@ -377,7 +377,7 @@ describe("TanStack Query runtime seed", () => {
   });
 
   it("exports selected UI-state composition once alongside the Query example", () => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       featureNames: ["orders"],
       architecture: {
         extensions: { "ui-state": true, "backend-integration": true, "server-cache": true },
@@ -397,7 +397,7 @@ describe("TanStack Query runtime seed", () => {
   });
 
   it("keeps DTO and event contracts local to their concrete custom-layout consumers", () => {
-    const project = createSeedProject(createSeedDesign({
+    const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite",
       featureNames: ["billing", "orders"],
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
@@ -455,7 +455,7 @@ describe("TanStack Query runtime seed", () => {
     expect(providerImport).toBeLessThan(main.indexOf("@/features/billing/index.js"));
     expect(main.indexOf("@/features/billing/index.js")).toBeLessThan(main.indexOf("@/features/orders/index.js"));
 
-    const defaultProject = createSeedProject(createSeedDesign({
+    const defaultProject = createSeedProject(createClientSeedDesign({
       runtime: "react-vite",
       featureNames: ["orders"],
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
@@ -495,7 +495,7 @@ describe("TanStack Query runtime seed", () => {
   });
 
   it("orders app-provider imports before features under the derived client source root", () => {
-    const content = files(createSeedProject(createSeedDesign({
+    const content = files(createSeedProject(createClientSeedDesign({
       runtime: "react-vite",
       featureNames: ["orders"],
       applications: { client: { kind: "react-client" as const, root: "web/client" } },

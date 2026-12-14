@@ -1,5 +1,5 @@
 import {
-  architectureDecisionCatalog as catalog,
+  architectureDecisionCatalog,
   type ReferenceArchitecture
 } from "#src/features/architecture/index.js";
 import type { ChangeRequest } from "#src/features/changes/domain/change-capabilities.types.js";
@@ -42,7 +42,7 @@ export function validateArchitectureChangeCapability(change: ChangeRequest, capa
     if (!change[field] || typeof change[field] !== "object" || Array.isArray(change[field])) throw new TypeError(`change.${field} must be a mapping.`);
     for (const [id, value] of Object.entries(change[field])) {
       if (!capability[field].includes(id) || (field === "extensions" ? typeof value !== "boolean" :
-        typeof value !== "string" || !Object.hasOwn(catalog.decisions[id].options, value))) {
+        typeof value !== "string" || !Object.hasOwn(architectureDecisionCatalog.decisions[id].options, value))) {
         throw new TypeError(`change.${field}.${id} must be an explicit supported ${capability.id} choice.`);
       }
     }

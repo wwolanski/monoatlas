@@ -1,4 +1,4 @@
-import type { PortAdapterBinding, PortAdapterGraph } from "#src/features/architecture/domain/model.types.js";
+import type { PortAdapterBinding, PortAdapterGraph } from "#src/features/architecture/domain/import-boundaries.types.js";
 
 type CompositionEntry = { file: string; export: string };
 type CompositionUnknown = { file?: string; path?: string; entries?: readonly string[]; targetId?: string; parameter?: number; dependency?: string; reason?: string; reasonDetail?: string; code?: string; line?: number; column?: number };

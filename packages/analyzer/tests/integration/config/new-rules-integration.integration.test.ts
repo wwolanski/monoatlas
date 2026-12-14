@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import { fixturePath } from "#tests/support/fixture-path.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 
 
@@ -26,7 +26,7 @@ const publicApiRoot = fixturePath(
 );
 
 function configFor(root: string, rules = {}, paths = {}, testing = {}) {
-  return createConfig({
+  return createFixtureConfig({
     config: {
       root,
       rules,
@@ -121,7 +121,7 @@ describe("createConfig integration for new import and boundary rules", () => {
       { extensionMap: [] },
     ]) {
       expect(() =>
-        createConfig({ config: { rules: { "IMPORT-001": { options } } } }),
+        createFixtureConfig({ config: { rules: { "IMPORT-001": { options } } } }),
       ).toThrow(/IMPORT-001/);
     }
   });
@@ -201,7 +201,7 @@ describe("createConfig integration for new import and boundary rules", () => {
       ),
     ).toBe(true);
     expect(() =>
-      createConfig({
+      createFixtureConfig({
         config: {
           rules: {
             "IMPORT-002": { options: { relativePolicy: "same-module" } },

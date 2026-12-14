@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import hookPlacement from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import modelPlacement from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-placement.js";
-import { uiModelPurityRules as modelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
 import { createReferenceArchitecture, resolveArchitecturePath, resolveArchitectureImportModel, getArchitectureImportProjection,
   resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "@monoatlas/analyzer/architecture";
@@ -42,7 +42,7 @@ function fixture(decisions = {}, extras = {}) {
     const filename = write(`${base}/${location}`, code);
     return new Linter({ cwd: root }).verify(code, [{
       files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser },
-      plugins: { ui: { rules: eslintRules({ ...modelPurityRules, modelPlacement, hookPlacement }) } },
+      plugins: { ui: { rules: eslintRules({ ...uiModelPurityRules, modelPlacement, hookPlacement }) } },
       rules: { "ui/ui-model-input-mutation": "error", "ui/ui-model-external-effects": "error",
         "ui/ui-model-runtime-boundary": "error", "ui/ui-formatter-mapper-boundary": "error",
         "ui/modelPlacement": "error", "ui/hookPlacement": "error" },

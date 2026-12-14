@@ -3,9 +3,9 @@ export {
   getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelReference, projectModelReference,
 } from "#src/features/architecture/composition/repository-model.js";
 export {
-  previewRepositoryHttpRuntimeOptions,
+  publicPreviewRepositoryHttpRuntimeOptions,
   publicGetRepositoryModelReference,
-  inspectRepositoryModelPath,
+  publicInspectRepositoryModelPath,
   publicInspectRepositoryModelReference,
 } from "#src/features/architecture/composition/inspection-public-contract.js";
 export type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/composition/inspection-public-contract.types.js";

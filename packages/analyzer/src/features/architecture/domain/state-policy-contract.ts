@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog } from "#src/features/architecture/domain/decisions.js";
+import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
 import type { PolicyEffectEvaluation, PolicyEffectInstance, PolicyModelBoundary, ArchitectureDecisionCatalog } from "#src/features/architecture/domain/model.types.js";
 import { stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/features/architecture/domain/state-engine-contract.js";
 import type { StateDependency } from "#src/features/architecture/domain/state-engine-contract.types.js";
@@ -58,7 +58,7 @@ export function evaluateStateWrite(source: Endpoint, target: Endpoint, api?: str
   const policy = target?.statePolicy;
   if (!source || !policy || !api) return result("unknown", "Resolve the consumer, actual store and write API before judging a write.");
   const store = policy.responsibility === "store" || policy.responsibility === "runtime";
-  if (!store || !catalog.stateEngines[policy.engine]?.rawWrites.includes(api)) return result("out-of-scope", "This is not a recognized raw write to a store API.");
+  if (!store || !architectureDecisionCatalog.stateEngines[policy.engine]?.rawWrites.includes(api)) return result("out-of-scope", "This is not a recognized raw write to a store API.");
   if (policy.writes !== "actions") return result("out-of-scope", "The selected state contract permits direct writes; no raw-write prohibition is active for this target.");
   return result(!ownedDefinition(source, target) ? "forbidden" : "allowed",
     "Raw writes belong to the owning store or action boundary; consumers invoke named actions.");
@@ -101,7 +101,7 @@ export function evaluateStateSelectorUse(
 
 const families = ["binding", "writes", "selectors", "selector-binding", "subscriptions", "atomic-subscriptions", "engine"];
 export function hasStatePolicyEvaluator(id: string): boolean {
-  return Object.keys(catalog.modules).some((module) => catalog.modules[module].state && families.some((family) => id === `${module}-${family}`));
+  return Object.keys(architectureDecisionCatalog.modules).some((module) => architectureDecisionCatalog.modules[module].state && families.some((family) => id === `${module}-${family}`));
 }
 
 /** Spatial assessment describes the selected target owner; it does not infer a consumer's imported store. */
@@ -126,7 +126,7 @@ export function evaluateStatePolicyEffect(
     if (facts.api && typeof facts.api !== "string") return result(stateEngineApiConflicts(node.statePolicy, facts.api) ? "forbidden" : "allowed", "The recognized API follows the selected state responsibility and engine.");
     if (facts.dependencies) {
       const forbidden = node.statePolicy.responsibility === "runtime"
-        ? stateRuntimeConflicts(node, facts.dependencies, catalog.stateApis)
+        ? stateRuntimeConflicts(node, facts.dependencies, architectureDecisionCatalog.stateApis)
         : facts.dependencies.some(({ node: target }) => globalStateDependencyConflicts(node, target));
       return result(forbidden ? "forbidden" : "allowed", "Resolved dependencies preserve the selected state owner and runtime contract.");
     }

@@ -1,7 +1,7 @@
 import { isArchitectureDecisionVisible } from "#src/features/architecture/domain/choice-explanation.js";
 import { getChoiceGuide, getChoiceOptionGuide } from "#src/features/architecture/domain/choice-guide.js";
 import { reconcileArchitectureDecision } from "#src/features/architecture/domain/decision-preview.js";
-import { architectureDecisionCatalog as catalog, setArchitectureExtension } from "#src/features/architecture/domain/decisions.js";
+import { architectureDecisionCatalog, setArchitectureExtension } from "#src/features/architecture/domain/decisions.js";
 import type { ArchitectureExploration, ExplorationRequest } from "#src/features/architecture/domain/exploration.types.js";
 import type { ArchitectureInput } from "#src/features/architecture/domain/model.types.js";
 import { getNodeInspection } from "#src/features/architecture/domain/node-inspection.js";
@@ -15,25 +15,25 @@ export function exploreArchitecture(
   const architecture = { blueprint: "feature-layered", extensions, decisions };
   const reference = createReferenceArchitecture({ architecture, featureName });
   const controls = reference.extensionRecord.map(({ id, enabled, scope }) => {
-    const definition = catalog.extensions[id];
+    const definition = architectureDecisionCatalog.extensions[id];
     return { id, scope, label: definition.label, description: getChoiceGuide(id) ?? definition.description, enabled,
       requires: extensionRequirements(definition) };
   });
   const activeChoices = reference.decisionRecord.filter(({ active, id }) => active && isArchitectureDecisionVisible(reference, id));
   const choices = activeChoices.map(({ id, scope, value }) => {
-    const definition = catalog.decisions[id];
-    return { id, scope, value, group: Object.values(catalog.configurationCategories).find((category) => category.modules.includes(definition.module))?.label ?? "Project", label: definition.label, description: getChoiceGuide(id) ?? definition.description,
+    const definition = architectureDecisionCatalog.decisions[id];
+    return { id, scope, value, group: Object.values(architectureDecisionCatalog.configurationCategories).find((category) => category.modules.includes(definition.module))?.label ?? "Project", label: definition.label, description: getChoiceGuide(id) ?? definition.description,
       current: definition.options[value].label, requires: extensionRequirements(definition),
       options: Object.entries(definition.options).map(([key, option]) => ({
         value: key, label: option.label, description: getChoiceOptionGuide(id, key) ?? option.description,
         dependents: activeChoices.filter((other) => {
-          const values = catalog.decisions[other.id].options[other.value].requiresDecisions?.[id];
+          const values = architectureDecisionCatalog.decisions[other.id].options[other.value].requiresDecisions?.[id];
           return values && !values.includes(key);
         }).map((other) => other.id),
         requirements: [
-          ...extensionRequirements(option).map((dependency) => catalog.extensions[dependency].label),
+          ...extensionRequirements(option).map((dependency) => architectureDecisionCatalog.extensions[dependency].label),
           ...Object.entries(option.requiresDecisions ?? {}).map(([dependency, values]) => {
-            const target = catalog.decisions[dependency];
+            const target = architectureDecisionCatalog.decisions[dependency];
             return target.label + " · " + values.map((entry) => target.options[entry].label).join(" or ");
           }),
         ],
@@ -51,7 +51,7 @@ export function changeExploration(model: ArchitectureExploration, request: Explo
   const { featureName, architecture } = model;
   if (request.kind === "extension") {
     const enable = (input: ArchitectureInput, id: string): ArchitectureInput => {
-      const definition = catalog.extensions[id];
+      const definition = architectureDecisionCatalog.extensions[id];
       if (!definition) throw new TypeError("Unknown extension");
       return setArchitectureExtension(extensionRequirements(definition).reduce(enable, input), id, true);
     };

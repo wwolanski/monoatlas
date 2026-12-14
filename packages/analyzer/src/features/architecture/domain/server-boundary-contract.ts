@@ -2,7 +2,7 @@ import { classifyCoreDependency } from "#src/features/architecture/domain/core-b
 import { exportOrigins, forwardedBindings, infrastructureExposure } from "#src/features/architecture/domain/export-origin.js";
 import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
 import { fastifyRuleApplications, fastifyRuleIds } from "#src/features/architecture/domain/fastify-contract.js";
-import type { PortAdapterGraph } from "#src/features/architecture/domain/model.types.js";
+import type { PortAdapterGraph } from "#src/features/architecture/domain/import-boundaries.types.js";
 import { moduleLayerBoundaryRule } from "#src/features/architecture/domain/module-layer-boundaries.js";
 import type { ContractEdge } from "#src/features/architecture/domain/package-contract-graph.types.js";
 import {
@@ -11,7 +11,7 @@ import {
 } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { publicSurface } from "#src/features/architecture/domain/public-surface.js";
 import type { ResolvedRepositoryApplication, RepositoryBusinessUnit, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
-import { resolveServerLocation, serverModuleBoundaryPaths, serverPathInside as inside } from "#src/features/architecture/domain/server-architecture.js";
+import { resolveServerLocation, serverModuleBoundaryPaths, serverPathInside } from "#src/features/architecture/domain/server-architecture.js";
 import { serverRuntimeRuleApplications, serverRuntimeRuleIds } from "#src/features/architecture/domain/server-runtime-contract.js";
 import { serverStorageRuleIds } from "#src/features/architecture/domain/server-storage-contract.js";
 import { runtimeCycles } from "#src/features/architecture/domain/workspace-graph.js";
@@ -194,7 +194,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
 }): { findings: ServerFinding[]; unknown: (ServerFact | PortAdapterGraph["unknown"][number])[] } {
   const findings: ServerFinding[] = [];
   const unknown: (ServerFact | PortAdapterGraph["unknown"][number])[] = [];
-  const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
+  const edges = (graph?.edges ?? []).filter((edge) => serverPathInside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
   const local = edges.filter(edge => edgeOwnerMatches(edge, app, "to"));
   const origins = exportOrigins(local);
   const adapterGraph = portsAndAdapters ?? {};
@@ -203,7 +203,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   const add = (id: string, fact: ServerFact, detail: string, templateData?: unknown) => findings.push({ ...finding(id, fact, detail), ...(templateData ? { templateData } : {}) });
   for (const item of publicSurface(local, origins, {
     entry: path => resolveServerLocation(app, path).entryRole === "public",
-    infrastructure: path => inside(app.root, path) && resolveServerLocation(app, path).role === "infrastructure",
+    infrastructure: path => serverPathInside(app.root, path) && resolveServerLocation(app, path).role === "infrastructure",
     composition: edge => resolveServerLocation(app, edge.path).role === "composition",
     unknown: (site, ruleId, reason) => unknown.push({ ...site, ruleId, reason }),
   })) add(item.ruleId, { ...item }, item.details);
@@ -220,7 +220,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     if (edge.status === "unknown") { unknown.push(edge); continue; }
     const source = resolveServerLocation(app, edge.path);
     const targetPath = edge.sourceTarget ?? edge.target;
-    const target = typeof targetPath === "string" && inside(app.root, targetPath) && edgeOwnerMatches(edge, app, "to")
+    const target = typeof targetPath === "string" && serverPathInside(app.root, targetPath) && edgeOwnerMatches(edge, app, "to")
       ? resolveServerLocation(app, targetPath) : null;
     const isTest = tests.has(edge.path);
     const testOwner = isTest ? testOwners[edge.path] ?? null : null;
@@ -284,7 +284,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
       for (const binding of forwardedBindings(edge)) {
         const site = { path: edge.path, line: binding.line ?? edge.line, column: binding.column ?? edge.column };
         for (const origin of origins(edge, binding.imported, reason => unknown.push({ ...site, ruleId: "API-001", reason }))) {
-          if (inside(app.root, origin.path) && resolveServerLocation(app, origin.path).role === "infrastructure") {
+          if (serverPathInside(app.root, origin.path) && resolveServerLocation(app, origin.path).role === "infrastructure") {
             add("API-001", site, infrastructureExposure(edge.path, binding.exported, origin.path, edge.sourceTarget ?? edge.target ?? origin.path));
           }
         }
@@ -311,13 +311,13 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
         "The declared HTTP module must contain its register-http.ts entry file.");
     }
   }
-  const scopedEffects = effects.filter((effect) => inside(app.root, effect.path) && edgeOwnerMatches(effect, app, "from"));
+  const scopedEffects = effects.filter((effect) => serverPathInside(app.root, effect.path) && edgeOwnerMatches(effect, app, "from"));
   for (const effect of scopedEffects) {
     if (tests.has(effect.path)) continue;
     const source = resolveServerLocation(app, effect.path);
     if (effect.dependencyPackage) dependency(effect, source, effect.dependencyPackage);
     if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
-        inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
+        serverPathInside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
         resolveServerLocation(app, effect.dependencyPath).role === "infrastructure") {
       // Both observers identify a re-export by its declaration and specifier.
       // Keep effect-only evidence when a graph declaration was unavailable.
@@ -328,7 +328,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
 
     }
     if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
-        inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
+        serverPathInside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
         resolveServerLocation(app, effect.dependencyPath).entryRole === "http-registration" &&
         !findings.some((item) => item.ruleId === "BOUNDARY-057" && item.path === effect.path)) {
       add("BOUNDARY-057", effect, "The public module entry must not expose the HTTP registration function through a recognized re-export chain.");
@@ -340,7 +340,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     if (effect.directIo && source.role === "presentation") add("BOUNDARY-047", effect, "Presentation performs direct storage/network I/O; inject an application operation.");
   }
   for (const point of adapterGraph.adapterPoints ?? []) {
-    if (!inside(app.root, point.file)) continue;
+    if (!serverPathInside(app.root, point.file)) continue;
     const source = resolveServerLocation(app, point.file);
     if (source.portsAndAdaptersLayout !== "directional") {
       if (["missing", "invalid"].includes(point.status)) add("API-006", { path: point.file, ...point.location }, point.reason ?? "The adapter port declaration could not be established.");
@@ -372,12 +372,12 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   const cycleEdges = edges.filter((edge) => !tests.has(edge.path)).flatMap((edge) => {
     const from = resolveServerLocation(app, edge.path).unit;
     const target = edge.sourceTarget ?? edge.target;
-    const to = typeof target === "string" && inside(app.root, target) && edgeOwnerMatches(edge, app, "to")
+    const to = typeof target === "string" && serverPathInside(app.root, target) && edgeOwnerMatches(edge, app, "to")
       ? resolveServerLocation(app, target).unit : null;
     return from && to ? [{ ...edge, fromWorkspaceId: nodeId(from), toWorkspaceId: nodeId(to) }] : [];
   });
   findings.push(...runtimeCycles(cycleNodes, cycleEdges).map((item) => ({ ...item,
     details: item.details.replace("workspace dependency cycle", "module dependency cycle") })));
-  unknown.push(...(adapterGraph.unknown ?? []).filter((item) => inside(app.root, item.file ?? "")));
+  unknown.push(...(adapterGraph.unknown ?? []).filter((item) => serverPathInside(app.root, item.file ?? "")));
   return { findings: [...new Map(findings.map((item) => [`${item.ruleId}:${item.path}:${item.line ?? 0}:${item.column ?? 0}:${["API-001", "API-025"].includes(item.ruleId) ? item.details : ""}`, item])).values()], unknown };
 }

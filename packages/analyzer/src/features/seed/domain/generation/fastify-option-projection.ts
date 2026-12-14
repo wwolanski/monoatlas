@@ -1,4 +1,4 @@
-import { systemIntegrationCatalog as catalog } from "#src/features/architecture/catalogs.js";
+import { systemIntegrationCatalog } from "#src/features/architecture/catalogs.js";
 import type { FastifyRuntimeOptions } from "#src/features/architecture/index.js";
 import { standaloneRateLimitBehaviorTest } from "#src/features/seed/domain/generation/http-rate-limit-test.js";
 
@@ -60,7 +60,7 @@ export function projectFastifyOptions(options: Partial<FastifyRuntimeOptions> = 
   const dependencies = Object.fromEntries(active.map((option): [string, string] => {
     const packageName = packageForOption[option];
     const integration = integrationForOption[option];
-    return [packageName, (catalog.integrations[integration as keyof typeof catalog.integrations].dependencies as Record<string, string>)[packageName]];
+    return [packageName, (systemIntegrationCatalog.integrations[integration as keyof typeof systemIntegrationCatalog.integrations].dependencies as Record<string, string>)[packageName]];
   }).sort(([left], [right]) => left.localeCompare(right)));
   const imports = [...new Set(active.map((option) => `import ${moduleForOption[option]} from "${packageForOption[option]}";`))];
   const setup = [];

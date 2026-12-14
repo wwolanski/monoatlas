@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   type ArchitectureInput,
   architectureConfigSchema,
-  architectureDecisionCatalog as catalog,
+  architectureDecisionCatalog,
   createReferenceArchitecture,
   materializeArchitecture,
   validateExplicitArchitecture,
@@ -21,12 +21,12 @@ describe("explicit persisted architecture", () => {
       decisions: { "api-operations": "read-write", "api-contracts": "dto" },
       features: { orders: { extensions: { "backend-integration": true }, presets: {} } } };
     const complete = materializeArchitecture(input, { featureNames })!;
-    expect(Object.keys(complete.decisions).sort()).toEqual(Object.keys(catalog.decisions).sort());
-    expect(Object.keys(complete.extensions).sort()).toEqual(Object.keys(catalog.extensions).sort());
+    expect(Object.keys(complete.decisions).sort()).toEqual(Object.keys(architectureDecisionCatalog.decisions).sort());
+    expect(Object.keys(complete.extensions).sort()).toEqual(Object.keys(architectureDecisionCatalog.extensions).sort());
     expect(Object.keys(complete.features).sort()).toEqual([...featureNames].sort());
     for (const feature of Object.values(complete.features)) {
-      expect(Object.keys(feature.decisions).sort()).toEqual([...catalog.blueprints[complete.blueprint].featureOverrides].sort());
-      expect(Object.keys(feature.extensions).sort()).toEqual([...catalog.blueprints[complete.blueprint].extensionOverrides].sort());
+      expect(Object.keys(feature.decisions).sort()).toEqual([...architectureDecisionCatalog.blueprints[complete.blueprint].featureOverrides].sort());
+      expect(Object.keys(feature.extensions).sort()).toEqual([...architectureDecisionCatalog.blueprints[complete.blueprint].extensionOverrides].sort());
       expect(feature.presets).toEqual({});
     }
     expect(validateExplicitArchitecture(complete, { featureNames })).toEqual([]);

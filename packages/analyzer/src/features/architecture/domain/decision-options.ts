@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
+import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 import type {
   ArchitectureOptions, ArchitectureOptionReason, ArchitecturePresetSelection, ArchitectureReferenceNode,
   ArchitectureScope, ReferenceArchitecture, NormalizedArchitecture,
@@ -77,14 +77,14 @@ export function getArchitectureOptions(
   const featureNode = node.role === "feature";
   const nodeModule = node.module ?? node.role;
   const repositoryAppRoot = node.owner === "repository" && node.nodeId === "repository.app";
-  const decisions = Object.entries(catalog.decisions).filter(([id, definition]) =>
+  const decisions = Object.entries(architectureDecisionCatalog.decisions).filter(([id, definition]) =>
     featureNode || repositoryAppRoot && definition.scope === "repository" && definition.module === "global-state" ||
       definition.module === nodeModule || definition.affects?.includes(nodeModule) || decisionsById.get(id)?.affectedModules.includes(nodeModule) ||
       Object.values(definition.options).some((option) => option.affects?.includes(nodeModule)))
     .map(([id, definition]) => {
       const current = decisionsById.get(id)!;
       const localScope = definition.scope === "repository" ? "repository" : "feature";
-      const blueprint = catalog.blueprints[architecture.blueprint];
+      const blueprint = architectureDecisionCatalog.blueprints[architecture.blueprint];
       const restriction: ArchitectureOptionReason | null = definition.scope === "repository" && featureName !== undefined
         ? { code: "repository-scope", message: "This choice applies to the repository and cannot be changed for one feature." }
         : definition.scope === "feature" && featureName !== undefined && !blueprint.featureOverrides.includes(id)
@@ -101,11 +101,11 @@ export function getArchitectureOptions(
         scope: definition.scope, current, affects: definition.affects ?? [definition.module], options };
     });
 
-  const extensions = Object.entries(catalog.extensions).filter(([, definition]) =>
+  const extensions = Object.entries(architectureDecisionCatalog.extensions).filter(([, definition]) =>
     featureNode || repositoryAppRoot && definition.scope === "repository" && definition.module === "global-state" || definition.module === nodeModule)
     .map(([id, definition]) => {
       const current = extensionsById.get(id)!;
-      const overrideAllowed = featureName === undefined || definition.scope !== "feature" || catalog.blueprints[architecture.blueprint].extensionOverrides.includes(id);
+      const overrideAllowed = featureName === undefined || definition.scope !== "feature" || architectureDecisionCatalog.blueprints[architecture.blueprint].extensionOverrides.includes(id);
       const options = [false, true].map((value) => {
         const requires = value ? extensionRequirements(definition) : [];
         const candidate = replaceChoice(architecture, featureName, "extensions", id, value, definition.scope);
@@ -121,7 +121,7 @@ export function getArchitectureOptions(
         const issue = !reasons.length ? compositionIssue(reference, candidate, featureName) : null;
         if (issue) {
           reasons.push({ code: "invalid-composition", message: issue });
-          if (!value && current?.enabled && catalog.modules[definition.module]?.state &&
+          if (!value && current?.enabled && architectureDecisionCatalog.modules[definition.module]?.state &&
               (definition.scope === "repository" || featureName !== undefined)) {
             const request = definition.scope === "repository"
               ? { kind: "configure-state", scope: { kind: "repository" }, extensions: { [id]: false } }
@@ -136,7 +136,7 @@ export function getArchitectureOptions(
       });
       return { id, label: definition.label, description: definition.description, module: definition.module, current, options };
     });
-  const presets = Object.entries(catalog.presets).filter(([module]) => featureNode || module === nodeModule)
+  const presets = Object.entries(architectureDecisionCatalog.presets).filter(([module]) => featureNode || module === nodeModule)
     .map(([module, definition]) => {
       const requires = extensionRequirements(definition);
       const restriction: ArchitectureOptionReason | null = featureName === undefined

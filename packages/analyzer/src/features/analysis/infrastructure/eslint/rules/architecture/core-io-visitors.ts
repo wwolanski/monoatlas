@@ -2,7 +2,7 @@ import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
 import { createBrowserEffectOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
 import type { BrowserOrigin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/browser-effect-origin.types.js";
-import { nodeIoVisitors, processEnvironmentVisitors as nodeProcessEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.js";
+import { nodeIoVisitors, processEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.js";
 import type { IoFact, IoReport, Uncertain } from "#src/features/analysis/infrastructure/eslint/rules/architecture/node-effect-visitors.types.js";
 import { propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
@@ -386,11 +386,11 @@ export function coreIoVisitors(context: Context, report: IoReport, uncertain: Un
 }
 
 /** Recognize process environment reads as a fact separate from network/storage I/O. */
-export function processEnvironmentVisitors(
+export function coreProcessEnvironmentVisitors(
   context: Context,
   report: (node: Node, fact: IoFact & { processEnvironment: true }) => void,
-): ReturnType<typeof nodeProcessEnvironmentVisitors> {
-  return nodeProcessEnvironmentVisitors(context, (_node, fact) => report(_node, {
+): ReturnType<typeof processEnvironmentVisitors> {
+  return processEnvironmentVisitors(context, (_node, fact) => report(_node, {
     ...fact,
     processEnvironment: true,
   }));

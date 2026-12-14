@@ -6,18 +6,18 @@ import { Ajv } from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { authorRepositoryConfiguration as author, materializeRepositoryConfig as materialize, repositoryConfigSchema, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 import { explicitFixtureConfig } from "../../../../../../../tests/support/explicit-fixture-config.js";
 
 type Tooling = ReturnType<typeof explicitFixtureConfig>["tooling"];
-function materializeRepositoryConfig(input: Record<string, unknown> = {}) {
-  return materialize(input) as Record<string, unknown> & RepositoryModelConfig & { tooling: Tooling };
+function materializeFixtureRepositoryConfig(input: Record<string, unknown> = {}) {
+  return materializeRepositoryConfig(input) as Record<string, unknown> & RepositoryModelConfig & { tooling: Tooling };
 }
-function authorRepositoryConfiguration(config: RepositoryModelConfig) {
-  return author(config) as ReturnType<typeof author> & { tooling: Tooling };
+function authorFixtureRepositoryConfiguration(config: RepositoryModelConfig) {
+  return authorRepositoryConfiguration(config) as ReturnType<typeof authorRepositoryConfiguration> & { tooling: Tooling };
 }
 const validate = new Ajv({ allErrors: true, strict: false }).compile(repositoryConfigSchema);
 const roots: string[] = [];
@@ -38,13 +38,13 @@ describe("repository configuration JSON schema", () => {
   it("publishes one versioned owner shape for one or many applications", () => {
     const one = explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] });
     expect(valid(one)).toBe(false);
-    expect(valid(authorRepositoryConfiguration(one)), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorFixtureRepositoryConfiguration(one)), JSON.stringify(validate.errors)).toBe(true);
     expect(one).not.toHaveProperty("configVersion");
 
     const many = structuredClone(one);
     many.workspaces.admin = { root: "apps/admin", manifest: "apps/admin/package.json" };
     many.applications.admin = app("apps/admin");
-    expect(valid(authorRepositoryConfiguration(many)), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorFixtureRepositoryConfiguration(many)), JSON.stringify(validate.errors)).toBe(true);
 
     for (const configVersion of [1, 2]) {
       expect(valid({ ...one, configVersion })).toBe(false);
@@ -77,14 +77,14 @@ describe("repository configuration JSON schema", () => {
   });
 
   it("requires declared nested fields and rejects unknown declarations", () => {
-    const base = authorRepositoryConfiguration(materializeRepositoryConfig());
+    const base = authorFixtureRepositoryConfiguration(materializeFixtureRepositoryConfig());
     expect(valid(base), JSON.stringify(validate.errors)).toBe(true);
 
     const missingPath = structuredClone(base);
     Reflect.deleteProperty(missingPath.tooling.paths, "tests");
     expect(valid(missingPath)).toBe(false);
 
-    const missingPackageField = authorRepositoryConfiguration(explicitFixtureConfig({ testing: { packages: [{ path: "packages/core", source: "src", tests: "tests", environment: "node", coverage: "v8" }] } }));
+    const missingPackageField = authorFixtureRepositoryConfiguration(explicitFixtureConfig({ testing: { packages: [{ path: "packages/core", source: "src", tests: "tests", environment: "node", coverage: "v8" }] } }));
     delete missingPackageField.tooling.testing.packages![0].coverage;
     expect(valid(missingPackageField)).toBe(false);
 
@@ -96,7 +96,7 @@ describe("repository configuration JSON schema", () => {
     Object.assign(oldPathProjection, { paths: { source: "src" } });
     expect(valid(oldPathProjection)).toBe(false);
 
-    const renamedUi = authorRepositoryConfiguration(explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] }));
+    const renamedUi = authorFixtureRepositoryConfiguration(explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] }));
     Object.assign(renamedUi.applications.client.architecture.layers, { ui: "presentation" });
     expect(valid(renamedUi)).toBe(false);
   });
@@ -104,7 +104,7 @@ describe("repository configuration JSON schema", () => {
   it("round-trips optional reviewed dynamic loader declarations without adding a default", () => {
     const config = explicitFixtureConfig();
     expect(config.tooling).not.toHaveProperty("reviewedDynamicLoads");
-    expect(valid(authorRepositoryConfiguration(config)), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorFixtureRepositoryConfiguration(config)), JSON.stringify(validate.errors)).toBe(true);
 
     const reviewedDynamicLoads = [{
       path: "packages/cli/src/commands/plugin.js",
@@ -113,20 +113,20 @@ describe("repository configuration JSON schema", () => {
       code: 'await import(pluginPath)',
       reason: "The plugin path is selected from the reviewed CLI plugin registry.",
     }];
-    const proposed = materializeRepositoryConfig({
+    const proposed = materializeFixtureRepositoryConfig({
       ...config,
       tooling: { ...config.tooling, reviewedDynamicLoads },
     });
     expect(proposed.tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
-    expect(valid(authorRepositoryConfiguration(proposed)), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorFixtureRepositoryConfiguration(proposed)), JSON.stringify(validate.errors)).toBe(true);
 
     const resolved = resolveRepositoryConfig(proposed, "/repository");
     expect(resolved.model.tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
-    expect(materializeRepositoryConfig({ ...proposed, tooling: resolved.model.tooling }).tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
+    expect(materializeFixtureRepositoryConfig({ ...proposed, tooling: resolved.model.tooling }).tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
   });
 
   it("rejects malformed or duplicate reviewed dynamic loader declarations", () => {
-    const base = authorRepositoryConfiguration(explicitFixtureConfig());
+    const base = authorFixtureRepositoryConfiguration(explicitFixtureConfig());
     const invalidEntries = [
       { path: "packages/cli/src/*.js", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
       { path: "../outside.js", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
@@ -160,13 +160,13 @@ describe("repository configuration JSON schema", () => {
   });
 
   it("matches resolver nullability and ESLint memory limits", () => {
-    const nullable = authorRepositoryConfiguration(materializeRepositoryConfig({ tooling: {
-      paths: { ...materializeRepositoryConfig().tooling.paths, tsconfig: null },
+    const nullable = authorFixtureRepositoryConfiguration(materializeFixtureRepositoryConfig({ tooling: {
+      paths: { ...materializeFixtureRepositoryConfig().tooling.paths, tsconfig: null },
       tools: {
-        eslint: { ...materializeRepositoryConfig().tooling.tools.eslint, maxOldSpaceSizeMb: null },
-        knip: { ...materializeRepositoryConfig().tooling.tools.knip, enabled: false, config: null, project: null },
-        typecheck: materializeRepositoryConfig().tooling.tools.typecheck,
-        output: materializeRepositoryConfig().tooling.tools.output,
+        eslint: { ...materializeFixtureRepositoryConfig().tooling.tools.eslint, maxOldSpaceSizeMb: null },
+        knip: { ...materializeFixtureRepositoryConfig().tooling.tools.knip, enabled: false, config: null, project: null },
+        typecheck: materializeFixtureRepositoryConfig().tooling.tools.typecheck,
+        output: materializeFixtureRepositoryConfig().tooling.tools.output,
       },
     } }));
     expect(valid(nullable), JSON.stringify(validate.errors)).toBe(true);

@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-selector-controls-"));
 const directory = "src/features/orders/ui/state/selectors";
@@ -36,7 +36,7 @@ for (const [file, source] of Object.entries(sources)) {
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 async function lint({ rules = {}, file = allFile, layout = "directory" } = {}) {
-  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config: {
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {
     root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null }, rules,
     architecture: { version: 2, extensions: { "ui-state": true },

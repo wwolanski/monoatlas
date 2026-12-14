@@ -1,6 +1,6 @@
 import { isArray } from "#src/features/architecture/domain/array-validation.js";
+import type { ImportBoundaryCatalog, ImportBoundaryPolicy, ImportBoundaryEndpoint } from "#src/features/architecture/domain/import-boundaries.types.js";
 import rawCatalog from "#src/features/architecture/domain/import-boundary-catalog.json" with { type: "json" };
-import type { ImportBoundaryCatalog, ImportBoundaryPolicy, ImportBoundaryEndpoint } from "#src/features/architecture/domain/model.types.js";
 
 const catalog = rawCatalog as ImportBoundaryCatalog;
 interface ImportInput {

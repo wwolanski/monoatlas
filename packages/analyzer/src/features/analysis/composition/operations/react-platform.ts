@@ -2,8 +2,8 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { REACT_RULE_IDS as RULE_IDS, packageManifestPath, packageProblems, physicalRoot, readManifest, resolveInstalledVersion } from "#src/features/analysis/infrastructure/checks/react-platform.js";
-import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { REACT_RULE_IDS, packageManifestPath, packageProblems, physicalRoot, readManifest, resolveInstalledVersion } from "#src/features/analysis/infrastructure/checks/react-platform.js";
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
@@ -16,7 +16,7 @@ interface ReactOptions {
   requiredPackages?: readonly ("react" | "react-dom")[];
 }
 
-const RUNTIME: { dependencies: Record<string, string> } = runtimeCatalog["react-vite"];
+const RUNTIME: { dependencies: Record<string, string> } = seedRuntimeCatalog["react-vite"];
 
 export function reactPlatformScope({ root = process.cwd(), repositoryRoot, paths = {} }: ReactOptions = {}): { kind: string; paths: string[]; coverage: string; description: string; } {
   const scopeRoot = physicalRoot(root);
@@ -50,18 +50,18 @@ export function checkReactPlatform({ root = process.cwd(), repositoryRoot, paths
       onInstalledPair, manifestFields = ["dependencies"], requiredPackages = ["react", "react-dom"] }: ReactOptions = {}): ReturnType<typeof createDiagnostic>[] {
   const scopeRoot = physicalRoot(root);
   const absoluteRoot = physicalRoot(repositoryRoot ?? resolveRepositoryRoot(scopeRoot));
-  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(ruleControls, ruleId)]));
+  const controls = Object.fromEntries(REACT_RULE_IDS.map((ruleId) => [ruleId, getRuleControl(ruleControls, ruleId)]));
   for (const [ruleId, control] of Object.entries(controls)) {
     if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
   }
-  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
+  if (REACT_RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
 
   const source = typeof paths.source === "string" && paths.source !== ""
     ? path.resolve(scopeRoot, paths.source)
     : scopeRoot;
   const manifestPath = packageManifestPath(absoluteRoot, source);
   const relativeManifest = path.relative(absoluteRoot, manifestPath).split(path.sep).join("/") || "package.json";
-  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest))) return [];
+  if (REACT_RULE_IDS.every((ruleId) => !controls[ruleId].enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest))) return [];
 
   const manifest = readManifest(manifestPath);
   const ownerRelativeManifest = path.relative(scopeRoot, manifestPath).split(path.sep).join("/") || "package.json";

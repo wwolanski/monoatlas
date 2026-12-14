@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-config-"));
 fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-config-fixture", private: true, type: "module" }));
@@ -44,7 +44,7 @@ for (const [file, source] of Object.entries(sources)) {
   fs.writeFileSync(path.join(root, file), source);
 }
 async function diagnostics(rules = {}) {
-  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config: {
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {
     root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null }, rules,
     architecture: { version: 2, extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand", "ui-state-selectors": "directory", "ui-hooks": "directory", "ui-model": "directory", "ui-local-state": "components" } },

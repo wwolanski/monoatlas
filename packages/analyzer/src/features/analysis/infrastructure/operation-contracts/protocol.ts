@@ -194,7 +194,7 @@ function successDecoder(entry: DecoderEntry, context: SourceContext) {
   };
 }
 
-export function collect(ruleId: string, entry: RequestEntry | DecoderEntry | IpcEntry, context: SourceContext): Record<string, unknown> {
+export function collectProtocolFacts(ruleId: string, entry: RequestEntry | DecoderEntry | IpcEntry, context: SourceContext): Record<string, unknown> {
   if (ruleId === "API-017" && "requestFile" in entry) return requestDispatcher(entry, context);
   if (ruleId === "API-018" && "expectedDecoder" in entry) return successDecoder(entry, context);
   if (ruleId === "API-019" && "channel" in entry) return collectIpcReachability(entry, context);

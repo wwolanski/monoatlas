@@ -3,17 +3,17 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { browserValueClosure, type RepositorySystemConfig as System } from "#src/features/architecture/index.js";
+import { browserValueClosure, type RepositorySystemConfig } from "#src/features/architecture/index.js";
 import { seedContentFingerprint } from "#src/features/architecture/primitives.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 import { resolvePackageTarget } from "#src/features/repository/infrastructure/observation/package-target.js";
 
-type Operation = System["operations"][string];
+type Operation = RepositorySystemConfig["operations"][string];
 interface Model {
   applications: readonly { id: string; root: string; profile: { id: string } }[];
   packages: readonly { id: string; root: string; name: string; capabilities?: readonly ("browser" | "node" | "tooling")[];
     contract?: { entries: Readonly<Record<string, { source: string }>> } | null }[];
-  system?: System;
+  system?: RepositorySystemConfig;
 }
 interface Inventory { files: readonly { path: string; testOnly?: boolean; toolingConfig?: boolean; owner?: { kind?: string; applicationId?: string; packageId?: string } | null }[] }
 type ShouldRead = (rule: string, id: string, owner: string, path: string) => boolean;
@@ -287,7 +287,7 @@ function packageHasDependency(manifest: Manifest, name: string | undefined) {
 }
 
 function actualContractSchemaFacts({ root, model, contract, routeSource, operation, observedPaths }: Context & {
-  contract: System["contracts"][string]; routeSource: ReturnType<typeof readText> | null; operation: Operation;
+  contract: RepositorySystemConfig["contracts"][string]; routeSource: ReturnType<typeof readText> | null; operation: Operation;
 }) {
   const pkg = model.packages.find(({ id }) => id === contract.owner);
   const packageEntry = pkg?.contract?.entries?.[contract.publicEntry];
@@ -500,7 +500,7 @@ function registeredAuthenticationScopes(source: ts.SourceFile, filename: string,
   return candidates;
 }
 
-function authenticationFacts({ root, model, inventory, operations, observedPaths, shouldReadPath }: SourceContext & { operations: System["operations"] }) {
+function authenticationFacts({ root, model, inventory, operations, observedPaths, shouldReadPath }: SourceContext & { operations: RepositorySystemConfig["operations"] }) {
   const result: Record<string, FactFailure | { route: AuthRoute; scopes: AuthScope[]; sourceSelection: string }> = {};
   for (const [id, operation] of Object.entries(operations)) {
     result[id] = captureFact(() => {
@@ -533,7 +533,7 @@ function authenticationFacts({ root, model, inventory, operations, observedPaths
   return result;
 }
 
-export function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }: SourceContext & { consumerId: string; consumer: System["consumers"][string] }): {
+export function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }: SourceContext & { consumerId: string; consumer: RepositorySystemConfig["consumers"][string] }): {
   status: string; reasons: string[]; unknown: string[]; expectedSpecifier: string | null; observedSpecifiers: string[]; consumerId: string;
 } {
   const contract = model.system!.contracts[consumer.contract];
@@ -602,7 +602,7 @@ export function consumerFacts({ root, model, inventory, consumerId, consumer, ob
     expectedSpecifier, observedSpecifiers: [...new Set(observedSpecifiers)], consumerId };
 }
 
-function artifactFacts({ root, artifact, artifactId, observedPaths, shouldReadPath }: Omit<SourceContext, "model" | "inventory"> & { artifactId: string; artifact: System["artifacts"][string] }) {
+function artifactFacts({ root, artifact, artifactId, observedPaths, shouldReadPath }: Omit<SourceContext, "model" | "inventory"> & { artifactId: string; artifact: RepositorySystemConfig["artifacts"][string] }) {
   const sources = [];
   for (const sourcePath of [...artifact.sources].sort()) {
     if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner.id, sourcePath)) {

@@ -18,7 +18,7 @@ import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/li
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import { eslintConfigForFile } from "#tests/support/eslint-config.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-hooks-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -123,7 +123,7 @@ function configuredLinter(rules = {}, extendConfig?: (input: { config: Linter.Co
   return new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    overrideConfig: createConfig({ config: {
+    overrideConfig: createFixtureConfig({ config: {
       root,
       alias: "@",
       paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },

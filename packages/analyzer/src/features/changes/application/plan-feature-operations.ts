@@ -1,4 +1,4 @@
-import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
 import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 import { stateChangeTasks } from "#src/features/changes/application/state-change-tasks.js";
@@ -29,7 +29,7 @@ export function planFeatureOperations(comparison: Comparison, services: Planning
   const scheduled = new Set();
   for (const entry of comparison.requirements) {
     const state = observed.get(entry.path);
-    if (entry.requirement === "application-entrypoint" && runtimeCatalog["react-vite"].applicationEntrypoints.some((name) =>
+    if (entry.requirement === "application-entrypoint" && seedRuntimeCatalog["react-vite"].applicationEntrypoints.some((name) =>
       observed.get(`${services.path.dirname(entry.path)}/${name}`)?.kind === "file")) continue;
     if (entry.reason.code === "feature-entrypoint" && observation.satisfyingPublicEntrypoints?.length) continue;
     const entryPath = entry.reason.code === "feature-entrypoint" ? observation.publicEntrypointCandidates?.[0] ?? entry.path : entry.path;

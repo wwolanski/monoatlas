@@ -1,9 +1,10 @@
 import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
-import { importBoundaryPolicyCatalog, matchesImportPolicySource } from "#src/features/architecture/domain/import-boundary-policies.js";
 import type {
   ArchitectureImportContext, ArchitectureImportExplicitPortPolicy, ArchitectureImportPortAdapterPolicy,
-  ArchitectureImportModel, ArchitectureReferenceNode, ImportBoundaryPolicy, ReferenceArchitecture,
-} from "#src/features/architecture/domain/model.types.js";
+  ArchitectureImportModel, ImportBoundaryPolicy,
+} from "#src/features/architecture/domain/import-boundaries.types.js";
+import { importBoundaryPolicyCatalog, matchesImportPolicySource } from "#src/features/architecture/domain/import-boundary-policies.js";
+import type { ArchitectureReferenceNode, ReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { hasPortAdapterPolicyEvaluator } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { classifyUiModelFile } from "#src/features/architecture/domain/ui-model-contract.js";

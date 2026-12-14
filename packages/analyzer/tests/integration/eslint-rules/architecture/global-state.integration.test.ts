@@ -17,11 +17,19 @@ import { afterAll, describe, expect, it } from "vitest";
 import library from "#src/features/analysis/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
-import * as selectors from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
+import {
+  selectorRuntimeDependenciesRule, selectorExternalEffectsRule, selectorInputMutationRule,
+} from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
 import selected from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import { repositoryLibraryIntegrations } from "#src/features/repository/composition/operations/observations.js";
 
 import { eslintPlugin } from "../eslint-compat.js";
+
+const selectors = {
+  selectorRuntimeDependencies: selectorRuntimeDependenciesRule,
+  selectorExternalEffects: selectorExternalEffectsRule,
+  selectorInputMutation: selectorInputMutationRule,
+};
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

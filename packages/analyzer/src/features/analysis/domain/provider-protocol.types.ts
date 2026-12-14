@@ -27,7 +27,7 @@ interface Metrics {
   durationMs: number;
 }
 
-export type ProviderReply = Identity & { type: "result"; performance: Metrics } & (
+export type ProviderProtocolReply = Identity & { type: "result"; performance: Metrics } & (
   | { ok: true; output: Data }
   | { ok: false; error: { code: string; message: string } }
 );

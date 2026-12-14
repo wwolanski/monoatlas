@@ -1,53 +1,55 @@
 import {
-  applicationCatalog as implementApplicationCatalog,
-  applicationsConfigSchema as implementApplicationsConfigSchema,
-  normalizeApplications as implementNormalizeApplications,
-  resolveClientApplication as implementResolveClientApplication,
-  resolveApplicationPaths as implementResolveApplicationPaths,
+  applicationCatalog,
+  applicationsConfigSchema,
+  normalizeApplications,
+  resolveClientApplication,
+  resolveApplicationPaths,
 } from "#src/features/architecture/domain/applications.js";
 import {
-  extensionRelationships as implementExtensionRelationships,
+  extensionRelationships,
 } from "#src/features/architecture/domain/choice-explanation.js";
 import type { ArchitectureExplanationNode, ArchitectureChoiceRelationship } from "#src/features/architecture/domain/choice-explanation.types.js";
 import {
-  getChoiceOptionGuide as implementGetChoiceOptionGuide,
+  getChoiceOptionGuide,
 } from "#src/features/architecture/domain/choice-guide.js";
 import {
-  clientTestingCatalog as implementClientTestingCatalog,
-  normalizeClientTesting as implementNormalizeClientTesting,
-  resolveClientTesting as implementResolveClientTesting,
-  normalizePackageTesting as implementNormalizePackageTesting,
-  resolvePackageTesting as implementResolvePackageTesting,
+  clientTestingCatalog,
+  normalizeClientTesting,
+  resolveClientTesting,
+  normalizePackageTesting,
+  resolvePackageTesting,
 } from "#src/features/architecture/domain/client-testing.js";
 import {
-  getArchitectureOptions as implementGetArchitectureOptions,
+  getArchitectureOptions,
 } from "#src/features/architecture/domain/decision-options.js";
 import {
-  setArchitectureExtension as implementSetArchitectureExtension,
+  setArchitectureExtension,
 } from "#src/features/architecture/domain/decisions.js";
 import {
-  materializeArchitecture as implementMaterializeArchitecture,
-  validateExplicitArchitecture as implementValidateExplicitArchitecture,
+  materializeArchitecture,
+  validateExplicitArchitecture,
 } from "#src/features/architecture/domain/explicit-architecture.js";
+import type {
+  PortAdapterGraph, ImportBoundaryCatalog, ImportBoundaryEndpoint, ImportBoundaryPolicy,
+  ArchitectureImportModel,
+} from "#src/features/architecture/domain/import-boundaries.types.js";
 import {
-  validateImportBoundaryCatalog as implementValidateImportBoundaryCatalog,
-  evaluateImportBoundaryPolicies as implementEvaluateImportBoundaryPolicies,
+  validateImportBoundaryCatalog,
+  evaluateImportBoundaryPolicies,
 } from "#src/features/architecture/domain/import-boundary-policies.js";
 import {
-  resolveArchitectureImportModel as implementResolveArchitectureImportModel,
+  resolveArchitectureImportModel,
 } from "#src/features/architecture/domain/import-model.js";
 import {
-  validateLibraryIntegrationCatalog as implementValidateLibraryIntegrationCatalog,
-  resolveLibraryIntegrations as implementResolveLibraryIntegrations,
-  collectLibraryIntegrationDependencies as implementCollectLibraryIntegrationDependencies,
+  validateLibraryIntegrationCatalog,
+  resolveLibraryIntegrations,
+  collectLibraryIntegrationDependencies,
 } from "#src/features/architecture/domain/library-integrations.js";
 import type {
-  ArchitectureInput, DecisionReferenceArchitecture, ArchitectureReferenceNode,
-  ArchitectureJsonSchema, ArchitectureContentKind, ReferenceArchitecture, PortAdapterGraph,
-  ExplicitArchitecture, ExplicitArchitectureOptions, ExplicitArchitectureIssue, ArchitectureOptions,
-  ArchitecturePolicyModel, ArchitecturePolicyProjection, ArchitectureNodeKind, ControlCoverage,
-  ArchitecturePolicyInspection, ArchitectureControlExplanation, ImportBoundaryCatalog,
-  ImportBoundaryEndpoint, ImportBoundaryPolicy, ArchitectureImportModel, SeedSelection, SeedRuntime,
+  ArchitectureInput, DecisionReferenceArchitecture, ArchitectureReferenceNode, ArchitectureJsonSchema,
+  ArchitectureContentKind, ReferenceArchitecture, ExplicitArchitecture, ExplicitArchitectureOptions,
+  ExplicitArchitectureIssue, ArchitectureOptions, ArchitecturePolicyModel, ArchitecturePolicyProjection,
+  ArchitectureNodeKind, ControlCoverage, ArchitecturePolicyInspection, ArchitectureControlExplanation,
   ReferenceArchitectureOptions, NormalizedArchitecture, ArchitectureSelections,
   ArchitectureDecisionCatalog, PolicyEffectCatalog, Applications, ResolvedClientApplication,
   ReferenceArchitecturePaths, ClientTestingOptions, ClientTestingPlan, PackageTestingOptions,
@@ -56,187 +58,188 @@ import type {
   ArchitecturePathResolution, ArchitectureRequirement,
 } from "#src/features/architecture/domain/model.types.js";
 import {
-  getNodeInspection as implementGetNodeInspection,
-  resolveArchitecturePath as implementResolveArchitecturePath,
+  getNodeInspection,
+  resolveArchitecturePath,
 } from "#src/features/architecture/domain/node-inspection.js";
 import {
-  authoredRepositoryConfigSchema as implementRepositoryConfigSchema,
+  authoredRepositoryConfigSchema,
 } from "#src/features/architecture/domain/owner-architecture-config.js";
 import {
-  packageLayerDefaults as implementPackageLayerDefaults,
-  renderPackageBlueprint as implementRenderPackageBlueprint,
+  packageLayerDefaults,
+  renderPackageBlueprint,
 } from "#src/features/architecture/domain/package-blueprints.js";
 import {
-  packageArchitecturePaths as implementPackageArchitecturePaths,
+  packageArchitecturePaths,
 } from "#src/features/architecture/domain/package-layers.js";
 import {
-  validatePolicyEffectDefinitions as implementValidatePolicyEffectDefinitions,
+  validatePolicyEffectDefinitions,
 } from "#src/features/architecture/domain/policy-effect-definitions.js";
 import {
-  getArchitecturePolicyProjection as implementGetArchitecturePolicyProjection,
-  getArchitecturePolicyInspection as implementGetArchitecturePolicyInspection,
-  explainArchitectureControl as implementExplainArchitectureControl,
+  getArchitecturePolicyProjection,
+  getArchitecturePolicyInspection,
+  explainArchitectureControl,
 } from "#src/features/architecture/domain/policy-projection.js";
 import {
-  getDeclaredPortAdapterRelations as implementGetDeclaredPortAdapterRelations,
+  getDeclaredPortAdapterRelations,
 } from "#src/features/architecture/domain/port-adapter-relations.js";
 import type { AddPackageChangeRequest, SystemSeedOptions } from "#src/features/architecture/domain/public-contract.types.js";
 import {
-  createReferenceArchitecture as implementCreateReferenceArchitecture,
-  normalizeArchitecture as implementNormalizeArchitecture,
+  createReferenceArchitecture,
+  normalizeArchitecture,
 } from "#src/features/architecture/domain/reference.js";
 import {
-  repositoryConfigurationCatalog as implementRepositoryConfigurationCatalog,
-  materializeRepositoryConfig as implementMaterializeRepositoryConfig,
+  repositoryConfigurationCatalog,
+  materializeRepositoryConfig,
 } from "#src/features/architecture/domain/repository-configuration.js";
 import {
-  isRepositoryDesign as implementIsRepositoryDesign,
+  isRepositoryDesign,
 } from "#src/features/architecture/domain/repository-design.js";
 import {
-  repositoryModelConfigSchema as implementRepositoryModelConfigSchema,
-  architectureConfigSchemas as implementArchitectureConfigSchemas,
+  repositoryModelConfigSchema,
+  architectureConfigSchemas,
 } from "#src/features/architecture/domain/repository-model-schema.js";
 import type { ServerArchitectureConfig, RepositoryPackage, PackageContract, PackageCapability } from "#src/features/architecture/domain/repository-model.types.js";
 import {
-  getRoleGuide as implementGetRoleGuide,
+  getRoleGuide,
 } from "#src/features/architecture/domain/role-guide.js";
 import {
-  normalizeSeedSelection as implementNormalizeSeedSelection,
-  normalizeScaffolding as implementNormalizeScaffolding,
+  normalizeSeedSelection,
+  normalizeScaffolding,
 } from "#src/features/architecture/domain/scaffolding.js";
 import {
-  architectureConfigSchema as implementArchitectureConfigSchema,
+  architectureConfigSchema,
 } from "#src/features/architecture/domain/schema.js";
+import type { SeedSelection, SeedRuntime } from "#src/features/architecture/domain/seed-model.types.js";
 import {
-  getSeedExampleAvailability as implementGetSeedExampleAvailability,
-  getSeedExclusionReason as implementGetSeedExclusionReason,
+  getSeedExampleAvailability,
+  getSeedExclusionReason,
 } from "#src/features/architecture/domain/seed-selection.js";
 import {
-  createServerArchitecture as implementCreateServerArchitecture,
+  createServerArchitecture,
 } from "#src/features/architecture/domain/server-architecture.js";
 import {
-  createSystemSeedDesign as implementCreateSystemSeedDesign,
+  createSystemSeedDesign,
 } from "#src/features/architecture/domain/system-seed.js";
 import type { SystemSeedDesign } from "#src/features/architecture/domain/system-seed.types.js";
 import {
-  validateArchitectureCatalog as implementValidateArchitectureCatalog,
+  validateArchitectureCatalog,
 } from "#src/features/architecture/domain/validate-catalog.js";
 
-export const getChoiceOptionGuide: (id: string, value: string) => string | undefined = implementGetChoiceOptionGuide;
+export const publicGetChoiceOptionGuide: (id: string, value: string) => string | undefined = getChoiceOptionGuide;
 
-export const getRoleGuide: (role: string) => { label: string; purpose: string; example: string; avoid: string } = implementGetRoleGuide;
+export const publicGetRoleGuide: (role: string) => { label: string; purpose: string; example: string; avoid: string } = getRoleGuide;
 
-export const repositoryModelConfigSchema: Readonly<Record<string, unknown>> = implementRepositoryModelConfigSchema;
+export const publicRepositoryModelConfigSchema: Readonly<Record<string, unknown>> = repositoryModelConfigSchema;
 
-export const architectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>> = implementArchitectureConfigSchemas;
+export const publicArchitectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>> = architectureConfigSchemas;
 
-export const publicIsRepositoryDesign: (input: unknown) => boolean = implementIsRepositoryDesign;
+export const publicIsRepositoryDesign: (input: unknown) => boolean = isRepositoryDesign;
 
-export const publicCreateServerArchitecture: (input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }) => ServerArchitectureConfig = implementCreateServerArchitecture;
+export const publicCreateServerArchitecture: (input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }) => ServerArchitectureConfig = createServerArchitecture;
 
-export const createSystemSeedDesign: (input?: SystemSeedOptions | SystemSeedDesign |
-  (Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)) => SystemSeedDesign = implementCreateSystemSeedDesign;
+export const publicCreateSystemSeedDesign: (input?: SystemSeedOptions | SystemSeedDesign |
+  (Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)) => SystemSeedDesign = createSystemSeedDesign;
 
-export const packageArchitecturePaths: (policy: RepositoryPackage["policy"]) => readonly {
+export const publicPackageArchitecturePaths: (policy: RepositoryPackage["policy"]) => readonly {
   readonly feature?: string; readonly role: string; readonly path: string;
-}[] = implementPackageArchitecturePaths;
+}[] = packageArchitecturePaths;
 
-export const publicPackageLayerDefaults: (featureFirst?: boolean) => RepositoryPackage["policy"]["layers"] = implementPackageLayerDefaults;
+export const publicPackageLayerDefaults: (featureFirst?: boolean) => RepositoryPackage["policy"]["layers"] = packageLayerDefaults;
 
 export const publicRenderPackageBlueprint: (input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">) => {
   readonly capabilities: readonly PackageCapability[];
   readonly contract: PackageContract;
   readonly policy: RepositoryPackage["policy"];
   readonly files: readonly { readonly path: string; readonly contents: string; readonly contentKind: ArchitectureContentKind }[];
-} = implementRenderPackageBlueprint;
+} = renderPackageBlueprint;
 
 export const publicGetDeclaredPortAdapterRelations: (reference: ReferenceArchitecture,
-  options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }) => PortAdapterGraph = implementGetDeclaredPortAdapterRelations;
+  options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }) => PortAdapterGraph = getDeclaredPortAdapterRelations;
 
 export const publicMaterializeArchitecture: (
   input: ArchitectureInput | ExplicitArchitecture | null,
   options?: ExplicitArchitectureOptions,
-) => ExplicitArchitecture | null = implementMaterializeArchitecture;
+) => ExplicitArchitecture | null = materializeArchitecture;
 
-export const validateExplicitArchitecture: (
+export const publicValidateExplicitArchitecture: (
   value: unknown,
   options?: ExplicitArchitectureOptions,
-) => ExplicitArchitectureIssue[] = implementValidateExplicitArchitecture;
+) => ExplicitArchitectureIssue[] = validateExplicitArchitecture;
 
-export const getArchitectureOptions: (reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: { featureName?: string }) => ArchitectureOptions = implementGetArchitectureOptions;
+export const publicGetArchitectureOptions: (reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: { featureName?: string }) => ArchitectureOptions = getArchitectureOptions;
 
-export const getArchitecturePolicyProjection: (model: ArchitecturePolicyModel, selector:
+export const publicGetArchitecturePolicyProjection: (model: ArchitecturePolicyModel, selector:
   | { readonly effectId: string; readonly policyId?: never; readonly owner?: string }
-  | { readonly policyId: string; readonly effectId?: never; readonly owner?: string }) => ArchitecturePolicyProjection = implementGetArchitecturePolicyProjection;
+  | { readonly policyId: string; readonly effectId?: never; readonly owner?: string }) => ArchitecturePolicyProjection = getArchitecturePolicyProjection;
 
-export const getArchitecturePolicyInspection: (model: ArchitecturePolicyModel, options: {
+export const publicGetArchitecturePolicyInspection: (model: ArchitecturePolicyModel, options: {
   readonly path: string;
   readonly kind?: ArchitectureNodeKind | "unknown";
   readonly coverage?: ControlCoverage | null;
-}) => ArchitecturePolicyInspection = implementGetArchitecturePolicyInspection;
+}) => ArchitecturePolicyInspection = getArchitecturePolicyInspection;
 
-export const explainArchitectureControl: (model: ArchitecturePolicyModel, options: {
+export const publicExplainArchitectureControl: (model: ArchitecturePolicyModel, options: {
   readonly ruleId: string;
   readonly path: string;
   readonly kind?: ArchitectureNodeKind | "unknown";
   readonly coverage?: ControlCoverage | null;
-}) => ArchitectureControlExplanation = implementExplainArchitectureControl;
+}) => ArchitectureControlExplanation = explainArchitectureControl;
 
-export const publicValidateImportBoundaryCatalog: (catalog?: ImportBoundaryCatalog) => ImportBoundaryCatalog = implementValidateImportBoundaryCatalog;
+export const publicValidateImportBoundaryCatalog: (catalog?: ImportBoundaryCatalog) => ImportBoundaryCatalog = validateImportBoundaryCatalog;
 
-export const evaluateImportBoundaryPolicies: (input: {
+export const publicEvaluateImportBoundaryPolicies: (input: {
   readonly from: ImportBoundaryEndpoint;
   readonly to: ImportBoundaryEndpoint;
   readonly dependencyKind?: "import" | "export";
   readonly profile?: boolean;
-}, options?: { readonly catalog?: ImportBoundaryCatalog }) => readonly ImportBoundaryPolicy[] = implementEvaluateImportBoundaryPolicies;
+}, options?: { readonly catalog?: ImportBoundaryCatalog }) => readonly ImportBoundaryPolicy[] = evaluateImportBoundaryPolicies;
 
-export const resolveArchitectureImportModel: (options?: {
+export const publicResolveArchitectureImportModel: (options?: {
   readonly references?: readonly DecisionReferenceArchitecture[];
   readonly nodes?: readonly (Pick<ArchitectureReferenceNode, "path" | "kind"> & Partial<ArchitectureReferenceNode>)[];
-}) => ArchitectureImportModel = implementResolveArchitectureImportModel;
+}) => ArchitectureImportModel = resolveArchitectureImportModel;
 
-export const publicNormalizeSeedSelection: (selection?: Partial<SeedSelection>) => SeedSelection = implementNormalizeSeedSelection;
+export const publicNormalizeSeedSelection: (selection?: Partial<SeedSelection>) => SeedSelection = normalizeSeedSelection;
 
-export const publicNormalizeScaffolding: (value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }) => { readonly version: 1; readonly selection: SeedSelection; readonly runtime: SeedRuntime } = implementNormalizeScaffolding;
+export const publicNormalizeScaffolding: (value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }) => { readonly version: 1; readonly selection: SeedSelection; readonly runtime: SeedRuntime } = normalizeScaffolding;
 
-export const publicCreateReferenceArchitecture: (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>) => DecisionReferenceArchitecture = implementCreateReferenceArchitecture;
+export const publicCreateReferenceArchitecture: (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>) => DecisionReferenceArchitecture = createReferenceArchitecture;
 
-export const publicNormalizeArchitecture: (value?: ArchitectureInput | ExplicitArchitecture | null) => NormalizedArchitecture | null = implementNormalizeArchitecture;
+export const publicNormalizeArchitecture: (value?: ArchitectureInput | ExplicitArchitecture | null) => NormalizedArchitecture | null = normalizeArchitecture;
 
-export const setArchitectureExtension: <T extends ArchitectureSelections>(
+export const publicSetArchitectureExtension: <T extends ArchitectureSelections>(
   choices: T,
   id: string,
   enabled: boolean,
-) => Omit<T, "decisions" | "extensions"> & Pick<ArchitectureSelections, "decisions" | "extensions"> = implementSetArchitectureExtension;
+) => Omit<T, "decisions" | "extensions"> & Pick<ArchitectureSelections, "decisions" | "extensions"> = setArchitectureExtension;
 
 export const publicValidateArchitectureCatalog: (
   catalog: ArchitectureDecisionCatalog,
   options?: { readonly ruleIds?: readonly string[] },
-) => { readonly extensionOrder: readonly string[] } = implementValidateArchitectureCatalog;
+) => { readonly extensionOrder: readonly string[] } = validateArchitectureCatalog;
 
-export const validatePolicyEffectDefinitions: (catalog: ArchitectureDecisionCatalog, options?: { readonly ruleIds?: readonly string[] }) => PolicyEffectCatalog = implementValidatePolicyEffectDefinitions;
+export const publicValidatePolicyEffectDefinitions: (catalog: ArchitectureDecisionCatalog, options?: { readonly ruleIds?: readonly string[] }) => PolicyEffectCatalog = validatePolicyEffectDefinitions;
 
-export const architectureConfigSchema: ArchitectureJsonSchema = implementArchitectureConfigSchema;
+export const publicArchitectureConfigSchema: ArchitectureJsonSchema = architectureConfigSchema;
 
-export const repositoryConfigSchema: ArchitectureJsonSchema = implementRepositoryConfigSchema;
+export const repositoryConfigSchema: ArchitectureJsonSchema = authoredRepositoryConfigSchema;
 
 export const publicApplicationCatalog: {
   readonly version: number;
   readonly defaultId: string;
   readonly defaultRoot: string;
   readonly kinds: Readonly<Record<"react-client", { readonly label: string; readonly description: string; readonly directories: Readonly<Record<"source" | "features" | "tests", string>> }>>;
-} = implementApplicationCatalog;
+} = applicationCatalog;
 
-export const applicationsConfigSchema: Readonly<Record<string, unknown>> = implementApplicationsConfigSchema;
+export const publicApplicationsConfigSchema: Readonly<Record<string, unknown>> = applicationsConfigSchema;
 
-export const publicNormalizeApplications: (value: Applications) => Applications = implementNormalizeApplications;
+export const publicNormalizeApplications: (value: Applications) => Applications = normalizeApplications;
 
-export const publicResolveClientApplication: (value: Applications) => ResolvedClientApplication = implementResolveClientApplication;
+export const publicResolveClientApplication: (value: Applications) => ResolvedClientApplication = resolveClientApplication;
 
-export const publicResolveApplicationPaths: (value: Applications, paths?: Partial<ReferenceArchitecturePaths>, options?: { readonly allowResolved?: boolean }) => ReferenceArchitecturePaths = implementResolveApplicationPaths;
+export const publicResolveApplicationPaths: (value: Applications, paths?: Partial<ReferenceArchitecturePaths>, options?: { readonly allowResolved?: boolean }) => ReferenceArchitecturePaths = resolveApplicationPaths;
 
-export const publicClientTestingCatalog = implementClientTestingCatalog as {
+export const publicClientTestingCatalog = clientTestingCatalog as {
   readonly version: number;
   readonly label: string;
   readonly description: string;
@@ -254,34 +257,34 @@ export const publicClientTestingCatalog = implementClientTestingCatalog as {
   readonly devDependencies: Readonly<Record<string, string>>;
 };
 
-export const repositoryConfigurationCatalog: Readonly<Record<string, unknown>> = implementRepositoryConfigurationCatalog;
+export const publicRepositoryConfigurationCatalog: Readonly<Record<string, unknown>> = repositoryConfigurationCatalog;
 
 export const publicMaterializeRepositoryConfig: (
   input?: Readonly<Record<string, unknown>>,
   options?: { readonly featureNames?: readonly string[]; readonly includeSeedPackageContracts?: boolean },
-) => Record<string, unknown> = implementMaterializeRepositoryConfig;
+) => Record<string, unknown> = materializeRepositoryConfig;
 
-export const publicNormalizeClientTesting: (value?: ClientTestingOptions) => Required<ClientTestingOptions> = implementNormalizeClientTesting;
+export const publicNormalizeClientTesting: (value?: ClientTestingOptions) => Required<ClientTestingOptions> = normalizeClientTesting;
 
-export const publicResolveClientTesting: (paths: ReferenceArchitecturePaths, client?: ClientTestingOptions) => ClientTestingPlan = implementResolveClientTesting;
+export const publicResolveClientTesting: (paths: ReferenceArchitecturePaths, client?: ClientTestingOptions) => ClientTestingPlan = resolveClientTesting;
 
-export const publicNormalizePackageTesting: (value: PackageTestingOptions) => Required<PackageTestingOptions> = implementNormalizePackageTesting;
+export const publicNormalizePackageTesting: (value: PackageTestingOptions) => Required<PackageTestingOptions> = normalizePackageTesting;
 
 export const publicResolvePackageTesting: (paths: ReferenceArchitecturePaths, entry: PackageTestingOptions) => Omit<ClientTestingPlan, "environment" | "setupFile" | "e2eRoot"> & {
   readonly environment: "node" | "jsdom";
   readonly setupFile: string | null;
   readonly e2eRoot: string;
-} = implementResolvePackageTesting;
+} = resolvePackageTesting;
 
-export const validateLibraryIntegrationCatalog: (catalog?: LibraryIntegrationCatalog, options?: { readonly architectureCatalog?: ArchitectureDecisionCatalog; readonly ruleIds?: readonly string[] }) => LibraryIntegrationCatalog = implementValidateLibraryIntegrationCatalog;
+export const publicValidateLibraryIntegrationCatalog: (catalog?: LibraryIntegrationCatalog, options?: { readonly architectureCatalog?: ArchitectureDecisionCatalog; readonly ruleIds?: readonly string[] }) => LibraryIntegrationCatalog = validateLibraryIntegrationCatalog;
 
-export const publicResolveLibraryIntegrations: (reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog }) => ResolvedLibraryIntegration[] = implementResolveLibraryIntegrations;
+export const publicResolveLibraryIntegrations: (reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog }) => ResolvedLibraryIntegration[] = resolveLibraryIntegrations;
 
-export const publicCollectLibraryIntegrationDependencies: (references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog }) => Record<string, string> = implementCollectLibraryIntegrationDependencies;
+export const publicCollectLibraryIntegrationDependencies: (references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog }) => Record<string, string> = collectLibraryIntegrationDependencies;
 
-export const publicGetSeedExampleAvailability: (id: string, reference: DecisionReferenceArchitecture) => { readonly available: boolean; readonly reasons: readonly string[] } = implementGetSeedExampleAvailability;
+export const publicGetSeedExampleAvailability: (id: string, reference: DecisionReferenceArchitecture) => { readonly available: boolean; readonly reasons: readonly string[] } = getSeedExampleAvailability;
 
-export const publicGetSeedExclusionReason: (node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture) => string | null = implementGetSeedExclusionReason;
+export const publicGetSeedExclusionReason: (node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture) => string | null = getSeedExclusionReason;
 
 export const publicGetNodeInspection: (
   node: ArchitectureReferenceNode,
@@ -289,13 +292,13 @@ export const publicGetNodeInspection: (
   policies?: readonly ArchitecturePolicyBinding[],
   flows?: readonly ArchitectureFlow[],
   presets?: readonly ArchitecturePresetRecord[],
-) => ArchitectureNodeInspection = implementGetNodeInspection;
+) => ArchitectureNodeInspection = getNodeInspection;
 
 export const publicResolveArchitecturePath: (
   reference: DecisionReferenceArchitecture,
   path: string,
   kind?: ArchitectureNodeKind | "unknown",
-) => ArchitecturePathResolution = implementResolveArchitecturePath;
+) => ArchitecturePathResolution = resolveArchitecturePath;
 
-export const extensionRelationships: (reference: DecisionReferenceArchitecture, source: ArchitectureExplanationNode,
-  requirement: ArchitectureRequirement | undefined, featureName?: string) => ArchitectureChoiceRelationship[] = implementExtensionRelationships;
+export const publicExtensionRelationships: (reference: DecisionReferenceArchitecture, source: ArchitectureExplanationNode,
+  requirement: ArchitectureRequirement | undefined, featureName?: string) => ArchitectureChoiceRelationship[] = extensionRelationships;

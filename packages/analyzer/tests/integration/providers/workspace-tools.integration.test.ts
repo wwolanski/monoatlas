@@ -14,13 +14,13 @@ import path from "node:path";
 import { afterEach, describe, it } from "vitest";
 
 import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
-import { runWorkspaceTools as executeTools } from "#src/features/analysis/composition/workspace-tools.js";
+import { runWorkspaceTools } from "#src/features/analysis/composition/workspace-tools.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 
-type ToolInput = Parameters<typeof executeTools>[0];
+type ToolInput = Parameters<typeof runWorkspaceTools>[0];
 type FixtureOwner = { kind: string; applicationId?: string; workspaceId?: string; businessUnitId?: string; packageId?: string };
 interface FixtureInventory {
   nodes: { id: string; root: string; workspaceId: string; owner: FixtureOwner; managed: boolean; profile?: { id: string } }[];
@@ -43,9 +43,9 @@ interface FixtureInput {
   };
 }
 
-async function runWorkspaceTools(input: FixtureInput) {
+async function runFixtureWorkspaceTools(input: FixtureInput) {
   // Omitted inventory.files exercises fallback source discovery for these isolated providers.
-  const result = await executeTools({ ...input, config: input.config as ToolInput["config"], inventory: { ...input.inventory, issues: [], excluded: [] } as ToolInput["inventory"] });
+  const result = await runWorkspaceTools({ ...input, config: input.config as ToolInput["config"], inventory: { ...input.inventory, issues: [], excluded: [] } as ToolInput["inventory"] });
   const execution = result.execution.map((record) => {
     const owner = record.owner;
     assert.ok(owner && typeof owner === "object");
@@ -121,7 +121,7 @@ describe("workspace tools", () => {
     assert.equal(found.projects[0].owner.applicationId, "client");
     assert.ok(path.isAbsolute(found.projects[0].fileNames[0]));
 
-    const result = await runWorkspaceTools({ root, config, inventory: inventory(), projects: found.projects, command: "typecheck" });
+    const result = await runFixtureWorkspaceTools({ root, config, inventory: inventory(), projects: found.projects, command: "typecheck" });
     assert.equal(projectEdges(result.projects).length, 1);
     assert.ok(result.errors.some(({ message }) => message.includes("declarations are missing")));
     assert.ok(result.execution.some(({ status }) => status === "prerequisite-missing"));
@@ -166,7 +166,7 @@ describe("workspace tools", () => {
     assert.deepEqual(found.projects.map(({ path: projectPath }) => projectPath), ["apps/server/tsconfig.json", "packages/contracts/tsconfig.json"]);
     assert.equal(found.projects[0].owner.applicationId, "server");
     assert.equal(found.projects[1].owner.packageId, "contracts");
-    const result = await runWorkspaceTools({ root, config, inventory: inv, command: "typecheck" });
+    const result = await runFixtureWorkspaceTools({ root, config, inventory: inv, command: "typecheck" });
     assert.ok(projectEdges(result.projects).some(({ from, to }) => from === "apps/server/tsconfig.json" && to === "packages/contracts/tsconfig.json"));
     assert.ok(result.execution.some(({ executor, status }) => executor.project === "apps/server/tsconfig.json" && status === "prerequisite-missing"));
     assert.equal(fs.existsSync(path.join(root, "packages/contracts/src/index.d.ts")), false);
@@ -175,7 +175,7 @@ describe("workspace tools", () => {
   it("does not use a JavaScript parser for TypeScript outside configured projects", async () => {
     const root = makeRoot();
     write(root, "apps/server/src/main.ts", "export const value: number = 1;\n");
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
     assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("outside all configured TypeScript projects")));
     assert.ok(result.execution.some(({ owner, status }) => owner.applicationId === "server" && status === "unknown"));
   });
@@ -184,7 +184,7 @@ describe("workspace tools", () => {
     const root = makeRoot();
     const file = "apps/server/src/invalid.js";
     write(root, file, "const value = ;\n");
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
     assert.equal(result.diagnostics.length, 0);
     assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("Parsing error")));
     assert.ok(result.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "failed" && scope.coverage === "unknown"));
@@ -194,7 +194,7 @@ describe("workspace tools", () => {
     const root = makeRoot();
     const file = "apps/server/src/main.js";
     write(root, file, "debugger;\nmodule.exports = [process.version, window.location];\n");
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
     for (const ruleId of ["no-debugger", "no-undef"]) {
       assert.ok(result.diagnostics.some(({ ruleId: actual, provider, location }) => actual === ruleId &&
         provider.id === "oxlint" && provider.rule === `eslint/${ruleId}` && location?.file === file), JSON.stringify(result.diagnostics));
@@ -219,7 +219,7 @@ export function callback({}) {}
     write(root, repeated, "export function other({}) {}\n");
     write(root, "healthy.js", "export const healthy = true;\n");
     const config = { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } };
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
     assert.deepEqual(result.errors, []);
     for (const [file, line, column, rule, message] of [
       [broken, 2, 24, "no-useless-escape/unnecessaryEscape", "Unnecessary escape character"],
@@ -246,7 +246,7 @@ export function callback({}) {}
 
     write(root, broken, "export const fixed = true;\n");
     write(root, repeated, "export function other() {}\n");
-    const repaired = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
+    const repaired = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
     assert.deepEqual(repaired.errors, []);
     assert.ok(repaired.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "completed" && scope.coverage === "observed"));
   });
@@ -260,7 +260,7 @@ export function callback({}) {}
       executors: [{ provider: "eslint", integration: "core-rule", rule: "no-debugger" }],
     }) };
     try {
-      const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint",
+      const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint",
         config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
       assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "QUALITY-901" && location?.file === file && location.line === 1));
       assert.ok(result.diagnostics.some(({ ruleId, evidence, location }) => ruleId === "no-empty-pattern" &&
@@ -281,7 +281,7 @@ export function callback({}) {}
       executors: [{ provider: "eslint", integration: "core-rule", rule: "no-empty-pattern", messageIds: ["expected"] }],
     }) };
     try {
-      const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint",
+      const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint",
         config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
       assert.equal(result.diagnostics.some(({ ruleId }) => ruleId === "no-empty-pattern"), false);
       assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("no-empty-pattern")));
@@ -297,7 +297,7 @@ export function callback({}) {}
     write(root, file, "export const client = true;\n");
     const inv = inventory();
     inv.files = [{ path: file, workspaceId: "client", owner: inv.nodes[1].owner, host: "browser" }];
-    const result = await runWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
     assert.equal(result.execution.some(({ executor, owner }) => executor.provider === "eslint" && owner.applicationId === "client"), false);
   });
 
@@ -307,7 +307,7 @@ export function callback({}) {}
     write(root, file, "export const value = 1;\n");
     const inv = inventory();
     inv.files = [{ path: file, workspaceId: "server", owner: { kind: "business-unit", applicationId: "server", businessUnitId: "billing", workspaceId: "server" }, host: "node" }];
-    const result = await runWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
     const record = result.execution.find(({ owner }) => owner.businessUnitId === "billing");
     assert.ok(record, JSON.stringify(result.execution));
     assert.ok(record);
@@ -325,7 +325,7 @@ export function callback({}) {}
       "export const included: string = read({ id: 1 });",
     ].join("\n"));
     write(root, "apps/server/src/omitted.ts", "export const omitted: number = 1;\n");
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], lintProject: "apps/server/tsconfig.json", manifest: ["apps/server/src/included.ts"] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], lintProject: "apps/server/tsconfig.json", manifest: ["apps/server/src/included.ts"] } } } });
     assert.ok(result.execution.some(({ scope }) => scope.paths.includes("apps/server/src/included.ts")));
     assert.ok(result.execution.some(({ status, scope }) => status === "unknown" && scope.paths.includes("apps/server/src/omitted.ts")));
     assert.ok(result.errors.some(({ message }) => message.includes("outside typescript.manifest")));
@@ -338,7 +338,7 @@ export function callback({}) {}
     write(root, file, "export const generated = true;\n");
     const inv = inventory();
     inv.files = [{ path: file, workspaceId: "server", owner: inv.nodes[2].owner, host: "node" }];
-    const result = await runWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
     const record = result.execution.find(({ executor, owner }) => executor.provider === "eslint" && owner.applicationId === "server");
     assert.ok(record);
     assert.equal(record.status, "failed");
@@ -354,10 +354,10 @@ export function callback({}) {}
     write(root, "apps/server/src/main.ts", "const value: string = 1;\n");
     write(root, "apps/server/src/ignored.ts", "const ignored: string = 2;\n");
     const base = { tooling: { tools: { typecheck: { enabled: true, projects: ["apps/server/tsconfig.json"] } }, typescript: { projects: [] } } };
-    const checked = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { ...base, tooling: { ...base.tooling, rules: { "TYPECHECK-001": { severity: "warning", exceptions: ["apps/server/src/ignored.ts"] } } } } });
+    const checked = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { ...base, tooling: { ...base.tooling, rules: { "TYPECHECK-001": { severity: "warning", exceptions: ["apps/server/src/ignored.ts"] } } } } });
     assert.ok(checked.diagnostics.some(({ ruleId, severity, location }) => ruleId === "TYPECHECK-001" && severity === "warning" && location?.file === "apps/server/src/main.ts"));
     assert.ok(!checked.diagnostics.some(({ location }) => location?.file === "apps/server/src/ignored.ts"));
-    const disabled = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { ...base, tooling: { ...base.tooling, rules: { "TYPECHECK-001": false } } } });
+    const disabled = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { ...base, tooling: { ...base.tooling, rules: { "TYPECHECK-001": false } } } });
     assert.equal(disabled.diagnostics.length, 0);
     assert.ok(disabled.execution.some(({ executor, status }) => executor.provider === "typescript" && status === "disabled"));
   });
@@ -371,7 +371,7 @@ export function callback({}) {}
     }
     const config = { model: { applications: [{ owner: { workspaceId: "client" }, rules: { "TYPECHECK-001": { enabled: true, severity: "warning", options: {}, exceptions: [] } } }] },
       tooling: { tools: { typecheck: { enabled: true, projects: ["apps/client/tsconfig.json", "apps/server/tsconfig.json"] } }, rules: { "TYPECHECK-001": false } } };
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config });
     assert.equal(result.errors.length, 0);
     assert.equal(result.diagnostics.length, 1);
     assert.equal(result.diagnostics[0].severity, "warning");
@@ -382,7 +382,7 @@ export function callback({}) {}
   it("records a timed-out ESLint invocation without claiming coverage", async () => {
     const root = makeRoot();
     write(root, "apps/server/src/main.js", "debugger;\n");
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", timeoutMs: 1,
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "lint", timeoutMs: 1,
       config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
     const record = result.execution.find(({ owner }) => owner.applicationId === "server");
     assert.ok(record);
@@ -394,7 +394,7 @@ export function callback({}) {}
 
   it("keeps Knip at repository scope and reports a missing config as an execution failure", async () => {
     const root = makeRoot();
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "dead-code", config: { tooling: { tools: { knip: { enabled: true, config: ".monoatlas/missing.json", directory: null, project: "auto" } } } } });
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "dead-code", config: { tooling: { tools: { knip: { enabled: true, config: ".monoatlas/missing.json", directory: null, project: "auto" } } } } });
     const record = result.execution.find(({ executor }) => executor.provider === "knip");
     assert.ok(record);
     assert.deepEqual(record.owner, { kind: "repository" });
@@ -405,7 +405,7 @@ export function callback({}) {}
 
   it("distinguishes command selection from an explicitly disabled tool", async () => {
     const root = makeRoot();
-    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { tooling: { tools: {
+    const result = await runFixtureWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { tooling: { tools: {
       typecheck: { enabled: false, projects: [] }, eslint: { enabled: true }, knip: { enabled: false, config: null, directory: null, project: "auto" },
     } } } });
     assert.equal(result.execution.find(({ executor }) => executor.provider === "typescript")?.status, "disabled");

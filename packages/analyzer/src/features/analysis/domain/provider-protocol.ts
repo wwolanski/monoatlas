@@ -1,4 +1,4 @@
-import type { Data, Identity, ProviderReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
+import type { Data, Identity, ProviderProtocolReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
 export const version = "monoatlas.provider/v1";
 export const providers = ["tools", "clients", "servers", "system", "testing-static", "typecheck-project"] as const;
 
@@ -25,7 +25,7 @@ export function isProviderRequest(value: unknown): value is ProviderRequest {
     record(value.context);
 }
 
-export function isProviderReply(value: unknown, request: ProviderRequest): value is ProviderReply {
+export function isProviderReply(value: unknown, request: ProviderRequest): value is ProviderProtocolReply {
   if (!record(value) || value.type !== "result" || Object.keys(value).length !== 10 ||
       !Object.entries(identity(request)).every(([key, expected]) => value[key] === expected)) return false;
   const metrics = value.performance;

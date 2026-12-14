@@ -1,4 +1,9 @@
-import type { ArchitectureJsonSchema, ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode, ArchitecturePolicyInspection, ControlCoverage, PortAdapterGraph, ImportBoundaryPolicy } from "#src/features/architecture/domain/model.types.js";
+import type { PortAdapterGraph, ImportBoundaryPolicy } from "#src/features/architecture/domain/import-boundaries.types.js";
+import type {
+  ArchitectureJsonSchema, ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture,
+  ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode,
+  ArchitecturePolicyInspection, ControlCoverage,
+} from "#src/features/architecture/domain/model.types.js";
 import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.types.js";
 import type { PortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.types.js";

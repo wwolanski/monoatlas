@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { fixturePath } from "#tests/support/fixture-path.js";
 import { defineMessage, defineRepoExtension } from "@monoatlas/analyzer/extension";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 import type { TSESLint, TSESTree } from "@typescript-eslint/utils";
 
@@ -80,7 +80,7 @@ async function lintWithRules(rules: Record<string, unknown> = {}) {
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    overrideConfig: createConfig({
+    overrideConfig: createFixtureConfig({
       config: { root, rules },
       extension: extension(),
     }),
@@ -137,7 +137,7 @@ describe("extension.rules", () => {
       },
     });
 
-    createConfig({ config: { root }, extension: configuredExtension });
+    createFixtureConfig({ config: { root }, extension: configuredExtension });
     expect(sawRuleConfig).toBe(true);
   });
 

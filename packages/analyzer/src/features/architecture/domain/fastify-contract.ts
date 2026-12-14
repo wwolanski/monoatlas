@@ -1,6 +1,6 @@
 import { getHttpRuntimeOptionChecks, httpRuntimeOptionRuleIds } from "#src/features/architecture/domain/http-runtime-options.js";
 import type { FastifyArchitectureConfig, FastifyRuntimeOptions, RepositoryOwner, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
-import { resolveServerLocation, serverPathInside as inside } from "#src/features/architecture/domain/server-architecture.js";
+import { resolveServerLocation, serverPathInside } from "#src/features/architecture/domain/server-architecture.js";
 
 type Contract = Partial<FastifyArchitectureConfig> & Pick<FastifyArchitectureConfig, "version" | "options" | "entry">;
 type Route = FastifyArchitectureConfig["routes"][number];
@@ -330,7 +330,7 @@ function evaluateRouteCoverage(app: Application, contract: Contract, facts: Fact
   if (!scope.length) return;
   const eligible = Array.isArray(files) ? new Set(files) : null;
   for (const fact of routeFacts) {
-    if (fact.reachable !== true || fact.synthetic || !scope.some((prefix) => inside(prefix, factPath(fact)))) continue;
+    if (fact.reachable !== true || fact.synthetic || !scope.some((prefix) => serverPathInside(prefix, factPath(fact)))) continue;
     if (eligible && !eligible.has(factPath(fact))) {
       unknown.push(makeUnknown("HTTP-012", fact, "The route source is outside the eligible files of this application."));
       continue;
@@ -346,7 +346,7 @@ function evaluateRouteCoverage(app: Application, contract: Contract, facts: Fact
     }
     for (const item of unresolved) {
       const localRoute = item.ruleIds?.includes("HTTP-012");
-      if (localRoute ? !inside(target, factPath(item)) :
+      if (localRoute ? !serverPathInside(target, factPath(item)) :
         !item.ruleIds?.some((ruleId) => ruleId === "HTTP-007" || ruleId === "HTTP-008")) continue;
       unknown.push(makeUnknown("HTTP-012", { path: target }, `${item.path}:${item.line ?? 1}: ${item.reason}`));
     }
@@ -443,7 +443,7 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
   const findings: Finding[] = [];
   const unknown: Unresolved[] = [];
   const tests = new Set(testPaths.map(slash));
-  const inApplication = (fact: Site) => inside(app.root, factPath(fact)) && !tests.has(factPath(fact));
+  const inApplication = (fact: Site) => serverPathInside(app.root, factPath(fact)) && !tests.has(factPath(fact));
   const addUnknown = (ruleId: string, fact: Site, reason: string) => unknown.push(makeUnknown(ruleId, fact, reason));
   const registrationAfterRoutes = (fact: Plugin, expectedFactory: string, evidence = facts) => {
     if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") return false;
@@ -571,7 +571,7 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
   const registrationUnknown = (facts?.unknown ?? []).filter((item) =>
     Array.isArray(item.ruleIds) && item.ruleIds.includes("HTTP-008") &&
     item.reachable !== false &&
-    (!item.path || inside(app.root, slash(item.path))));
+    (!item.path || serverPathInside(app.root, slash(item.path))));
   for (const fact of facts?.registrations ?? []) {
     if (fact.reachable !== true || !inApplication(fact) || typeof fact.target !== "string") continue;
     const target = resolveServerLocation(app as LocatedApp, fact.target);

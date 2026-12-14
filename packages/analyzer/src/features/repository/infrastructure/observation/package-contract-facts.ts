@@ -2,7 +2,7 @@ import path from "node:path";
 
 import type { PackageCapability } from "#src/features/architecture/index.js";
 import { collectPublicDeclarationFacts } from "#src/features/repository/infrastructure/observation/package-declaration-facts.js";
-import type { WorkspaceNode as Workspace, WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
+import type { WorkspaceNode, WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
 
 type ContractInventory = Pick<WorkspaceInventory, "nodes" | "files" | "assetFiles">;
 
@@ -22,7 +22,7 @@ interface ExportEntry { key: string; closed: boolean; targets: ExportTarget[] }
 interface ExportProblem { conditions: string[]; reason: string }
 interface UnresolvedContract {
   rule: string; stage: string; workspaceId: string; field: string | null; reason: string;
-  owner?: Workspace["owner"]; exportKey?: string; conditions?: string[]; entry?: string; host?: PackageCapability;
+  owner?: WorkspaceNode["owner"]; exportKey?: string; conditions?: string[]; entry?: string; host?: PackageCapability;
 }
 interface Prerequisite {
   stage: string; workspaceId: string; field: string | null; entry: string; host: PackageCapability;
@@ -83,7 +83,7 @@ function packageTargetPath(root: string, target: string) {
 }
 
 function expandPackageManifestExports({ node, inventory, unknown }: {
-  node: Workspace; inventory: ContractInventory; unknown: UnresolvedContract[];
+  node: WorkspaceNode; inventory: ContractInventory; unknown: UnresolvedContract[];
 }) {
   const exports = node.manifest?.exports;
   if (exports === undefined) return [];
@@ -156,7 +156,7 @@ function expandPackageManifestExports({ node, inventory, unknown }: {
 interface ContractEntry extends Resolution {
   workspaceId: string;
   key: string;
-  entry: NonNullable<Workspace["packageContract"]>["entries"][string];
+  entry: NonNullable<WorkspaceNode["packageContract"]>["entries"][string];
   host: PackageCapability;
   resolverHost: "node" | "browser";
   explicitSource: string;
@@ -193,7 +193,7 @@ export function collectPackageContractFacts({ root, inventory, resolver }: {
   const browserRoots = productionRoots.filter((file) => file.host === "browser");
   const testOnlyPaths = (inventory?.files ?? []).filter((file) => file.testOnly === true).map((file) => file.path);
   const observedPaths = new Set<string>();
-  const record = (resolution: Resolution, node: Workspace, key: string, host: PackageCapability, stage: string) => {
+  const record = (resolution: Resolution, node: WorkspaceNode, key: string, host: PackageCapability, stage: string) => {
     if (resolution.target) observedPaths.add(resolution.target);
     if (resolution.installedManifest) observedPaths.add(resolution.installedManifest);
     const fields = { stage, workspaceId: node.id, entry: key, host, field: resolution.target ?? node.manifestPath };

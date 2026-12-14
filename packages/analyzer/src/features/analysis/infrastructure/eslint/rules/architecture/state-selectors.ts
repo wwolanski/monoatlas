@@ -5,7 +5,7 @@ import type { Input } from "#src/features/analysis/infrastructure/eslint/rules/a
 import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
 import type { Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateStateSelector } from "#src/features/architecture/index.js";
-import { selectorRuntimeDependencies as runtimeDefinition, selectorExternalEffects as effectDefinition, selectorInputMutation as mutationDefinition } from "#src/features/rules/index.js";
+import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/features/rules/index.js";
 
 const mutators = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
 const effectGlobals = new Set(["fetch", "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval", "localStorage", "sessionStorage", "indexedDB"]);
@@ -64,6 +64,6 @@ function selectorRule(messageId: "runtime" | "mutation" | "effect", definition: 
   };
 }
 
-export const selectorRuntimeDependencies = selectorRule("runtime", runtimeDefinition);
-export const selectorExternalEffects = selectorRule("effect", effectDefinition);
-export const selectorInputMutation = selectorRule("mutation", mutationDefinition);
+export const selectorRuntimeDependenciesRule = selectorRule("runtime", selectorRuntimeDependencies);
+export const selectorExternalEffectsRule = selectorRule("effect", selectorExternalEffects);
+export const selectorInputMutationRule = selectorRule("mutation", selectorInputMutation);

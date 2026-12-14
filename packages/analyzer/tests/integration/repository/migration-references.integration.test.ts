@@ -13,16 +13,16 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { dependencyLiterals, observeArchitectureChange as observeChange } from "#src/features/changes/infrastructure/repository/change-observation.js";
+import { dependencyLiterals, observeArchitectureChange } from "#src/features/changes/infrastructure/repository/change-observation.js";
 import { planMigrationReferences } from "#src/features/changes/infrastructure/repository/migration-references.js";
 
-function observeArchitectureChange(root: string, settings: {
+function observeFixtureArchitectureChange(root: string, settings: {
   root: string; paths: { source: string; tests: null; packages: null }; rules: object; alias: string; testing: { roots: never[] };
-}, comparison: Parameters<typeof observeChange>[2]) {
-  return observeChange(root, settings as typeof settings & Parameters<typeof observeChange>[1], comparison);
+}, comparison: Parameters<typeof observeArchitectureChange>[2]) {
+  return observeArchitectureChange(root, settings as typeof settings & Parameters<typeof observeArchitectureChange>[1], comparison);
 }
 
-function migrationObservation(observation: ReturnType<typeof observeChange>) {
+function migrationObservation(observation: ReturnType<typeof observeArchitectureChange>) {
   const { imports } = observation;
   if (!imports.every((edge): edge is typeof edge & { specifier: string } => typeof edge.specifier === "string")) {
     throw new TypeError("Expected a literal specifier for each migration reference");
@@ -65,7 +65,7 @@ describe("planMigrationReferences", () => {
       "src/features/orders/api.ts": "export const api = 1;\n",
       "src/shared/consumer.ts": 'import { api } from "@admin/features/orders/api.js";\n',
     });
-    const observation = observeArchitectureChange(root, { ...config, alias: "@client/src",
+    const observation = observeFixtureArchitectureChange(root, { ...config, alias: "@client/src",
       paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {},
     }, { scope: { path: "src/features/orders" }, requirements: [], boundaries: [] });
 
@@ -266,7 +266,7 @@ describe("planMigrationReferences", () => {
       "src/shared/consumer.ts": `${reference}\n`,
     });
     const settings = { ...config, paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {} };
-    const observation = observeArchitectureChange(root, settings, {
+    const observation = observeFixtureArchitectureChange(root, settings, {
       scope: { path: "src/features/orders" }, requirements: [], boundaries: [],
     });
     expect(observation.imports).toContainEqual(expect.objectContaining({
@@ -296,7 +296,7 @@ describe("planMigrationReferences", () => {
       ].join("\n"),
     });
     const settings = { ...config, paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {} };
-    const observation = observeArchitectureChange(root, settings, {
+    const observation = observeFixtureArchitectureChange(root, settings, {
       scope: { path: "src/features/orders" }, requirements: [], boundaries: [],
     });
     const limitations = observation.limitations.filter((entry) => entry.code === "unresolved-dependency");
@@ -394,7 +394,7 @@ describe("planMigrationReferences", () => {
     fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
     fs.writeFileSync(path.join(root, absoluteImporter), `import ${JSON.stringify(target)};\n`);
     fs.writeFileSync(path.join(root, urlImporter), `export * from ${JSON.stringify(pathToFileURL(target).href)};\n`);
-    const observation = observeArchitectureChange(root, {
+    const observation = observeFixtureArchitectureChange(root, {
       ...config, paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {},
     }, { scope: { path: "src/features/orders" }, requirements: [], boundaries: [] });
     expect(observation.imports).toEqual(expect.arrayContaining([

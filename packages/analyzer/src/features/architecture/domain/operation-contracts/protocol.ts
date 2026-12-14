@@ -39,7 +39,7 @@ type IpcFacts = {
   dispatcherLocation?: Location;
 };
 
-export const entrySchemas = Object.freeze({
+export const protocolEntrySchemas = Object.freeze({
   "API-017": sourceEntry({
     requestFile: sourceFile,
     requestType: identifier,
@@ -120,7 +120,7 @@ function evaluateIpcReachability(entry: IpcEntry, facts: IpcFacts): ProtocolResu
   return issues;
 }
 
-export function evaluate(ruleId: string, entry: RequestEntry | DecoderEntry | IpcEntry, facts: RequestFacts & DecoderFacts & IpcFacts = {}): ProtocolResult[] {
+export function evaluateProtocol(ruleId: string, entry: RequestEntry | DecoderEntry | IpcEntry, facts: RequestFacts & DecoderFacts & IpcFacts = {}): ProtocolResult[] {
   if (ruleId === "API-017") return evaluateRequestMapping(entry as RequestEntry, facts);
   if (ruleId === "API-018") return evaluateSuccessDecoder(entry as DecoderEntry, facts);
   if (ruleId === "API-019") return evaluateIpcReachability(entry as IpcEntry, facts);

@@ -13,7 +13,7 @@ interface Facts {
   directives?: readonly (Location & { reason?: unknown; directive: string; check: string })[];
 }
 
-export const entrySchemas = Object.freeze({
+export const pilotEntrySchemas = Object.freeze({
   "BOUNDARY-068": sourceEntry({
     keys: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
     writer: sourceFile,
@@ -55,7 +55,7 @@ function suppressions(_entry: Entry, facts: Facts) {
   }, directive.line, directive.column));
 }
 
-export function evaluate(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
+export function evaluatePilot(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
   if (ruleId === "BOUNDARY-068") return preferences(entry, facts);
   if (ruleId === "PLACEMENT-005") return workflows(entry, facts);
   if (ruleId === "QUALITY-003") return suppressions(entry, facts);

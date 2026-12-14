@@ -1,7 +1,7 @@
 import type { ReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
-import type { portableExtensions as extensions } from "#src/features/architecture/domain/portable-architecture.js";
+import type { portableExtensions } from "#src/features/architecture/domain/portable-architecture.js";
 
-export type Extension = typeof extensions[number];
+export type Extension = typeof portableExtensions[number];
 
 export interface PortableArchitecture {
   readonly extensions: Readonly<Record<Extension, boolean>>;

@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog } from "#src/features/architecture/domain/decisions.js";
+import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
 import type {
   ArchitectureDecisionOption, ArchitectureFlowDefinition, ArchitectureOrigin, DecisionArchitectureReferenceNode,
   ReferenceArchitecture,
@@ -22,7 +22,7 @@ export function resolveArchitectureEffects(
     }
     for (const flow of definition.flows ?? []) {
       if (extensionRequirements(flow).some((id) => !enabled[id])) continue;
-      if ([flow.from, flow.via, flow.to].some((id) => id && catalog.modules[id].extension && !enabled[catalog.modules[id].extension])) continue;
+      if ([flow.from, flow.via, flow.to].some((id) => id && architectureDecisionCatalog.modules[id].extension && !enabled[architectureDecisionCatalog.modules[id].extension])) continue;
       const fields = { ...flow };
       delete fields.requires;
       const previous = flows.get(flow.id);
@@ -30,31 +30,31 @@ export function resolveArchitectureEffects(
       flows.set(flow.id, { definition: fields, origins: [...(previous?.origins ?? []), origin] });
     }
   }
-  add(catalog.blueprints[architecture.blueprint], { kind: "blueprint", id: architecture.blueprint });
-  for (const entry of extensionRecord) if (entry.enabled) add(catalog.extensions[entry.id], { kind: "extension", ...entry });
+  add(architectureDecisionCatalog.blueprints[architecture.blueprint], { kind: "blueprint", id: architecture.blueprint });
+  for (const entry of extensionRecord) if (entry.enabled) add(architectureDecisionCatalog.extensions[entry.id], { kind: "extension", ...entry });
   for (const entry of decisionRecord) if (entry.active) {
-    const definition = catalog.decisions[entry.id];
+    const definition = architectureDecisionCatalog.decisions[entry.id];
     const origin: ArchitectureOrigin = { kind: "decision", ...entry };
     add(definition, origin);
     add(definition.options[entry.value], origin);
   }
-  const moduleRecord = Object.entries(catalog.modules).map(([id, definition]) => ({
+  const moduleRecord = Object.entries(architectureDecisionCatalog.modules).map(([id, definition]) => ({
     id, ...definition, enabled: !definition.extension || enabled[definition.extension],
     owner: definition.scope === "repository" ? "repository" : featureName,
-    decisions: Object.entries(catalog.decisions).filter(([, decision]) => decision.module === id).map(([key]) => key),
+    decisions: Object.entries(architectureDecisionCatalog.decisions).filter(([, decision]) => decision.module === id).map(([key]) => key),
     affectedBy: decisionRecord.filter((entry) => entry.active && entry.module !== id && entry.affectedModules.includes(id)).map((entry) => entry.id),
-    requires: definition.extension ? extensionRequirements(catalog.extensions[definition.extension]) : [],
+    requires: definition.extension ? extensionRequirements(architectureDecisionCatalog.extensions[definition.extension]) : [],
     paths: nodes.filter((node) => node.module === id || node.provenance?.some((origin) => "module" in origin && origin.module === id)).map((node) => node.path),
   }));
   const activeModules = new Set(moduleRecord.filter((entry) => entry.enabled).map((entry) => entry.id));
   const policyBindings = [...policyOrigins].map(([id, origins]) => {
-    const definition = catalog.policies[id];
+    const definition = architectureDecisionCatalog.policies[id];
     const modules = definition.modules.filter((module) => activeModules.has(module) &&
-      (!catalog.modules[module].state || origins.some((origin) => "module" in origin && origin.module === module)));
+      (!architectureDecisionCatalog.modules[module].state || origins.some((origin) => "module" in origin && origin.module === module)));
     const appliesToNode = (node: EffectNode) => {
       const module = node.module ?? node.role;
       const scope = node.owner === "repository" ? "repository" : "feature";
-      return (catalog.modules[module]?.scope === scope && modules.includes(module)) || definition.nodeIds?.includes(node.nodeId);
+      return (architectureDecisionCatalog.modules[module]?.scope === scope && modules.includes(module)) || definition.nodeIds?.includes(node.nodeId);
     };
     return {
       id, ...definition, modules, origins,
@@ -65,7 +65,7 @@ export function resolveArchitectureEffects(
     const module = node.module ?? node.role;
     const scope = node.owner === "repository" ? "repository" : "feature";
     const relevant = policyBindings.filter((policy) =>
-      (catalog.modules[module]?.scope === scope && policy.modules.includes(module)) || policy.nodeIds?.includes(node.nodeId));
+      (architectureDecisionCatalog.modules[module]?.scope === scope && policy.modules.includes(module)) || policy.nodeIds?.includes(node.nodeId));
     node.policyIds = relevant.map((policy) => policy.id);
   }
   return { moduleRecord, policyBindings, flows: [...flows.values()].map(({ definition, origins }) => ({ ...definition, origins })) };

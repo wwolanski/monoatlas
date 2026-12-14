@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture, explainArchitectureChoice, isArchitectureDecisionVisible, setArchitectureExtension } from "#src/public/architecture.js";
+import { architectureDecisionCatalog, createReferenceArchitecture, explainArchitectureChoice, isArchitectureDecisionVisible, setArchitectureExtension } from "#src/public/architecture.js";
 
 describe("architecture decision visibility", () => {
-  const stateModules = Object.entries(catalog.modules).filter(([, module]) => module.state?.subscriptionDecision);
+  const stateModules = Object.entries(architectureDecisionCatalog.modules).filter(([, module]) => module.state?.subscriptionDecision);
 
   it.each(stateModules)('shows "%s" subscription choices only for Zustand', (moduleId, module) => {
     const state = module.state;
     if (!state?.subscriptionDecision) throw new Error("Missing subscription decision");
     const subscriptionId = state.subscriptionDecision;
-    const engine = catalog.decisions[state.engineDecision];
+    const engine = architectureDecisionCatalog.decisions[state.engineDecision];
     const nonZustand = Object.keys(engine.options).find((value) => value !== "zustand");
     const makeReference = (value?: string) => {
       const selection = value === undefined ? {} : { [state.engineDecision]: value };
       const requiredExtensions = typeof engine.requires === "string" ? [engine.requires] : engine.requires ?? [];
-      const repositoryExtensions = Object.fromEntries(requiredExtensions.filter((id) => catalog.extensions[id].scope === "repository").map((id) => [id, true]));
-      const featureExtensions = Object.fromEntries(requiredExtensions.filter((id) => catalog.extensions[id].scope === "feature").map((id) => [id, true]));
+      const repositoryExtensions = Object.fromEntries(requiredExtensions.filter((id) => architectureDecisionCatalog.extensions[id].scope === "repository").map((id) => [id, true]));
+      const featureExtensions = Object.fromEntries(requiredExtensions.filter((id) => architectureDecisionCatalog.extensions[id].scope === "feature").map((id) => [id, true]));
       const architecture = engine.scope === "repository"
         ? { extensions: repositoryExtensions, decisions: selection }
         : { extensions: repositoryExtensions, features: { orders: { extensions: featureExtensions, decisions: selection } } };

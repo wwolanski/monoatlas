@@ -1,5 +1,5 @@
 import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
-import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
+import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
 import type { ArchitectureInput, ArchitectureFeatureSelections, ReferenceArchitecturePaths } from "#src/features/architecture/domain/model.types.js";
 import { normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
@@ -42,7 +42,7 @@ const equal = (left: unknown, right: unknown) => canonicalJson(left) === canonic
 
 /** Identify the exact data used by a preview; it is never an authorization to write. */
 export function decisionPreviewFingerprint(input: unknown): string {
-  return seedDataFingerprint({ catalog, input });
+  return seedDataFingerprint({ catalog: architectureDecisionCatalog, input });
 }
 
 export function compareConfigurationChanges(
@@ -68,7 +68,7 @@ export function reconcileArchitectureDecision(
 ): ArchitectureDecisionCandidate {
   if (featureName !== undefined) assertFeatureName(featureName, "Choose a valid feature owner.");
   for (const owner of featureNames) assertFeatureName(owner, "Choose valid feature owners.");
-  const definition = catalog.decisions[decision];
+  const definition = architectureDecisionCatalog.decisions[decision];
   const conflicts: DecisionPreviewConflict[] = [];
   const fail = (code: string, message: string, extra: Partial<DecisionPreviewConflict> = {}) => conflicts.push({ code, message, ...extra });
   if (!definition) fail("unknown-decision", `Unknown architecture decision ${decision}.`);
@@ -81,7 +81,7 @@ export function reconcileArchitectureDecision(
   if (!normalized) return { status: "unresolved", candidate: null, changes: [], conflicts: [{ code: "no-profile", message: "Configure an architecture before proposing a decision." }] };
   const candidate: { features?: Record<string, ArchitectureFeatureSelections> } & ArchitectureInput = structuredClone(architecture!);
   const localName = definition.scope === "feature" ? featureName : undefined;
-  const pathFor = (id: string, owner: string | undefined, field = "decisions") => ["architecture", ...(catalog[field === "decisions" ? "decisions" : "extensions"][id].scope === "feature" && owner ? ["features", owner] : []), field, id].join(".");
+  const pathFor = (id: string, owner: string | undefined, field = "decisions") => ["architecture", ...(architectureDecisionCatalog[field === "decisions" ? "decisions" : "extensions"][id].scope === "feature" && owner ? ["features", owner] : []), field, id].join(".");
   const requestedPath = pathFor(decision, localName);
   const reasons = new Map<string, string>();
   const contexts = [undefined, ...new Set([...Object.keys(normalized.features), ...featureNames, ...(featureName ? [featureName] : [])])];
@@ -92,7 +92,7 @@ export function reconcileArchitectureDecision(
   });
   type State = typeof states[number];
   const store = (id: string, selected: string | boolean, owner: string | undefined, field: "decisions" | "extensions", reason: string) => {
-    const scope = catalog[field === "decisions" ? "decisions" : "extensions"][id].scope;
+    const scope = architectureDecisionCatalog[field === "decisions" ? "decisions" : "extensions"][id].scope;
     if (scope === "feature" && owner) candidate.features ??= {};
     const target = scope === "feature" && owner ? (candidate.features![owner] ??= {}) : candidate;
     Object.assign(target, { [field]: { ...target[field], [id]: selected } });
@@ -102,35 +102,35 @@ export function reconcileArchitectureDecision(
     }
   };
   store(decision, value, localName, "decisions", "Requested decision choice.");
-  const root = catalog.blueprints[normalized.blueprint];
-  const active = (state: State, id: string, option: string) => option !== null && [...extensionRequirements(catalog.decisions[id]), ...extensionRequirements(catalog.decisions[id].options[option])].every((id) => state.enabled[id]);
-  const compatible = (state: State, id: string, option: string) => active(state, id, option) && Object.entries(catalog.decisions[id].options[option].requiresDecisions ?? {})
+  const root = architectureDecisionCatalog.blueprints[normalized.blueprint];
+  const active = (state: State, id: string, option: string) => option !== null && [...extensionRequirements(architectureDecisionCatalog.decisions[id]), ...extensionRequirements(architectureDecisionCatalog.decisions[id].options[option])].every((id) => state.enabled[id]);
+  const compatible = (state: State, id: string, option: string) => active(state, id, option) && Object.entries(architectureDecisionCatalog.decisions[id].options[option].requiresDecisions ?? {})
     .every(([required, allowed]) => active(state, required, state.values[required]) && allowed.includes(state.values[required]));
   const select = (options: readonly string[], fallback: string) => options.includes(fallback) ? fallback : options.length === 1 ? options[0] : null;
   const relevant = definition.scope === "repository" ? states : states.filter(({ owner }) => owner === featureName);
   for (const state of relevant) state.required.add(decision);
-  for (let pass = 0; pass < Object.keys(catalog.decisions).length * 2; pass += 1) {
+  for (let pass = 0; pass < Object.keys(architectureDecisionCatalog.decisions).length * 2; pass += 1) {
     let changed = false;
     for (const state of states) {
       for (const [id, selected] of Object.entries(state.values)) {
-        if (selected !== null || !extensionRequirements(catalog.decisions[id]).every((extension) => state.enabled[extension])) continue;
-        const available = Object.keys(catalog.decisions[id].options).filter((option) => active(state, id, option));
+        if (selected !== null || !extensionRequirements(architectureDecisionCatalog.decisions[id]).every((extension) => state.enabled[extension])) continue;
+        const available = Object.keys(architectureDecisionCatalog.decisions[id].options).filter((option) => active(state, id, option));
         const replacement = select(available, root.decisions[id]);
         if (!replacement) fail("decision-conflict", `Select a value for the activated ${id} decision.`, { owner: state.owner ?? "feature-template", decision: id, choices: available });
         else { store(id, replacement, state.owner, "decisions", `The activated capability requires a value for ${id}.`); changed = true; }
       }
       for (const id of state.required) {
         const selected = state.values[id];
-        const requirements = [...extensionRequirements(catalog.decisions[id]), ...extensionRequirements(catalog.decisions[id].options[selected])];
+        const requirements = [...extensionRequirements(architectureDecisionCatalog.decisions[id]), ...extensionRequirements(architectureDecisionCatalog.decisions[id].options[selected])];
         const pending = [...requirements];
         while (pending.length) {
           const extension = pending.shift()!;
           if (state.enabled[extension]) continue;
           store(extension, true, state.owner, "extensions", `${id}=${selected} requires extension ${extension}.`);
-          pending.push(...extensionRequirements(catalog.extensions[extension]));
+          pending.push(...extensionRequirements(architectureDecisionCatalog.extensions[extension]));
           changed = true;
         }
-        for (const [required, allowed] of Object.entries(catalog.decisions[id].options[selected].requiresDecisions ?? {})) {
+        for (const [required, allowed] of Object.entries(architectureDecisionCatalog.decisions[id].options[selected].requiresDecisions ?? {})) {
           if (!allowed.includes(state.values[required])) {
             const replacement = select(allowed, root.decisions[required]);
             if (!replacement || state.required.has(required)) {
@@ -145,7 +145,7 @@ export function reconcileArchitectureDecision(
       }
       for (const [id, selected] of Object.entries(state.values)) {
         if (!active(state, id, selected) || compatible(state, id, selected) || state.required.has(id)) continue;
-        const alternatives = Object.keys(catalog.decisions[id].options).filter((option) => compatible(state, id, option));
+        const alternatives = Object.keys(architectureDecisionCatalog.decisions[id].options).filter((option) => compatible(state, id, option));
         const replacement = select(alternatives, root.decisions[id]);
         if (!replacement) fail("decision-conflict", `Select a compatible ${id} option.`, { owner: state.owner ?? "feature-template", decision: id, choices: alternatives });
         else { store(id, replacement, state.owner, "decisions", `${decision}=${value} requires updating the dependent ${id} choice.`); changed = true; }
@@ -153,7 +153,7 @@ export function reconcileArchitectureDecision(
     }
     if (conflicts.length) break;
     if (!changed) break;
-    if (pass === Object.keys(catalog.decisions).length * 2 - 1) fail("decision-conflict", "Decision dependencies did not converge.");
+    if (pass === Object.keys(architectureDecisionCatalog.decisions).length * 2 - 1) fail("decision-conflict", "Decision dependencies did not converge.");
   }
   if (!conflicts.length) {
     try { normalizeArchitecture(candidate); }

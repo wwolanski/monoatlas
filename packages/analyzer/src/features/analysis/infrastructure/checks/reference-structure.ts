@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { ReferenceSettings } from "#src/features/analysis/application/ports/out/types/structure-checks-port.js";
-import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS, architectureDecisionCatalog, createReferenceArchitecture, portableScopeNodes,
   extensionRequirements,
@@ -367,7 +367,7 @@ function checkRequiredNodes(nodes: ModelNode[], {
 
     if (node.kind !== "file" || featureEntrypointRequirement(node)) continue;
     if (node.requirement === "application-entrypoint") {
-      const alternatives = runtimeCatalog["react-vite"].applicationEntrypoints.map((name) => `${parent}/${name}`);
+      const alternatives = seedRuntimeCatalog["react-vite"].applicationEntrypoints.map((name) => `${parent}/${name}`);
       const existing = alternatives.find((name) => !ignored(name, ignores) &&
         (entries.get(name) ?? inspectEntry(root, name))?.kind === "file");
       if (existing) { observe(existing); continue; }
@@ -389,7 +389,7 @@ function checkRequiredNodes(nodes: ModelNode[], {
       message: actual
         ? `Required architecture file "${node.path}" exists as a ${actual === "directory" ? "directory" : "non-file filesystem entry"}. Replace it with a file so this declared ${node.role} module occupies its configured path.`
         : node.requirement === "application-entrypoint"
-          ? `The application bootstrap is missing from "${parent}". Provide ${runtimeCatalog["react-vite"].applicationEntrypoints.join(" or ")} there to compose the React application.`
+          ? `The application bootstrap is missing from "${parent}". Provide ${seedRuntimeCatalog["react-vite"].applicationEntrypoints.join(" or ")} there to compose the React application.`
           : `Required architecture file "${node.path}" is missing. Create this declared ${node.role} file under the existing "${parent}" directory.`,
       evidence: { path: node.path, expected: "file", ...(actual ? { actual } : {}), role: node.role,
         ...(node.provenance ? { provenance: node.provenance } : {}),

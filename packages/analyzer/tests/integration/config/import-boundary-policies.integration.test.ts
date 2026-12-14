@@ -22,7 +22,7 @@ import {
 } from "#src/features/architecture/domain/import-boundary-policies.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -79,7 +79,7 @@ function eslintFor(config: Record<string, unknown> = baseConfig) {
   return new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    overrideConfig: createConfig({ config }),
+    overrideConfig: createFixtureConfig({ config }),
   });
 }
 

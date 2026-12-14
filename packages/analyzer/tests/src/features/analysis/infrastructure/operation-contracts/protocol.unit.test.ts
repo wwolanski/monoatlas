@@ -3,12 +3,12 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { collect } from "#src/features/analysis/infrastructure/operation-contracts/protocol.js";
-import { evaluate, entrySchemas } from "#src/features/architecture/domain/operation-contracts/protocol.js";
+import { collectProtocolFacts } from "#src/features/analysis/infrastructure/operation-contracts/protocol.js";
+import { evaluateProtocol, protocolEntrySchemas } from "#src/features/architecture/domain/operation-contracts/protocol.js";
 
 const root = path.resolve("/virtual/monoatlas-protocol-test");
 
-function inspect(ruleId: string, entry: Parameters<typeof collect>[1], files: Record<string, string>, config: Parameters<typeof collect>[2]["config"] = {}) {
+function inspect(ruleId: string, entry: Parameters<typeof collectProtocolFacts>[1], files: Record<string, string>, config: Parameters<typeof collectProtocolFacts>[2]["config"] = {}) {
   const contents = new Map(Object.entries(files).map(([file, text]) => [path.resolve(root, file), text]));
   const options = {
     allowJs: true,
@@ -45,8 +45,8 @@ function inspect(ruleId: string, entry: Parameters<typeof collect>[1], files: Re
     relative: (absolute: string) => path.relative(root, path.resolve(root, absolute)).split(path.sep).join("/"),
     resolve: () => null,
   };
-  const facts = collect(ruleId, entry, context);
-  return { facts, findings: evaluate(ruleId, entry, facts) };
+  const facts = collectProtocolFacts(ruleId, entry, context);
+  return { facts, findings: evaluateProtocol(ruleId, entry, facts) };
 }
 
 const requestSource = `
@@ -58,8 +58,8 @@ export type CommunityRequest =
 
 describe("protocol operation contract rules", () => {
   it("uses closed schemas with a required repository-relative source file", () => {
-    expect(Object.keys(entrySchemas).sort()).toEqual(["API-017", "API-018", "API-019"]);
-    for (const schema of Object.values(entrySchemas)) {
+    expect(Object.keys(protocolEntrySchemas).sort()).toEqual(["API-017", "API-018", "API-019"]);
+    for (const schema of Object.values(protocolEntrySchemas)) {
       expect(schema.additionalProperties).toBe(false);
       expect(schema.required).toContain("file");
       expect(schema.properties.file.type).toBe("string");
@@ -68,7 +68,7 @@ describe("protocol operation contract rules", () => {
       expect(pathPattern.test("../protocol.ts")).toBe(false);
       expect(pathPattern.test("/repo/protocol.ts")).toBe(false);
     }
-    expect(entrySchemas["API-017"].required).toEqual(["file", "requestFile", "requestType", "dispatcher"]);
+    expect(protocolEntrySchemas["API-017"].required).toEqual(["file", "requestFile", "requestType", "dispatcher"]);
   });
 
   it("requires each closed request operation to map explicitly and treats fallback as incomplete", () => {

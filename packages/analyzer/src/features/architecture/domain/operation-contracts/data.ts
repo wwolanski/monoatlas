@@ -18,7 +18,7 @@ interface Facts extends Location {
 const identifierSchema = { type: "string", pattern: "^[A-Za-z_$][\\w$]*$" };
 const operationSchema = { type: "string", pattern: "^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*$" };
 
-export const entrySchemas = Object.freeze({
+export const dataEntrySchemas = Object.freeze({
   "API-013": sourceEntry({
     operation: operationSchema,
     implementation: identifierSchema,
@@ -69,7 +69,7 @@ function projection(entry: Entry, facts: Facts) {
   return [...findings, ...unknown(facts)];
 }
 
-export function evaluate(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
+export function evaluateData(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
   if (ruleId === "API-013") return cancellation(entry, facts);
   if (ruleId === "API-014") return response(entry, facts);
   if (ruleId === "API-016") return projection(entry, facts);

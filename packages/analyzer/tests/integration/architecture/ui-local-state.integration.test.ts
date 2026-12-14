@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelPurityRules as modelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "#src/public/architecture.js";
 
 import pilot from "../../fixtures/policy-projection.json" with { type: "json" };
@@ -122,8 +122,8 @@ describe("generated React UI under local state policy", () => {
       const linter = new Linter({ cwd: root });
       const lintConfig: Linter.Config[] = [{
         files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-        plugins: { ui: { rules: eslintRules({ ...localStateRules, ...engineRules, ...modelPurityRules }) } },
-        rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(modelPurityRules)].map((id) => [`ui/${id}`, "error"])),
+        plugins: { ui: { rules: eslintRules({ ...localStateRules, ...engineRules, ...uiModelPurityRules }) } },
+        rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(uiModelPurityRules)].map((id) => [`ui/${id}`, "error"])),
         settings: { monoatlas: { ...config, root } },
       }];
       const findings = project.entries.filter(({ kind, path }) => kind === "file" && path.includes("/features/orders/") && /\.tsx?$/.test(path))

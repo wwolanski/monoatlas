@@ -1,8 +1,8 @@
 import path from "node:path";
 
 import {
-  isRuleEnabled as evaluateRuleEnabled,
-  isRuleExcepted as evaluateRuleExcepted,
+  isRuleEnabled,
+  isRuleExcepted,
 } from "#src/features/rules/controls.js";
 
 /** Convert host filesystem filenames before applying repository-relative policy. */
@@ -28,13 +28,13 @@ const repositoryRelativeRulePath = createRepositoryRelativeRulePath(path);
 /** Match controls with the caller's repository or working directory.
  */
 export function isRuleEnabledWith(useRepositoryRelativeRulePath: typeof repositoryRelativeRulePath, ruleControls: unknown, ruleId: string, filePath?: string, { root }: { root?: string } = {}): boolean {
-  return evaluateRuleEnabled(ruleControls, ruleId, useRepositoryRelativeRulePath(filePath, root));
+  return isRuleEnabled(ruleControls, ruleId, useRepositoryRelativeRulePath(filePath, root));
 }
 
-export const isRuleEnabled = isRuleEnabledWith.bind(undefined, repositoryRelativeRulePath);
+export const isRepositoryRuleEnabled = isRuleEnabledWith.bind(undefined, repositoryRelativeRulePath);
 
 /** Match exceptions with the caller's repository or working directory.
  */
 export function isRuleExceptedWith(useRepositoryRelativeRulePath: typeof repositoryRelativeRulePath, ruleControls: unknown, ruleId: string, filePath?: string, { root }: { root?: string } = {}): boolean {
-  return evaluateRuleExcepted(ruleControls, ruleId, useRepositoryRelativeRulePath(filePath, root));
+  return isRuleExcepted(ruleControls, ruleId, useRepositoryRelativeRulePath(filePath, root));
 }

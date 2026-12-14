@@ -1,6 +1,7 @@
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import { resolveLibraryIntegrations } from "#src/features/architecture/domain/library-integrations.js";
-import type { ArchitectureReferenceNode, DecisionArchitectureReferenceNode, ReferenceArchitecture, SeedSelection } from "#src/features/architecture/domain/model.types.js";
+import type { ArchitectureReferenceNode, DecisionArchitectureReferenceNode, ReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
+import type { SeedSelection } from "#src/features/architecture/domain/seed-model.types.js";
 import runtimes from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
 
 type SeedNode = Pick<ArchitectureReferenceNode, "nodeId" | "role" | "path" | "owner" | "contentKind" | "presence" | "seedSelection"> &

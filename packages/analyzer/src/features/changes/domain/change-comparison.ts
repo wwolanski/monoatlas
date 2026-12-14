@@ -1,5 +1,5 @@
 import {
-  type ArchitectureBoundaryShape, architectureDecisionCatalog as catalog, type ArchitectureReferenceNode, extensionRequirements,
+  type ArchitectureBoundaryShape, architectureDecisionCatalog, type ArchitectureReferenceNode, extensionRequirements,
   libraryIntegrationCatalog, type LibraryIntegrationDefinition, materializeArchitecture,
   normalizeClientTesting, resolveApplicationPaths,
   resolveClientApplication, resolveClientTesting
@@ -28,7 +28,7 @@ function patchMapping<T>(current: Record<string, T> | undefined, patch: Readonly
 }
 
 function applyPresetDecisionDefaults(feature: Choices, module: string, preset: string) {
-  const definition = catalog.presets[module];
+  const definition = architectureDecisionCatalog.presets[module];
   const currentPreset = feature.presets?.[module]?.preset;
   const previous = definition?.options[currentPreset!]?.decisions;
   const next = definition?.options[preset]?.decisions;
@@ -43,21 +43,21 @@ function applyPresetDecisionDefaults(feature: Choices, module: string, preset: s
 // An explicit capability removal retires its existing local choices. New,
 // contradictory choices in the same request remain visible to validation.
 function retireDisabledChoices(feature: Choices, change: ChangeRequest) {
-  const blueprint = catalog.blueprints[feature.blueprint ?? "feature-layered"];
+  const blueprint = architectureDecisionCatalog.blueprints[feature.blueprint ?? "feature-layered"];
   const disabled = new Set(Object.entries(change.extensions ?? {}).filter(([id, enabled]) => enabled === false ||
     enabled === null && !blueprint.extensions[id]).map(([id]) => id));
   let previousSize;
   do {
     previousSize = disabled.size;
-    for (const [id, definition] of Object.entries(catalog.extensions)) {
+    for (const [id, definition] of Object.entries(architectureDecisionCatalog.extensions)) {
       if (extensionRequirements(definition).some((dependency) => disabled.has(dependency))) disabled.add(id);
     }
   } while (disabled.size !== previousSize);
   for (const key of ["extensions", "decisions", "presets"] as const) {
     for (const [id, value] of Object.entries(feature[key] ?? {})) {
       if (change[key]?.[id] != null) continue;
-      const definition = catalog[key][id];
-      const required = [...extensionRequirements(definition), ...(key === "decisions" && value !== null ? extensionRequirements(catalog.decisions[id].options[String(value)]) : [])];
+      const definition = architectureDecisionCatalog[key][id];
+      const required = [...extensionRequirements(definition), ...(key === "decisions" && value !== null ? extensionRequirements(architectureDecisionCatalog.decisions[id].options[String(value)]) : [])];
       if (key === "extensions" ? disabled.has(id) : required.some((dependency) => disabled.has(dependency))) delete feature[key]![id];
     }
   }
@@ -66,9 +66,9 @@ function retireDisabledChoices(feature: Choices, change: ChangeRequest) {
 export function integrationPrerequisiteExtensions(integration: LibraryIntegrationDefinition, visited = new Set<LibraryIntegrationDefinition>()): string[] {
   if (visited.has(integration)) return [];
   visited.add(integration);
-  const decision = catalog.decisions[integration.decision];
+  const decision = architectureDecisionCatalog.decisions[integration.decision];
   const option = decision?.options[integration.value];
-  const module = catalog.modules[integration.module];
+  const module = architectureDecisionCatalog.modules[integration.module];
   const required = [
     ...extensionRequirements(decision ?? {}),
     ...extensionRequirements(option ?? {}),
@@ -80,7 +80,7 @@ export function integrationPrerequisiteExtensions(integration: LibraryIntegratio
   const visit = (id: string) => {
     if (closure.has(id)) return;
     closure.add(id);
-    const extension = catalog.extensions[id];
+    const extension = architectureDecisionCatalog.extensions[id];
     if (!extension) throw new TypeError(`Library integration "${integration.label}" requires unknown extension "${id}".`);
     for (const dependency of extensionRequirements(extension)) visit(dependency);
   };
@@ -170,11 +170,11 @@ export function proposeArchitectureContract(contract: Contract, change: ChangeRe
       if (change[key] === undefined) continue;
       mapping(change[key], `change.${key}`);
       for (const [id, value] of Object.entries(change[key])) {
-        const definition = catalog[key][id];
+        const definition = architectureDecisionCatalog[key][id];
         if (!definition || definition.scope !== "repository" || definition.module !== "global-state") {
           throw new TypeError(`Repository configure-state ${key} may only change repository choices owned by global-state; "${id}" is outside that module.`);
         }
-        if (value !== null && (key === "extensions" ? typeof value !== "boolean" : typeof value !== "string" || !Object.hasOwn(catalog.decisions[id].options, value))) {
+        if (value !== null && (key === "extensions" ? typeof value !== "boolean" : typeof value !== "string" || !Object.hasOwn(architectureDecisionCatalog.decisions[id].options, value))) {
           throw new TypeError(`change.${key}.${id} has an invalid catalog choice.`);
         }
       }
@@ -191,7 +191,7 @@ export function proposeArchitectureContract(contract: Contract, change: ChangeRe
       throw new TypeError(`configure-library requires exactly one decision from the library integration catalog: ${[...integrationDecisions].join(", ")}.`);
     }
     const [decisionId, value] = Object.entries(change.decisions)[0];
-    const decision = catalog.decisions[decisionId];
+    const decision = architectureDecisionCatalog.decisions[decisionId];
     const supportedValues = Object.keys(decision.options);
     if (typeof value !== "string" || !supportedValues.includes(value)) {
       throw new TypeError(`change.decisions.${decisionId} must be one of: ${supportedValues.join(", ")}.`);
@@ -239,14 +239,14 @@ export function proposeArchitectureContract(contract: Contract, change: ChangeRe
     mapping(change[key], `change.${key}`);
     // Validate patch addresses before null removes them from the target contract.
     for (const id of Object.keys(change[key])) {
-      if (!Object.hasOwn(catalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
-      const definition = catalog[key][id];
+      if (!Object.hasOwn(architectureDecisionCatalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
+      const definition = architectureDecisionCatalog[key][id];
       if (definition.scope !== (repositoryScope ? "repository" : "feature")) throw new TypeError(`change.${key}.${id} is ${definition.scope}-scoped and cannot be changed in this request scope.`);
       if (repositoryScope && !capability && definition.module !== "global-state") throw new TypeError(`Repository configure-state only changes global-state choices; "${id}" is outside that module.`);
       if (change.kind === "organize-api" && definition.module !== "backend-integration") {
         throw new TypeError(`organize-api only changes feature-local backend-integration choices; "${id}" is outside that module.`);
       }
-      if (change.kind === "configure-state" && !catalog.modules[definition.module]?.state && definition.module !== "ui") {
+      if (change.kind === "configure-state" && !architectureDecisionCatalog.modules[definition.module]?.state && definition.module !== "ui") {
         throw new TypeError(`configure-state only changes state and UI organization choices; "${id}" is outside those modules.`);
       }
     }

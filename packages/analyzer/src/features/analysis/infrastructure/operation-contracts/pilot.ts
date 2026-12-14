@@ -154,7 +154,7 @@ function collectSuppressions(entry: SuppressionEntry, context: SourceContext) {
   return { file: sourcePath(context), production: !context.testOnly && !/(^|\/)(tests?|__tests__|fixtures?)(\/|\.)|\.(test|spec)\./i.test(sourcePath(context)), directives };
 }
 
-export function collect(ruleId: string, entry: PilotEntry, context: SourceContext): Record<string, unknown> {
+export function collectPilotFacts(ruleId: string, entry: PilotEntry, context: SourceContext): Record<string, unknown> {
   if (ruleId === "BOUNDARY-068") return collectPreferences(context);
   if (ruleId === "PLACEMENT-005" && "mutations" in entry) return collectWorkflows(entry, context);
   if (ruleId === "QUALITY-003" && "rules" in entry) return collectSuppressions(entry, context);

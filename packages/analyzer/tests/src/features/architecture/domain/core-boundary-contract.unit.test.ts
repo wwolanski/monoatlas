@@ -11,10 +11,10 @@ import {
   packageCoreBoundaryRuleIds,
 } from "#src/features/architecture/domain/core-boundary-contract.js";
 import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
-import { createReferenceArchitecture, architectureDecisionCatalog as catalog } from "@monoatlas/analyzer/architecture";
+import { createReferenceArchitecture, architectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
 
 const reference = createReferenceArchitecture({ featureName: "orders" });
-const effects = resolvePolicyEffectMetadata(catalog, [reference]).effects;
+const effects = resolvePolicyEffectMetadata(architectureDecisionCatalog, [reference]).effects;
 const effect = (definitionId: string) => effects.find((entry) => entry.definitionId === definitionId)!;
 const featureNode = (role: string) => reference.nodes.find((node) => node.owner === "orders" && node.role === role)!;
 
@@ -194,5 +194,5 @@ describe("fixed core boundary contract", () => {
 });
 
 function effectFor(architectureReference: typeof reference, definitionId: string) {
-  return resolvePolicyEffectMetadata(catalog, [architectureReference]).effects.find((entry) => entry.definitionId === definitionId)!;
+  return resolvePolicyEffectMetadata(architectureDecisionCatalog, [architectureReference]).effects.find((entry) => entry.definitionId === definitionId)!;
 }

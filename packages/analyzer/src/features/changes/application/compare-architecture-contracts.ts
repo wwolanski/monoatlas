@@ -5,7 +5,7 @@ import {
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import type {
-  ApplicationChanges, ApplicationIdentity, ArchitectureContractComparison, ContractComparisonInput,
+  ApplicationChanges, ApplicationIdentity, DomainArchitectureContractComparison, ContractComparisonInput,
 } from "#src/features/changes/domain/decision-preview.types.js";
 import type { comparePolicyEffects } from "#src/features/changes/domain/policy-comparison.js";
 
@@ -51,7 +51,7 @@ export function compareArchitectureContracts({ before: previous, after: candidat
   includeCandidateModel = false,
   configurationChanges = compareConfigurationChanges(previous, candidate, undefined, new Map(), []) }: ContractComparisonInput, {
   resolveRuleApplications, compareRuleApplications, resolveArchitecturePolicyModel, comparePolicyEffects,
-}: ComparisonServices): ArchitectureContractComparison {
+}: ComparisonServices): DomainArchitectureContractComparison {
   const beforeReferences = referencesFor(normalizeArchitecture(previous.architecture), paths, featureName, beforeFeatureNames);
   const afterReferences = referencesFor(normalizeArchitecture(candidate.architecture), paths, featureName, afterFeatureNames);
   const beforeRules = previous.rules ?? {};

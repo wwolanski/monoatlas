@@ -1,22 +1,15 @@
 import semver from "semver";
 import { describe, expect, it } from "vitest";
 
-import { getArchitectureSeedPlan as getApplicationSeedPlan } from "#src/features/seed/application/seed-plan.js";
-import { createSeedProject as createApplicationSeedProject } from "#src/features/seed/application/seed-project.js";
 import { composeRepositorySeed } from "#src/features/seed/infrastructure/generation/repository-seed.js";
-import { seedRuntimeAdapters } from "#src/features/seed/infrastructure/generation/seed-runtime-adapters.js";
-import { createSeedRuntime } from "#src/features/seed/infrastructure/generation/seed-runtime.js";
-import { createSeedTooling } from "#src/features/seed/infrastructure/generation/seed-tooling.js";
+import { createApplicationProject } from "#tests/support/application-seed-project.js";
 import { objectAt, parseFixtureJson } from "#tests/support/fixture-json.js";
 import {
-  createReferenceArchitecture,
   createSeedDesign,
   createSeedDesignFromPreset,
   createServerSeedDesign,
   createServerSeedProject,
-  createSeedProject as createComposedSeedProject,
-  getArchitectureSeedPlan,
-  getSeedCatalogFingerprint,
+  createSeedProject,
 } from "@monoatlas/analyzer/architecture";
 
 function records(value: unknown) {
@@ -24,46 +17,20 @@ function records(value: unknown) {
   return value.map((entry: unknown) => objectAt(entry));
 }
 
-type RuntimeInputs = Parameters<typeof createSeedRuntime>;
-const applicationOperations = {
-  getSeedCatalogFingerprint,
-  getArchitectureSeedPlan,
-  createSeedTooling,
-  composeRepositorySeed,
-  createSeedRuntime: (design: RuntimeInputs[0], references: RuntimeInputs[1], entries: RuntimeInputs[2], tooling: RuntimeInputs[3]) =>
-    createSeedRuntime(design, references, entries, tooling, seedRuntimeAdapters),
-};
-
 const toolingOnlyConfig = { catalogVersion: 1 as const, workspaces: {}, unmanaged: {}, tooling: {}, applications: {}, packages: {} };
 
 describe("seed application composition", () => {
-  it("uses the injected renderer output and forwards the declared template identity and version", () => {
-    const reference = createReferenceArchitecture({ featureName: "orders" });
-    const rendered: { templateId: string; templateVersion?: number; path: string }[] = [];
-    const plan = getApplicationSeedPlan(reference, {}, {
-      renderTemplate: (templateId, node) => {
-        rendered.push({ templateId, templateVersion: node.templateVersion, path: node.path });
-        return `rendered:${templateId}@${node.templateVersion}:${node.path}`;
-      },
-    });
-    const entry = plan.entries.find((candidate) => candidate.path === "src/features/orders/domain/model.ts")!;
-
-    expect(entry).toMatchObject({ kind: "file", templateId: expect.any(String), templateVersion: expect.any(Number) });
-    expect(entry.content).toBe(`rendered:${entry.templateId}@${entry.templateVersion}:${entry.path}`);
-    expect(rendered).toContainEqual({ templateId: entry.templateId, templateVersion: entry.templateVersion, path: entry.path });
-  });
-
   it("produces the same project through injected application ports as the public composition", () => {
     const design = createSeedDesign({ featureNames: ["orders"] });
 
-    const applicationProject = createApplicationSeedProject(structuredClone(design), applicationOperations);
-    const composedProject = createComposedSeedProject(structuredClone(design));
+    const applicationProject = createApplicationProject();
+    const composedProject = createSeedProject(structuredClone(design));
 
     expect(applicationProject).toEqual(composedProject);
   });
 
   it("keeps the custom-rule scaffold at the repository root without nested metadata manifests", () => {
-    const project = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"] }));
     const entries = project.entries.filter((entry) => entry.kind === "file");
     const extension = entries.filter((entry) => entry.path === ".monoatlas/index.js");
     const gitignore = entries.find((entry) => entry.path === ".gitignore")!.content;
@@ -154,7 +121,7 @@ describe("seed application composition", () => {
   });
 
   it("preserves both supported Node lines when composing client and server workspaces", () => {
-    const client = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const client = createSeedProject(createSeedDesign({ featureNames: ["orders"] }));
     const server = createServerSeedProject(createServerSeedDesign({ units: ["orders"] }));
     const repository = composeRepositorySeed({ config: toolingOnlyConfig, owners: [
       { kind: "application", id: "client", workspaceId: "client", root: "client", entries: client.entries.filter(({ path }) => path === "client/package.json") },
@@ -179,7 +146,7 @@ describe("seed application composition", () => {
   });
 
   it("keeps the global style entry required and bootstrapped while making its extension and split starters explicit", () => {
-    const create = (options: Parameters<typeof createSeedDesign>[0]) => createComposedSeedProject(createSeedDesign({ featureNames: ["orders"], ...options }));
+    const create = (options: Parameters<typeof createSeedDesign>[0]) => createSeedProject(createSeedDesign({ featureNames: ["orders"], ...options }));
     const files = (project: ReturnType<typeof create>) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
       .map((entry) => [entry.path, entry.content]));
     const globalsPath = "client/src/shared/ui/styles/globals.css";
@@ -210,7 +177,7 @@ describe("seed application composition", () => {
       applications: { client: { kind: "react-client", root: "client", testing: null } },
       selection: { starters: false },
     });
-    const project = createComposedSeedProject(design);
+    const project = createSeedProject(design);
     const journey = project.entries.find((entry) => entry.path === "client/tests/e2e/_inventory-orders.example.e2e.test.ts");
     const config = parseFixtureJson(project.entries.find((entry) => entry.path === ".monoatlas/config.yaml")!.content!);
 
@@ -233,7 +200,7 @@ describe("seed application composition", () => {
       extensions: { "backend-integration": true, "server-cache": true },
       decisions: { "server-cache-library": "tanstack-query" },
     } });
-    const project = createComposedSeedProject(design);
+    const project = createSeedProject(design);
     const config = parseFixtureJson(project.entries.find((entry) => entry.path === ".monoatlas/config.yaml")!.content!);
 
     expect(objectAt(config, "externalPackages")["@tanstack/query-core"]).toEqual({ version: "5.104.5", entries: {

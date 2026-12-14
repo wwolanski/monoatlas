@@ -1,7 +1,7 @@
 import type { ArchitectureSeedEntry, ReferenceArchitecture, ResolvedLibraryIntegration } from "#src/features/architecture/index.js";
 import { resolveQueryExamplePaths } from "#src/features/architecture/index.js";
 import type { Example, SeedNode, SourceEntry, ClientDesign, RuntimeContribution } from "#src/features/seed/domain/generation/generation-model.types.js";
-import { renderSeedImportBlock as importBlock } from "#src/features/seed/domain/generation/seed-import-order.js";
+import { renderSeedImportBlock } from "#src/features/seed/domain/generation/seed-import-order.js";
 import { createQuerySeedTooling } from "#src/features/seed/infrastructure/generation/query-seed-tooling.js";
 import { exampleFilename, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/features/seed/infrastructure/generation/seed-source-metadata.js";
 
@@ -183,7 +183,7 @@ export interface OrderEventSubscriber {
     const eventPublish = events
       ? `\n  await events.publish({ type: "order.status-changed", orderId: order.id });`
       : "";
-    const changeImports = importBlock([[alias(orderRules), `import { nextOrderStatus } from ${quote(alias(orderRules))};`]], [
+    const changeImports = renderSeedImportBlock([[alias(orderRules), `import { nextOrderStatus } from ${quote(alias(orderRules))};`]], [
       [alias(model), `import type { Order } from ${quote(alias(model))};`],
       [alias(port), `import type { OrdersPort } from ${quote(alias(port))};`],
       ...(events ? [[alias(events), `import type { OrderEventPublisher } from ${quote(alias(events))};`]] : []),
@@ -208,7 +208,7 @@ export async function changeOrderStatus(orders: OrdersPort, order: Order${eventP
 }
 
 `, { path: resolvedExample.paths.apiDto });
-      const mapperImports = importBlock([], [
+      const mapperImports = renderSeedImportBlock([], [
         [alias(model), `import type { Order } from ${quote(alias(model))};`],
         [alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`],
       ]);
@@ -223,11 +223,11 @@ export function toOrder(dto: OrderDto): Order {
     const readOperationDirectory = apiLayout === "read-write" ? "read/" : "";
     const writeOperationDirectory = apiLayout === "read-write" ? "write/" : "";
     const ordersEndpoint = `/demo-api/${feature.owner}/orders`;
-    const readImports = importBlock([
+    const readImports = renderSeedImportBlock([
       [alias(transportClient), `import { fetchJson } from ${quote(alias(transportClient))};`],
     ], dtoTypes ? [[alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`]] : []);
     const readDeclarations = dtoTypes ? "" : `interface OrderDto { readonly id: string; readonly item: string; readonly status: "pending" | "ready"; }`;
-    const writeImports = importBlock([
+    const writeImports = renderSeedImportBlock([
       [alias(transportClient), `import { fetchJson } from ${quote(alias(transportClient))};`],
     ], [
       ...(dtoTypes ? [[alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`]] : []),
@@ -250,7 +250,7 @@ ${writeDeclarations}${writeDeclarations ? "\n\n" : ""}export async function chan
   return order;
 }
 `, { path: resolvedExample.paths.changeApi });
-    const adapterContents = `${importBlock([
+    const adapterContents = `${renderSeedImportBlock([
       [alias(readApi), `import { listOrdersFromApi } from ${quote(alias(readApi))};`],
       [alias(writeApi), `import { changeOrderStatusInApi } from ${quote(alias(writeApi))};`],
       ...(dtoMapper ? [[alias(dtoMapper), `import { toOrder } from ${quote(alias(dtoMapper))};`]] : []),
@@ -273,7 +273,7 @@ export const ordersApi: OrdersPort = {
     const cacheQueries = add(cache, "orders-queries.ts", `export const ordersQueryKey = ["orders", ${quote(feature.owner)}] as const;
 `);
 
-    const queryOptions = add(composition, "orders-query-options.ts", `${importBlock([
+    const queryOptions = add(composition, "orders-query-options.ts", `${renderSeedImportBlock([
       [alias(listUseCase), `import { listOrders } from ${quote(alias(listUseCase))};`],
       [alias(apiGateway), `import { ordersApi } from ${quote(alias(apiGateway))};`],
       [alias(cacheQueries), `import { ordersQueryKey } from ${quote(alias(cacheQueries))};`],
@@ -287,7 +287,7 @@ export function ordersQueryOptions(): {
   return { queryKey: ordersQueryKey, queryFn: ({ signal }) => listOrders(ordersApi, signal), retry: false };
 }
 `, { path: resolvedExample.paths.queryOptions });
-    const invalidateFile = add(cache, "invalidate-orders.ts", `${importBlock([
+    const invalidateFile = add(cache, "invalidate-orders.ts", `${renderSeedImportBlock([
       [alias(cacheQueries), `import { ordersQueryKey } from ${quote(alias(cacheQueries))};`],
     ], [["@tanstack/query-core", `import type { QueryClient } from "@tanstack/query-core";`]])}
 
@@ -296,7 +296,7 @@ export function invalidateOrders(queryClient: Pick<QueryClient, "invalidateQueri
 }
 `);
 
-    const component = add(ui, "order-list.tsx", `${importBlock([], [
+    const component = add(ui, "order-list.tsx", `${renderSeedImportBlock([], [
       [alias(model), `import type { Order } from ${quote(alias(model))};`],
       ["react", `import type { ReactElement } from "react";`],
     ])}
@@ -350,7 +350,7 @@ export function createOrderEventBus(): OrderEventPublisher & OrderEventSubscribe
   };
 }
 `);
-      const adapter = add(invalidationAdapter, "invalidate-orders-on-event.ts", `${importBlock([
+      const adapter = add(invalidationAdapter, "invalidate-orders-on-event.ts", `${renderSeedImportBlock([
         [alias(invalidateFile), `import { invalidateOrders } from ${quote(alias(invalidateFile))};`],
       ], [
         [alias(events), `import type { OrderEventListener, OrderEventSubscriber, OrderStatusChangedEvent } from ${quote(alias(events))};`],
@@ -367,7 +367,7 @@ export function connectOrderCacheInvalidation(events: OrderEventSubscriber, quer
       eventWire = { bus, adapter };
     }
 
-    const compositionScope = eventWire ? add(composition, "order-composition-scope.ts", `${importBlock([
+    const compositionScope = eventWire ? add(composition, "order-composition-scope.ts", `${renderSeedImportBlock([
       [alias(eventWire.adapter), `import { connectOrderCacheInvalidation } from ${quote(alias(eventWire.adapter))};`],
       [alias(eventWire.bus), `import { createOrderEventBus } from ${quote(alias(eventWire.bus))};`],
     ], [["@tanstack/query-core", `import type { QueryClient } from "@tanstack/query-core";`]])}
@@ -406,7 +406,7 @@ export function initializeOrdersComposition(queryClient: QueryClient): () => voi
 }
 `) : null;
 
-    const featureImports = importBlock([
+    const featureImports = renderSeedImportBlock([
       ["@tanstack/react-query", `import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";`],
       [alias(changeUseCase), `import { changeOrderStatus } from ${quote(alias(changeUseCase))};`],
       [alias(apiGateway), `import { ordersApi } from ${quote(alias(apiGateway))};`],
@@ -459,7 +459,7 @@ export function OrdersFeature(): ReactElement {
     const initializer = (index: number) => index === 0 ? "initializeOrdersComposition" : `initializeOrders${index}`;
     const initializerImports = setupInitializers.map(({ entryPath }, index) =>
       [alias(entryPath), `import { initializeOrdersComposition${index ? ` as ${initializer(index)}` : ""} } from ${quote(alias(entryPath))};`]);
-    const providerImports = importBlock([
+    const providerImports = renderSeedImportBlock([
       ["@tanstack/query-core", `import { QueryClient } from "@tanstack/query-core";`],
       ["@tanstack/react-query", `import { QueryClientProvider } from "@tanstack/react-query";`],
       ["react", `import { ${setupInitializers.length > 0 ? "useEffect, " : ""}useState } from "react";`],

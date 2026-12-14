@@ -3,8 +3,8 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { collect } from "#src/features/analysis/infrastructure/operation-contracts/roles.js";
-import { evaluate } from "#src/features/architecture/domain/operation-contracts/roles.js";
+import { collectRoleFacts } from "#src/features/analysis/infrastructure/operation-contracts/roles.js";
+import { evaluateRoles } from "#src/features/architecture/domain/operation-contracts/roles.js";
 
 function compilerContext(sources: Record<string, string>, location?: { role: string }) {
   const cwd = "/virtual/monoatlas";
@@ -63,10 +63,10 @@ export function UpdateSettings({ api }: Props) {
     const entry = { file: "ui/settings.ts", hostOperations: [
       { file: "contracts/host.ts", type: "HostApi", methods: ["installUpdate"] },
     ] };
-    const facts = collect("BOUNDARY-064", entry, context);
+    const facts = collectRoleFacts("BOUNDARY-064", entry, context);
     expect(facts.calls?.map((call) => "operation" in call && call.operation)).toEqual(["installUpdate", "installUpdate"]);
     expect(facts.calls?.map((call) => "view" in call && call.view)).toEqual(["UpdateSettings", "UpdateSettings"]);
-    expect(evaluate("BOUNDARY-064", entry, facts)).toHaveLength(2);
+    expect(evaluateRoles("BOUNDARY-064", entry, facts)).toHaveLength(2);
     expect(facts.unknown).toEqual([]);
   });
 
@@ -81,9 +81,9 @@ export function ordinaryFailure() { throw new TypeError("status 400"); }`,
     const entry = { file: "domain/profile.ts", layer: "domain", transportErrors: [
       { file: "shared/errors.ts", symbol: "HttpError", kind: "constructor" as const },
     ] };
-    const facts = collect("BOUNDARY-065", entry, context);
+    const facts = collectRoleFacts("BOUNDARY-065", entry, context);
     expect(facts.calls).toEqual([expect.objectContaining({ symbol: "invalidNickname", errorType: "HttpError" })]);
-    expect(evaluate("BOUNDARY-065", entry, facts)).toEqual([expect.objectContaining({
+    expect(evaluateRoles("BOUNDARY-065", entry, facts)).toEqual([expect.objectContaining({
       values: { symbol: "invalidNickname", errorType: "HttpError", layer: "domain" },
     })]);
     expect(facts.unknown).toEqual([]);
@@ -99,9 +99,9 @@ export function startSnapshotWorker() { options.database.execute("insert"); opti
     const entry = { file: "composition/worker.ts", role: "composition",
       businessStorage: [{ file: "storage/database.ts", type: "BusinessDatabase", methods: ["execute"] }],
       allowedStorage: [{ file: "storage/database.ts", type: "BusinessDatabase", methods: ["ping"] }] };
-    const facts = collect("BOUNDARY-066", entry, context);
+    const facts = collectRoleFacts("BOUNDARY-066", entry, context);
     expect(facts.calls?.map((call) => "operation" in call && call.operation).sort()).toEqual(["execute", "ping"]);
-    expect(evaluate("BOUNDARY-066", entry, facts)).toEqual([expect.objectContaining({
+    expect(evaluateRoles("BOUNDARY-066", entry, facts)).toEqual([expect.objectContaining({
       values: { entry: "startSnapshotWorker", operation: "execute", resource: "BusinessDatabase" },
     })]);
     expect(facts.unknown).toEqual([]);
@@ -114,12 +114,12 @@ export function prepareWorkspace() { void save("/workspace/data.json", "{}"); }`
     }, { role: "composition" });
     const entry = { file: "composition/files.ts", role: "composition",
       businessStorage: [{ module: "node:fs/promises", methods: ["writeFile"], resource: "workspace data" }] };
-    const facts = collect("BOUNDARY-066", entry, context);
+    const facts = collectRoleFacts("BOUNDARY-066", entry, context);
     expect(facts.calls).toEqual([expect.objectContaining({
       entry: "prepareWorkspace", operation: "writeFile", resource: "workspace data",
       operationKey: "module:node:fs/promises#writeFile",
     })]);
-    expect(evaluate("BOUNDARY-066", entry, facts)).toEqual([expect.objectContaining({
+    expect(evaluateRoles("BOUNDARY-066", entry, facts)).toEqual([expect.objectContaining({
       values: { entry: "prepareWorkspace", operation: "writeFile", resource: "workspace data" },
     })]);
   });
@@ -135,13 +135,13 @@ export function prepareWorkspace() { void save("/workspace/data.json", "{}"); }`
     const entry = { file: "src/infrastructure/team-policy.ts", expectedLayer: "domain",
       layers: { domain: "src/domain", application: "src/application", infrastructure: "src/infrastructure" },
       policies: [{ name: "requiredRoleByOperation", operations: ["team:create"], decisions: ["admin"] }] };
-    const facts = collect("PLACEMENT-004", entry, context);
+    const facts = collectRoleFacts("PLACEMENT-004", entry, context);
     expect(facts.role).toBe("infrastructure");
     expect(facts.declarations).toEqual([expect.objectContaining({ name: "requiredRoleByOperation", pairs: [
       { operation: "team:create", decision: "admin" }, { operation: "team:list", decision: "member" },
       { operation: "other", decision: "admin" },
     ] })]);
-    expect(evaluate("PLACEMENT-004", entry, facts)).toEqual([expect.objectContaining({
+    expect(evaluateRoles("PLACEMENT-004", entry, facts)).toEqual([expect.objectContaining({
       values: { policy: "requiredRoleByOperation", location: "infrastructure", layer: "domain" },
     })]);
   });

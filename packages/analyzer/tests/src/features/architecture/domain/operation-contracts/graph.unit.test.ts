@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { entrySchemas, evaluate } from "#src/features/architecture/domain/operation-contracts/graph.js";
+import { graphEntrySchemas, evaluateGraph } from "#src/features/architecture/domain/operation-contracts/graph.js";
 
 describe("operation-contract graph evaluation", () => {
   it("declares closed, required entry contracts and allows an empty tooling-entrypoint allowlist", () => {
-    expect(entrySchemas["BOUNDARY-067"]).toMatchObject({
+    expect(graphEntrySchemas["BOUNDARY-067"]).toMatchObject({
       additionalProperties: false,
       required: ["file", "host"],
       properties: { host: { enum: ["browser", "node"] } },
     });
-    expect(entrySchemas["BOUNDARY-069"]).toMatchObject({
+    expect(graphEntrySchemas["BOUNDARY-069"]).toMatchObject({
       additionalProperties: false,
       required: ["file", "applicationRoot", "applicationEntrypoints"],
       properties: { applicationEntrypoints: { type: "array", uniqueItems: true } },
@@ -22,7 +22,7 @@ describe("operation-contract graph evaluation", () => {
       { from: entry.file, target: "apps/web/src/admin-ui/index.ts", specifier: "./admin-ui/index.js", line: 4, column: 1, hasValueExports: true },
       { from: "apps/web/src/admin-ui/index.ts", target: "apps/web/src/submission-skeletons.css", specifier: "../submission-skeletons.css", line: 1, column: 1 },
     ];
-    const issues = evaluate("BOUNDARY-067", entry, {
+    const issues = evaluateGraph("BOUNDARY-067", entry, {
       host: "browser",
       stylesheet: { stylesheet: "apps/web/src/submission-skeletons.css", chain },
       unknowns: [{ reason: "A deferred dynamic import has no static reachability proof.", evidence: { file: entry.file, line: 7 } }],
@@ -55,7 +55,7 @@ describe("operation-contract graph evaluation", () => {
       column: 1,
     }];
 
-    expect(evaluate("BOUNDARY-069", entry, {
+    expect(evaluateGraph("BOUNDARY-069", entry, {
       privateImports: [{ target: chain[0].target, chain }],
     })).toEqual([{
       values: { tool: entry.file, target: chain[0].target },
@@ -66,8 +66,8 @@ describe("operation-contract graph evaluation", () => {
   });
 
   it("passes clean facts and unknown rule IDs", () => {
-    expect(evaluate("BOUNDARY-067", { file: "src/entry.ts", host: "node" }, { stylesheet: null })).toEqual([]);
-    expect(evaluate("BOUNDARY-069", { file: "scripts/tool.js", applicationRoot: "apps/web", applicationEntrypoints: [] }, {})).toEqual([]);
-    expect(evaluate("BOUNDARY-999", {}, {})).toEqual([]);
+    expect(evaluateGraph("BOUNDARY-067", { file: "src/entry.ts", host: "node" }, { stylesheet: null })).toEqual([]);
+    expect(evaluateGraph("BOUNDARY-069", { file: "scripts/tool.js", applicationRoot: "apps/web", applicationEntrypoints: [] }, {})).toEqual([]);
+    expect(evaluateGraph("BOUNDARY-999", {}, {})).toEqual([]);
   });
 });

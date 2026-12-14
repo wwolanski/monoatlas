@@ -16,7 +16,7 @@ interface Facts {
 }
 
 /** Closed declarations keep each graph walk tied to one reviewed entrypoint. */
-export const entrySchemas = Object.freeze({
+export const graphEntrySchemas = Object.freeze({
   "BOUNDARY-067": sourceEntry({
     host: { enum: ["browser", "node"] },
   }, ["host"]),
@@ -71,7 +71,7 @@ function toolingIssues(entry: Entry, facts: Facts) {
 }
 
 /** Assess recognized dependency facts without parsing source or resolving paths. */
-export function evaluate(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
+export function evaluateGraph(ruleId: string, entry: Entry, facts: Facts = {}): Issue[] {
   if (ruleId === "BOUNDARY-067") return styleIssues(entry, facts);
   if (ruleId === "BOUNDARY-069") return toolingIssues(entry, facts);
   return [];

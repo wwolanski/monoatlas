@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { eslintConfigForFile } from "#tests/support/eslint-config.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-extensions-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -41,7 +41,7 @@ for (const extension of ["cjs", "mjs", "cts", "mts"]) {
 const eslint = new ESLint({
   cwd: root,
   overrideConfigFile: true,
-  overrideConfig: createConfig({
+  overrideConfig: createFixtureConfig({
     config: {
       root,
       paths: {

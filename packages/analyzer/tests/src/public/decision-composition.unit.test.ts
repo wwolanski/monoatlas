@@ -1,7 +1,6 @@
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 
-import type { architectureConfigSchema as decisionSchema } from "#src/features/architecture/domain/schema.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import {
   architectureConfigSchema,
@@ -190,12 +189,14 @@ describe("decision-composed reference architecture v2", () => {
     const ajv = new Ajv({ allErrors: true });
     const validate = ajv.compile(architectureConfigSchema);
     expect(validate(materializeArchitecture({ version: 2 }, { featureNames: ["orders"] }))).toBe(true);
-    const properties = architectureConfigSchema.properties as typeof decisionSchema.properties;
     for (const [id, definition] of Object.entries(architectureDecisionCatalog.decisions)) {
-      expect(properties.decisions.properties[id].enum).toEqual([...Object.keys(definition.options), null]);
-      const featureSchema = properties.features.patternProperties["^[a-zA-Z][a-zA-Z0-9_-]*$"].properties.decisions;
-      expect(Object.hasOwn(featureSchema.properties, id)).toBe(architectureDecisionCatalog.blueprints["feature-layered"].featureOverrides.includes(id));
+      expect(architectureConfigSchema).toHaveProperty(["properties", "decisions", "properties", id, "enum"], [...Object.keys(definition.options), null]);
     }
+    const overrides = architectureDecisionCatalog.blueprints["feature-layered"].featureOverrides;
+    expect(architectureConfigSchema).toHaveProperty(
+      ["properties", "features", "patternProperties", "^[a-zA-Z][a-zA-Z0-9_-]*$", "properties", "decisions", "properties"],
+      Object.fromEntries(overrides.map(id => [id, expect.anything()])),
+    );
     expect(validate({ version: 2, decisions: { "api-operations": "unknown" } })).toBe(false);
     const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code)));
     const reference = compose({ extensions: { "backend-integration": true, "client-state": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto", "state-selectors": "directory", "ui-hooks": "directory" } });

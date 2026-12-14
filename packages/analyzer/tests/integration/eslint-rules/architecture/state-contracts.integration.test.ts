@@ -16,10 +16,18 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
-import * as selectors from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
+import {
+  selectorRuntimeDependenciesRule, selectorExternalEffectsRule, selectorInputMutationRule,
+} from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-selectors.js";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@monoatlas/analyzer/architecture";
 
 import { eslintPlugin, type ArchitectureOverrides } from "../eslint-compat.js";
+
+const selectors = {
+  selectorRuntimeDependencies: selectorRuntimeDependenciesRule,
+  selectorExternalEffects: selectorExternalEffectsRule,
+  selectorInputMutation: selectorInputMutationRule,
+};
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contracts-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

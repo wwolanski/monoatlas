@@ -1,6 +1,6 @@
-import type { ArchitectureContractComparison as ContractComparison, ArchitectureDecisionPreview as DecisionPreview } from "#src/features/changes/domain/decision-preview.types.js";
+import type { DomainArchitectureContractComparison, DomainArchitectureDecisionPreview } from "#src/features/changes/domain/decision-preview.types.js";
 import type { RuleApplication, RuleApplicationComparison } from "#src/features/rules/index.js";
 
-export type ArchitectureContractComparison = ContractComparison<RuleApplication, RuleApplicationComparison>;
+export type ArchitectureContractComparison = DomainArchitectureContractComparison<RuleApplication, RuleApplicationComparison>;
 
-export type ArchitectureDecisionPreview = DecisionPreview<RuleApplication, RuleApplicationComparison>;
+export type ArchitectureDecisionPreview = DomainArchitectureDecisionPreview<RuleApplication, RuleApplicationComparison>;

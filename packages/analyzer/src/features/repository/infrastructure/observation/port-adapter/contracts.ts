@@ -3,7 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import { returnedExpressions, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
-import { type PortAdapterFactCollector as Collector, declarationTypeNodes } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
+import { type PortAdapterFactCollector, declarationTypeNodes } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
 import type { CollectedSymbol } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import type { ModuleRecords, ResolvedExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 
@@ -23,7 +23,7 @@ function unwrapValue(value: ts.Expression | undefined) {
   return value;
 }
 
-function isApplicationImplementation(collector: Collector, file: string) {
+function isApplicationImplementation(collector: PortAdapterFactCollector, file: string) {
   return collector.boundary(file, PORTS) ? null : collector.boundary(file, APPLICATION);
 }
 
@@ -35,7 +35,7 @@ function functionValue(declaration: ts.Node) {
   return value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) ? value : null;
 }
 
-function portOperations(collector: Collector, file: string, declaration: ts.Node) {
+function portOperations(collector: PortAdapterFactCollector, file: string, declaration: ts.Node) {
   const operations = new Set<string | null>();
   const results: ts.TypeNode[] = [];
   const visit = (type: ts.Node): void => {
@@ -68,7 +68,7 @@ function portOperations(collector: Collector, file: string, declaration: ts.Node
 }
 
 // Follow only type forms which name the implemented contract itself.
-function implementedContracts(collector: Collector, module: ModuleRecords, type: ts.Node, seen: Set<ts.Node> = new Set()): Contract[] {
+function implementedContracts(collector: PortAdapterFactCollector, module: ModuleRecords, type: ts.Node, seen: Set<ts.Node> = new Set()): Contract[] {
   if (ts.isParenthesizedTypeNode(type) || ts.isFunctionTypeNode(type) || ts.isConstructorTypeNode(type)) {
     return implementedContracts(collector, module, type.type, seen);
   }
@@ -125,7 +125,7 @@ function returnedNames(value: ts.Expression | undefined): string[] {
   });
 }
 
-export function collectInboundContracts(collector: Collector): (Port & { usedAsResult: boolean; usedByInboundAdapter: boolean })[] {
+export function collectInboundContracts(collector: PortAdapterFactCollector): (Port & { usedAsResult: boolean; usedByInboundAdapter: boolean })[] {
   const ports = new Map<string, Port>();
   const resultPorts = new Set();
   const adapterPorts = new Set(collector.adapterPoints.filter(({ direction }) => direction === "in").flatMap(({ ports }) => ports));
@@ -195,7 +195,7 @@ function signatureTypes(module: ModuleRecords, declaration: ts.Node) {
     ...jsdoc].filter((type) => type !== undefined);
 }
 
-function signatureSources(collector: Collector, module: ModuleRecords, declaration: ts.Node, seen: Set<ts.Node> = new Set()): { module: ModuleRecords; types: ts.Node[]; unknown?: string | null }[] {
+function signatureSources(collector: PortAdapterFactCollector, module: ModuleRecords, declaration: ts.Node, seen: Set<ts.Node> = new Set()): { module: ModuleRecords; types: ts.Node[]; unknown?: string | null }[] {
   if (seen.has(declaration)) return [];
   seen.add(declaration);
   if (ts.isFunctionDeclaration(declaration)) {
@@ -228,7 +228,7 @@ interface PublicPortSignature {
   unknown?: string | null;
 }
 
-export function collectPublicPortSignatures(collector: Collector): PublicPortSignature[] {
+export function collectPublicPortSignatures(collector: PortAdapterFactCollector): PublicPortSignature[] {
   const signatures = [];
   for (const file of collector.files) {
     const boundary = collector.boundary(file, PUBLIC_ENTRY);

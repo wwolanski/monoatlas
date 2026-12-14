@@ -1,4 +1,4 @@
-import type { TestingSystemGate, TestingSystemModel as System, TestingSuiteDeclaration as Suite, TestingVariant as Variant } from "#src/features/architecture/index.js";
+import type { TestingSystemGate, TestingSystemModel, TestingSuiteDeclaration, TestingVariant } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
 import type { InventoryFile, Snapshot, TestInvocation } from "#src/features/testing/application/use-cases.types.js";
@@ -7,8 +7,8 @@ import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport } from "#s
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 
 type AsyncValue<T> = T | Promise<T>;
-type Request = { suite: Suite; variant: Variant };
-type Model = System | { testingSystem: System };
+type Request = { suite: TestingSuiteDeclaration; variant: TestingVariant };
+type Model = TestingSystemModel | { testingSystem: TestingSystemModel };
 interface Checkpoint {
   generation?: string;
   generationFingerprint?: Snapshot;
@@ -48,14 +48,14 @@ interface TestingDependencies {
   createRunGroupId?: () => string;
   verifyImported?: (evidence: unknown, context: {source: string}) => AsyncValue<boolean>;
   repository: {
-    inventory(root: string, system: System): AsyncValue<readonly InventoryFile[]>;
-    fingerprint(root: string, system: System, suite: Suite, variant: Variant): AsyncValue<Snapshot>;
-    fingerprints?(root: string, system: System, requests: readonly Request[]): AsyncValue<readonly Snapshot[]>;
-    checkpoint?(root: string, system: System, requests: readonly Request[], selectedRequests: readonly Request[]): AsyncValue<{
+    inventory(root: string, system: TestingSystemModel): AsyncValue<readonly InventoryFile[]>;
+    fingerprint(root: string, system: TestingSystemModel, suite: TestingSuiteDeclaration, variant: TestingVariant): AsyncValue<Snapshot>;
+    fingerprints?(root: string, system: TestingSystemModel, requests: readonly Request[]): AsyncValue<readonly Snapshot[]>;
+    checkpoint?(root: string, system: TestingSystemModel, requests: readonly Request[], selectedRequests: readonly Request[]): AsyncValue<{
       generation: string; generationFingerprint: Snapshot; fingerprints: readonly Snapshot[];
     }>;
-    prepare?(model: Model, system: System, files?: readonly InventoryFile[], options?: {signal?: AbortSignal}): AsyncValue<{files: readonly InventoryFile[]; staticResult: StaticResult}>;
-    evaluate?(model: Model, system: System, files: readonly InventoryFile[], options?: {signal?: AbortSignal}): AsyncValue<StaticResult>;
+    prepare?(model: Model, system: TestingSystemModel, files?: readonly InventoryFile[], options?: {signal?: AbortSignal}): AsyncValue<{files: readonly InventoryFile[]; staticResult: StaticResult}>;
+    evaluate?(model: Model, system: TestingSystemModel, files: readonly InventoryFile[], options?: {signal?: AbortSignal}): AsyncValue<StaticResult>;
   };
   runner: {
     discoverTestSuite(input: TestInvocation): AsyncValue<Receipt>;
@@ -76,8 +76,8 @@ function isRun(value: unknown): value is Run {
 
 const STATUS_CODE: Readonly<Record<string, 0 | 1 | 2 | 3>> = Object.freeze({ passed: 0, observed: 0, "not-required": 0, failed: 1, "configuration-error": 2, "execution-error": 2, insufficient: 3, stale: 3, partial: 3, "not-declared": 3 });
 const exitCodeFor = (status: string) => STATUS_CODE[status] ?? 3;
-const findSuite = (system: System, id?: string) => system.suites.find((entry) => entry.id === id);
-const expectedSuiteFiles = (suite: Suite, files: readonly InventoryFile[]) => files.filter((file) => (file.executable || file.role === "test") &&
+const findSuite = (system: TestingSystemModel, id?: string) => system.suites.find((entry) => entry.id === id);
+const expectedSuiteFiles = (suite: TestingSuiteDeclaration, files: readonly InventoryFile[]) => files.filter((file) => (file.executable || file.role === "test") &&
   suite.files.include.some((pattern) => matchesPathGlob(file.path, pattern)) &&
   !suite.files.exclude.some((pattern) => matchesPathGlob(file.path, pattern))).map(({ path }) => path);
 function groupDiscovery(runs: readonly Run[], expectedFiles: readonly string[]) {
@@ -138,9 +138,9 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     if (!system) throw new TypeError("The repository has no complete testingSystem declaration.");
     return { model, system };
   };
-  const fingerprint = (root: string, system: System, suite: Suite, variant: Variant) => repository.fingerprint(root, system, suite, variant);
-  const variantFor = (suite: Suite | undefined, id?: string) => suite?.variants?.find((entry) => entry.id === id);
-  const inventory = (root: string, system: System) => repository.inventory(root, system);
+  const fingerprint = (root: string, system: TestingSystemModel, suite: TestingSuiteDeclaration, variant: TestingVariant) => repository.fingerprint(root, system, suite, variant);
+  const variantFor = (suite: TestingSuiteDeclaration | undefined, id?: string) => suite?.variants?.find((entry) => entry.id === id);
+  const inventory = (root: string, system: TestingSystemModel) => repository.inventory(root, system);
   const normalizeRun = (run: Receipt, expected: Snapshot, after: Snapshot, runGroupId: string, requested: RunScope & {root: string}, staticCapabilities: Capabilities = {}): Receipt => {
     const errors = [...(run.errors ?? [])];
     const normalizeFile = (filename: unknown) => {
@@ -182,7 +182,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   };
 
   const requestKey = ({ suite, variant }: Request) => `${suite.id}:${variant.id}`;
-  const gateRequests = (system: System, gate: TestingSystemGate) => gate.requiredSuites.flatMap((requirement) => {
+  const gateRequests = (system: TestingSystemModel, gate: TestingSystemGate) => gate.requiredSuites.flatMap((requirement) => {
     const suite = findSuite(system, requirement.suite);
     return requirement.variants.map((id) => {
       const variant = variantFor(suite, id);
@@ -190,7 +190,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       return { suite, variant };
     });
   });
-  const checkpoint = async (root: string, system: System, requests: readonly Request[], selectedRequests = requests): Promise<Checkpoint> => {
+  const checkpoint = async (root: string, system: TestingSystemModel, requests: readonly Request[], selectedRequests = requests): Promise<Checkpoint> => {
     if (repository.checkpoint) {
       const { generation, generationFingerprint, fingerprints } = await repository.checkpoint(root, system, requests, selectedRequests);
       return { generation, generationFingerprint,
@@ -212,7 +212,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     freshness: { status: "stale" }, reasons: ["inputs-changed-during-session"], session: prepared.statistics,
     ...(inputChanges ? { inputChanges } : {}),
   });
-  async function prepare(input: UseCaseInput, model: Model, system: System, requests: readonly Request[]) {
+  async function prepare(input: UseCaseInput, model: Model, system: TestingSystemModel, requests: readonly Request[]) {
     checkSignal(input.signal);
     input.onProgress?.({ phase: "fingerprint" });
     const before = await checkpoint(input.root, system, requests);

@@ -4,7 +4,7 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
-import { coreIoVisitors, processEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
+import { coreIoVisitors, coreProcessEnvironmentVisitors } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-io-visitors.js";
 import { stateContext } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import type { State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
 import { ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
@@ -117,7 +117,7 @@ function rule(ruleId: string, kind: "dependency" | "io" | "environment", { packa
           filename: path.resolve(cwd, filename),
         }, report, (reason) => observation.uncertain(reason))
         : kind === "environment"
-          ? processEnvironmentVisitors(context, (node, facts) => report(node, { ...facts }))
+          ? coreProcessEnvironmentVisitors(context, (node, facts) => report(node, { ...facts }))
           : coreIoVisitors(context, (node, facts) => report(node, { ...facts, directIo: true }),
           (_node, reason) => observation.uncertain(reason));
       return { ...visitors, "Program:exit": () => observation.complete() };

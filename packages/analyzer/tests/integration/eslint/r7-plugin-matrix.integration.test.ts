@@ -17,7 +17,7 @@ import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/li
 import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r7-plugins-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -52,7 +52,7 @@ async function effectiveConfig(engine: ESLint, filename: string) {
 const eslint = new ESLint({
   cwd: root,
   overrideConfigFile: true,
-  overrideConfig: createConfig({ config: {
+  overrideConfig: createFixtureConfig({ config: {
     root,
     applications: { client: { kind: "react-client", root: "client", testing: {} } },
     paths: { packages: "packages", tsconfig: null },
@@ -97,7 +97,7 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
     const rootSourceEslint = new ESLint({
       cwd: root,
       overrideConfigFile: true,
-      overrideConfig: createConfig({ config: {
+      overrideConfig: createFixtureConfig({ config: {
         root,
         paths: { source: ".", packages: "packages", tsconfig: null },
         testing: { packages: null },
@@ -118,7 +118,7 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
     const packageEslint = new ESLint({
       cwd: root,
       overrideConfigFile: true,
-      overrideConfig: createConfig({
+      overrideConfig: createFixtureConfig({
         clientRuntime: false,
         config: {
           root,

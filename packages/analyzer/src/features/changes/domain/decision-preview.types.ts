@@ -24,7 +24,7 @@ interface DecisionCandidateModel<A extends ApplicationIdentity = ApplicationIden
 }
 
 /** Shared effective-contract difference used by decision previews and change plans. */
-export interface ArchitectureContractComparison<A extends ApplicationIdentity = ApplicationIdentity, C extends ApplicationChanges = ApplicationChanges> {
+export interface DomainArchitectureContractComparison<A extends ApplicationIdentity = ApplicationIdentity, C extends ApplicationChanges = ApplicationChanges> {
   readonly candidateModel?: DecisionCandidateModel<A>;
   readonly apiVersion: "monoatlas.architecture-contract-comparison/v1";
   readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
@@ -84,7 +84,7 @@ export interface ArchitectureDecisionCandidate {
   readonly changes: readonly DecisionConfigurationChange[];
   readonly conflicts: readonly DecisionPreviewConflict[];
 }
-export interface ArchitectureDecisionPreview<A extends ApplicationIdentity = ApplicationIdentity, C extends ApplicationChanges = ApplicationChanges> {
+export interface DomainArchitectureDecisionPreview<A extends ApplicationIdentity = ApplicationIdentity, C extends ApplicationChanges = ApplicationChanges> {
   /** Complete candidate observations, including inactive checks; null for an invalid candidate. */
   readonly candidateModel: DecisionCandidateModel<A> | null;
   readonly apiVersion: "monoatlas.decision-preview/v1";

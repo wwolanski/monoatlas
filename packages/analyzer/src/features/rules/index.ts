@@ -22,7 +22,7 @@ export { queryMessages } from "#src/features/rules/domain/registry/query/index.j
 export { reactMessages } from "#src/features/rules/domain/registry/react/index.js";
 export { relativeImportMessages } from "#src/features/rules/domain/registry/relative-imports/index.js";
 export { assertRuleContext } from "#src/features/rules/domain/registry/rule-contract.js";
-export { getRepositoryRuleLocations, getRuleInspection } from "#src/features/rules/domain/registry/rule-guide.js";
+export { getRepositoryRuleLocations, getRuleGuide, getRuleInspection } from "#src/features/rules/domain/registry/rule-guide.js";
 export { INSPECTION_API_VERSION } from "#src/features/rules/domain/registry/static-inspection.js";
 export { testsMessages } from "#src/features/rules/domain/registry/tests/index.js";
 export { typesMessages } from "#src/features/rules/domain/registry/type-rules/index.js";
@@ -34,5 +34,5 @@ export { compareRuleApplications, composeRuleApplications } from "#src/features/
 export type { RuleApplication, RuleApplicationComparison, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.types.js";
 export { evaluateTypeLocality, sharedTypeSignatureMembers } from "#src/features/rules/domain/type-locality.js";
 export {
-  publicGetRuleInspection, getRuleGuide,
+  publicGetRuleInspection, publicGetRuleGuide,
 } from "#src/features/rules/domain/registry/public-contract.js";

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import { combinePolicyEffectConstraints } from "#src/features/architecture/domain/policy-effect-overlap.js";
 import {
-  architectureDecisionCatalog as catalog, createReferenceArchitecture,
+  architectureDecisionCatalog, createReferenceArchitecture,
   getPolicyEffectMetadata, getRuleArchitectureMetadata, validateArchitectureCatalog,
   validatePolicyEffectDefinitions, validatePolicyEffectInstances, validatePolicyEffectRegistry,
 } from "@monoatlas/analyzer/architecture";
@@ -26,7 +26,7 @@ interface CatalogFixture {
     checks: { rule: string }[]; targets: Record<string, string[]>; when: object[]; combination?: string;
   }[] };
 }
-const copy = () => structuredClone(catalog) as typeof catalog & CatalogFixture;
+const copy = () => structuredClone(architectureDecisionCatalog) as typeof architectureDecisionCatalog & CatalogFixture;
 const effect = (metadata: ReturnType<typeof getPolicyEffectMetadata>, owner = "orders", id = "ui-local-state") =>
   metadata.effects.find((entry) => entry.owner === owner && entry.definitionId === id)!;
 const reference = (mode = "components", featureName = "orders") => createReferenceArchitecture({
@@ -42,13 +42,13 @@ describe("M1 policy effect metadata contract", () => {
     const local = metadata.effects[0];
     const hooks = local.inputs.find((input) => "id" in input && input.id === "ui-hooks")!.decision;
     expect(hooks!.options.find(({ value }) => value === "directory")!.requiresNodes)
-      .toEqual(catalog.decisions["ui-hooks"].options.directory.requiresNodes);
+      .toEqual(architectureDecisionCatalog.decisions["ui-hooks"].options.directory.requiresNodes);
     const state = local.inputs.find(({ source }) => source === "state-contract");
     const ui = state!.contracts!.find(({ module }) => module === "ui-state")!.decisions;
     const react = ui.engineDecision.options.find(({ value }) => value === "react");
     expect(react).toMatchObject({
       requiresDecisions: { "ui-state-binding": ["hooks"], "ui-state-access": ["actions"] },
-      requiresNodes: catalog.decisions["ui-state-engine"].options.react.requiresNodes,
+      requiresNodes: architectureDecisionCatalog.decisions["ui-state-engine"].options.react.requiresNodes,
     });
     expect(ui.engineDecision.requires).toBe("ui-state");
     expect(ui.bindingDecision.id).toBe("ui-state-binding");
@@ -71,7 +71,7 @@ describe("M1 policy effect metadata contract", () => {
   });
 
   it("joins many decisions to one effect and one rule to several effects without copying option schemas", () => {
-    expect(validatePolicyEffectRegistry()).toBe(catalog.policyEffects);
+    expect(validatePolicyEffectRegistry()).toBe(architectureDecisionCatalog.policyEffects);
     const metadata = getRuleArchitectureMetadata("STATE-011");
     const local = metadata.effects[0];
     expect(local.kind).toBe("mechanism-use");
@@ -210,32 +210,32 @@ describe("M1 policy effect metadata contract", () => {
   it("validates reciprocal registry references without importing registry into architecture domain", () => {
     const registry = structuredClone(lintMessageRegistry) as Mutable<typeof lintMessageRegistry>;
     registry.architecture["STATE-011"].configuration.architecture.effects = ["unknown"];
-    expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/unknown effect/);
+    expect(() => validatePolicyEffectRegistry(architectureDecisionCatalog, registry)).toThrow(/unknown effect/);
     registry.architecture["STATE-011"].configuration.architecture.effects = ["ui-model-runtime-boundary"];
-    expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/does not reference rule/);
+    expect(() => validatePolicyEffectRegistry(architectureDecisionCatalog, registry)).toThrow(/does not reference rule/);
     registry.architecture["STATE-011"].configuration.architecture = { status: "unmapped", effects: [], reason: "Not integrated" };
-    expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/does not declare effect/);
+    expect(() => validatePolicyEffectRegistry(architectureDecisionCatalog, registry)).toThrow(/does not declare effect/);
   });
 
   it("rejects instance value/scope tampering and collisions with conflicting parameters", () => {
     const first = effect(getPolicyEffectMetadata([reference()]));
     const second = effect(getPolicyEffectMetadata([reference("components-and-hooks")]));
-    expect(() => validatePolicyEffectInstances(catalog, [first, second])).toThrow(/identity collision/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, parameters: { ...first.parameters, mode: "anything" } }])).toThrow(/unknown field "mode"/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, scope: "repository" }])).toThrow(/scope/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, definitionId: "unknown" }])).toThrow(/unknown effect/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [first, second])).toThrow(/identity collision/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [{ ...first, parameters: { ...first.parameters, mode: "anything" } }])).toThrow(/unknown field "mode"/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [{ ...first, scope: "repository" }])).toThrow(/scope/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [{ ...first, definitionId: "unknown" }])).toThrow(/unknown effect/);
     expect(() => getPolicyEffectMetadata([reference(), reference("components-and-hooks")])).toThrow(/identity collision/);
-    expect(() => validatePolicyEffectInstances(catalog, [Object.assign({ ...first }, { execution: { status: "passed" } })])).toThrow(/execution evidence/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, origins: [] }])).toThrow(/provenance/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [Object.assign({ ...first }, { execution: { status: "passed" } })])).toThrow(/execution evidence/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [{ ...first, origins: [] }])).toThrow(/provenance/);
     const wrongOrigin = structuredClone(first);
     Object.assign(wrongOrigin.origins[0].decision!, { module: "domain" });
-    expect(() => validatePolicyEffectInstances(catalog, [wrongOrigin])).toThrow(/provenance/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [wrongOrigin])).toThrow(/provenance/);
     const wrongContext = structuredClone(first);
     Object.assign(wrongContext.unresolvedInputs[0], { purposes: ["parameterization"] });
-    expect(() => validatePolicyEffectInstances(catalog, [wrongContext])).toThrow(/context dependency/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, projection: { support: "metadata-only", reason: "Changed" } }])).toThrow(/projection/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, targets: { role: ["domain"] } }])).toThrow(/scope/);
-    expect(() => validatePolicyEffectInstances(catalog, [Object.assign({ ...first }, { checks: [{ rule: "ARCH-999" }] })])).toThrow(/checks/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [wrongContext])).toThrow(/context dependency/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [{ ...first, projection: { support: "metadata-only", reason: "Changed" } }])).toThrow(/projection/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [{ ...first, targets: { role: ["domain"] } }])).toThrow(/scope/);
+    expect(() => validatePolicyEffectInstances(architectureDecisionCatalog, [Object.assign({ ...first }, { checks: [{ rule: "ARCH-999" }] })])).toThrow(/checks/);
   });
 
   it("rejects unresolved conflicts and conjoins overlapping permission/denial independently of order", () => {

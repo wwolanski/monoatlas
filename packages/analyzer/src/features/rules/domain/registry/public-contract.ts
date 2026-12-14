@@ -2,7 +2,7 @@ import type {
   RuleInspectionRule, RuleArchitectureMapping,
 } from "#src/features/rules/domain/registry/model.types.js";
 import {
-  getRuleInspection as implementGetRuleInspection, getRuleGuide as implementGetRuleGuide,
+  getRuleInspection, getRuleGuide,
 } from "#src/features/rules/domain/registry/rule-guide.js";
 
 export const publicGetRuleInspection: (code: string) => {
@@ -20,12 +20,12 @@ export const publicGetRuleInspection: (code: string) => {
     architecture: RuleArchitectureMapping;
     schema: Record<string, unknown>;
   };
-} = implementGetRuleInspection;
+} = getRuleInspection;
 
-export const getRuleGuide: () => {
+export const publicGetRuleGuide: () => {
   targets: readonly {
     provider: string; integration: string; rule: string; element: string; recognition: string;
     profiles: readonly ("client" | "server" | "package" | "repository")[];
   }[];
   relatedRules: readonly string[];
-  possibleWorkspaces: readonly ("client" | "server" | "package")[]; code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[] = implementGetRuleGuide;
+  possibleWorkspaces: readonly ("client" | "server" | "package")[]; code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[] = getRuleGuide;

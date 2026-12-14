@@ -3,6 +3,6 @@ export { inspectPackageContext } from "#src/features/inspection/domain/package-i
 export { readAnalysisReviewReport } from "#src/features/inspection/domain/repository-review.js";
 export {
   publicReadAnalysisReviewReport,
-  compareRepositoryDesigns,
+  publicCompareRepositoryDesigns,
 } from "#src/features/inspection/domain/public-contract.js";
 export type { ReviewEvidenceStatus, AnalysisReviewFingerprintComparison, AnalysisReviewGraphs, AnalysisReviewProjection, RepositoryDesignComparison, RepositoryDesignGraphs } from "#src/features/inspection/domain/public-contract.types.js";

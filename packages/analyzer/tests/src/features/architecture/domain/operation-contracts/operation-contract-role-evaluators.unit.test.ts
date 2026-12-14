@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { entrySchemas, evaluate } from "#src/features/architecture/domain/operation-contracts/roles.js";
+import { rolesEntrySchemas, evaluateRoles } from "#src/features/architecture/domain/operation-contracts/roles.js";
 
 describe("operation-contract role evaluators", () => {
   it("publishes closed entry schemas with the scanned file required", () => {
-    for (const schema of Object.values(entrySchemas)) {
+    for (const schema of Object.values(rolesEntrySchemas)) {
       expect(schema.type).toBe("object");
       expect(schema.additionalProperties).toBe(false);
       expect(schema.required).toContain("file");
@@ -14,20 +14,20 @@ describe("operation-contract role evaluators", () => {
   it("reports direct host operations only for UI roles", () => {
     const entry = {};
     const facts = { role: "ui", calls: [{ line: 8, column: 3, view: "UpdateSettings", operation: "installUpdate" }] };
-    expect(evaluate("BOUNDARY-064", entry, facts)).toEqual([{
+    expect(evaluateRoles("BOUNDARY-064", entry, facts)).toEqual([{
       line: 8, column: 3, values: { view: "UpdateSettings", operation: "installUpdate" },
     }]);
-    expect(evaluate("BOUNDARY-064", entry, { ...facts, role: "application" })).toEqual([]);
+    expect(evaluateRoles("BOUNDARY-064", entry, { ...facts, role: "application" })).toEqual([]);
   });
 
   it("checks the resolved internal layer before reporting transport errors", () => {
     const entry = { layer: "domain" };
     const call = { line: 6, column: 9, symbol: "makeProfile", errorType: "HttpError" };
-    expect(evaluate("BOUNDARY-065", entry, { role: "domain", calls: [call] })).toEqual([{
+    expect(evaluateRoles("BOUNDARY-065", entry, { role: "domain", calls: [call] })).toEqual([{
       line: 6, column: 9, values: { symbol: "makeProfile", errorType: "HttpError", layer: "domain" },
     }]);
-    expect(evaluate("BOUNDARY-065", entry, { role: "infrastructure", calls: [call] })).toEqual([]);
-    expect(evaluate("BOUNDARY-065", entry, { role: null, calls: [call] })).toEqual([
+    expect(evaluateRoles("BOUNDARY-065", entry, { role: "infrastructure", calls: [call] })).toEqual([]);
+    expect(evaluateRoles("BOUNDARY-065", entry, { role: null, calls: [call] })).toEqual([
       { unknown: "The current domain or application layer could not be resolved." },
     ]);
   });
@@ -40,11 +40,11 @@ describe("operation-contract role evaluators", () => {
       { line: 9, column: 5, entry: "startSnapshotWorker", operation: "execute", resource: "BusinessDatabase", operationKey: "type:src/database.ts#BusinessDatabase.execute" },
       { line: 10, column: 5, entry: "startSnapshotWorker", operation: "ping", resource: "BusinessDatabase", operationKey: "type:src/database.ts#BusinessDatabase.ping" },
     ] };
-    expect(evaluate("BOUNDARY-066", entry, facts)).toEqual([{
+    expect(evaluateRoles("BOUNDARY-066", entry, facts)).toEqual([{
       line: 9, column: 5, values: { entry: "startSnapshotWorker", operation: "execute", resource: "BusinessDatabase" },
     }]);
-    expect(evaluate("BOUNDARY-066", entry, { ...facts, role: "infrastructure" })).toEqual([]);
-    expect(evaluate("BOUNDARY-066", entry, { ...facts, role: null })).toEqual([
+    expect(evaluateRoles("BOUNDARY-066", entry, { ...facts, role: "infrastructure" })).toEqual([]);
+    expect(evaluateRoles("BOUNDARY-066", entry, { ...facts, role: null })).toEqual([
       { unknown: "The current composition role could not be resolved." },
     ]);
   });
@@ -56,14 +56,14 @@ describe("operation-contract role evaluators", () => {
     const declaration = { line: 12, column: 7, name: "requiredRoleByOperation", pairs: [
       { operation: "team:create", decision: "admin" }, { operation: "team:list", decision: "member" },
     ] };
-    expect(evaluate("PLACEMENT-004", entry, { role: "infrastructure", declarations: [declaration] })).toEqual([{
+    expect(evaluateRoles("PLACEMENT-004", entry, { role: "infrastructure", declarations: [declaration] })).toEqual([{
       line: 12, column: 7, values: { policy: "requiredRoleByOperation", location: "infrastructure", layer: "domain" },
     }]);
-    expect(evaluate("PLACEMENT-004", entry, { role: "domain", declarations: [declaration] })).toEqual([]);
-    expect(evaluate("PLACEMENT-004", entry, { role: null, declarations: [declaration] })).toEqual([
+    expect(evaluateRoles("PLACEMENT-004", entry, { role: "domain", declarations: [declaration] })).toEqual([]);
+    expect(evaluateRoles("PLACEMENT-004", entry, { role: null, declarations: [declaration] })).toEqual([
       { unknown: "The current layer role could not be resolved from the repository model or configured layer paths." },
     ]);
-    expect(evaluate("PLACEMENT-004", entry, { role: "infrastructure", declarations: [
+    expect(evaluateRoles("PLACEMENT-004", entry, { role: "infrastructure", declarations: [
       { ...declaration, pairs: [{ operation: "unregistered", decision: "admin" }] },
     ] })).toEqual([]);
   });

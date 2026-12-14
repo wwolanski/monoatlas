@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const roots: string[] = [];
 
@@ -67,7 +67,7 @@ function project(source = "src", features = `${source}/features`, alias = "@") {
     const eslint = new ESLint({
       cwd: root,
       overrideConfigFile: true,
-      overrideConfig: createConfig({
+      overrideConfig: createFixtureConfig({
         config: {
           root,
           alias,

@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 function packagePolicy(allowedDependencies: readonly string[]) {
   return {
@@ -59,7 +59,7 @@ async function lintSelectedAlpha(root: string, config: ReturnType<typeof package
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    overrideConfig: createConfig({ config, packageId: "alpha", root }),
+    overrideConfig: createFixtureConfig({ config, packageId: "alpha", root }),
   });
   return eslint.lintFiles([
     "modules/alpha/src/use-beta.mjs",
@@ -76,7 +76,7 @@ describe("selected package ESLint dependency context", () => {
         'import { value } from "@fixture/beta";\nexport { value };\n');
       fs.writeFileSync(path.join(root, "modules/alpha/src/use-gamma.mjs"),
         'import { value } from "@fixture/gamma";\nexport { value };\n');
-      const packageConfig = createConfig({ config: initial, packageId: "alpha", root });
+      const packageConfig = createFixtureConfig({ config: initial, packageId: "alpha", root });
       const packageRule = packageConfig.find((entry) => entry.rules?.["local/allowed-package-dependencies"]);
       expect(packageRule!.files).toContain("modules/alpha/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
       expect(packageRule!.files!.some((pattern) => pattern.includes("libs/beta") || pattern.includes("vendor/gamma"))).toBe(false);

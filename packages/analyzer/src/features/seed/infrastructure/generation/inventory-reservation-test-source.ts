@@ -1,4 +1,4 @@
-import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import { clientTestingCatalog } from "#src/features/architecture/index.js";
 import type { Transport, RenderedEntry } from "#src/features/seed/domain/generation/generation-model.types.js";
 
@@ -173,7 +173,7 @@ export function createInventoryReservationE2EEntries(
       !("scripts" in manifest) || !manifest.scripts || typeof manifest.scripts !== "object") {
     throw new TypeError("Inventory browser testing requires package scripts and development dependencies.");
   }
-  Object.assign(manifest.devDependencies, { "@playwright/test": runtimeCatalog["react-vite"].devDependencies["@playwright/test"] });
+  Object.assign(manifest.devDependencies, { "@playwright/test": seedRuntimeCatalog["react-vite"].devDependencies["@playwright/test"] });
   Object.assign(manifest.scripts, { "test:e2e": clientTestingCatalog.commands.e2e });
   return [
     { ...manifestEntry, content: JSON.stringify(manifest, null, 2) + "\n" },

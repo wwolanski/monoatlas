@@ -4,7 +4,7 @@ export {
 } from "#src/features/architecture/composition/policy-effects.js";
 export {
   publicResolveArchitecturePolicyModel,
-  getPolicyEffectMetadata,
-  getRuleArchitectureMetadata,
+  publicGetPolicyEffectMetadata,
+  publicGetRuleArchitectureMetadata,
   publicValidatePolicyEffectRegistry,
 } from "#src/features/architecture/composition/policies-public-contract.js";

@@ -226,10 +226,10 @@ function collectTooling(entry: ToolingEntry, context: SourceContext) {
 }
 
 /** Recognize static runtime import/re-export edges and resolve each under its configured host. */
-export function collect(ruleId: "BOUNDARY-067", entry: StyleEntry, context: SourceContext): ReturnType<typeof collectStyles>;
-export function collect(ruleId: "BOUNDARY-069", entry: ToolingEntry, context: SourceContext): ReturnType<typeof collectTooling>;
-export function collect(ruleId: string, entry: StyleEntry | ToolingEntry, context: SourceContext): Record<string, unknown>;
-export function collect(ruleId: string, entry: StyleEntry | ToolingEntry, context: SourceContext): Record<string, unknown> {
+export function collectGraphFacts(ruleId: "BOUNDARY-067", entry: StyleEntry, context: SourceContext): ReturnType<typeof collectStyles>;
+export function collectGraphFacts(ruleId: "BOUNDARY-069", entry: ToolingEntry, context: SourceContext): ReturnType<typeof collectTooling>;
+export function collectGraphFacts(ruleId: string, entry: StyleEntry | ToolingEntry, context: SourceContext): Record<string, unknown>;
+export function collectGraphFacts(ruleId: string, entry: StyleEntry | ToolingEntry, context: SourceContext): Record<string, unknown> {
   if (ruleId === "BOUNDARY-067" && "host" in entry) return collectStyles(entry, context);
   if (ruleId === "BOUNDARY-069" && "applicationEntrypoints" in entry) return collectTooling(entry, context);
   return {};

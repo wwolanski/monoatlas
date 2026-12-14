@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import { createReferenceArchitecture } from "#src/features/architecture/index.js";
 import type { ArchitectureInput, PortableScope } from "#src/features/architecture/index.js";
 import { assertFeatureName } from "#src/features/architecture/primitives.js";
@@ -92,7 +92,7 @@ export function observeStyleInventoryWith(filesystem: typeof fs, config: StyleCo
     if (featureName !== "reference") references.push(createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, featureName }));
   }
   const bootstrap = reference?.nodes.find((node) => node.requirement === "application-entrypoint");
-  const bootstraps = bootstrap ? runtimeCatalog["react-vite"].applicationEntrypoints
+  const bootstraps = bootstrap ? seedRuntimeCatalog["react-vite"].applicationEntrypoints
     .map((name) => `${path.posix.dirname(bootstrap.path)}/${name}`).filter((name) => files.has(name)) : [];
   return { root, source, applicationRoot, references, files, unknown, bootstraps, resolverContext: createResolverContext() };
 }

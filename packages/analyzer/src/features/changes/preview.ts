@@ -6,5 +6,5 @@ export type {
   DecisionConfigurationChange, DecisionPreviewConflict, DecisionPreviewInput,
 } from "#src/features/changes/domain/decision-preview.types.js";
 export {
-  reconcileArchitectureDecision,
+  publicReconcileArchitectureDecision,
 } from "#src/features/changes/composition/preview-public-contract.js";

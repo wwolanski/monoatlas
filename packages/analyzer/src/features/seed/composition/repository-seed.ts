@@ -1,7 +1,7 @@
 import { createServerArchitecture, renderPackageBlueprint } from "#src/features/architecture/index.js";
 import type { RepositoryDesign } from "#src/features/architecture/index.js";
 import type { RepositorySeedOperations, RepositorySeedResult } from "#src/features/seed/application/ports/out/types/repository-seed-operations-port.js";
-import { createRepositorySeedProject as project } from "#src/features/seed/application/repository-seed-project.js";
+import { createRepositorySeedProject } from "#src/features/seed/application/repository-seed-project.js";
 import { createSeedDesign, createClientSeedProject } from "#src/features/seed/composition/client-seed.js";
 import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
 import { renderRepositorySystem } from "#src/features/seed/composition/system-seed.js";
@@ -33,6 +33,8 @@ const operations: RepositorySeedOperations = {
   composeRepositorySeed,
 };
 
-export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedResult {
-  return project(design, operations);
+function renderRepositorySeedProject(design: RepositoryDesign): RepositorySeedResult {
+  return createRepositorySeedProject(design, operations);
 }
+
+export { renderRepositorySeedProject as createRepositorySeedProject };

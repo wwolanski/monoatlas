@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { validateRepositoryLayout } from "#src/features/configuration/composition/operations/node.js";
-import { createConfig } from "#tests/support/create-config.js";
+import { createFixtureConfig } from "#tests/support/create-config.js";
 import {
   applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
   resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig
@@ -108,7 +108,7 @@ describe("identified application boundaries", () => {
     expect(() => createSeedDesign({ applications, paths: { [key]: "elsewhere" } })).toThrow("unknown field");
     const design = createSeedDesign({ applications });
     expect(() => createSeedProject({ ...design, paths: { ...design.paths, [key]: "elsewhere" } })).toThrow("derived application projection");
-    expect(() => { createConfig({ config: oldShape }); }).toThrow();
+    expect(() => { createFixtureConfig({ config: oldShape }); }).toThrow();
   });
 
   it("rejects duplicate testing ownership and resolves the deepest nested package owner", () => {

@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-aliases-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -42,7 +42,7 @@ fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
 const eslint = new ESLint({
   cwd: root,
   overrideConfigFile: true,
-  overrideConfig: createConfig({ config: {
+  overrideConfig: createFixtureConfig({ config: {
     root,
     architecture: { profile: "feature-layered", version: 2 },
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: "tsconfig.json" },

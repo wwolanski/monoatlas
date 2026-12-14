@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import { fixturePath } from "#tests/support/fixture-path.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 
 
@@ -21,7 +21,7 @@ const rootDir = fixturePath("shared", "eslint-project");
 const eslint = new ESLint({
   cwd: rootDir,
   overrideConfigFile: true,
-  overrideConfig: createConfig({
+  overrideConfig: createFixtureConfig({
     config: {
       root: rootDir,
       featureNames: ["canvas"],

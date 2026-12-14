@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { eslintConfigForFile } from "#tests/support/eslint-config.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
-import { createConfig } from "../../support/create-config.js";
+import { createFixtureConfig } from "../../support/create-config.js";
 
 
 
@@ -25,7 +25,7 @@ describe("local TYPE rules flat config integration", () => {
     const eslint = new ESLint({
       cwd: projectRoot,
       overrideConfigFile: true,
-      overrideConfig: createConfig({
+      overrideConfig: createFixtureConfig({
         config: {
           root: projectRoot,
           featureNames: ["canvas"],

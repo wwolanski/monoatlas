@@ -1,4 +1,4 @@
-import { catalog as decisions, skeleton } from "#src/features/architecture/domain/catalog-data.js";
+import { catalog, skeleton } from "#src/features/architecture/domain/catalog-data.js";
 import rawCatalog from "#src/features/architecture/domain/library-integration-catalog.json" with { type: "json" };
 import type { IntegrationSelection } from "#src/features/architecture/domain/library-integrations.types.js";
 import type {
@@ -8,13 +8,13 @@ import type {
 import { resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
 import type { PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
 
-const catalog = rawCatalog as LibraryIntegrationCatalog;
-export const libraryIntegrationCatalog = catalog;
+const integrationCatalog = rawCatalog as LibraryIntegrationCatalog;
+export const libraryIntegrationCatalog = integrationCatalog;
 
 /** Validate the data contract without loading executable adapters into browser clients. */
 export function validateLibraryIntegrationCatalog(
-  value = catalog,
-  { architectureCatalog = decisions, ruleIds }: { architectureCatalog?: ArchitectureDecisionCatalog; ruleIds?: Iterable<string> } = {},
+  value = integrationCatalog,
+  { architectureCatalog = catalog, ruleIds }: { architectureCatalog?: ArchitectureDecisionCatalog; ruleIds?: Iterable<string> } = {},
 ): LibraryIntegrationCatalog {
   const fail = (field: string, message: string) => { throw new TypeError(`Library integration ${field}: ${message}`); };
   if (value?.apiVersion !== "monoatlas.library-integrations/v1" || !value.integrations ||
@@ -89,7 +89,7 @@ export function validateLibraryIntegrationCatalog(
 
 /** Resolve integrations from architectural decisions; installed packages never activate one. */
 export function resolveLibraryIntegrations(
-  reference: ReferenceArchitecture, { catalog: definitions = catalog }: { catalog?: LibraryIntegrationCatalog } = {},
+  reference: ReferenceArchitecture, { catalog: definitions = integrationCatalog }: { catalog?: LibraryIntegrationCatalog } = {},
 ): ResolvedLibraryIntegration[] {
   const active = Object.entries(definitions.integrations).filter(([, definition]) =>
     reference.decisionRecord.some((record) => record.id === definition.decision &&

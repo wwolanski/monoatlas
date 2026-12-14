@@ -301,7 +301,7 @@ type RoleFacts = {
   declarations?: ReturnType<typeof collectPolicyDefinitions>;
 };
 
-export function collect(ruleId: string, entry: RoleEntry, context: SourceContext): RoleFacts {
+export function collectRoleFacts(ruleId: string, entry: RoleEntry, context: SourceContext): RoleFacts {
   const sourceFile = context.source(entry.file);
   if (!sourceFile || !context.checker) return { role: null, calls: [], declarations: [], unknown: [`Could not load configured source ${entry.file}.`] };
   const unknown: string[] = [];

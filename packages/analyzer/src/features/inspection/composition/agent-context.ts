@@ -1,5 +1,5 @@
 import { discoverWorkspaceProjects, warmWorkspaceIndex } from "#src/features/analysis/projects.js";
-import type { RepositoryModelInspection as Inspection, RepositoryScope, ServerArchitectureConfig, TestingOwnerReference } from "#src/features/architecture/index.js";
+import type { RepositoryModelInspection, RepositoryScope, ServerArchitectureConfig, TestingOwnerReference } from "#src/features/architecture/index.js";
 import {
   createReferenceArchitecture, packageFeatureEntries, packagePortReference, resolveRepositoryOwner, resolveTestingSystem,
   serverPortBoundaryContexts,
@@ -35,7 +35,7 @@ interface AgentRequest {
 const inside = (parent: string, child: string) => child === parent || child.startsWith(`${parent}/`);
 
 function portGraphFor({ repositoryRoot, config, inspection, inventory, resolver }: {
-  repositoryRoot: string; config: Config; inspection: Inspection; inventory: Inventory;
+  repositoryRoot: string; config: Config; inspection: RepositoryModelInspection; inventory: Inventory;
   resolver: Resolver;
 }) {
   if (inspection.packageId) {
@@ -67,7 +67,7 @@ function resolveAgentTestingSystem(config: Config) {
   return declaration ? resolveTestingSystem(config.model, declaration) : null;
 }
 
-function testingContext(system: ReturnType<typeof resolveAgentTestingSystem>, inspection: Inspection,
+function testingContext(system: ReturnType<typeof resolveAgentTestingSystem>, inspection: RepositoryModelInspection,
   testPaths: readonly string[], testingFiles: Inventory["testingFiles"]) {
   if (!system) return { status: "not-declared", owner: null, suites: [], gates: [] };
   const ownerId: TestingOwnerReference | null = inspection.packageId ? `package:${inspection.packageId}`
@@ -99,7 +99,7 @@ function testingContext(system: ReturnType<typeof resolveAgentTestingSystem>, in
   };
 }
 
-function publicEntriesFor(config: Config, inspection: Inspection) {
+function publicEntriesFor(config: Config, inspection: RepositoryModelInspection) {
   if (inspection.scope.kind === "package") {
     const pkg = config.model.packages.find(({ id }) => id === inspection.packageId);
     if (!pkg) return [];
@@ -135,7 +135,7 @@ function publicEntriesFor(config: Config, inspection: Inspection) {
     kind: "module-entry", provenance: { kind: "server-architecture", field: `applications.${app.id}.architecture.entries.${key}` } }));
 }
 
-function consumerImpact(importers: readonly ContextImporter[], config: Config, inspection: Inspection) {
+function consumerImpact(importers: readonly ContextImporter[], config: Config, inspection: RepositoryModelInspection) {
   const observed = importers.map((entry) => {
     const location = resolveRepositoryOwner(config.model, entry.path);
     return { ...entry, owner: location.owner ?? null, scope: location.scope ?? null,

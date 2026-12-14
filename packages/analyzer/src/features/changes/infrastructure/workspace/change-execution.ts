@@ -9,7 +9,7 @@ import { expandOperations } from "#src/features/changes/domain/change-plan-opera
 import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
 import { contentFingerprint, observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
 import type { JournalState, JournalStep } from "#src/features/changes/infrastructure/workspace/change-journal.types.js";
-import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/features/configuration/index.js";
+import { CONFIG_DIRECTORY, CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
 import { patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/node.js";
 import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
 
@@ -189,7 +189,7 @@ function assertConfigurationBaseline(root: string, plan: ChangePlan, replacement
     return source;
   };
   const expectedFiles = (plan.preconditions ?? []).filter(({ path: file }) =>
-    file === configPath || isConfigFragmentPath(file));
+    file === CONFIG_FILE_NAME || isConfigFragmentPath(file));
   for (const expected of expectedFiles) {
     const source = readSource(expected.path);
     if (typeof source !== "string" || contentFingerprint(source) !== expected.fingerprint) {
@@ -253,7 +253,7 @@ export function makeSteps(root: string, plan: ChangePlan): JournalStep[] {
         return { ...operation, before: original.contents, after: write.contents, sourceFingerprint: original.fingerprint,
           mode: original.mode, beforeIdentity: original.identity, state: "pending" };
       }
-      const { contents: before, mode, identity: beforeIdentity } = baseline(configPath);
+      const { contents: before, mode, identity: beforeIdentity } = baseline(CONFIG_FILE_NAME);
       const document = parseDocument(before);
       const after = renderTargetConfiguration(before, document, plan);
       if (!configurationMatches(after, plan.targetContract)) {
@@ -306,7 +306,7 @@ export function assertJournal(root: string, plan: ChangePlan, state: JournalStat
         }
       } else {
         const document = parseDocument(step.before);
-        assertConfigurationBaseline(root, plan, new Map([[configPath, step.before]]));
+        assertConfigurationBaseline(root, plan, new Map([[CONFIG_FILE_NAME, step.before]]));
         const expected = renderTargetConfiguration(step.before, document, plan);
         // Existing journals may contain the former whole-document rendering.
         if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {
@@ -369,9 +369,9 @@ export function unchangedInheritedConfiguration(root: string, state: JournalStat
     }
   }
   if (state.journal.steps.some((step) => step.kind === "update-config")) return [];
-  const current = observeChangePath(root, configPath);
-  if (current.kind !== "file" || contentFingerprint(canonicalJson(parseDocument(fs.readFileSync(path.join(root, configPath), "utf8")).toJS())) !== state.journal.plan.fingerprints.configuration) {
-    return [{ code: "configuration-changed", path: configPath, message: "The inherited configuration changed after this plan was applied. Preserve subsequent choices and reconcile the pending change before recovery or verification." }];
+  const current = observeChangePath(root, CONFIG_FILE_NAME);
+  if (current.kind !== "file" || contentFingerprint(canonicalJson(parseDocument(fs.readFileSync(path.join(root, CONFIG_FILE_NAME), "utf8")).toJS())) !== state.journal.plan.fingerprints.configuration) {
+    return [{ code: "configuration-changed", path: CONFIG_FILE_NAME, message: "The inherited configuration changed after this plan was applied. Preserve subsequent choices and reconcile the pending change before recovery or verification." }];
   }
   return [];
 }
