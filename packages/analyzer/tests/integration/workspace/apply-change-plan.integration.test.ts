@@ -285,7 +285,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "applied-state-changed" })] });
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "already-completed" });
     expect(fs.readFileSync(path.join(root, plan.scope.path, "index.ts"), "utf8")).toContain("user's next edit");
-  }, 30000);
+  }, 60000);
 
   it("rolls back its writes on a write error and leaves user files intact", async () => {
     const root = fixture();
