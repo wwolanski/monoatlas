@@ -164,6 +164,22 @@ describe("workspace native test plans", () => {
     expect(result().diagnostics.filter(({ ruleId }) => ruleId === "STRUCTURE-001")).toHaveLength(1);
   });
 
+  it("measures a production feature called testing while excluding its test-only files", () => {
+    const { input, write } = fixture();
+    const source = "packages/lib/src/features/testing/domain/evaluate.ts";
+    const test = "packages/lib/src/features/testing/domain/evaluate.test.ts";
+    for (const file of [source, test]) {
+      write(file, "export const probe = 1;\nexport const another = 2;\n");
+      input.inventory.files.push({ path: file, workspaceId: "lib", owner: input.config.model.packages[0].owner, testOnly: file === test });
+    }
+    input.config.tooling.rules = { "QUALITY-001": { options: { maxLines: 1 } } };
+    const result = runWorkspaceOwnerChecks(input);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "QUALITY-001"))
+      .toMatchObject([{ location: { file: source }, measured: { value: 2 } }]);
+    expect(result.execution).toContainEqual(expect.objectContaining({ ruleId: "QUALITY-001",
+      scope: expect.objectContaining({ paths: expect.arrayContaining([source]) }) }));
+  });
+
   it("measures non-script code assets without including tests or ignored paths", () => {
     const { input, write } = fixture();
     const css = "packages/lib/src/theme.css";

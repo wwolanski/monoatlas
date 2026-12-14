@@ -12,7 +12,7 @@ export const fileLines = defineMessage({
   diagnosticSummary: "Review the responsibilities in this file because it exceeds the configured line threshold.",
   reason:
     "The configured threshold is a review trigger, not proof that the file has multiple responsibilities. A file with unrelated concerns may be harder to navigate and change safely.",
-  fix: "Review the file's responsibilities. Extract independent responsibilities into their owning modules; keep cohesive code together and document a narrow exception when the size is justified.",
+  fix: "Split the file only if separating independent responsibilities improves cohesion or maintainability. If the file has one cohesive responsibility, keep it together and document a QUALITY-001 exception for this path.",
   capability: "code.file.lines",
   certainty: "heuristic",
   provider: "monoatlas",

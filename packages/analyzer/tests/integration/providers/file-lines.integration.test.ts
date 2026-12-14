@@ -61,6 +61,7 @@ describe("QUALITY-001 file-lines provider", () => {
       ruleId: "QUALITY-001",
       severity: "warning",
       certainty: "heuristic",
+      message: expect.stringMatching(/Split it only if .*keep it together and document a QUALITY-001 exception/),
       location: { file: "too-long.js", line: 1, column: 1 },
       measured: {
         value: 1_000,

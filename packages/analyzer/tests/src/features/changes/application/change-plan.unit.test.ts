@@ -271,7 +271,7 @@ describe("repository change planning public API", () => {
 
   it.each([
     ["reason", "The configured threshold is a review trigger", "The threshold requires a responsibility review"],
-    ["fix", "Review the file's responsibilities.", "Review the responsibilities and their owners."],
+    ["fix", "Split the file only if separating independent responsibilities improves cohesion or maintainability.", "Review the responsibilities and their owners."],
     ["certainty", 'certainty: "heuristic"', 'certainty: "deterministic"'],
     ["schema", "minimum: 1", "minimum: 2"],
     ["executor", 'rule: "file-lines"', 'rule: "changed-file-lines"'],

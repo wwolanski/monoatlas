@@ -35,18 +35,21 @@ const TEST_DIRECTORY_NAMES = new Set([
   "mocks",
   "test",
   "tests",
-  "testing",
 ]);
 
 function normalizePath(value: string) {
   return value.replaceAll(path.sep, "/");
 }
 
-function shouldSkipDirectory(name: string) {
+// Only unclassified directory walks need the additional "testing" heuristic.
+// Workspace inventories already separate test-only files from product features.
+const WALK_TEST_DIRECTORIES = new Set([...TEST_DIRECTORY_NAMES, "testing"]);
+
+function shouldSkipDirectory(name: string, excluded: ReadonlySet<string>) {
   return (
     name.startsWith(".") ||
     name === "node_modules" ||
-    TEST_DIRECTORY_NAMES.has(name)
+    excluded.has(name)
   );
 }
 
@@ -59,7 +62,7 @@ function collectCodeFiles(root: string, directory: string, ignores: readonly str
       continue;
     }
     if (entry.isDirectory()) {
-      if (!shouldSkipDirectory(entry.name)) {
+      if (!shouldSkipDirectory(entry.name, WALK_TEST_DIRECTORIES)) {
         collectCodeFiles(root, absolute, ignores, files);
       }
     } else if (CODE_EXTENSIONS.has(path.extname(entry.name))) {
@@ -77,12 +80,12 @@ export function codeFileInventory(repository: string, absoluteRoot: string, igno
       const absolute = path.resolve(repository, file);
       const local = normalizePath(path.relative(absoluteRoot, absolute));
       const relative = normalizePath(path.relative(repository, absolute));
-      if (path.isAbsolute(local) || local.startsWith("../") || local.split("/").slice(0, -1).some(shouldSkipDirectory) ||
+      if (path.isAbsolute(local) || local.startsWith("../") || local.split("/").slice(0, -1).some(name => shouldSkipDirectory(name, TEST_DIRECTORY_NAMES)) ||
           !CODE_EXTENSIONS.has(path.extname(file)) || ignores.some((pattern) => minimatch(relative, pattern, { dot: true }))) continue;
       files.push({ absolute, relative });
     }
   } else collectCodeFiles(repository, absoluteRoot, ignores, files);
-  return { files, excludedTestDirectories: [...TEST_DIRECTORY_NAMES] };
+  return { files, excludedTestDirectories: [...(selectedFiles ? TEST_DIRECTORY_NAMES : WALK_TEST_DIRECTORIES)] };
 }
 
 export function fileLineCount(absolute: string): number {

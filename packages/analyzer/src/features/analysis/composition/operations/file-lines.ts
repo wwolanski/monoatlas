@@ -62,7 +62,8 @@ export function checkFileLines({
         measured: { value: lines, unit: "lines", warningThreshold: maxLines },
         message:
           `File ${relative} has ${lines} lines (configured limit: ${maxLines}). ` +
-          "Assess whether its scope should be split into smaller files. If the file has one cohesive responsibility, add this path to QUALITY-001 exceptions instead of splitting it artificially.",
+          "Assess whether this file has multiple independent responsibilities. Split it only if doing so improves cohesion or maintainability. " +
+          "If the file has one cohesive responsibility, keep it together and document a QUALITY-001 exception for this path.",
         evidence: { excludedTestDirectories },
         fix: { available: false, automatic: false },
       }),
