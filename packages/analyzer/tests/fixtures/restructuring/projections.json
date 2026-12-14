@@ -24,8 +24,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "deb1b3fcf3a99e002ccef53096c27397a5cbfa8994c92769f7cac8fb327ba930",
-      "projectionSha256": "sha256:38f22effb6d88841a0ca3be703f7893c1cf13485237891fe39c5ac5295ee8ddf",
+      "fingerprint": "3c2ebb168c532f8d56d540b9bab967d7edb842fd1fe026e63118fff9854ea0d7",
+      "projectionSha256": "sha256:bcaa2da2e870dedba09a51538335cbe56c7cdc5b2eb96b799a7721aea4bcf119",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -33,7 +33,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"521dee3bf7391d36385e6013595f2d3eee2119eacafc971bd98fb66e7fb69788","sha256:521dee3bf7391d36385e6013595f2d3eee2119eacafc971bd98fb66e7fb69788","sha256:af195509c4f2b366bb279619907c9edd158aea3a0d46c190dab912e526dbabd8"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"5d8022459091acb0e315a77c0e851c292634896300f69f7cac81b87c7485ff81","sha256:5d8022459091acb0e315a77c0e851c292634896300f69f7cac81b87c7485ff81","sha256:ab135cc4ee799fa6984c66efd268be4882d02b5b56a8e059c9b3272fef73f602"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -94,8 +94,8 @@
           "nodes": 54
         }
       ],
-      "fingerprint": "06947ab0117f2b4fdb6d3b1070fcb9ce2edd74a0236a7c26bfead7a35c022de1",
-      "projectionSha256": "sha256:4566e04b3af4c7f900709923ccbea7d7806927d10c6303e76d8e2ffcd0a637a8",
+      "fingerprint": "b1e451c13c68efa4cc772d570098587e08fd20bfc62b5b8b2956b2a239547c5c",
+      "projectionSha256": "sha256:c33e8af02f17d8cefa755ad40bfb914b62e7e27b59431fcd0fd65fe73e56f82c",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -103,7 +103,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"521dee3bf7391d36385e6013595f2d3eee2119eacafc971bd98fb66e7fb69788","sha256:521dee3bf7391d36385e6013595f2d3eee2119eacafc971bd98fb66e7fb69788","sha256:af195509c4f2b366bb279619907c9edd158aea3a0d46c190dab912e526dbabd8"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"65cbb1e98394c731aaff143a7716bea7faa2354c29dd90fdbc095bfff4e676bb","sha256:65cbb1e98394c731aaff143a7716bea7faa2354c29dd90fdbc095bfff4e676bb","sha256:144db64b0fb92614050f758e14a4230dd43149cdf8e3ae6719c8e9c1c165b06d"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -171,8 +171,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "b681590c38eadc7936797ac907e163992991f5c8f4dccffaac9009453e9d43bf",
-      "projectionSha256": "sha256:a38726a5ba24b171e81eb939e0e0728862c01c2be1e0419736d4c3d24c1e392f",
+      "fingerprint": "62505d7354dc45390416071ecfc3fa473b6c02ce50d08cbf5a19f1413c6f4212",
+      "projectionSha256": "sha256:93d49245adceae8cabbb3cd7fe441d6a600904f6534dee5007c6e24d1a8c1198",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -180,7 +180,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"521dee3bf7391d36385e6013595f2d3eee2119eacafc971bd98fb66e7fb69788","sha256:521dee3bf7391d36385e6013595f2d3eee2119eacafc971bd98fb66e7fb69788","sha256:af195509c4f2b366bb279619907c9edd158aea3a0d46c190dab912e526dbabd8"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"f4d577d4ec08e82ff3a0afb1acafd5f08baad6a2135e05a771c2bb81cbc89a28","sha256:f4d577d4ec08e82ff3a0afb1acafd5f08baad6a2135e05a771c2bb81cbc89a28","sha256:15fd9b4d894730509072b1164ab77dd3fa145410c1d5944cf00c37901eabf8fe"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -232,8 +232,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "deac4cac65ff3cab2775570ab890579384f70a62c7d35f423b73e13536315392",
-      "projectionSha256": "sha256:37541f1bebf54cdd625531b275852d8a803bae86012164caaa3b987a491c8f9f",
+      "fingerprint": "c90d79502ae67b1fc9c6789a2c7b8f0bc456a7bbc45c88efa35b8ebbe3dd4731",
+      "projectionSha256": "sha256:50de3cce941b25ea8b2b7f8784f882d192a4d53e58cec0c2baac97e75e65a319",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -241,7 +241,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:ab0fe010af7918fa3114bbd1719a9a00050b626c9d0a35cb5f74d02395da9409"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"beabe9525aca200b92deca14194e9649b35535f6267c6ebee206111ad8bf4ac7","sha256:beabe9525aca200b92deca14194e9649b35535f6267c6ebee206111ad8bf4ac7","sha256:c71bb44f4296ccaf752afc3a2e094f3409050645cef43f4e026cbeffa40586cc"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -321,8 +321,8 @@
           "nodes": 53
         }
       ],
-      "fingerprint": "922ded274dbc61cd6971507aaa97e309447213605f203667ee8af509926b66cb",
-      "projectionSha256": "sha256:24a5f0ce819446f7aed116d749e380d82ac7d3f2fdd434c76154805f4a9d1884",
+      "fingerprint": "d193c38db61a4f9d5c0817f9c7cc36d24571ce521e33cb62a061bd89cc600150",
+      "projectionSha256": "sha256:6d3c7a01d4d88407f3251b1ddbb2961d260947472bc9d35154528ce54d30f337",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -330,7 +330,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:ab0fe010af7918fa3114bbd1719a9a00050b626c9d0a35cb5f74d02395da9409"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"5cedd812303532395374fbf7ef5800e8ea8a53bfeff38b96f15b7daeb38e8630","sha256:5cedd812303532395374fbf7ef5800e8ea8a53bfeff38b96f15b7daeb38e8630","sha256:2aeb5beb7430fb11b360ccd3281bdae52cc9f66eb13e627d67c5cc8a80f6d3e6"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -436,8 +436,8 @@
           "nodes": 45
         }
       ],
-      "fingerprint": "9f3502ef3eb78160b6fe7dfea76c7bd3bcdf8e3ba11eba6c6b3026876221e79e",
-      "projectionSha256": "sha256:acbd93ba4f46fdbb58f2b55e19c82d2ce613c3090ab9bcc3dfea10e1cb3fca4d",
+      "fingerprint": "fe7ea0c06ee142737038df60cfc1ea9f34395d91999ab24a9113fa8b2fbb108e",
+      "projectionSha256": "sha256:91351c270f04c4c10fbb57691b36cddf57c85f53c62a00b864679f60d05a9261",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:29a8c46039db41fc2d65fcfaa847690888d80cf43d271529816c243a5f7e01b6"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:7bff96594040ac899401fde214b2816b5b931e631163d5e6840783982dd6d91a"],
@@ -447,7 +447,7 @@
         ["scripts","directory","tooling.scripts","repository","directory","structural","optional",[],null,null,"sha256:7b329337cbda40f9b1c166e17bccde47eb10bdc11046f86cf445bb3aab3b7a5d"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"1a6406062ab36b2053956f2ccc983e93535afe94f60545e5caa610a7409f7712","sha256:1a6406062ab36b2053956f2ccc983e93535afe94f60545e5caa610a7409f7712","sha256:319c8ffeef0092f43474e57486c5341213e55b77e02624e4bad41cf32f960291"],
         ["web","directory","tooling.web","repository","directory","structural","optional",[],null,null,"sha256:dafd34455addc6fc9e4fdfd29589ba0816a8c69eccb1f7a69bdc9c111c2e570c"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:ed53b4a9ea40d1bcfc68f8b9d766115594a3f5ef788737ee58b3f83a416e4e65"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:3d562808eb81bc79fd36ba6732517131c1929bbffcf4538117d6365f3239c0e6"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:7a177f866121ac5963fa3d57ea12c58697a578fca3b034f6346fa5c5a5fd6806"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"493aecfb59a1e4cdc6fb0f98075eb9972ac6ca545336d569a40e133505b43d67","sha256:493aecfb59a1e4cdc6fb0f98075eb9972ac6ca545336d569a40e133505b43d67","sha256:f6f9d1a8af979d586f78f0df4e7d382b7ce3274ac03a8e6bfe3c0b95b8886895"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:b5c9d9d3c6d2ca350a1b30f73c1dba41a3eeaf71a9e00a31b2e8b586901dc9f8"],
@@ -580,8 +580,8 @@
           "nodes": 53
         }
       ],
-      "fingerprint": "b3ee1ad148e51b90033711fa3905ebdb6b6a8fe3dc0acfa042de9b112f5569e6",
-      "projectionSha256": "sha256:c283b2236b8233cacd0be35190595a3be2ecffb4df58d1231f58eafeb8191020",
+      "fingerprint": "e2643b0558ddbbc5318564cda8e084c3f90bb753ec7d1f5d7efb758d37ea4ca1",
+      "projectionSha256": "sha256:7b8aecd4b73d801e93b40669a26eda566b7ffcfff4fda7c13e2939515b4ba55a",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -589,7 +589,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:ab0fe010af7918fa3114bbd1719a9a00050b626c9d0a35cb5f74d02395da9409"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"c770c1f3a85b8892d5c0a0b0ed28dc5a13bab0b8f0948c9dac12520bca3549fb","sha256:c770c1f3a85b8892d5c0a0b0ed28dc5a13bab0b8f0948c9dac12520bca3549fb","sha256:f681372399b9e88d1e273905ec3e922ce983b07586efb608e814801d6b8d1c7a"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -696,8 +696,8 @@
           "nodes": 44
         }
       ],
-      "fingerprint": "6f8a3b7107f69d8f1e6d8ee1e47130029de03b481f985ff38c664c7960ba26c1",
-      "projectionSha256": "sha256:a6a1ede164d86107b2d1f81e1b4d3d532e1796ff25ed1c740391309880acc55f",
+      "fingerprint": "78984e359b6b8b0697231448572d4254e21b73960b3d39fd49ec9fd754713f79",
+      "projectionSha256": "sha256:63f3f009b0a09efba48a760002d83a466df27645386e8a87726507a773734aa5",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -706,7 +706,7 @@
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:ab0fe010af7918fa3114bbd1719a9a00050b626c9d0a35cb5f74d02395da9409"],
         ["scripts","directory","tooling.scripts","repository","directory","structural","optional",[],null,null,"sha256:163e74c01d25e714a4ef708106746cbd877246164ec528ff45958c568d134cfb"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"2b2b792c66a8d0086df148a214879eaea894767c59fe3c9cc5a2666704ff7167","sha256:2b2b792c66a8d0086df148a214879eaea894767c59fe3c9cc5a2666704ff7167","sha256:d22e2732295f8c6997a767c31fcda60e1decbda5b2fb2fdb94f081e5185a8571"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -808,8 +808,8 @@
           "nodes": 47
         }
       ],
-      "fingerprint": "d43247e4d11744124b60276ef9c6b5cb4b5683ea9bdfbbb46c04f6e386b14e41",
-      "projectionSha256": "sha256:cdbbf9291e6dbab6de2124445d13f7faacf7c1b5d056e9bf642649d4ad914168",
+      "fingerprint": "75cb93c3ae328603b36a3b8707aa3a311dc35a7ae7f183a601c91e02cbc6a6d7",
+      "projectionSha256": "sha256:3714c28519dba21e77e6438dfcb01252bb3d81fa9190cd8f5a3bbfdf5d798add",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:a3ac780c2fe1886411cbf4fdd4024d2faffb33646377a88a61d829aabf0e89ca"],
@@ -817,7 +817,7 @@
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
         ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:9b83915e97abffd3213201435b11c11ae51d62ab83961bd8c0b151b03aaf827b","sha256:ab0fe010af7918fa3114bbd1719a9a00050b626c9d0a35cb5f74d02395da9409"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:f7da8f90605954fa5e3ca542bd8fbd674b6f2ea41d54348cba6069ff18d3aa41"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:972826f3c804e922ab6e1865e3bf45d31ef79dee6e85be52220dd51a3cfe5037"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:78cb9e39a37045019fd73e6a4f0a14351f6d2f2df055964a9b8e3bc85c8a1380"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"dffd51b033badd002056ceb7ac488a1a19bff53a27a6cc6abd48fd85929587f3","sha256:dffd51b033badd002056ceb7ac488a1a19bff53a27a6cc6abd48fd85929587f3","sha256:ecd590dd815088183d8dfec9962f82ddfefad199590ba068acc4eae76f7a4fbd"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:9a575eef15701aaf996bc706a5bd9ae723947c4d4f3df65cc02e821004b437f3"],
@@ -915,8 +915,8 @@
           "nodes": 63
         }
       ],
-      "fingerprint": "55f0d34fbc4eb5b29965ea108945907a7963efeb9070b3df457b072b35dfc8f5",
-      "projectionSha256": "sha256:96bac16e3e3ea390f5bde0cac93ce19951c982d0ad3162e23dd2f249c9b82fce",
+      "fingerprint": "07839ab543ff7e9ab7b18062853b3666723bde3ca86427c3d7c76fc24e0d5ed7",
+      "projectionSha256": "sha256:686d0a59fee3a9c97366bcc5585c9b13241635b8c957471bacc831b4333d92fe",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:31ad1497bbf4fa4fe793bba48ae2a244bdbc22f8873e48c8815cc5276582dd2d"],
         [".monoatlas","directory","tooling..monoatlas","repository","directory","structural","optional",[],null,null,"sha256:c2ae6cef1eba5cd0ac47cd82e3c108ee3edf3981199de48c96305d4a1a7485fd"],
@@ -926,7 +926,7 @@
         ["packages","directory","repository.packages","repository","packages","structural","optional",null,null,null,"sha256:edc3959f0f35f35741cc9f0adc0aa5f7bf2c6606ba1c6dd7896fda4a915e5b2a"],
         ["scripts","directory","tooling.scripts","repository","directory","structural","optional",[],null,null,"sha256:91313017d657e0639f3168b47f2bcfdb6b862ecf184312c519d1084e22d7ab24"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"1b42359c378ff32f95753710fe1af8ebd5f0d005a3a9cb43c797a11c4e4a0de3","sha256:1b42359c378ff32f95753710fe1af8ebd5f0d005a3a9cb43c797a11c4e4a0de3","sha256:f28284235471f78594c57fcd5273850b7f5337ac46cbb69e7d507050cea28adc"],
-        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:45d630b1c528442726a429ead2a8d06a80dbe1a7f9b2decd125ddd715753dafa","sha256:349aead852cbd6f7e518adc4c9851366c191f85172a9fb0e6bb1c85a95b5affc"],
+        [".monoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:c4315e8c80c219a76c155d1752595377a2b5511be6a235e691f2432185fd3325","sha256:ea6fa77fb40aed70a5fb3613fb0b1bc6e3aed799ee5cf0459740ffe71e532f90"],
         [".monoatlas/README.md","file","tooling..monoatlas/README.md","repository","tooling","structural","optional",[],"d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:d523a102b80794a4a58f1e3cef2dee3c9bdb06870c86d78ff81294418e9e322e","sha256:63a39e8ddd5c0d558fc30192ff558d9e16fa46cfe6d5a40ec7b8c27f50c154f8"],
         [".monoatlas/config.yaml","file","repository.seed.repository-design-config","repository","repository-metadata","base",null,[],"489722411a9a16d12a67bf244bc3d019f3cd6adc7b9368d4272ba876a51d3bcd","sha256:489722411a9a16d12a67bf244bc3d019f3cd6adc7b9368d4272ba876a51d3bcd","sha256:33b544e1639c32cbe00da7fc1264af1d1b49cf258c2a79ecbc05f805c67cb712"],
         [".monoatlas/index.js","file","tooling..monoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:766f5c061f5680455c13fab5d11e03ca377cf9058664b2ad986f2c78a22f9420"],

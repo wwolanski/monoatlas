@@ -129,6 +129,7 @@ function checkCliDiscoveryAndOutput() {
 function checkProjectGuide() {
   const guide = path.join(temporaryRoot, ".monoatlas", "AGENTS.md");
   const contents = fs.readFileSync(guide, "utf8");
+  assert.match(contents, /codegraph_explore[\s\S]*matlas context --symbol createPostgresStore/);
   assert.match(contents, /^# Working with MonoAtlas/m);
   assert.match(contents, /npm exec --no -- matlas check[\s\S]*## Other commands/);
   assert.match(contents, /## Other commands[\s\S]*`context PATH`/);

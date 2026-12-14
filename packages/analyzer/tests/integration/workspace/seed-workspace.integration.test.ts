@@ -128,7 +128,10 @@ describe("seedWorkspace", () => {
     const knip = seedJson(fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8"));
 
     expect(created.files).toContain(".monoatlas/tsconfig.eslint.json");
-    expect(fs.readFileSync(path.join(root, ".monoatlas/AGENTS.md"), "utf8")).toContain("npm exec --no -- matlas check");
+    const guide = fs.readFileSync(path.join(root, ".monoatlas/AGENTS.md"), "utf8");
+    const instructions = fs.readFileSync(new URL("../../../../../.monoatlas/AGENTS.md", import.meta.url), "utf8");
+    expect(guide.startsWith(instructions)).toBe(true);
+    expect(guide).toContain("npm exec --no -- matlas check");
     expect(created.files).toContain("client/src/assets/.gitkeep");
     expect(created.files).toContain("client/src/shared/lib/.gitkeep");
     expect(repeated.files).toEqual([]);
