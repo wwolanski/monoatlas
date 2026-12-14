@@ -167,8 +167,8 @@ test("export a draft, restore it in a new project and delete the copy without to
   await expect(page.getByRole("complementary", { name: "Application settings" }).getByRole("button", { name: "payments", exact: true })).toBeVisible();
 });
 
-test("creates an independent practice copy from Learn", async ({ page }) => {
-  await page.goto("/structure?mode=learn");
+test("creates an independent practice copy from Structure", async ({ page }) => {
+  await page.goto("/structure");
   await page.getByRole("switch", { name: "Server cache" }).click();
   await createProject(page, "Practice");
   await page.getByRole("button", { name: /Practice with Orders/ }).click();
@@ -180,7 +180,7 @@ test("creates an independent practice copy from Learn", async ({ page }) => {
 });
 
 test("explains the HTTP prerequisite before saving client transport and retains a valid change", async ({ page }) => {
-  await page.goto("/structure?mode=learn");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Full system example", exact: true }).click();
   await page.getByRole("button", { name: "Replace design" }).click();
   const project = page.getByRole("button", { name: "Project", exact: true });

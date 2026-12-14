@@ -134,8 +134,9 @@ test("runs a guided read-only command through the built local workspace", async 
     expect(downloaded.suggestedFilename()).toMatch(/^monoatlas-rules-.*-stdout\.txt$/u);
     expect(await readFile(await downloaded.path(), "utf8")).toContain('"id":"TEST-007"');
 
-    await page.getByRole("link", { name: "Learn", exact: true }).click();
-    await expect(page).toHaveURL(/\/structure\?mode=learn$/);
+    await page.getByRole("link", { name: "Structure", exact: true }).click();
+    await expect(page).toHaveURL(/\/structure$/);
+    await expect(page).toHaveTitle("MonoAtlas · Structure");
     await expect(page.getByRole("main", { name: "Repository explorer" })).toBeVisible();
 
     await page.getByRole("link", { name: "Operations", exact: true }).click();

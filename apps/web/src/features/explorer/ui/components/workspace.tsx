@@ -25,7 +25,7 @@ export function Workspace({ inspectorVisible, onInspectorVisibilityChange, sideb
   const toggle = inspectorVisible ? "Hide inspector" : "Show inspector";
   return <div className={styles.learn}>
     <a className={styles.skip} href="#workspace-main">Skip to project tree</a>
-    <Navigation page="learn" project={projectControls}>
+    <Navigation page="structure" project={projectControls}>
       <button className={styles.search} onClick={() => actions.update({ overlay: "search" })}><Search size={16} />Search…<kbd>Ctrl K</kbd></button>
       <Button color="gray" variant="ghost" onClick={() => actions.update({ overlay: "guide" })}><CircleHelp size={16} />Guide</Button>
       <div className={styles.tools}>{tools}</div>

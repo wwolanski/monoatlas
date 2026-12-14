@@ -411,7 +411,7 @@ describe("workspace location edits", () => {
   });
 });
 
-describe("Learn project edits", () => {
+describe("Structure project edits", () => {
   it("enables prerequisites in one edit and returns to a surviving parent on undo", () => {
     const store = createSeedDesignStore();
     const { actions, repositoryActions } = store.getState();

@@ -1,5 +1,5 @@
 import { mount } from "@web/app/main.js";
-import { LearnPage } from "@web/app/routes/learn-page.js";
+import { StructurePage } from "@web/app/routes/structure-page.js";
 
-document.title = "MonoAtlas · Learn";
-mount("learn", <LearnPage />);
+document.title = "MonoAtlas · Structure";
+mount("structure", <StructurePage />);

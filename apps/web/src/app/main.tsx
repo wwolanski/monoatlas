@@ -5,7 +5,7 @@ import "@web/shared/ui/styles/globals.css";
 
 import type { ReactElement } from "react";
 
-export function mount(page: "learn" | "rules" | "operations", content: ReactElement): void {
+export function mount(page: "structure" | "rules" | "operations", content: ReactElement): void {
   const root = document.getElementById("root");
   if (!root) throw new Error("Missing application root");
   document.body.dataset.screen = page;

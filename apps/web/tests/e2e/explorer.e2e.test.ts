@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/structure?mode=learn");
+  await page.goto("/structure");
 });
 
 test("inspect a rule by its color-coded ID and follow an import restriction", async ({ page }) => {

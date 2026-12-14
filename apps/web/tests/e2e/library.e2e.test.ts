@@ -128,7 +128,7 @@ test("filters rules by any selected target and preserves every icon on matching 
   await expect(rows).toHaveCount(count);
 });
 
-test("uses the same workspace icons and colors in Rules, Learn and the add dialog", async ({ page }) => {
+test("uses the same workspace icons and colors in Rules, Structure and the add dialog", async ({ page }) => {
   const workspaces = [
     { label: "Client", kind: "react-client", icon: "monitor" },
     { label: "Server", kind: "node-server", icon: "server" },

@@ -59,7 +59,7 @@ function featureReference(name) {
 describe("MonoAtlas web policy dogfooding", () => {
   it("allows route composition and imports within the same feature", async () => {
     const appMessages = await lintWeb(
-      "apps/web/src/app/routes/learn-page.tsx",
+      "apps/web/src/app/routes/structure-page.tsx",
       'import "@web/features/seed-design/index.js";\nimport "@web/features/architecture-explorer/index.js";\n',
     );
     const featureMessages = await lintWeb(
@@ -73,15 +73,15 @@ describe("MonoAtlas web policy dogfooding", () => {
 
   it("enforces product feature composition and entrypoint rules in the configured web app", async () => {
     const composedRoute = await lintWeb(
-      "apps/web/src/app/routes/learn-page.tsx",
+      "apps/web/src/app/routes/structure-page.tsx",
       'import "@web/features/seed-design/index.js";\n',
     );
     const featureToApplication = await lintWeb(
       "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
-      'import "@web/app/routes/learn-page.js";\n',
+      'import "@web/app/routes/structure-page.js";\n',
     );
     const deepFeatureImport = await lintWeb(
-      "apps/web/src/app/routes/learn-page.tsx",
+      "apps/web/src/app/routes/structure-page.tsx",
       'import "@web/features/seed-design/application/state/store/seed-design-store.js";\n',
     );
     const ownPublicEntrypoint = await lintWeb(

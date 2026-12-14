@@ -25,8 +25,8 @@ function LocationLink({ select, entries }: { select: (path: string) => void; ent
   return null;
 }
 
-export function LearnPage(): ReactElement {
-  return <SeedDesignFeature renderStart={(content, project) => <><Navigation page="learn" project={project} />{content}</>}
+export function StructurePage(): ReactElement {
+  return <SeedDesignFeature renderStart={(content, project) => <><Navigation page="structure" project={project} />{content}</>}
     onOpenSeed={openSeedPreview} renderRuleReference={renderRuleReference}>{(workspace) => <>
       <LocationLink select={workspace.onSelectPath} entries={workspace.project.entries} />
       <ArchitectureExplorer {...workspace} renderRuleReference={renderRuleReference}

@@ -3,7 +3,7 @@
   background: white; border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: 8px; font: 730 21px/1.2 var(--font-sans); color: #191922; letter-spacing: -.055em; }
-.brand svg { width: 31px; height: 30px; }
+.brand img { width: 45px; height: auto; }
 .project { display: flex; align-items: center; gap: 14px; min-width: 0; margin-left: -10px; }
 .project::before { content: ""; height: 24px; width: 1px; background: #d7d7e2; transform: rotate(18deg); }
 .project button:first-child { background: white; color: var(--ink); font-weight: 580; gap: 8px; padding: 0 6px; }
