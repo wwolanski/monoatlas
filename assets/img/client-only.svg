@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="15" viewBox="0 0 84 15">
+  <style>
+    text { fill: #d1242f; font: bold 12px Arial, sans-serif; }
+    @media (prefers-color-scheme: dark) { text { fill: #ff8182; } }
+  </style>
+  <text x="1" y="12">CLIENT ONLY</text>
+</svg>
