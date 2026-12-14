@@ -186,7 +186,7 @@ export function createSystemRuntime(
         typecheck: "npm run build:packages && npm run typecheck --workspace @example/contracts && npm run typecheck --workspace @example/core && npm run typecheck --workspace @example/api && npm run typecheck --workspace @example/client && tsc --noEmit -p tsconfig.tools.json",
         dev: "node scripts/dev.mjs", start: "npm start --workspace @example/api", generate: "npm run build --workspace @example/contracts && node --import tsx scripts/generate.ts",
         check: "matlas check", "check:contracts": "matlas repo" },
-      devDependencies: { "@example/contracts": "1.0.0", "@monoatlas/cli": "2.0.0", "@types/node": serverRuntimeCatalog.devDependencies["@types/node"], knip: serverRuntimeCatalog.rootDevDependencies.knip, tsx: serverRuntimeCatalog.devDependencies.tsx,
+      devDependencies: { "@example/contracts": "1.0.0", "@monoatlas/cli": "0.0.0-local", "@types/node": serverRuntimeCatalog.devDependencies["@types/node"], knip: serverRuntimeCatalog.rootDevDependencies.knip, tsx: serverRuntimeCatalog.devDependencies.tsx,
         [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER } })),
     file("apps/api/package.json", json({ name: "@example/api", version: "1.0.0", private: true, type: "module",
       exports: { ".": "./dist/src/app/assembly/build-app.js" }, engines: { node: serverRuntimeCatalog.node.engines }, scripts: {

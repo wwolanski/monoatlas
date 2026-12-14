@@ -2,7 +2,7 @@ import { createXstateRules, xstateRules } from "#src/features/analysis/infrastru
 import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
 import type { RuleMapping } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.types.js";
 
-export const xstatePlugin = { meta: { name: "monoatlas-xstate", version: "2.0.0" }, rules: xstateRules };
+export const xstatePlugin = { meta: { name: "monoatlas-xstate", version: "0.0.0-local" }, rules: xstateRules };
 
 const obsoleteTargets: Record<string, [string, string]> = {
   predictableActionArguments: ["XSTATE-011", "obsolete.predictableActionArguments"],

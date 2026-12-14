@@ -345,7 +345,7 @@ function checkSelfArchitectureExtension() {
   config.tooling.typescript.lintProject = null;
   write("package.json", {
     name: "self-architecture-consumer", private: true, type: "module", workspaces: ["packages/*", "apps/*"],
-    devDependencies: { "@monoatlas/analyzer": "2.0.0", typescript: "*" },
+    devDependencies: { "@monoatlas/analyzer": "0.0.0-local", typescript: "*" },
   });
   write("packages/analyzer/package.json", {
     name: "fixture-analyzer", type: "module", imports: { "#src/*": "./src/*" },

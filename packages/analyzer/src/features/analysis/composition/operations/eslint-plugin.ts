@@ -9,7 +9,7 @@ const recommendedRules = [
 export function createMonoAtlasEslintPlugin<Rules extends Record<string, object>>(rules: Rules): {
   meta: { name: string; version: string }; configs: object; rules: Rules; processors: object;
 } {
-  const plugin = { meta: { name: "monoatlas", version: "2.0.0" }, configs: {}, rules, processors: {} };
+  const plugin = { meta: { name: "monoatlas", version: "0.0.0-local" }, configs: {}, rules, processors: {} };
   Object.assign(plugin.configs, {
     "flat/recommended": [{
       plugins: { monoatlas: plugin },

@@ -1,6 +1,6 @@
 {
   "name": "@monoatlas/cli",
-  "version": "2.0.0",
+  "version": "0.0.0-local",
   "description": "Command-line interface for MonoAtlas Analyzer.",
   "type": "module",
   "exports": {
@@ -29,7 +29,7 @@
     "node": ">=24.22.1 <25 || >=26.12.1 <27"
   },
   "dependencies": {
-    "@monoatlas/analyzer": "2.0.0"
+    "@monoatlas/analyzer": "0.0.0-local"
   },
   "publishConfig": {
     "access": "public"

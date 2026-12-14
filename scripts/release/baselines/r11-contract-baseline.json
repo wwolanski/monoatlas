@@ -504,7 +504,7 @@
         },
         "description": "Runnable React application with local form state, validation, architecture checks and optional TanStack Query orders examples backed by a local demo API.",
         "devDependencies": {
-          "@monoatlas/cli": "2.0.0",
+          "@monoatlas/cli": "0.0.0-local",
           "@playwright/test": "1.64.1",
           "@types/react": "19.3.0",
           "@types/react-dom": "19.3.0",
@@ -1339,7 +1339,7 @@
         "main": "./dist/index.js",
         "name": "@monoatlas/analyzer",
         "type": "module",
-        "version": "2.0.0"
+        "version": "0.0.0-local"
       },
       "publicFiles": {
         "packages/analyzer/dist/features/analysis/application/ports/out/types/client-testing-port.d.ts": "import type { ReferenceArchitecturePaths } from \"#src/features/architecture/index.js\";\nimport type { createDiagnostic } from \"#src/features/diagnostics/index.js\";\nexport type Scope = \"layout\" | \"tooling\";\nexport type Diagnostic = ReturnType<typeof createDiagnostic>;\ntype Declaration = {\n    owners?: readonly {\n        testRoot?: string;\n    }[];\n};\nexport interface Config {\n    root?: string;\n    paths?: ReferenceArchitecturePaths;\n    testing?: {\n        client?: unknown;\n        packages?: readonly {\n            path: string;\n        }[] | null;\n    };\n    ignores?: readonly string[];\n    rules?: object;\n    testingSystem?: Declaration;\n    model?: {\n        testingSystem?: Declaration;\n    };\n}\nexport interface TestPlan {\n    root: string;\n    source: string;\n    manifest: string;\n    setupFile: string | null;\n    configFile: string | null;\n    mirrorRoot?: string;\n    supportRoot: string;\n    dependencies: Record<string, string>;\n    requiredFiles?: readonly string[];\n    checkLayout?: boolean;\n    checkMirror?: boolean;\n}\nexport type PlanOptions = {\n    onEvidence?: (name: Scope, detail: {\n        paths: string[];\n        coverage: string;\n    }) => void;\n    plan: TestPlan;\n    kind: string;\n    onInstalledPair?: () => void;\n};\nexport {};\n//# sourceMappingURL=client-testing-port.d.ts.map",
@@ -1708,7 +1708,7 @@
     },
     "@monoatlas/cli": {
       "manifest": {
-        "analyzerDependency": "2.0.0",
+        "analyzerDependency": "0.0.0-local",
         "bin": {
           "matlas": "./bin/matlas.js"
         },
@@ -1736,7 +1736,7 @@
         },
         "name": "@monoatlas/cli",
         "type": "module",
-        "version": "2.0.0"
+        "version": "0.0.0-local"
       },
       "publicFiles": {
         "packages/cli/bin/matlas.js": "#!/usr/bin/env node\n// @ts-check\nimport { runCliProcess } from \"#cli/run-process.js\";\n\nawait runCliProcess(process.argv.slice(2));\n",

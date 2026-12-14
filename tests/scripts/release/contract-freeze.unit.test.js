@@ -28,7 +28,7 @@ describe("candidate public contract freeze", () => {
 
     expect(JSON.stringify(first)).toBe(JSON.stringify(second));
     expect(first.packages["@monoatlas/analyzer"].manifest.exports).toBeDefined();
-    expect(first.packages["@monoatlas/cli"].manifest.analyzerDependency).toBe("2.0.0");
+    expect(first.packages["@monoatlas/cli"].manifest.analyzerDependency).toBe(first.packages["@monoatlas/analyzer"].manifest.version);
     expect(first.packages["@monoatlas/analyzer"].publicFiles["packages/analyzer/dist/public/architecture.d.ts"]).toContain("ArchitecturePolicyModel");
     expect(first.schemas.repositoryModelConfigSchema.properties.catalogVersion.const).toBe(1);
     expect(first.catalogs.seedRuntime["react-vite"].engines.node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
