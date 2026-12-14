@@ -42,8 +42,9 @@ function boundaries(node: PackageNode) {
 export function packageFeatureRulePaths(node: PackageNode, ruleId: string, files: readonly string[]): string[] {
   if (packageSharedRuleIds.includes(ruleId)) return packageSharedPaths(node, ruleId, files);
   if (ruleId === "API-001" || ruleId === "API-025" || ruleId === "BOUNDARY-073") {
-    const { entries, facades } = packageApiPaths(node);
-    return files.filter(file => (ruleId === "BOUNDARY-073" ? facades : entries).has(file));
+    const { entries, facades, privacyEntries } = packageApiPaths(node);
+    const paths = ruleId === "BOUNDARY-073" ? facades : ruleId === "API-001" ? privacyEntries : entries;
+    return files.filter(file => paths.has(file));
   }
   if (ruleId === "BOUNDARY-008") {
     const parent = node.packagePolicy && packageFeatureRoot(node.packagePolicy.layers);

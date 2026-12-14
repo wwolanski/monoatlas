@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
-import { packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
+import { packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/domain/package-feature-boundaries.js";
 import { evaluateWorkspaceGraph, evaluateWorkspaceGraphResult } from "#src/features/architecture/domain/workspace-graph.js";
 import { getRuleInspection } from "#src/features/rules/index.js";
 
@@ -139,6 +139,35 @@ describe("module privacy and distribution facades", () => {
     const edges = [expose(facade, db), expose(entry, db)];
     expect(evaluateWorkspaceGraph(input(edges, { layout: "layered" }))).toMatchObject([{ ruleId: "API-001", path: facade }]);
     expect(evaluateWorkspaceGraph(input(edges, { layout: "flat" }))).toEqual([]);
+  });
+
+  it("rejects package entries that point directly to private infrastructure", () => {
+    const directEntry = "src/units/payments/infra/db.ts";
+    const check = (packageNode: typeof node) => evaluateWorkspaceGraph({ nodes: [packageNode], edges: [] })
+      .filter(item => item.ruleId === "API-001");
+    const sourceEntrypoint = { ...node, packagePolicy: { ...policy, layout: "layered" as const,
+      sourceEntrypoints: [...policy.sourceEntrypoints, directEntry] } };
+    const contractEntry = { ...node, packagePolicy: { ...policy, layout: "layered" as const },
+      packageContract: { entries: { "./built-in-spawn-overviews": { source: directEntry } } } };
+
+    expect(check(sourceEntrypoint)).toMatchObject([{ path: db, details: expect.stringContaining("directly to private infrastructure") }]);
+    const featureContract = { ...contractEntry, packagePolicy: {
+      ...policy, layout: "feature-layered" as const, allowedDependencies: null, enforcePublicImports: true,
+      layers: { ...policy.layers, domain: "src/units/{feature}/domain", composition: "src/units/{feature}/wire", ui: "src/units/{feature}/ui" },
+      features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null }, payments: { ...features.payments, portsAndAdapters: false, portsAndAdaptersLayout: null } },
+    } };
+    expect(check(featureContract)).toMatchObject([{ path: db, details: expect.stringContaining("manifest export") }]);
+    expect(packageFeatureRulePaths(featureContract, "API-001", [db, client])).toEqual([db]);
+    expect(packageFeatureRulePaths(featureContract, "API-025", [db, client])).toEqual([]);
+    const controls = (control: boolean | object) => checkWorkspaceGraph({
+      graph: { ...graph([...source, db]), nodes: [featureContract] }, rules: { "API-001": control },
+    }).filter(item => item.ruleId === "API-001");
+    expect(controls(true)).toHaveLength(1);
+    expect(controls(false)).toEqual([]);
+    expect(controls({ exceptions: [db] })).toEqual([]);
+    expect(check(contractEntry)).toMatchObject([{ path: db, details: expect.stringContaining("directly to private infrastructure") }]);
+    expect(check({ ...node, packagePolicy: { ...policy, layout: "flat" as const,
+      sourceEntrypoints: [...policy.sourceEntrypoints, directEntry] } })).toEqual([]);
   });
 });
 

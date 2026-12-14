@@ -329,7 +329,7 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
       target: { id: `package:${pkg.id}:workspace-imports`, owner: pkg.name, paths: [pkg.root] },
       origins: [{ kind: "package-source", packageId: pkg.id }],
     })));
-    const { entries, facades } = packageApiPaths({ root: pkg.root, packagePolicy: pkg.policy, packageContract: pkg.contract });
+    const { entries, facades, privacyEntries } = packageApiPaths({ root: pkg.root, packagePolicy: pkg.policy, packageContract: pkg.contract });
     const featureLayout = pkg.policy.layout === "feature-layered";
     const moduleLayout = featureLayout || pkg.policy.layout === "layered" || pkg.policy.layout === "auto" && Boolean(pkg.observedRoles?.infrastructure);
     const add = (ruleId: string, paths: string[], excludedPaths?: string[]) => {
@@ -339,7 +339,8 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
         origins: [{ kind: "package-features", packageId: pkg.id }] });
     };
     for (const ruleId of [...(featureLayout ? packageFeatureRuleIds : []), ...packagePrivacyRules(pkg.policy, pkg.observedRoles)]) {
-      if (["API-001", "API-020", "API-021", "STRUCTURE-011", "API-025"].includes(ruleId)) add(ruleId, [...entries]);
+      if (ruleId === "API-001") add(ruleId, [...privacyEntries]);
+      else if (["API-020", "API-021", "STRUCTURE-011", "API-025"].includes(ruleId)) add(ruleId, [...entries]);
       else if (ruleId === "BOUNDARY-073") add(ruleId, [...facades]);
       else add(ruleId, [pkg.root]);
     }
