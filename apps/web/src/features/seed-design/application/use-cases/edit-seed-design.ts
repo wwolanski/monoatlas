@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
 
 import { architectureFromConfiguration, createSeedDocument, createSeedDocumentFromPreset } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { featureNameError } from "@web/features/seed-design/domain/feature-name.js";
@@ -61,7 +61,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       const decisions = { ...current.decisions };
       if (edit.preset === null) delete presets[edit.module];
       else presets[edit.module] = { preset: edit.preset, version: edit.version };
-      for (const option of Object.values(catalog.presets[edit.module]?.options ?? {})) for (const id of Object.keys(option.decisions)) delete decisions[id];
+      for (const option of Object.values(architectureDecisionCatalog.presets[edit.module]?.options ?? {})) for (const id of Object.keys(option.decisions)) delete decisions[id];
       return configure(document, { ...document.configuration,
         featureConfigurations: { ...document.configuration.featureConfigurations, [document.activeFeatureName]: { ...current, presets, decisions } } });
     }

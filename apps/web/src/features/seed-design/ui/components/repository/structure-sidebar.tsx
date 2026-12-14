@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
-import { packageResponsibilities, packageSettings as packageTitles, serverSettings } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+import { packageResponsibilities, packageSettings, serverSettings } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 import { Entity } from "@web/shared/ui/components/entity.js";
 import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
@@ -26,7 +26,7 @@ export function StructureSidebar({ children }: { children: ReactNode }): ReactEl
 
 const titles = {
   project: "Workspace settings", seed: "Seed settings", tests: "Testing", decisions: "Client decisions", packageArchitecture: "Package architecture",
-  ...packageTitles, operations: serverSettings.operations,
+  ...packageSettings, operations: serverSettings.operations,
 };
 type Page = keyof typeof titles;
 type Panel = { page: Page } | { page: "runtime"; target: RuntimeTarget } | { page: "module"; id: string };

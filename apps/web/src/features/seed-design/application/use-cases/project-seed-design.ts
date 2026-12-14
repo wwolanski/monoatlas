@@ -1,11 +1,11 @@
-import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets, projectOwnerArchitecture, type ArchitectureInput, type ExplicitArchitecture } from "@monoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, createSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets, projectOwnerArchitecture, type ArchitectureInput, type ExplicitArchitecture } from "@monoatlas/analyzer/architecture";
 
 import { activeDecisions } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
 const blueprint = "feature-layered";
-const baseline = catalog.blueprints[blueprint];
+const baseline = architectureDecisionCatalog.blueprints[blueprint];
 
 function editorArchitecture(architecture: ExplicitArchitecture): ArchitectureInput & {
   layers?: Record<string, string>;
@@ -59,8 +59,8 @@ export function createSeedDocumentFromPreset(id: string, current: SeedDocument):
     configuration: {
       options: {
         blueprint: architecture.blueprint,
-        decisions: { ...catalog.blueprints[architecture.blueprint].decisions, ...Object.fromEntries(Object.entries(architecture.decisions).filter((entry): entry is [string, string] => entry[1] !== null)) },
-        extensions: { ...catalog.blueprints[architecture.blueprint].extensions, ...extensions },
+        decisions: { ...architectureDecisionCatalog.blueprints[architecture.blueprint].decisions, ...Object.fromEntries(Object.entries(architecture.decisions).filter((entry): entry is [string, string] => entry[1] !== null)) },
+        extensions: { ...architectureDecisionCatalog.blueprints[architecture.blueprint].extensions, ...extensions },
       },
       featureConfigurations,
     },
@@ -82,7 +82,7 @@ export function architectureFromConfiguration({ options, featureConfigurations }
     blueprint,
     decisions: Object.fromEntries(Object.entries(activeDecisions(options.decisions, extensions))
       .filter(([id, value]) => value !== baseline.decisions[id])),
-    extensions: Object.fromEntries(Object.entries(catalog.extensions)
+    extensions: Object.fromEntries(Object.entries(architectureDecisionCatalog.extensions)
       .filter(([id]) => options.extensions[id] !== baseline.extensions[id])
       .map(([id]) => [id, options.extensions[id]])),
     features: Object.fromEntries(Object.entries(featureConfigurations)
