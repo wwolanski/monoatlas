@@ -46,7 +46,7 @@ describe("XState seed runtime", () => {
       .toContain('signal.removeEventListener("abort", abort)');
     expect(output[`${base}/infrastructure/workflow-effects/execute-workflow.ts`]).toContain("orders infrastructure adapter");
     expect(output[`${base}/ui/providers/workflow-state/workflow-context.ts`]).toContain("createContext<WorkflowActor | null>(null)");
-    expect(output[`${base}/composition/state-scope.tsx`]).toContain("<ScopedProvider0_0>{children}</ScopedProvider0_0>");
+    expect(output[`${base}/composition/state-scope.tsx`]).toContain("<WorkflowProvider>{children}</WorkflowProvider>");
     expect(output[`${base}/ui/hooks/workflow-state/use-workflow.ts`]).toContain("useSelector(useWorkflowActor(), selectWorkflowStatus)");
     expect(output[`${base}/ui/hooks/workflow-state/use-workflow.ts`])
       .toContain('useWorkflowActor(): Pick<WorkflowActor, "send" | "getSnapshot" | "subscribe">');

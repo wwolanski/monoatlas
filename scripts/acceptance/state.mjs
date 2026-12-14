@@ -97,10 +97,10 @@ try {
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
   const main = files["client/src/app/main.ts"];
-  assert.match(main, /FeatureStateScope0_/);
+  assert.match(main, /createElement\(FeatureProductFiltersScope/);
   assert.match(main, /OrdersFeature/);
   assert.match(main, /GreetingFeature/);
-  assert.match(main, /Runtime0_0/,
+  assert.match(main, /createElement\(OrdersFeature/,
     "the selected Query integration binding must remain connected to the feature entrypoint");
   materialize(project, appRoot, installedModules);
   await assignIsolatedPlaywrightPort(path.join(appRoot, project.design.applications.client.root));

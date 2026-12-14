@@ -265,12 +265,12 @@ export function createInventoryClientEntries(
     if (!importLines.some((line) => line === 'import { createRoot } from "react-dom/client";')) {
       throw new TypeError("The inventory screen cannot connect to the declared React application entry.");
     }
-    const inventoryImport = `import { StockReservationScreen as InventoryReservationScreen } from ${JSON.stringify(publicSpecifier)};`;
+    const inventoryImport = `import { StockReservationScreen } from ${JSON.stringify(publicSpecifier)};`;
     const importBlock = renderSeedModuleImports([...importLines, inventoryImport]);
     const body = main.content!.split("\n").filter((line) => !line.startsWith("import ")).join("\n").replace(/^\s+/, "");
     const withImport = `${importBlock}\n\n${body}`;
     const mainContent = withImport.replace('createElement("h1", null, "Your MonoAtlas project"),',
-      'createElement("h1", null, "Your MonoAtlas project"),\n    createElement(InventoryReservationScreen, { key: "inventory-reservation" }),');
+      'createElement("h1", null, "Your MonoAtlas project"),\n    createElement(StockReservationScreen, { key: "inventory-reservation" }),');
     if (mainContent === withImport) throw new TypeError("The inventory screen cannot connect to the generated React application view.");
     output.set(main.path, { ...main, content: mainContent });
   }

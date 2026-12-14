@@ -43,7 +43,7 @@ describe("Zustand seed runtime", () => {
     expect(output["client/src/features/orders/ui/providers/application-state/application-state-provider.tsx"]).toContain("useState(createApplicationState)");
     expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("useState(createUiState)");
     expect(output["client/src/features/orders/composition/state-scope.tsx"])
-      .toContain("<ScopedProvider0_0><ScopedProvider0_1>{children}</ScopedProvider0_1></ScopedProvider0_0>");
+      .toContain("<ApplicationStateProvider><UiStateProvider>{children}</UiStateProvider></ApplicationStateProvider>");
     expect(output["client/src/features/orders/index.ts"]).toContain("FeatureStateScope");
     expect(output["client/src/features/orders/index.ts"]).not.toContain("ApplicationStateProvider");
     expect(output["client/src/features/orders/index.ts"]).not.toContain("UiStateProvider");

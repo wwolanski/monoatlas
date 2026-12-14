@@ -450,13 +450,15 @@ export function OrdersFeature(): ReactElement {
   }
 
   const providers = [];
+  const collisionFiles: string[] = [];
   const providerExamples = selectedExamples.filter((example) => integrations.some((integration) =>
     integration.owner === example.owner && integration.seed?.example === example.id));
   const providerExample = providerExamples[0] ?? null;
   if (integrations.length > 0 && (providerExample || startersEnabled)) {
     const appProviders = getNode(references[0], "repository.app-providers");
+    const initializer = (index: number) => index === 0 ? "initializeOrdersComposition" : `initializeOrders${index}`;
     const initializerImports = setupInitializers.map(({ entryPath }, index) =>
-      [alias(entryPath), `import { initializeOrdersComposition as initializeOrders${index} } from ${quote(alias(entryPath))};`]);
+      [alias(entryPath), `import { initializeOrdersComposition${index ? ` as ${initializer(index)}` : ""} } from ${quote(alias(entryPath))};`]);
     const providerImports = importBlock([
       ["@tanstack/query-core", `import { QueryClient } from "@tanstack/query-core";`],
       ["@tanstack/react-query", `import { QueryClientProvider } from "@tanstack/react-query";`],
@@ -464,7 +466,7 @@ export function OrdersFeature(): ReactElement {
       ...initializerImports,
     ], [["react", `import type { ReactElement, ReactNode } from "react";`]]);
     const cleanupBody = setupInitializers.length > 0
-      ? `\n  useEffect(() => {\n    const cleanups = [${setupInitializers.map((_, index) => `initializeOrders${index}(queryClient)`).join(", ")}];\n    return () => {\n      for (let index = cleanups.length - 1; index >= 0; index -= 1) cleanups[index]();\n    };\n  }, [queryClient]);\n`
+      ? `\n  useEffect(() => {\n    const cleanups = [${setupInitializers.map((_, index) => `${initializer(index)}(queryClient)`).join(", ")}];\n    return () => {\n      for (let index = cleanups.length - 1; index >= 0; index -= 1) cleanups[index]();\n    };\n  }, [queryClient]);\n`
       : "\n";
     const providerPath = add(appProviders, "query-client-provider.tsx", `${providerImports}\n\ninterface ApplicationProvidersProps {\n  readonly children: ReactNode;\n}\n\nexport function ApplicationProviders({ children }: ApplicationProvidersProps): ReactElement {\n  const [queryClient] = useState(() => new QueryClient());${cleanupBody}  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;\n}\n`, {
       templateId: "seed.runtime.tanstack-query.provider",
@@ -473,10 +475,11 @@ export function OrdersFeature(): ReactElement {
         provenance: providerExamples.flatMap((example) => exampleSourceMetadata(example).provenance),
       } : {}),
     });
+    if (setupInitializers.length > 1) collisionFiles.push(providerPath);
     providers.push({ exportName: "ApplicationProviders", path: providerPath });
   }
 
-  return { entries: output, features, bindings, providers,
+  return { entries: output, features, bindings, providers, collisionFiles,
     tooling: createQuerySeedTooling(`${design.paths.tests}/e2e`, features, selectedExamples[0]?.id,
       Object.values(design.applications ?? {})[0]?.root ?? ".", Object.keys(design.applications ?? {})[0] ?? "client") };
 }

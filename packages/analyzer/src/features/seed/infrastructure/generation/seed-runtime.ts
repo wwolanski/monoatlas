@@ -214,6 +214,11 @@ test("renders the React application", async ({ page }) => {
   if (!isRuntimeConfig(repositoryConfig)) {
     throw new TypeError("The generated repository configuration is missing its workspace or testing declarations.");
   }
+  const exceptions = [...source.collisionFiles, ...contributions.flatMap(item => item.collisionFiles ?? [])];
+  if (exceptions.length) {
+    const app = repositoryConfig.applications[clientApplication.id];
+    Object.assign(app, { rules: { ...app.rules, "API-023": { enabled: true, severity: "error", options: {}, exceptions } } });
+  }
   if (hasBrowserTests) {
     const applicationRoot = clientApplication.root;
     const applicationTestRoot = applicationRoot === "." ? testRoot : testRoot.slice(applicationRoot.length + 1);

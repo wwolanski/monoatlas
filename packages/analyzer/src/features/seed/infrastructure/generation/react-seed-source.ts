@@ -12,11 +12,34 @@ import {
 
 const quote = JSON.stringify;
 
+function createNamedImportResolver(aliasPrefix: string, reserved: readonly string[] = []) {
+  const locals = new Map<string, string>();
+  const used = new Set(reserved);
+  let aliasIndex = 0;
+  const local = (exportName: string, source: string) => {
+    const key = source + "\0" + exportName;
+    const existing = locals.get(key);
+    if (existing) return existing;
+    let name = exportName;
+    if (used.has(name)) {
+      do { name = aliasPrefix + aliasIndex++; } while (used.has(name));
+    }
+    used.add(name);
+    locals.set(key, name);
+    return name;
+  };
+  const statement = (exportName: string, source: string, specifier: string) => {
+    const name = local(exportName, source);
+    return "import { " + exportName + (name === exportName ? "" : " as " + name) + " } from " + quote(specifier) + ";";
+  };
+  return { local, statement, hasAliases: () => aliasIndex > 0 };
+}
+
 /** Runtime code stays in resolved architectural roles; no path names are assumed. */
 export function createReactSeedSource(
   design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
   runtime: RuntimeContribution & { startersEnabled?: boolean; globalStyleImports?: readonly string[] } = {},
-): { entries: SourceEntry[]; main: string; testSubjects: TestSubject[]; } {
+): { entries: SourceEntry[]; main: string; testSubjects: TestSubject[]; collisionFiles: string[] } {
   const startersEnabled = runtime.startersEnabled !== false;
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const bindingsByOwner = new Map<string, Binding[]>();
@@ -44,6 +67,10 @@ export function createReactSeedSource(
     }
     return `@/${name.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   };
+  const collisionFiles: string[] = [];
+  const mainImportsByName = createNamedImportResolver("Feature", ["createElement", "createRoot", "Fragment", "StrictMode"]);
+  const namedImport = (exportName: string, path: string) =>
+    mainImportsByName.statement(exportName, path, alias(path));
   const add = (node: SeedNode, filename: string | null, content: string, { example = null }: { example?: Example | null } = {}) => {
     const outputFilename = filename && example ? exampleFilename(filename) : filename;
     const name = outputFilename ? `${node.path}/${outputFilename}` : node.path;
@@ -95,17 +122,18 @@ export function createReactSeedSource(
       const exportName = `Feature${suffix}`;
       const filename = exampleId ? `${exampleId === "cart-state" ? "cart" : exampleId}-scope.tsx`
         : nativeOnly ? "ui-state-scope.tsx" : "state-scope.tsx";
-      const providerImports = scopedProviders.map((provider, providerIndex) => {
-        const local = `ScopedProvider${index}_${providerIndex}`;
-        return { provider, local };
-      });
+      const scopeImportsByName = createNamedImportResolver("ScopedProvider" + index + "_", ["ReactElement", "ReactNode"]);
+      const providerImports = scopedProviders.map((provider) => ({
+        provider, local: scopeImportsByName.local(provider.exportName, provider.path),
+      }));
       const scopeImports = renderSeedImportBlock(
-        providerImports.map(({ provider, local }) =>
-          [alias(provider.path), `import { ${provider.exportName} as ${local} } from ${quote(alias(provider.path))};`]),
+        providerImports.map(({ provider }) =>
+          [alias(provider.path), scopeImportsByName.statement(provider.exportName, provider.path, alias(provider.path))]),
         [["react", 'import type { ReactElement, ReactNode } from "react";']],
       );
       const scopeBody = providerImports.reduceRight((child, { local }) => `<${local}>${child}</${local}>`, "{children}");
       const path = add(composition, filename, `${scopeImports}\n\ninterface ${exportName}Props {\n  children?: ReactNode;\n}\n\nexport function ${exportName}({ children }: ${exportName}Props): ReactElement {\n  return ${scopeBody};\n}\n`, { example });
+      if (scopeImportsByName.hasAliases()) collisionFiles.push(path);
       return { path, exportName, exampleSet: exampleId };
     });
   };
@@ -115,18 +143,17 @@ export function createReactSeedSource(
     const imports = [];
     const styles = references[0]?.nodes.find((node) => node.nodeId === "repository.global-styles");
     if (styles && entries.has(styles.path)) imports.push(`import ${quote(alias(styles.path))};`);
-    const providerNames = providers.map((_provider, index) => `SeedProvider${index}`);
-    providers.forEach((provider, index) => {
-      imports.push(`import { ${provider.exportName} as ${providerNames[index]} } from ${quote(alias(provider.path))};`);
+    const providerNames = providers.map((provider) => mainImportsByName.local(provider.exportName, provider.path));
+    providers.forEach((provider) => {
+      imports.push(namedImport(provider.exportName, provider.path));
     });
     const children = [];
     const repositoryExamples = runtime.repositoryExamples ?? [];
     for (const [index, example] of repositoryExamples.entries()) {
-      const local = `RepositoryExample${index}`;
-      imports.push(`import { ${example.exportName} as ${local} } from ${quote(alias(example.path))};`);
+      const local = mainImportsByName.local(example.exportName, example.path);
+      imports.push(namedImport(example.exportName, example.path));
       children.push(`createElement(${local}, { key: ${quote(`repository-${index}`)} })`);
     }
-    let featureExampleIndex = 0;
     for (const reference of references) {
       const feature = reference.nodes.find((node) => node.role === "feature");
       if (!feature) continue;
@@ -146,19 +173,19 @@ export function createReactSeedSource(
         .map(({ exportName, path }) => `export { ${exportName} } from ${quote(alias(path))};\n`).join("");
       if (runtimeExports) add(entry, null, `${entries.get(entry.path)!.content}\n${runtimeExports}`);
       const featureChildren = featureBindings.map((binding) => {
-        const local = `RuntimeFeature${featureExampleIndex++}`;
-        imports.push(`import { ${binding.exportName} as ${local} } from ${quote(alias(entry.path))};`);
+        const local = mainImportsByName.local(binding.exportName, entry.path);
+        imports.push(namedImport(binding.exportName, entry.path));
         return `createElement(${local}, { key: ${quote(binding.key ?? `${feature.owner}-${binding.exportName}`)} })`;
       });
       const wrappedExamples = featureExamples.map((example) => {
-        const local = `FeatureExample${featureExampleIndex++}`;
-        imports.push(`import { ${example.exportName} as ${local} } from ${quote(alias(entry.path))};`);
+        const local = mainImportsByName.local(example.exportName, entry.path);
+        imports.push(namedImport(example.exportName, entry.path));
         return `createElement(${local}, { key: ${quote(`${feature.owner}-${example.exportName}`)} })`;
       });
       let child = `createElement(Fragment, null, ${[...featureChildren, ...wrappedExamples].join(", ")})`;
-      for (const [index, scope] of featureScopes.entries()) {
-        const local = `FeatureScope${featureExampleIndex}_${index}`;
-        imports.push(`import { ${scope.exportName} as ${local} } from ${quote(alias(entry.path))};`);
+      for (const scope of featureScopes) {
+        const local = mainImportsByName.local(scope.exportName, entry.path);
+        imports.push(namedImport(scope.exportName, entry.path));
         child = `createElement(${local}, null, ${child})`;
       }
       children.push(child);
@@ -178,20 +205,21 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(StrictMode, null, ${app}));
 `);
-    return { entries: output, main: main.path, testSubjects };
+    if (mainImportsByName.hasAliases()) collisionFiles.push(main.path);
+    return { entries: output, main: main.path, testSubjects, collisionFiles };
   }
   const imports = [];
   const children = [];
   const repositoryExamples = runtime.repositoryExamples ?? [];
-  for (const example of repositoryExamples) {
-    imports.push(`import { ${example.exportName} } from ${quote(alias(example.path))};`);
-  }
-  const repositoryChildren = repositoryExamples.map((example) => `    createElement(${example.exportName}, null)`);
-  const providerNames = providers.map((_provider, index) => `SeedProvider${index}`);
-  providers.forEach((provider, index) => {
-    imports.push(`import { ${provider.exportName} as ${providerNames[index]} } from ${quote(alias(provider.path))};`);
+  const repositoryChildren = repositoryExamples.map((example) => {
+    imports.push(namedImport(example.exportName, example.path));
+    return `    createElement(${mainImportsByName.local(example.exportName, example.path)}, null)`;
   });
-  for (const [index, reference] of references.entries()) {
+  const providerNames = providers.map((provider) => mainImportsByName.local(provider.exportName, provider.path));
+  providers.forEach((provider) => {
+    imports.push(namedImport(provider.exportName, provider.path));
+  });
+  for (const reference of references) {
     const feature = getNode(reference, "feature.boundary");
     const domain = getNode(reference, "feature.domain");
     const ui = getNode(reference, "feature.ui-components");
@@ -283,21 +311,24 @@ export function GreetingFeature(): ReactElement {
     const runtimeExports = [...new Map(publicExports.map((item) => [`${item.exportName}:${item.path}`, item])).values()]
       .map(({ exportName, path }) => `export { ${exportName} } from ${quote(alias(path))};\n`).join("");
     add(entry, null, `${entries.get(entry.path)!.content}\nexport { GreetingFeature } from ${quote(alias(binding))};\n${runtimeExports}`);
-    const featureExports = [`GreetingFeature as Feature${index}`];
-    const featureChildren = [`    createElement(Feature${index}, { key: ${quote(feature.owner)} })`];
-    featureBindings.forEach(({ exportName, key }, bindingIndex) => {
-      const localName = `Runtime${index}_${bindingIndex}`;
-      featureExports.push(`${exportName} as ${localName}`);
+    const featureExports = new Set<string>();
+    const include = (name: string) => {
+      const local = mainImportsByName.local(name, entry.path);
+      featureExports.add(local === name ? name : `${name} as ${local}`);
+      return local;
+    };
+    const featureChildren = [`    createElement(${include("GreetingFeature")}, { key: ${quote(feature.owner)} })`];
+    featureBindings.forEach(({ exportName, key }) => {
+      const localName = include(exportName);
       featureChildren.push(`    createElement(${localName}, { key: ${quote(key ?? `${feature.owner}-${exportName}`)} })`);
     });
     let wrappedFeature = `createElement(Fragment, null, ${featureChildren.map((child) => child.trimStart()).join(", ")})`;
-    featureScopes.forEach((scope, scopeIndex) => {
-      const localName = `FeatureStateScope${index}_${scopeIndex}`;
-      featureExports.push(`${scope.exportName} as ${localName}`);
+    featureScopes.forEach((scope) => {
+      const localName = include(scope.exportName);
       wrappedFeature = `createElement(${localName}, { key: ${quote(`${feature.owner}-${scope.exampleSet ?? "starter"}-scope`)} }, ${wrappedFeature})`;
     });
     children.push(`  ${wrappedFeature}`);
-    imports.push(`import { ${featureExports.join(", ")} } from ${quote(alias(entry.path))};`);
+    imports.push(`import { ${[...featureExports].join(", ")} } from ${quote(alias(entry.path))};`);
   }
   const main = getNode(references[0], "repository.app-main");
   const styles = references[0].nodes.find((node) => node.nodeId === "repository.global-styles");
@@ -337,5 +368,6 @@ button { background: #224f90; color: white; cursor: pointer; }
 [role="alert"] { color: #a51d2d; }
 `);
   }
-  return { entries: output, main: main.path, testSubjects };
+  if (mainImportsByName.hasAliases()) collisionFiles.push(main.path);
+  return { entries: output, main: main.path, testSubjects, collisionFiles };
 }

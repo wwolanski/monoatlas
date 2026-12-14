@@ -200,14 +200,22 @@ function testFor(name: string, blueprint: Blueprint, distribution: string, examp
  * @expect The workspace exposes the declared public API to a consumer.
  */\n`;
   if (distribution === "source") {
+    const imports = {
+      pure: "calculateLineTotal, formatMoney, reserveStock",
+      contracts: "checkoutContractVersion, moneyContractVersion",
+      browser: "createMoneyLabel",
+      node: "createMoneyFormatter",
+      tooling: "normalizePackageName",
+    }[blueprint];
+    const declaration = examples ? `import { ${imports} } from ${packageName};\n` : "";
     const assertion = examples ? {
-      pure: "  expect(entry.formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n  expect(entry.calculateLineTotal(1250, 2)).toBe(2500);\n  expect(entry.reserveStock(24, 4)).toBe(20);\n",
-      contracts: "  expect(entry.moneyContractVersion).toBe(1);\n  expect(entry.checkoutContractVersion).toBe(1);\n",
-      browser: "  expect(entry.createMoneyLabel(12, \"USD\")).toMatch(/12\\.00/);\n",
-      node: "  expect(entry.createMoneyFormatter(\"USD\").format(12)).toMatch(/12\\.00/);\n",
-      tooling: "  expect(entry.normalizePackageName(\" Money Tool \")).toBe(\"money-tool\");\n",
-    }[blueprint] : "  expect(Object.keys(entry)).toEqual([]);\n";
-    return `${scenario}import { expect, test } from "vitest";\nimport * as entry from ${packageName};\n\ntest("${name} exposes its source public entry", () => {\n${assertion}});\n`;
+      pure: "  expect(formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n  expect(calculateLineTotal(1250, 2)).toBe(2500);\n  expect(reserveStock(24, 4)).toBe(20);\n",
+      contracts: "  expect(moneyContractVersion).toBe(1);\n  expect(checkoutContractVersion).toBe(1);\n",
+      browser: "  expect(createMoneyLabel(12, \"USD\")).toMatch(/12\\.00/);\n",
+      node: "  expect(createMoneyFormatter(\"USD\").format(12)).toMatch(/12\\.00/);\n",
+      tooling: "  expect(normalizePackageName(\" Money Tool \")).toBe(\"money-tool\");\n",
+    }[blueprint] : `  const entry = await import(${packageName});\n  expect(Object.keys(entry)).toEqual([]);\n`;
+    return `${scenario}import { expect, test } from "vitest";\n${declaration}\ntest("${name} exposes its source public entry", ${examples ? "" : "async "}() => {\n${assertion}});\n`;
   }
   const assertions = {
     pure: "  assert.match(entry.formatMoney(12, \"USD\"), /12\\.00/);\n  assert.equal(entry.calculateLineTotal(1250, 2), 2500);\n  assert.equal(entry.reserveStock(24, 4), 20);\n",

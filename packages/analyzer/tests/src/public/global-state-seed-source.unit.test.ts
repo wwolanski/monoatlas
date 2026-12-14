@@ -41,11 +41,12 @@ describe("repository global-state seed runtime", () => {
     const output = files(generated({ featureNames: ["orders", "billing"] }));
     const main = output["client/src/app/main.ts"];
     expect(main).toContain("GlobalStateProvider");
-    const providerAlias = main.match(/GlobalStateProvider as (SeedProvider\d+)/)?.[1];
-    expect(providerAlias).toBeTruthy();
-    expect(main.match(new RegExp(`createElement\\(${providerAlias}`, "g"))).toHaveLength(1);
-    expect(main).toContain("Feature0");
-    expect(main).toContain("Feature1");
+    expect(main.match(/createElement\(GlobalStateProvider/g)).toHaveLength(1);
+    expect(main).toContain("createElement(GreetingFeature,");
+    expect(main).toContain("GreetingFeature as Feature0");
+    expect(main).toContain("createElement(Feature0,");
+    const config: unknown = JSON.parse(output[".monoatlas/config.yaml"]);
+    expect(config).toHaveProperty(["applications", "client", "rules", "API-023", "exceptions"], ["client/src/app/main.ts"]);
     expect(output["client/src/app/state/store/state.ts"]).toContain("reduceGlobalState");
     expect(output["client/src/app/hooks/global-state/use-global-state.ts"]).toContain("global-state-binding=hooks");
     expect(output["client/src/app/providers/global-state/global-state-provider.tsx"]).toContain("useReducer");

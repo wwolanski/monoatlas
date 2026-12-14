@@ -32,6 +32,7 @@ export interface TestSubject {
 }
 export type FileMetadata = Pick<ArchitectureSeedEntry, "contentKind" | "required" | "presence" | "exampleSet" | "reason" | "provenance">;
 export interface RuntimeContribution {
+  readonly collisionFiles?: readonly string[];
   entries?: readonly SourceEntry[];
   bindings?: readonly Binding[];
   providers?: readonly ExportedSource[];

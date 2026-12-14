@@ -490,7 +490,7 @@ describe("TanStack Query runtime seed", () => {
     expect(defaultEventAdapter).toContain('import type { OrderEventListener, OrderEventSubscriber, OrderStatusChangedEvent } from "@/features/orders/application/events/_order-events.types.example.js";\nimport { invalidateOrders');
     expect(defaultEventAdapter).toContain('import type { QueryClient } from "@tanstack/query-core";');
     expect(defaultAppProvider).toContain("useEffect(() =>");
-    expect(defaultAppProvider).toContain("initializeOrders0(queryClient)");
+    expect(defaultAppProvider).toContain("initializeOrdersComposition(queryClient)");
     expect(defaultAppProvider).toContain("for (let index = cleanups.length - 1; index >= 0; index -= 1) cleanups[index]()");
   });
 
@@ -508,7 +508,7 @@ describe("TanStack Query runtime seed", () => {
     expect(applicationImport).toBeGreaterThan(-1);
     expect(featureImport).toBeGreaterThan(-1);
     expect(applicationImport).toBeLessThan(featureImport);
-    expect(main).toContain('import { ApplicationProviders as SeedProvider0 } from "@/app/providers/_query-client-provider.example.js";');
+    expect(main).toContain('import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";');
   });
 
   it("mirrors every configured import path group for value, type and application imports", () => {

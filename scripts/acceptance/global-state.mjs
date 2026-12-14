@@ -75,7 +75,7 @@ export function GlobalStateTestHarness(): ReactElement {
 `;
   const entries = project.entries.map((entry) => entry.path === "client/src/app/main.ts"
     ? { ...entry, content: entry.content
-      .replace("import { GlobalStateProvider as SeedProvider0", 'import { GlobalStateTestHarness } from "@/app/global-state-test-harness.js";\nimport { GlobalStateProvider as SeedProvider0')
+      .replace("import { GlobalStateProvider", 'import { GlobalStateTestHarness } from "@/app/global-state-test-harness.js";\nimport { GlobalStateProvider')
       .replace("createElement(GlobalStateWorkspaceStatus, null),", "createElement(GlobalStateWorkspaceStatus, null),\n    createElement(GlobalStateTestHarness, null),") }
     : entry);
   entries.push({ ...panel, path: "client/src/app/global-state-isolated-panel.tsx", content: panel.content
@@ -155,10 +155,10 @@ try {
   const project = withIsolationHarness(createSeedProject(createInstalledSeedDesign(options)));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
-  assert.match(files["client/src/app/main.ts"], /GlobalStateProvider as SeedProvider/);
+  assert.match(files["client/src/app/main.ts"], /import { GlobalStateProvider }/);
   assert.match(files["client/src/app/main.ts"], /createElement\(Feature0/);
-  assert.match(files["client/src/app/main.ts"], /createElement\(Feature1/);
-  assert.equal((files["client/src/app/main.ts"].match(/GlobalStateProvider as SeedProvider/g) ?? []).length, 1);
+  assert.match(files["client/src/app/main.ts"], /createElement\(GreetingFeature/);
+  assert.equal((files["client/src/app/main.ts"].match(/import { GlobalStateProvider }/g) ?? []).length, 1);
 
   const testRoot = `${project.design.paths.tests}/e2e`;
   write(appRoot, `${testRoot}/global-state.e2e.test.ts`, `/*

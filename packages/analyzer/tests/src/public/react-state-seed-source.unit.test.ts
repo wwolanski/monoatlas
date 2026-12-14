@@ -47,10 +47,10 @@ describe("native React UI-state seed runtime", () => {
     expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("Each mount owns fresh state for that feature instance");
     expect(output["client/src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("useUiState must be rendered inside UiStateProvider");
     expect(output["client/src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("ui-state-binding=hooks and ui-state-access=actions");
-    expect(output["client/src/features/orders/composition/ui-state-scope.tsx"]).toContain("ScopedProvider0_0>{children}");
+    expect(output["client/src/features/orders/composition/ui-state-scope.tsx"]).toContain("UiStateProvider>{children}");
     expect(output["client/src/features/orders/index.ts"]).toContain("FeatureUiStateScope");
     expect(output["client/src/features/orders/index.ts"]).not.toContain("UiStateProvider");
-    expect(output["client/src/app/main.ts"]).toContain("FeatureStateScope0");
+    expect(output["client/src/app/main.ts"]).toContain("FeatureUiStateScope");
     expect(output["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";');
     expect(output["client/src/features/orders/ui/components/greeting-form.tsx"])
@@ -81,7 +81,7 @@ describe("native React UI-state seed runtime", () => {
     expect(output["client/src/features/orders/composition/_product-filters.example.tsx"])
       .toContain("ProductList");
     expect(output["client/src/features/orders/composition/_product-filters-scope.example.tsx"])
-      .toContain("ScopedProvider0_0>{children}");
+      .toContain("ProductFiltersProvider>{children}");
     expect(output["client/src/features/orders/index.ts"]).toContain("FeatureProductFiltersScope");
     expect(output["client/src/features/orders/index.ts"]).not.toContain("UiStateProvider");
     expect(output["client/src/features/orders/composition/greeting-feature.tsx"])
