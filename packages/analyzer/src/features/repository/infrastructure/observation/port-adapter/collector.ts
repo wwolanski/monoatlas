@@ -24,8 +24,8 @@ const PORT_OUT_NODE = "feature.ports-out-dir";
 const ADAPTER_IN_NODE = "feature.adapters-in-dir";
 const ADAPTER_OUT_NODE = "feature.adapters-out-dir";
 const BUILTIN_TYPES = new Set([
-  "AbortSignal", "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "void",
-  "Array", "AsyncIterable", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Set",
+  "AbortController", "AbortSignal", "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "void",
+  "Array", "AsyncIterable", "Date", "Error", "Function", "Iterable", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Set",
   "Uint8Array",
   "Partial", "Pick", "Omit", "Required", "Readonly", "Exclude", "Extract", "NonNullable", "Parameters", "ReturnType",
 ]);
@@ -35,6 +35,11 @@ const within = (file: string, boundary: string) => file === boundary || file.sta
 
 function lexicalTypeParameter(node: ts.Node, name: string) {
   for (let current = node.parent, child = node; current; child = current, current = current.parent) {
+    // A direct "T extends infer U" binds U only in the true branch.
+    if (ts.isConditionalTypeNode(current) && child === current.trueType && ts.isInferTypeNode(current.extendsType)
+      && current.extendsType.typeParameter.name.text === name) {
+      return current.extendsType.typeParameter;
+    }
     if (ts.isMappedTypeNode(current) && child !== current.typeParameter && current.typeParameter.name.text === name) {
       return current.typeParameter;
     }

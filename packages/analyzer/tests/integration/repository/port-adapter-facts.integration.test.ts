@@ -74,6 +74,45 @@ afterEach(() => {
 });
 
 describe("collectPortAdapterFacts", () => {
+  it("limits a directly inferred type parameter to its conditional true branch", () => {
+    const root = repository();
+    const base = "src/features/orders/application";
+    const application = write(root, `${base}/orders.ts`, `
+      type View = { id: string } extends infer Operation
+        ? Operation extends unknown ? Omit<Operation, "request"> : never : never;
+      export function read(view: View) { return view; }
+    `);
+    const outside = write(root, `${base}/outside.ts`, `
+      type Invalid = string extends infer Operation ? Operation : Operation;
+      export function read(view: Invalid) { return view; }
+    `);
+    const graph = collectPortAdapterFacts({ root, settings: settings(root), references: [{ nodes: featureNodes("orders") }], files: [application, outside] });
+    expect(graph.unknown).toEqual([
+      expect.objectContaining({ file: `${base}/outside.ts`, reasonDetail: "unresolved-type:Operation" }),
+    ]);
+  });
+
+  it("recognizes Iterable and AbortController globals while respecting local declarations", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`, `export interface OrderPort { find(): string }`);
+    const application = write(root, `${base}/application/orders.ts`, `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function find(port: OrderPort, owners: Iterable<string>, controller: AbortController) { return port.find(); }
+    `);
+    const globalGraph = collectPortAdapterFacts({ root, settings: settings(root), references: [{ nodes: featureNodes("orders") }], files: [port, application] });
+    expect(globalGraph.unknown).toEqual([]);
+
+    const shadowed = write(root, `${base}/application/shadowed.ts`, `
+      interface Iterable<T> { value: MissingType }
+      export function find(owners: Iterable<string>) { return owners.value; }
+    `);
+    const shadowedGraph = collectPortAdapterFacts({ root, settings: settings(root), references: [{ nodes: featureNodes("orders") }], files: [shadowed] });
+    expect(shadowedGraph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: "unresolved-application-port-use", reasonDetail: "unresolved-type:MissingType" }),
+    ]));
+  });
+
   for (const host of ["server", "client"]) {
     it.each([
       ["", 1],
