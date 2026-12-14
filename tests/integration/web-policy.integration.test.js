@@ -6,7 +6,6 @@
  * @expect The repository produces this verified result: allows route composition and imports within the same feature
  */
 
-import fs from "node:fs";
 import { loadWorkspaceCustomization } from "@monoatlas/analyzer/workspace";
 import { createConfig } from "@monoatlas/analyzer/eslint";
 import path from "node:path";
@@ -185,15 +184,21 @@ describe("MonoAtlas web policy dogfooding", () => {
 
   it("rejects a conventional presentation model placed in the hooks directory with PLACEMENT-002", async () => {
     const file = "apps/web/src/features/architecture-explorer/ui/hooks/tree-animation.model.ts";
-    const absolute = path.join(repositoryRoot, file);
-    fs.writeFileSync(absolute, "export const animation = (value: number) => value;\n");
-    let messages;
-    try {
-      messages = await lintWeb(file, fs.readFileSync(absolute, "utf8"));
-    } finally {
-      fs.rmSync(absolute, { force: true });
-    }
-
+    // Keep this deliberately misplaced path virtual so concurrent checks never see a production file.
+    const filePath = path.join(repositoryRoot, file);
+    const config = await eslint.calculateConfigForFile(filePath);
+    const placement = new ESLint({
+      cwd: repositoryRoot,
+      overrideConfigFile: true,
+      overrideConfig: [{
+        files: [file],
+        languageOptions: { parser: config.languageOptions.parser },
+        plugins: { local: config.plugins.local },
+        settings: config.settings,
+        rules: { "local/ui-model-placement": config.rules["local/ui-model-placement"] },
+      }],
+    });
+    const [{ messages }] = await placement.lintText("export const animation = (value: number) => value;\n", { filePath });
     expectControl(messages, "local/ui-model-placement", "PLACEMENT-002", "Place model code in");
   });
 
