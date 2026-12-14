@@ -119,15 +119,10 @@ rules:
     severity: error
     options: {}
     exceptions:
-      - packages/analyzer/tests/integration/eslint-rules/architecture/global-state.integration.test.ts
-      - packages/analyzer/tests/integration/eslint-rules/architecture/state-contracts.integration.test.ts
-      - packages/analyzer/tests/integration/eslint-rules/architecture/state-policy-targets.integration.test.ts
       - packages/analyzer/tests/integration/providers/reference-structure.integration.test.ts
       - packages/analyzer/tests/integration/workspace/required-seed-files.integration.test.ts
       - packages/analyzer/tests/integration/workspace/server-analysis.integration.test.ts
-  # Existing code uses aliases to distinguish providers with identical exports.
-  # Keep the findings visible while callers migrate to unique names.
-  API-023: { enabled: true, severity: warning, options: {}, exceptions: [] }
+  API-023: { enabled: true, severity: error, options: {}, exceptions: [] }
   # Typed contract adapters and typed views of imported JSON catalogs.
   API-024:
     enabled: true

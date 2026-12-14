@@ -101,12 +101,23 @@ describe("no-internal-import-aliases", () => {
   ruleTester.run("no-internal-import-aliases", eslintRule(noInternalImportAliases), {
     valid: [
       {
+        name: "allows bindings required by default, reserved and non-identifier export names",
+        ...fixture(),
+        code: `import { default as handler, class as kind, "not-an-identifier" as label } from './internal.ts';`,
+      },
+      {
         name: "allows unchanged imported names and aliases from external modules",
         ...fixture(),
         code: "import { run as run } from './internal.ts';\nimport { z as schema } from 'zod';",
       },
     ],
     invalid: [
+      {
+        name: "reports a quoted identifier alias even alongside a mandatory alias",
+        ...fixture(),
+        code: `import { "run" as execute, default as handler } from './internal.ts';`,
+        errors: [{ messageId: "internalImportAlias", data: { source: "./internal.ts", symbol: "run", localName: "execute" } }],
+      },
       {
         name: "uses the resolved owner for aliases unrelated to the package name",
         ...serverFixture(),

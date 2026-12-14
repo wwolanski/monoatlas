@@ -12,6 +12,20 @@ function importedName(node: TSESTree.ImportSpecifier["imported"]) {
   return node.type === AST_NODE_TYPES.Identifier ? node.name : String(node.value);
 }
 
+// Module export names may be arbitrary strings. An alias is mandatory when
+// the exported spelling cannot be a binding in a strict ECMAScript module.
+const forbiddenBindings = new Set([
+  "arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
+  "delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function",
+  "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package",
+  "private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true",
+  "try", "typeof", "var", "void", "while", "with", "yield",
+]);
+
+function canBindName(name: string): boolean {
+  return !forbiddenBindings.has(name) && /^[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*$/u.test(name);
+}
+
 const rule: Rule<"internalImportAlias"> = {
   meta: {
     type: "problem",
@@ -37,6 +51,7 @@ const rule: Rule<"internalImportAlias"> = {
         if (!isInternal(source)) return;
         for (const specifier of aliases) {
           const symbol = importedName(specifier.imported);
+          if (!canBindName(symbol)) continue;
           const localName = specifier.local.name;
           context.report({ node: specifier, messageId: "internalImportAlias", data: { source, symbol, localName } });
         }
