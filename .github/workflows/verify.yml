@@ -1,6 +1,9 @@
-name: CI
+name: CI/CD
 
 on:
+  push:
+    branches: [master]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,7 @@ jobs:
   verify:
     name: Verify and package
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,8 +58,26 @@ jobs:
             process.exitCode = exitCode;
           }
           NODE
+      - name: Test web, server, and workspace routes
+        run: npm test -- --project web --project server --project workspace-routes
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Build and test the web client
+        run: npm run test:web
+      - name: Upload website build
+        uses: actions/upload-artifact@v7
+        with:
+          name: monoatlas-web-${{ github.sha }}
+          path: dist/web/
+          if-no-files-found: error
       - name: Test packages and measure analyzer coverage
-        run: npm run test:coverage:analyzer
+        run: npm run test:coverage:analyzer -- --maxWorkers=2 --testTimeout=60000
+      - name: Publish analyzer LCOV to Coveralls
+        if: github.ref == 'refs/heads/master' && github.event.repository.private == false
+        uses: coverallsapp/github-action@v2
+        with:
+          file: coverage/analyzer/lcov.info
+          format: lcov
       - name: Summarize analyzer coverage
         run: |
           node --input-type=module <<'NODE'
@@ -69,12 +90,6 @@ jobs:
             ...rows, "",
           ].join("\n"));
           NODE
-      - name: Test web, server, and workspace routes
-        run: npm test -- --project web --project server --project workspace-routes
-      - name: Install Chromium for browser tests
-        run: npx playwright install --with-deps chromium
-      - name: Build and test the web client
-        run: npm run test:web
       - name: Validate packed release candidates
         run: |
           mkdir -p "$RUNNER_TEMP/delivery"
