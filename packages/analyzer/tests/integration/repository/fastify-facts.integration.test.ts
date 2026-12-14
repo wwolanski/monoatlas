@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { evaluateFastifyArchitecture as evaluateArchitecture } from "#src/features/architecture/domain/fastify-contract.js";
+import { evaluateFastifyArchitecture } from "#src/features/architecture/domain/fastify-contract.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import { collectFastifyFacts } from "#src/features/repository/composition/operations/typescript.js";
 
@@ -33,13 +33,13 @@ function write(root: string, relative: string, source: string) {
 
 type FastifyFacts = ReturnType<typeof collectFastifyFacts>;
 type FastifyApplication = NonNullable<NonNullable<Parameters<typeof collectFastifyFacts>[0]>["application"]>;
-type Evaluation = Parameters<typeof evaluateArchitecture>[0];
+type Evaluation = Parameters<typeof evaluateFastifyArchitecture>[0];
 type FastifyFixture = {
   entry: { file: string; export: string }; version?: number; registration?: string;
   options?: object; modules?: Record<string, string>; autoloadEntries?: string[]; routes?: object[];
 };
-function evaluateFastifyArchitecture(input: Omit<Evaluation, "application"> & { application: FastifyApplication }) {
-  return evaluateArchitecture(input as Evaluation);
+function evaluateFixtureFastifyArchitecture(input: Omit<Evaluation, "application"> & { application: FastifyApplication }) {
+  return evaluateFastifyArchitecture(input as Evaluation);
 }
 function app() {
   const architecture = createServerArchitecture();
@@ -215,7 +215,7 @@ describe("collectFastifyFacts", () => {
     expect(facts.corsGuards).toContainEqual(expect.objectContaining({
       path: assembly, origin: { $env: "CUSTOM_CORS_ORIGIN" }, originKnown: true, statusCode: 403, reachable: true,
     }));
-    const evaluated = evaluateFastifyArchitecture({ application, facts, files: [assembly] });
+    const evaluated = evaluateFixtureFastifyArchitecture({ application, facts, files: [assembly] });
     expect(evaluated.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-019");
     expect(evaluated.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toContain("HTTP-019");
   });
@@ -245,10 +245,10 @@ describe("collectFastifyFacts", () => {
       logger: { redact: { paths: ["req.headers.authorization", "req.headers.cookie"], censor: "[Redacted]" } },
       loggerUnknownFields: ["logger.*", "logger.!redact", "logger.level"],
     }));
-    const evaluated = evaluateFastifyArchitecture({ application, facts, files: [assembly] });
+    const evaluated = evaluateFixtureFastifyArchitecture({ application, facts, files: [assembly] });
     expect(evaluated.findings.map(({ ruleId }) => ruleId)).not.toEqual(expect.arrayContaining(["HTTP-034", "HTTP-035"]));
     expect(evaluated.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toEqual(expect.arrayContaining(["HTTP-034", "HTTP-035"]));
-    const disabled = evaluateFastifyArchitecture({ application, files: [assembly], facts: {
+    const disabled = evaluateFixtureFastifyArchitecture({ application, files: [assembly], facts: {
       ...facts, logging: [{ ...facts.logging[0], logger: false }],
     } });
     expect(disabled.findings.map(({ ruleId }) => ruleId)).toContain("HTTP-034");
@@ -286,10 +286,10 @@ describe("collectFastifyFacts", () => {
     expect(facts.openapiExport.options).toContainEqual(expect.objectContaining({
       path: exporter, plugin: "@fastify/swagger", reachable: true, optionsKnown: false,
     }));
-    const result = evaluateFastifyArchitecture({ application, facts, files });
+    const result = evaluateFixtureFastifyArchitecture({ application, facts, files });
     expect(result.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-032");
     expect(result.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toContain("HTTP-032");
-    const missing = evaluateFastifyArchitecture({ application, files, facts: { ...facts,
+    const missing = evaluateFixtureFastifyArchitecture({ application, files, facts: { ...facts,
       openapiExport: { ...facts.openapiExport, options: [] } } });
     expect(missing.findings).toContainEqual(expect.objectContaining({ ruleId: "HTTP-032", path: exporter }));
   });
@@ -317,7 +317,7 @@ describe("collectFastifyFacts", () => {
     application.architecture.fastify = { ...application.architecture.fastify, version: 1,
       options: { openapiExport: { artifact: "dist/openapi.json" } } };
     const facts = collect(root, [assembly], application);
-    const result = evaluateFastifyArchitecture({ application, facts, files: [assembly] });
+    const result = evaluateFixtureFastifyArchitecture({ application, facts, files: [assembly] });
     expect(result.findings.some(({ ruleId }) => ruleId === "HTTP-032")).toBe(!uncertain);
     expect(result.unknown.some(({ ruleIds }) => ruleIds.includes("HTTP-032"))).toBe(uncertain);
   });
@@ -350,7 +350,7 @@ describe("collectFastifyFacts", () => {
     const files = [assembly, startup];
     const facts = collect(root, files, application);
     facts.loggingBootstrap = collectFastifyFacts({ root, files, application, bootstrap, entryOnly: true });
-    const result = evaluateFastifyArchitecture({ application, facts, files });
+    const result = evaluateFixtureFastifyArchitecture({ application, facts, files });
     expect(facts.loggingBootstrap.entryObserved).toBe(true);
     const loggingRules = (ruleId: string) => ["HTTP-034", "HTTP-035"].includes(ruleId);
     expect(result.findings.map(({ ruleId }) => ruleId).filter(loggingRules)).toEqual(findings);
@@ -404,7 +404,7 @@ describe("collectFastifyFacts", () => {
       architecture: { ...app().architecture, fastify: { version: 1, registration: "explicit",
         entry: { file: "src/app/assembly/index.ts", export: "buildApp" }, routes: [] } },
     };
-    const evaluated = evaluateFastifyArchitecture({ application, facts });
+    const evaluated = evaluateFixtureFastifyArchitecture({ application, facts });
     expect(evaluated.findings.filter(({ ruleId, details }) => ruleId === "HTTP-007" && details.includes("HEAD /manual-first"))).toEqual([]);
     expect(evaluated.findings.filter(({ ruleId, details }) => ruleId === "HTTP-007" && details.includes("HEAD /manual-late"))).toHaveLength(1);
   });
@@ -770,7 +770,7 @@ describe("collectFastifyFacts", () => {
       },
       roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
     };
-    const evaluation = evaluateFastifyArchitecture({ application, facts });
+    const evaluation = evaluateFixtureFastifyArchitecture({ application, facts });
     expect(evaluation.findings.filter(({ ruleId }) => ruleId === "HTTP-008")).toEqual([]);
     expect(evaluation.unknown.some(({ ruleIds }) => ruleIds.includes("HTTP-008"))).toBe(true);
   });
@@ -1092,7 +1092,7 @@ describe("collectFastifyFacts", () => {
       "apps/api/src/modules/orders/register-http.ts",
     ]);
     expect(facts.routes).toContainEqual(expect.objectContaining({ path: plugin, url: "/orders", reachable: true }));
-    const evaluated = evaluateFastifyArchitecture({ application, facts, files });
+    const evaluated = evaluateFixtureFastifyArchitecture({ application, facts, files });
     expect(evaluated.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-008");
     expect(evaluated.unknown.flatMap(({ ruleIds }) => ruleIds ?? [])).not.toContain("HTTP-008");
 
@@ -1108,7 +1108,7 @@ describe("collectFastifyFacts", () => {
     const disconnectedFiles = [...files, noRegistration];
     const noCall = collect(root, disconnectedFiles, disconnectedApplication);
     expect(noCall.registrations.some(({ target, reachable }) => target === "apps/api/src/modules/orders/register-http.ts" && reachable)).toBe(false);
-    expect(evaluateFastifyArchitecture({ application: disconnectedApplication, facts: noCall, files: disconnectedFiles }).findings)
+    expect(evaluateFixtureFastifyArchitecture({ application: disconnectedApplication, facts: noCall, files: disconnectedFiles }).findings)
       .toContainEqual(expect.objectContaining({ ruleId: "HTTP-008", path: registration }));
 
     const authoredAssembly = fs.readFileSync(path.join(root, assembly), "utf8");
