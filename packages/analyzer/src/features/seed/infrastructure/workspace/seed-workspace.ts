@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { SeedDesignOptions } from "#src/features/architecture/index.js";
-import type { Entry, SeedProjection, SeedResult, SeedWorkspaceOptions } from "#src/features/seed/infrastructure/workspace/seed-workspace.types.js";
+import type { Entry, SeedProjection, SeedResult, SeedWorkspaceOptions } from "#src/features/seed/application/ports/out/types/seed-workspace-port.js";
 
 type Identity = Pick<fs.Stats, "dev" | "ino">;
 type CreatedDirectory = { path: string; identity: Identity };

@@ -1,10 +1,8 @@
+import type { Config, Diagnostic, PlanOptions } from "#src/features/analysis/application/ports/out/types/client-testing-port.js";
 import { inspectTestingPlan } from "#src/features/analysis/infrastructure/checks/client-testing.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
 
-type Config = Parameters<typeof inspectTestingPlan>[0];
-type PlanOptions = Parameters<typeof inspectTestingPlan>[1];
 type Options = (Pick<PlanOptions, "onEvidence"> & { internal?: false }) | (PlanOptions & { internal: true });
-type Diagnostic = ReturnType<typeof inspectTestingPlan>[number];
 
 /** Check repository-owned client tests and their declared tooling without executing project code. */
 export function checkClientTesting(config: Config = {}, options: Options = {}): Diagnostic[] {

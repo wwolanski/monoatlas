@@ -2,16 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import type { WorkspaceCustomization } from "#src/features/analysis/application/ports/out/types/provider-contracts-port.js";
 import { isJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { defineRepoExtension } from "#src/features/rules/validation.js";
-
-interface WorkspaceCustomization {
-  directory: string;
-  configPath: string;
-  entryPath: string;
-  extension: ReturnType<typeof defineRepoExtension>;
-}
 
 export async function loadExtensionAt(entryPath: string): Promise<WorkspaceCustomization> {
   const directory = path.dirname(entryPath);

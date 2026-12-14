@@ -4,6 +4,7 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
+import type { ObservedConsumers } from "#src/features/analysis/application/ports/out/types/structure-checks-port.js";
 import type { ConsumerRole, ExportConsumers } from "#src/features/analysis/domain/test-only-public-export.types.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
@@ -255,11 +256,6 @@ function consumerKind(filename: string, settings: Settings, root: string) {
   const classification = classifyTestFile(filename, settings, root);
   if (!classification) return "production";
   return classification.kind === "module" ? "module-test" : "external-test";
-}
-
-interface ObservedConsumers {
-  entries: readonly { filename: string; feature: string }[];
-  edges: readonly { path: string; target: string; names?: readonly string[] | null; role: ConsumerRole }[];
 }
 
 function collectConsumers(files: string[], entrypointsByPath: Map<string, { exports: Exports }>, settings: Settings, root: string, graph?: ObservedConsumers) {

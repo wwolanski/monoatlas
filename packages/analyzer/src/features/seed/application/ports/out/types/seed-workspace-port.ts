@@ -1,6 +1,11 @@
 import type { SeedDesignOptions } from "#src/features/architecture/index.js";
 
-export interface Entry { readonly path: string; readonly kind: string; readonly content?: string }
+/** Generated files that can be projected into a workspace seed. */
+export interface Entry {
+  readonly path: string;
+  readonly kind: string;
+  readonly content?: string;
+}
 
 export interface SeedProjection<Design> {
   readonly design: Design;

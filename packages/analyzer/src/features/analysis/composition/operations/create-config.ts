@@ -1,5 +1,5 @@
+import type { ConfigOptions, ExtensionRuleConfig } from "#src/features/analysis/application/ports/out/types/provider-contracts-port.js";
 import { ownerConfig, ownerContext } from "#src/features/analysis/infrastructure/eslint/create-config.js";
-import type { ConfigOptions } from "#src/features/analysis/infrastructure/eslint/create-config.types.js";
 import { createExtensionPlugin } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
 import { defineRepoExtension, normalizeExtensionRules } from "#src/features/rules/validation.js";
 
@@ -11,6 +11,6 @@ export function createConfig({ config = {}, applicationId, packageId, typescript
     extension: normalizedExtension, clientRuntime, packageRuntime });
 }
 
-export function createExtensionRuleConfig(rules: unknown = {}): ReturnType<typeof createExtensionPlugin> {
+export function createExtensionRuleConfig(rules: unknown = {}): ExtensionRuleConfig<Linter.Config> {
   return createExtensionPlugin(normalizeExtensionRules(rules));
 }

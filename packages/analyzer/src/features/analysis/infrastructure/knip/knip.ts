@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -6,54 +6,14 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { KNIP_ISSUE_RULES } from "#src/features/analysis/domain/provider-rules.js";
+import type { Item, KnipReport, KnipResult, ReportOptions, RunOptions } from "#src/features/analysis/application/ports/out/types/knip-port.js";
+import { KNIP_ISSUE_RULES, KNIP_UNMAPPED_ISSUE_TYPES } from "#src/features/analysis/domain/provider-rules.js";
 import { isJsonObject, parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
-import type { ArchitectureInput, NormalizedArchitecture, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { declaredScaffoldNode } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
-
-interface KnipResult { diagnostics: ReturnType<typeof createDiagnostic>[]; scaffoldFiles: { file: string; status: string }[] }
-
-type Execute = (command: string, args: readonly string[], options: SpawnSyncOptionsWithStringEncoding) => {
-  status: number | null;
-  signal?: string | null;
-  error?: Error;
-  stdout: string;
-  stderr: string;
-};
-
-interface Item { name?: string; specifier?: string; line?: number; col?: number }
-type IssueType = keyof typeof KNIP_ISSUE_RULES | typeof KNIP_UNMAPPED_ISSUE_TYPES[number];
-type Issue = { file?: string } & Partial<Record<IssueType, (Item | Item[])[]>>;
-interface KnipReport { issues: Issue[] }
-interface Scaffold {
-  architecture?: ArchitectureInput | NormalizedArchitecture;
-  paths: ReferenceArchitecturePaths;
-  testing?: { client?: unknown; packages?: readonly unknown[] };
-  selection?: object;
-  scaffolding?: { selection?: object };
-  includeRoots?: string[];
-}
-interface ReportOptions {
-  root?: string;
-  ruleControls?: object;
-  ignores?: readonly string[];
-  version?: string;
-  scaffoldSettings?: Scaffold | null;
-  includeUnmappedIssues?: boolean;
-}
-interface RunOptions extends Pick<ReportOptions, "root" | "ruleControls" | "ignores"> {
-  config?: string;
-  directory?: string | null;
-  project?: string | null;
-  analysis?: unknown;
-  repositoryConfig?: Scaffold | null;
-  onEvidence?: (value: { version: string; mode: string }) => void;
-  execute?: Execute;
-}
 
 export const KNIP_NO_TSCONFIG = ".monoatlas/.monoatlas-no-tsconfig.json";
 
@@ -70,10 +30,6 @@ const ISSUE_GUIDANCE = Object.freeze({
   cycles: "Break the dependency cycle by separating responsibilities or extracting a shared contract while preserving layer import directions.",
 } as const);
 
-
-export const KNIP_UNMAPPED_ISSUE_TYPES = Object.freeze([
-  "optionalPeerDependencies", "binaries", "nsExports", "nsTypes", "namespaceMembers", "catalog", "catalogReferences",
-] as const);
 
 export function resolveKnipRuntime(require = createRequire(import.meta.url)): { bin: string; version: string; } {
   const entry = require.resolve("knip");

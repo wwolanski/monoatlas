@@ -91,7 +91,7 @@ export const featureEntries = {
       "composition/inspection", "composition/repository", "composition/rules", "composition/seed",
       "composition/testing", "domain/changes", "domain/configuration", "domain/inspection",
       "domain/repository", "domain/seed", "domain/testing", "infrastructure/analysis/checks",
-      "infrastructure/analysis/eslint", "infrastructure/analysis/knip", "infrastructure/changes/repository",
+      "infrastructure/analysis/eslint", "infrastructure/changes/repository",
       "infrastructure/changes/workspace", "infrastructure/configuration", "infrastructure/inspection",
       "infrastructure/repository", "infrastructure/seed/generation", "infrastructure/seed/workspace",
       "infrastructure/testing/evidence", "infrastructure/testing/repository", "infrastructure/testing/runner",

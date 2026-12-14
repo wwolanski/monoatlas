@@ -1,15 +1,11 @@
 import path from "node:path";
 
+import type { KnipReport, KnipResult, ReportOptions, RunOptions } from "#src/features/analysis/application/ports/out/types/knip-port.js";
 import { KNIP_ISSUE_RULES } from "#src/features/analysis/domain/provider-rules.js";
 import { collectKnipReport, knipFindings } from "#src/features/analysis/infrastructure/knip/knip.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { requiredIntegrationDependencies } from "#src/features/repository/observations.js";
-
-type RunOptions = Parameters<typeof collectKnipReport>[0];
-type ReportOptions = NonNullable<Parameters<typeof knipFindings>[1]>;
-type KnipReport = Parameters<typeof knipFindings>[0];
-type KnipResult = ReturnType<typeof knipFindings>;
 
 export function normalizeKnipReport(report: KnipReport, options: ReportOptions = {}): KnipResult {
   const { root = process.cwd(), scaffoldSettings } = options;

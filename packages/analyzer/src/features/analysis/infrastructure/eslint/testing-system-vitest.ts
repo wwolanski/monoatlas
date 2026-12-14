@@ -3,33 +3,20 @@ import path from "node:path";
 
 import { Minimatch } from "minimatch";
 
+import type { VitestQualityInput, VitestQualityResult } from "#src/features/analysis/application/ports/out/types/vitest-quality-port.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import type { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
 import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/features/analysis/infrastructure/eslint/testing-assertion-helpers.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
-import type { ReferenceArchitecturePaths, RepositoryModel, TestingSuiteDeclaration, TestingSystemDeclaration } from "#src/features/architecture/index.js";
+import type { TestingSuiteDeclaration, TestingSystemDeclaration } from "#src/features/architecture/index.js";
 import { testingSuiteRunner } from "#src/features/repository/typescript.js";
 import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/features/rules/controls.js";
 import { lintMessageRegistry, vitestMessages } from "#src/features/rules/index.js";
 
-interface TestFile {
-  owner?: string | null;
-  language?: string;
-  path: string;
-  executable?: boolean;
-  candidate?: boolean;
-  runner?: string;
-  assignedSuites?: readonly string[];
-}
-interface TestConfig {
-  model: Pick<RepositoryModel, "applications" | "testingSystem">;
-  tooling: { rules?: Record<string, unknown> };
-  testingSystem?: TestingSystemDeclaration;
-  paths?: ReferenceArchitecturePaths;
-  testing?: { client?: object | null; packages?: readonly object[] };
-}
+type TestConfig = VitestQualityInput["config"];
+type TestFile = NonNullable<NonNullable<VitestQualityInput["inventory"]>["files"]>[number];
 type Matcher = { include: Minimatch[]; exclude: Minimatch[] };
 type SuiteMatchers = Map<string, (Matcher & { suite: TestingSuiteDeclaration })[]>;
 const FILES_PER_VITEST_LINT_BATCH = 96;
@@ -99,12 +86,7 @@ function vitestExecutions(files: string[], rules: object, owner: string) {
 }
 
 /** Run only the declared Vitest AST quality rules; this does not start Vitest. */
-export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { root, config, inventory, standalone = false, signal }: { root: string; config: TestConfig; inventory?: { files?: readonly TestFile[] }; standalone?: boolean; signal?: AbortSignal }): Promise<{
-  diagnostics: ReturnType<typeof lintDiagnostics>;
-  records: (ExecutionRecord & {owner?: string})[];
-  limitations: string[];
-  capability: {status: string; owners: { owner: string; status: string; files: string[]; suites: string[] }[]};
-}> {
+export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { root, config, inventory, standalone = false, signal }: VitestQualityInput): Promise<VitestQualityResult> {
   const declaredSystem = testingSystemDeclaration(config);
   const legacyConfigs = declaredSystem ? [] : legacyVitestPlans(config);
   const declaredSuitesByOwner: SuiteMatchers = declaredSystem ? suiteMatchers(declaredSystem) : new Map<string, (Matcher & { suite: TestingSuiteDeclaration })[]>();

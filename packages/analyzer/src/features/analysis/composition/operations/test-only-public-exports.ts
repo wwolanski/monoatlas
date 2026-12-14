@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import type { ObservedConsumers, ReferenceSettings } from "#src/features/analysis/application/ports/out/types/structure-checks-port.js";
 import { TEST_ONLY_PUBLIC_EXPORT_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { testOnlyConsumers } from "#src/features/analysis/domain/test-only-public-export.js";
 import { publicExportFacts } from "#src/features/analysis/infrastructure/checks/test-only-public-exports.js";
@@ -8,8 +9,10 @@ import { isRuleEnabled } from "#src/features/repository/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
-type Settings = Partial<Parameters<typeof publicExportFacts>[0]>;
-type ObservedConsumers = Parameters<typeof publicExportFacts>[3];
+type Settings = Pick<ReferenceSettings, "root" | "paths" | "testing"> & {
+  alias?: string;
+  resolverContext?: ReturnType<typeof createResolverContext>;
+};
 
 export function checkTestOnlyPublicExports({
   root = process.cwd(),

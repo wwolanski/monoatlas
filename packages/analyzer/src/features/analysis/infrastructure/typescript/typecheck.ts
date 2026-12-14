@@ -1,21 +1,14 @@
-import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import type { Execute } from "#src/features/analysis/application/ports/out/types/tool-execution-port.js";
 import { TYPECHECK_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import type { getRuleControl } from "#src/features/rules/controls.js";
-
-type Execute = (command: string, args: readonly string[], options: SpawnSyncOptionsWithStringEncoding) => {
-  status: number | null;
-  signal?: string | null;
-  error?: Error;
-  stdout: string;
-  stderr: string;
-};
 
 interface ProjectInput {
   absoluteRoot: string;
@@ -24,7 +17,6 @@ interface ProjectInput {
   control: ReturnType<typeof getRuleControl>;
   execute?: Execute;
 }
-
 
 function normalizePath(root: string, fileName: string) {
   return path.relative(root, fileName).replaceAll(path.sep, "/");

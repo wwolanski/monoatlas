@@ -1,13 +1,12 @@
 import path from "node:path";
 
+import type { Execute } from "#src/features/analysis/application/ports/out/types/tool-execution-port.js";
 import { TYPECHECK_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { resolveConsumerTypeScript } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
 import { runTypecheckProject } from "#src/features/analysis/infrastructure/typescript/typecheck.js";
 import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/features/configuration/index.js";
 import type { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
-
-type Execute = Parameters<typeof runTypecheckProject>[0]["execute"];
 
 export function resolveTypeScriptBin(root = process.cwd(), fromDirectory = root): string {
   return resolveConsumerTypeScript(path.resolve(root), path.resolve(fromDirectory)).binary;

@@ -14,7 +14,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { normalizeKnipReport, runKnip } from "#src/features/analysis/composition/operations/knip.js";
-import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
+import { KNIP_UNMAPPED_ISSUE_TYPES } from "#src/features/analysis/domain/provider-rules.js";
+import { KNIP_NO_TSCONFIG, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
 import { runWorkspaceKnip } from "#src/features/analysis/infrastructure/knip/workspace-knip.js";
 import { collectFastifyKnipEntries } from "#src/features/repository/composition/operations/observations.js";
 

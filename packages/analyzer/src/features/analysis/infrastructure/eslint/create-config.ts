@@ -1,5 +1,5 @@
+import type { ConfigOptions, OwnerOptions } from "#src/features/analysis/application/ports/out/types/provider-contracts-port.js";
 import { createBaseEslintConfig } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
-import type { ConfigOptions, OwnerOptions } from "#src/features/analysis/infrastructure/eslint/create-config.types.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
 import { createExtensionPlugin } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";

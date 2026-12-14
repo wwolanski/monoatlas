@@ -10,12 +10,14 @@ import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
+import type { SyncWorkspaceResult } from "#src/features/seed/application/ports/out/types/sync-workspace-port.js";
+import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
 import { createScaffoldState, isObject, getValue, managedFields, parseScaffoldFile, setValue, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
 import type { Mapping } from "#src/features/seed/infrastructure/workspace/scaffold-state.types.js";
-import type { Layout } from "#src/features/seed/infrastructure/workspace/scaffold.types.js";
-import type { FileChange, Preserved } from "#src/features/seed/infrastructure/workspace/sync-workspace.types.js";
 
 const equal = isDeepStrictEqual;
+type FileChange = SyncWorkspaceResult["changes"][number];
+type Preserved = SyncWorkspaceResult["preserved"][number];
 type FieldChange = FileChange & { keys: string[] };
 type Write = { name: string; contents: string; expected: string | null };
 const identity = (value: unknown) => isObject(value) && typeof value.path === "string"
@@ -163,7 +165,7 @@ function updateJsonContents(name: string, source: string, changes: FieldChange[]
 }
 
 export function prepareWorkspaceSync(
-  repositoryRoot: string, getScaffoldFiles: (root: string, layout: Layout) => Record<string, string>,
+  repositoryRoot: string, getScaffoldFiles: (root: string, layout: SeedScaffoldLayout) => Record<string, string>,
 ): { changes: FileChange[]; writes: Write[]; preserved: Preserved[]; baselineMissing: boolean } {
   const directory = path.join(repositoryRoot, ".monoatlas");
   const configPath = path.join(directory, "config.yaml");

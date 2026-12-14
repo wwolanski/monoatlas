@@ -19,11 +19,11 @@ import { RuleTester } from 'eslint';
 // @public (undocumented)
 export function createConfig(input?: ConfigOptions): Linter.Config[];
 
-// Warning: (ae-forgotten-export) The symbol "createExtensionPlugin" needs to be exported by the entry point eslint.d.ts
+// Warning: (ae-forgotten-export) The symbol "ExtensionRuleConfig" needs to be exported by the entry point eslint.d.ts
 // Warning: (ae-missing-release-tag) "createExtensionRuleConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function createExtensionRuleConfig(rules?: unknown): ReturnType<typeof createExtensionPlugin>;
+export function createExtensionRuleConfig(rules?: unknown): ExtensionRuleConfig<Linter.Config>;
 
 export { ESLint }
 
@@ -35,7 +35,7 @@ export const eslintPlugin: {
         name: string;
         version: string;
     };
-    configs: {};
+    configs: object;
     rules: {
         "no-internal-reexports": Rule<"internalReExport">;
         "no-internal-namespace-imports": Rule<"internalNamespaceImport">;
@@ -56,7 +56,7 @@ export const eslintPlugin: {
         "type-file-requires-export": Rule<"missingTypeExport">;
         "type-files-only": Rule<"runtimeConstruct">;
     };
-    processors: {};
+    processors: object;
 };
 
 // Warning: (ae-missing-release-tag) "inspectEslintRule" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)

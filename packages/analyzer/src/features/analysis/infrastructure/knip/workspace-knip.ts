@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { WorkspaceInventory, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
-import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipAnalysis, knipFindings, parseKnipJson, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
+import { KNIP_UNMAPPED_ISSUE_TYPES } from "#src/features/analysis/domain/provider-rules.js";
+import { KNIP_NO_TSCONFIG, normalizeKnipAnalysis, knipFindings, parseKnipJson, resolveKnipRuntime } from "#src/features/analysis/infrastructure/knip/knip.js";
 import {
   invokeWorkspaceTool, workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage,
   workspaceToolRequireFrom, workspaceToolStatusRecord,

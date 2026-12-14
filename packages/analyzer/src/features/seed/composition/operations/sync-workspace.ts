@@ -1,12 +1,12 @@
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { writeFilesAtomically } from "#src/features/repository/observations.js";
+import type { SyncWorkspaceResult } from "#src/features/seed/application/ports/out/types/sync-workspace-port.js";
 import { getScaffoldFiles } from "#src/features/seed/composition/operations/scaffold.js";
 import { prepareWorkspaceSync } from "#src/features/seed/infrastructure/workspace/sync-workspace.js";
-import type { FileChange, Preserved } from "#src/features/seed/infrastructure/workspace/sync-workspace.types.js";
 
 export function syncWorkspace(
   root = process.cwd(), { dryRun = false } = {},
-): { root: string; dryRun: boolean; changes: FileChange[]; files: string[]; preserved: Preserved[]; baselineMissing: boolean } {
+): SyncWorkspaceResult {
   const repositoryRoot = resolveRepositoryRoot(root);
   const { changes, writes, preserved, baselineMissing } = prepareWorkspaceSync(repositoryRoot, getScaffoldFiles);
   // All files are parsed and all edits prepared before the first write, including

@@ -30,7 +30,7 @@
   code: "import(pathToFileURL(filename).href)"
   reason: "Load the extension rule file resolved from the analyzed repository configuration."
 - path: packages/analyzer/src/features/analysis/infrastructure/extensions/load-extension.ts
-  line: 31
+  line: 25
   column: 24
   code: "import(moduleUrl.href)"
   reason: "Load the checked extension entrypoint from the analyzed repository at runtime."

@@ -5,10 +5,10 @@ import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraph
 import { readCodeGraphGitignore } from "#src/features/repository/observations.js";
 import { discoverPackageSourceEntrypoints } from "#src/features/repository/typescript.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/validation.js";
+import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { isLegacyScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
 import { createScaffoldState, isObject, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
-import type { Layout } from "#src/features/seed/infrastructure/workspace/scaffold.types.js";
 
 export const SCAFFOLD_FILES = {
   "AGENTS.md": REPOSITORY_AGENT_GUIDE,
@@ -180,7 +180,7 @@ function sourceProjectPatterns(root: string, directory: string) {
   return project;
 }
 
-function sourceEntrypointPatterns(root: string, directory: string, layout: Layout) {
+function sourceEntrypointPatterns(root: string, directory: string, layout: SeedScaffoldLayout) {
   const packageRoot = path.join(root, directory);
   const packageEntrypoints = discoverPackageSourceEntrypoints(packageRoot, {
     repositoryRoot: root,
@@ -220,7 +220,7 @@ function sourceEntrypointPatterns(root: string, directory: string, layout: Layou
   return [...new Set(entry)];
 }
 
-export function createScaffoldKnipConfig(layout: Layout, root: string): string {
+export function createScaffoldKnipConfig(layout: SeedScaffoldLayout, root: string): string {
   const workspaceConfigs: Record<string, { entry?: string[]; project: string[] }> = {};
   for (const directory of layout.workspaceDirectories ?? []) {
     if ((layout.unmanagedScopes ?? []).includes(directory) || layout.excludedKnipWorkspaces?.includes(directory)) continue;
@@ -260,7 +260,7 @@ export function createScaffoldKnipConfig(layout: Layout, root: string): string {
   )}\n`;
 }
 
-export function installFrontendCheckScript(repositoryRoot: string, layout: Layout): string | null {
+export function installFrontendCheckScript(repositoryRoot: string, layout: SeedScaffoldLayout): string | null {
   const packageDirectory = layout.frontendRoot ?? ".";
   const manifestPath = path.join(repositoryRoot, packageDirectory, "package.json");
   if (!fs.existsSync(manifestPath)) return null;
@@ -312,7 +312,7 @@ export function ensureCodeGraphGitignore(repositoryRoot: string): boolean {
   return true;
 }
 
-export function writeScaffoldFiles(directory: string, layout: Layout, files: Record<string, string>): { created: string[]; updated: string[] } {
+export function writeScaffoldFiles(directory: string, layout: SeedScaffoldLayout, files: Record<string, string>): { created: string[]; updated: string[] } {
   fs.mkdirSync(directory, { recursive: true });
   const created: string[] = [];
   const updated: string[] = [];

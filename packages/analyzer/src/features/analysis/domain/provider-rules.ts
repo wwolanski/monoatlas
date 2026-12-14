@@ -59,3 +59,7 @@ export const KNIP_ISSUE_RULES = Object.freeze({
     severity: "warning",
   },
 } as const);
+
+export const KNIP_UNMAPPED_ISSUE_TYPES = Object.freeze([
+  "optionalPeerDependencies", "binaries", "nsExports", "nsTypes", "namespaceMembers", "catalog", "catalogReferences",
+] as const);

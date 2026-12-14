@@ -1,11 +1,9 @@
 import path from "node:path";
 
+import type { CompilerConfig, Inventory, ProjectFailure } from "#src/features/analysis/application/ports/out/types/compiler-projects-port.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { declaredTypeScriptProjects } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.js";
-import type { CompilerConfig } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.types.js";
 import { buildWorkspaceProjectGraph } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
-import type { Inventory, ProjectFailure } from "#src/features/analysis/infrastructure/typescript/workspace-projects.types.js";
-
 
 import type typescript from "typescript";
 

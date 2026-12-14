@@ -3,9 +3,8 @@ import path from "node:path";
 
 import typescript from "typescript";
 
+import type { CompilerConfig, Inventory, ProjectFailure, ProjectOwner } from "#src/features/analysis/application/ports/out/types/compiler-projects-port.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
-import type { CompilerConfig } from "#src/features/analysis/infrastructure/typescript/consumer-compiler.types.js";
-import type { Inventory, ProjectFailure, ProjectOwner } from "#src/features/analysis/infrastructure/typescript/workspace-projects.types.js";
 interface ProjectGraph {
   projects: Map<string, ReturnType<typeof readWorkspaceTsProject>>;
   observedPaths: string[];

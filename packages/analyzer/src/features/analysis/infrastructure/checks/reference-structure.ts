@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { ReferenceSettings } from "#src/features/analysis/application/ports/out/types/structure-checks-port.js";
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS, architectureDecisionCatalog, createReferenceArchitecture, portableScopeNodes,
   extensionRequirements,
 } from "#src/features/architecture/index.js";
-import type { ArchitectureInput, ExplicitArchitecture, ArchitectureReferenceNode, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
+import type { ArchitectureReferenceNode } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
@@ -16,14 +17,6 @@ import { getRuleControl } from "#src/features/rules/controls.js";
 type ModelNode = Pick<ArchitectureReferenceNode, "path" | "kind" | "role" | "open"> & Partial<ArchitectureReferenceNode>;
 interface Entry { absolute: string; kind: "file" | "directory" | "symlink" | "other" }
 type Entries = Map<string, Entry>;
-interface Settings {
-  root?: string;
-  architecture?: ArchitectureInput | ExplicitArchitecture | null;
-  paths?: ReferenceArchitecturePaths;
-  testing?: object;
-  rules?: object;
-  ignores?: readonly string[];
-}
 interface Finding { relative: string; ruleId: string; message: string; evidence: Record<string, unknown> }
 interface Context {
   entries: Entries;
@@ -246,11 +239,11 @@ function scanScope({ root, scope, ignores, reportSymlink }: Pick<Context, "root"
   return { entries, exists: true };
 }
 
-function testFile(filename: string, settings: Settings, root: string) {
+function testFile(filename: string, settings: ReferenceSettings, root: string) {
   return classifyTestFile(filename, settings, root) !== null;
 }
 
-function testOnlySubtree(relative: string, entries: Entries, settings: Settings, root: string) {
+function testOnlySubtree(relative: string, entries: Entries, settings: ReferenceSettings, root: string) {
   let hasTestCode = false;
   for (const [filename, entry] of entries) {
     if (!filename.startsWith(relative + "/") || entry.kind !== "file" || !isCodeFile(filename)) continue;
@@ -471,8 +464,8 @@ function structureMessage(node: ModelNode, child: Entry & { relative: string }, 
 }
 
 export function inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
-  observe, report, reportSymlink, isEnabled }: Required<Omit<Settings, "architecture">> & {
-    architecture: NonNullable<Settings["architecture"]>;
+  observe, report, reportSymlink, isEnabled }: Required<Omit<ReferenceSettings, "architecture">> & {
+    architecture: NonNullable<ReferenceSettings["architecture"]>;
   } & Pick<Context, "observe" | "report" | "reportSymlink" | "isEnabled">): void {
   const reference = createReferenceArchitecture({ architecture, paths, featureName: "reference" });
   const modelNodes = reference.nodes.filter((node) => !node.template && enforceableNode(node));

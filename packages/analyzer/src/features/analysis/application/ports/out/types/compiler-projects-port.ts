@@ -6,3 +6,10 @@ export interface ProjectFailure { stage: string; kind: string; message: string; 
 export type ProjectOwner = WorkspaceNode & { workspaceId?: string };
 
 export interface Inventory { nodes: ProjectOwner[] }
+
+export interface CompilerTooling {
+  typescript?: { projects?: readonly string[]; lintProject?: string | null };
+  tools?: { typecheck?: { projects?: readonly string[]; enabled?: boolean }; output?: object };
+}
+
+export type CompilerConfig = CompilerTooling & { tooling?: CompilerTooling };

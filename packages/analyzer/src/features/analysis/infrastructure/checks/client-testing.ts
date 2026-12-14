@@ -3,43 +3,16 @@ import path from "node:path";
 
 import semver from "semver";
 
+import type { Config, Diagnostic, PlanOptions, Scope, TestPlan } from "#src/features/analysis/application/ports/out/types/client-testing-port.js";
 import { CLIENT_TEST_LAYOUT_RULE_ID, CLIENT_TEST_MIRROR_RULE_ID, CLIENT_TEST_FILES_RULE_ID, CLIENT_TEST_SYMLINK_RULE_ID } from "#src/features/analysis/domain/provider-rules.js";
 import { declaredRanges, dependencyFindings, missingManifest } from "#src/features/analysis/infrastructure/checks/dependency-findings.js";
 import { parseJsonObject } from "#src/features/analysis/infrastructure/json/json-object.js";
-import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
-type Scope = "layout" | "tooling";
-type Diagnostic = ReturnType<typeof createDiagnostic>;
 type Control = ReturnType<typeof getRuleControl>;
-type Declaration = { owners?: readonly { testRoot?: string }[] };
-interface Config {
-  root?: string;
-  paths?: ReferenceArchitecturePaths;
-  testing?: { client?: unknown; packages?: readonly { path: string }[] | null };
-  ignores?: readonly string[];
-  rules?: object;
-  testingSystem?: Declaration;
-  model?: { testingSystem?: Declaration };
-}
-interface TestPlan {
-  root: string;
-  source: string;
-  manifest: string;
-  setupFile: string | null;
-  configFile: string | null;
-  mirrorRoot?: string;
-  supportRoot: string;
-  dependencies: Record<string, string>;
-  requiredFiles?: readonly string[];
-  checkLayout?: boolean;
-  checkMirror?: boolean;
-}
-type PlanOptions = { onEvidence?: (name: Scope, detail: { paths: string[]; coverage: string }) => void;
-  plan: TestPlan; kind: string; onInstalledPair?: () => void };
 interface CheckInput { root: string; file: string; rules: object; ignores: readonly string[] }
 interface DiagnosticInput extends CheckInput {
   ruleId: string; control: Control; message: string; evidence: Record<string, unknown>;

@@ -61,7 +61,7 @@
         "environment": "node"
       }
     ],
-    "sha256": "0930d1de15b4ba90ad76242f62d247bc98e1114fe90e360d5a37f6ef8d4a6451"
+    "sha256": "2f8a5984ea6fda6ffd5187fb35b2db40048c094c2d2d6013b38d2ba14b1b36b0"
   },
   "analyzer-http.api.md": {
     "target": "./dist/public/http.d.ts",
@@ -91,7 +91,7 @@
         "environment": "node"
       }
     ],
-    "sha256": "1208454687e8bafa3f6ca49c910952abc7effb8079268d97f91c5e691114e66d"
+    "sha256": "f4f1841a5df60dcfa8f82c5cc4f8ea37d8a4d318837d18d7fe9f89c6ed8a4a14"
   },
   "analyzer-registry.api.md": {
     "target": "./dist/public/registry.d.ts",
@@ -121,7 +121,7 @@
         "environment": "node"
       }
     ],
-    "sha256": "4a422d026d136a1e4e8163cae064630f2cb58ae2b65625270a296b3ade7cf348"
+    "sha256": "e70742ecfb66de7afe615178620a21cc3701474c02ab523631c0df43314b018b"
   },
   "analyzer-eslint-config.api.md": {
     "target": "./dist/public/eslint-config.d.ts",
