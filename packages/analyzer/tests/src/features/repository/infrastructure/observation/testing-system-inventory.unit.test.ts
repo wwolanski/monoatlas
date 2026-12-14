@@ -13,7 +13,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript.js";
-import { parseScenarioHeader } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
+import { parseScenarioHeader } from "#src/features/repository/infrastructure/observation/testing-system-scenario.js";
 
 describe("scenario header parser", () => {
   it.each([["sample.tsx", ts.ScriptKind.TSX], ["sample.TSX", ts.ScriptKind.TS]])(
