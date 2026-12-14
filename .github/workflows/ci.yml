@@ -3,6 +3,11 @@ name: Release verification
 on:
   workflow_dispatch:
 
+env:
+  NODE_OPTIONS: --max-old-space-size=8192
+  # Integration tests lint several revisions of the same TypeScript project.
+  TSESTREE_SINGLE_RUN: "false"
+
 permissions:
   contents: read
 
