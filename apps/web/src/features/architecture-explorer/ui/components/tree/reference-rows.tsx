@@ -8,6 +8,7 @@ import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presen
 import { structureIconName, structureIconTarget } from "@web/shared/ui/architecture/model/structure-icon-registry.js";
 import { owningWorkspace, workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
 import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+import { CHANGE_HIGHLIGHT_DURATION_MS } from "@web/shared/ui/change-highlight.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { StructureIcon } from "@web/shared/ui/components/architecture/structure-icon.js";
 
@@ -16,7 +17,7 @@ import { ProjectionStatusBadge } from "@web/features/architecture-explorer/ui/co
 import { navigateTreeRows } from "@web/features/architecture-explorer/ui/components/tree/tree-keyboard.js";
 import { policyTargetStatus } from "@web/features/architecture-explorer/ui/model/inspection-projection.js";
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
-import { TREE_HIGHLIGHT_DURATION_MS, TREE_LAYOUT_TRANSITION } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
+import { TREE_LAYOUT_TRANSITION } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
 import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.types.js";
 
 import type { ArchitectureImportProjection, ArchitecturePolicyProjection } from "@monoatlas/analyzer/architecture";
@@ -118,7 +119,7 @@ export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactEle
   const policyTargets = useMemo(() => new Map(policyProjection?.nodes.map((target) => [target.path, target]) ?? []), [policyProjection]);
   const policyEffects = policyProjection?.effects ?? noPolicyEffects;
   const rows = useMemo(() => visibleRows(nodes, props.collapsed, props.searching), [nodes, props.collapsed, props.searching]);
-  const style: CSSProperties & { "--tree-highlight-duration": string } = { "--tree-highlight-duration": `${TREE_HIGHLIGHT_DURATION_MS}ms` };
+  const style: CSSProperties & { "--tree-highlight-duration": string } = { "--tree-highlight-duration": `${CHANGE_HIGHLIGHT_DURATION_MS}ms` };
   return <ul className={cx("file-tree")} data-testid="file-tree" aria-label="Repository paths" onKeyDown={navigateTreeRows} data-inspection-mode={policyProjection ? "policy" : importProjection ? "imports" : undefined} style={style}>
     <AnimatePresence initial={false}>
       {rows.map(({ node, depth }) => <motion.li

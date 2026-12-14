@@ -96,6 +96,63 @@ tools:
     format: text
 rulePolicy: registry
 rules:
+  # The analyzer publishes narrower, explicitly typed contracts on these entries.
+  # Their implementations retain function identity. API-001 still checks privacy.
+  API-002:
+    enabled: true
+    severity: error
+    options: {}
+    exceptions:
+      - packages/analyzer/src/features/analysis/comparison.ts
+      - packages/analyzer/src/features/architecture/index.ts
+      - packages/analyzer/src/features/architecture/inspection.ts
+      - packages/analyzer/src/features/architecture/policies.ts
+      - packages/analyzer/src/features/inspection/index.ts
+      - packages/analyzer/src/features/inspection/review.ts
+      - packages/analyzer/src/features/rules/applications.ts
+      - packages/analyzer/src/features/rules/index.ts
+      - packages/analyzer/src/features/seed/index.ts
+      - packages/analyzer/src/features/testing/node.ts
+  # These tests inspect namespaces as objects, including their exported keys.
+  API-022:
+    enabled: true
+    severity: error
+    options: {}
+    exceptions:
+      - packages/analyzer/tests/integration/eslint-rules/architecture/global-state.integration.test.ts
+      - packages/analyzer/tests/integration/eslint-rules/architecture/state-contracts.integration.test.ts
+      - packages/analyzer/tests/integration/eslint-rules/architecture/state-policy-targets.integration.test.ts
+      - packages/analyzer/tests/integration/providers/reference-structure.integration.test.ts
+      - packages/analyzer/tests/integration/workspace/required-seed-files.integration.test.ts
+      - packages/analyzer/tests/integration/workspace/server-analysis.integration.test.ts
+  # Existing code uses aliases to distinguish providers with identical exports.
+  # Keep the findings visible while callers migrate to unique names.
+  API-023: { enabled: true, severity: warning, options: {}, exceptions: [] }
+  # Typed contract adapters and typed views of imported JSON catalogs.
+  API-024:
+    enabled: true
+    severity: error
+    options: {}
+    exceptions:
+      - apps/web/src/shared/ui/architecture/model/catalog-presentation.ts
+      - packages/analyzer/src/features/analysis/domain/comparison-public-contract.ts
+      - packages/analyzer/src/features/architecture/composition/inspection-public-contract.ts
+      - packages/analyzer/src/features/architecture/composition/policies-public-contract.ts
+      - packages/analyzer/src/features/architecture/domain/applications.ts
+      - packages/analyzer/src/features/architecture/domain/catalog-data.ts
+      - packages/analyzer/src/features/architecture/domain/catalogs-public-contract.ts
+      - packages/analyzer/src/features/architecture/domain/client-testing.ts
+      - packages/analyzer/src/features/architecture/domain/library-integrations.ts
+      - packages/analyzer/src/features/architecture/domain/public-contract.ts
+      - packages/analyzer/src/features/architecture/domain/repository-configuration.ts
+      - packages/analyzer/src/features/architecture/domain/repository-model.ts
+      - packages/analyzer/src/features/changes/composition/preview-public-contract.ts
+      - packages/analyzer/src/features/inspection/composition/review-public-contract.ts
+      - packages/analyzer/src/features/inspection/domain/public-contract.ts
+      - packages/analyzer/src/features/rules/composition/applications-public-contract.ts
+      - packages/analyzer/src/features/rules/domain/registry/public-contract.ts
+      - packages/analyzer/src/features/seed/composition/public-contract.ts
+      - packages/analyzer/src/features/testing/composition/node-public-contract.ts
   DEAD-001: &knip-gate { enabled: true, severity: error, options: {}, exceptions: [] }
   DEAD-002: *knip-gate
   DEAD-003: *knip-gate

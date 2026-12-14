@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { TREE_HIGHLIGHT_DURATION_MS } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
+import { CHANGE_HIGHLIGHT_DURATION_MS } from "@web/shared/ui/change-highlight.js";
+
 import { createTreeFeedback, finishTreeFeedback, updateTreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.js";
 import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.types.js";
 
@@ -30,7 +31,7 @@ export function useTreeFeedback(source: readonly ArchitectureReferenceNode[], sc
       timers.set(revision, setTimeout(() => {
         timers.delete(revision);
         setSnapshot((current) => ({ ...current, feedback: finishTreeFeedback(current.feedback, revision) }));
-      }, TREE_HIGHLIGHT_DURATION_MS));
+      }, CHANGE_HIGHLIGHT_DURATION_MS));
     }
   }, [revisions, timers]);
   useEffect(() => () => {
