@@ -5,6 +5,7 @@ import ts from "typescript";
 
 import { testingSystemCatalog } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
+import type { ModuleExportObservation } from "#src/features/repository/application/ports/in/types/module-export-observation-port.js";
 import type { BoundOperation } from "#src/features/repository/composition/operations/operation.types.js";
 import { resolveEslintModuleWith } from "#src/features/repository/infrastructure/observation/eslint-module-resolver.js";
 import { exportBindings } from "#src/features/repository/infrastructure/observation/export-bindings.js";
@@ -27,9 +28,10 @@ import { analyzeTypeLocalityWith, isIsolatedLintModuleWith, observeProjectConsum
 import { readPathConfig, typeScriptPathTargetsWith, typeScriptPathsForFileWith } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
 
 /** Accept an existing parser tree or a lint buffer without a TypeScript node map. */
-export function observeModuleExports(filename: string, input: ts.SourceFile | string): ReturnType<typeof exportBindings> & { file: ts.SourceFile } {
+export function observeModuleExports(filename: string, input: ts.SourceFile | string): ModuleExportObservation<ts.SourceFile, ts.Node> {
   const file = typeof input === "string" ? ts.createSourceFile(filename, input, ts.ScriptTarget.Latest, true) : input;
-  return { file, ...exportBindings(file) };
+  const { explicit, localForwards, forNode } = exportBindings(file);
+  return { file, explicit, localForwards, forNode };
 }
 
 export const typeScriptPathsForFile = typeScriptPathsForFileWith.bind(undefined, readPathConfig);

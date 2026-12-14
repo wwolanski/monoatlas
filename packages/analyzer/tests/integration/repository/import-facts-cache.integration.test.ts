@@ -32,9 +32,9 @@ function makeDirectory(prefix: string) {
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 const input = { relativePath: "src/main.ts", scriptKind: 3, source: "import './target.js';\n" };
-const facts: Parameters<ReturnType<typeof createImportFactsCache>["set"]>[1] = [{ specifier: "./target.js", form: "import", kind: "value", importedNames: [], line: 1, column: 1 }];
-const unknownFacts: typeof facts = [{ specifier: null, form: "dynamic-import", kind: "value", line: 1, column: 1, code: "import(getModuleName())",
-  importedNames: null, unknown: "Computed module specifier is outside static recognition." }];
+const facts: Parameters<ReturnType<typeof createImportFactsCache>["set"]>[1] = { imports: [{ specifier: "./target.js", form: "import", kind: "value", importedNames: [], line: 1, column: 1 }], declarations: [] };
+const unknownFacts: typeof facts = { imports: [{ specifier: null, form: "dynamic-import", kind: "value", line: 1, column: 1, code: "import(getModuleName())",
+  importedNames: null, unknown: "Computed module specifier is outside static recognition." }], declarations: [] };
 const options = (root: string, cacheDirectory: string) => ({ root, cacheDirectory, recognizerDigest: "recognizer-a", typescriptVersion: "5.9.3" });
 
 describe("opt-in parsed import facts cache", () => {
@@ -64,6 +64,18 @@ describe("opt-in parsed import facts cache", () => {
       .toEqual(unknownFacts);
   });
 
+  it("retains exported factory summaries for files with no imports", () => {
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
+    const source = "export function createAdapter() { return { save() {} }; }\n";
+    const first = createImportFactsCache(options(root, cacheDirectory));
+    const miss = first.get({ ...input, source });
+    first.set(miss.key, { imports: [], declarations: [{ exported: "createAdapter", line: 1, creates: true }] });
+
+    expect(createImportFactsCache(options(root, cacheDirectory)).get({ ...input, source }).facts)
+      .toEqual({ imports: [], declarations: [{ exported: "createAdapter", line: 1, creates: true }] });
+  });
+
   it("round-trips every parser import shape and preserves the observed graph on a warm read", () => {
     const root = makeDirectory("monoatlas-cache-repository-");
     const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
@@ -74,9 +86,10 @@ describe("opt-in parsed import facts cache", () => {
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "cache-fixture", private: true, type: "module",
       workspaces: ["services/*"] }));
     fs.writeFileSync(path.join(root, "services/api/package.json"), JSON.stringify({ name: "@cache/api", version: "1.0.0" }));
-    fs.writeFileSync(path.join(root, "services/api/src/target.js"), "export const value = 1;\n");
+    fs.writeFileSync(path.join(root, "services/api/src/target.js"), "export const value = 1;\nexport function createAdapter() { return { save() {} }; }\n");
     fs.writeFileSync(path.join(root, "services/api/src/main.ts"), [
       'import { value as importedValue } from "./target.js";',
+      'import { createAdapter } from "./target.js";',
       'import * as targetNamespace from "./target.js";',
       'const first = targetNamespace.value; export const copied = first;',
       'import "./target.js";',
@@ -93,7 +106,7 @@ describe("opt-in parsed import facts cache", () => {
       'type ImportedType = import("./target.js").Value;',
       'const modules = import.meta.glob("./*.js", { eager: true, import: "default" });',
       'const unknownModules = import.meta.glob(loadGlobPattern(), { import: "default" });',
-      'void [importedValue, modules];',
+      'void [importedValue, createAdapter, modules];',
     ].join("\n"));
     const observe = () => observeWorkspaceImports({ root, config, inventory: discoverWorkspaceInventory({ root, config }),
       projects: [], resolverContext: createResolverContext(), cacheDirectory });
@@ -105,8 +118,10 @@ describe("opt-in parsed import facts cache", () => {
     expect(warm.cache!.hits).toBeGreaterThan(0);
     expect(withoutCacheStats(warm)).toEqual(withoutCacheStats(cold));
     expect(warm.edges).toContainEqual(expect.objectContaining({
-      form: "import", forwarded: [expect.objectContaining({ imported: "value", exported: "copied", line: 3 })],
+      form: "import", forwarded: [expect.objectContaining({ imported: "value", exported: "copied", line: 4 })],
     }));
+    expect(warm.edges.find(edge => edge.path.endsWith("/main.ts") && edge.importedNames?.includes("createAdapter")))
+      .toMatchObject({ targetDeclarations: [{ exported: "createAdapter", creates: true }] });
     expect(cold.edges.map(({ form }) => form)).toEqual(expect.arrayContaining([
       "import", "re-export", "dynamic-import", "require", "vite-glob",
     ]));
@@ -115,6 +130,11 @@ describe("opt-in parsed import facts cache", () => {
       expect.objectContaining({ code: "require(loadModuleName())" }),
       expect.objectContaining({ reason: expect.stringContaining("Vite glob patterns") }),
     ]));
+
+    fs.writeFileSync(path.join(root, "services/api/src/target.js"), "export const value = 1;\nexport function createAdapter(adapter) { return adapter; }\n");
+    const changedTarget = observe();
+    expect(changedTarget.edges.find(edge => edge.path.endsWith("/main.ts") && edge.importedNames?.includes("createAdapter")))
+      .toMatchObject({ targetDeclarations: [{ exported: "createAdapter", parameter: 0 }] });
   });
 
   it("reuses parsed facts in memory when the disk cache is disabled", () => {
@@ -154,7 +174,7 @@ describe("opt-in parsed import facts cache", () => {
     const { key } = cache.get(cacheInput);
     fs.mkdirSync(cacheDirectory, { recursive: true });
     fs.writeFileSync(path.join(cacheDirectory, `${key}.json`), JSON.stringify({ schema: fileFactsCacheSchema, key,
-      facts: [{ ...facts[0], importedNames: ["value"], unrecognized: true }], integrity: "invalid" }));
+      facts: { imports: [{ ...facts.imports[0], importedNames: ["value"], unrecognized: true }], declarations: [] }, integrity: "invalid" }));
 
     const recovered = createImportFactsCache(options(root, cacheDirectory));
     expect(recovered.get(cacheInput).facts).toBeNull();

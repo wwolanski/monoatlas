@@ -1,11 +1,21 @@
 import path from "node:path";
 
 import { discoverWorkspaceInventory } from "#src/features/repository/composition/operations/workspace.js";
-import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.types.js";
-import type { WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
+
+/** Cache operations required by repository inventory discovery. */
+interface InventoryCache {
+  readonly inventorySnapshot: string;
+  readonly layout: string;
+  readonly modules: ReadonlyMap<string, string>;
+  observeScript(this: void, filename: string, fingerprint: string): void;
+  get<T = unknown>(kind: string, id: string): T | undefined;
+  put(kind: string, id: string, value: unknown): void;
+}
+
+type WorkspaceInventory = ReturnType<typeof discoverWorkspaceInventory>;
 
 /** Keep non-enumerable working data out of reports and provider IPC on hits too. */
-export function discoverCachedInventory(context: Parameters<typeof discoverWorkspaceInventory>[0], cache?: AnalysisCache | null): WorkspaceInventory {
+export function discoverCachedInventory(context: Parameters<typeof discoverWorkspaceInventory>[0], cache?: InventoryCache | null): WorkspaceInventory {
   if (!cache || context.visiblePath) return discoverWorkspaceInventory(context);
   const stored = cache.get<{inventory: WorkspaceInventory; assetFiles?: string[]; testingFiles?: WorkspaceInventory["testingFiles"]}>("inventory", cache.inventorySnapshot);
   if (stored) {

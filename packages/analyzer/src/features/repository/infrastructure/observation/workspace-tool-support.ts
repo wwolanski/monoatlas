@@ -1,6 +1,7 @@
 import { type SpawnSyncReturns } from "node:child_process";
 import path from "node:path";
 
+import type { WorkspaceOwnerLookup } from "#src/features/repository/domain/workspace-owner-contract.types.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS } from "#src/features/repository/domain/workspace-tool-contract.js";
 
 import type { spawnSync } from "node:child_process";
@@ -17,7 +18,7 @@ export function absoluteWorkspaceNodeRootWith(paths: typeof path, root: string, 
   return paths.resolve(root, node.root ?? ".");
 }
 
-export function createWorkspaceOwnerForPath(useAbsoluteWorkspaceNodeRoot: (root: string, node: Workspace) => string): <T extends Workspace>(root: string, inventory: { nodes: readonly T[] }, absolutePath: string) => T | null {
+export function createWorkspaceOwnerForPath(useAbsoluteWorkspaceNodeRoot: (root: string, node: Workspace) => string): WorkspaceOwnerLookup {
   function workspaceOwnerForPath<T extends Workspace>(root: string, inventory: {nodes: readonly T[]}, absolutePath: string): T | null {
     const owner = [...inventory.nodes]
       .filter((node) => isInside(useAbsoluteWorkspaceNodeRoot(root, node), absolutePath))

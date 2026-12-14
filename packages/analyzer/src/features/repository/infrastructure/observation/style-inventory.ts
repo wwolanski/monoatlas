@@ -5,7 +5,7 @@ import { createReferenceArchitecture } from "#src/features/architecture/index.js
 import type { ArchitectureInput, PortableScope } from "#src/features/architecture/index.js";
 import { assertFeatureName } from "#src/features/architecture/primitives.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
-import type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import type { StyleImportResolver } from "#src/features/repository/application/ports/in/types/style-import-port.js";
 import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 import { isStylesheet } from "#src/features/repository/domain/style-source.js";
 import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
@@ -97,13 +97,9 @@ export function observeStyleInventoryWith(filesystem: typeof fs, config: StyleCo
   return { root, source, applicationRoot, references, files, unknown, bootstraps, resolverContext: createResolverContext() };
 }
 
-type ResolveStyleImport = <T extends { specifier: string; kind: string }>(
-  config: Settings, inventory: StyleInventory, file: string, imported: T,
-) => T & { file: string; target: string | null; external: boolean; resourceQuery: boolean; resolved: boolean };
-
 /** CSS uses the shared module resolver, with URL roots and local CSS @import syntax normalized first. */
-export function createResolveStyleImport(useResolveModuleSpecifier: typeof resolveModuleSpecifier): ResolveStyleImport {
-  const resolveStyleImport: ResolveStyleImport = (config, inventory, file, imported) => {
+export function createResolveStyleImport(useResolveModuleSpecifier: typeof resolveModuleSpecifier): StyleImportResolver {
+  const resolveStyleImport: StyleImportResolver = (config, inventory, file, imported) => {
     const specifier = imported.specifier;
     const clean = specifier.replace(/[?#].*$/, "");
     const resourceQuery = /\?/.test(specifier);

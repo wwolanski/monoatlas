@@ -1,18 +1,22 @@
 import ts from "typescript";
 
+import type { ModuleExportObservation } from "#src/features/repository/application/ports/in/types/module-export-observation-port.js";
 import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.types.js";
 
+type LocalExportForward = ModuleExportObservation<ts.SourceFile, ts.Node>["localForwards"][number];
 type Binding = NonNullable<ImportFact["forwarded"]>[number];
 interface Reference { name: string; member?: string }
 interface Origin { declaration: ts.ImportDeclaration; imported: string; namespace: boolean; typeOnly: boolean }
-interface Forward { node: ts.Node; source: string; imported: string; exported: string; indirect: boolean }
 
 /** Follow module-scope identities only. Reading a property preserves origin
  * only on an actual namespace import, never on an arbitrary imported object. */
 export function exportBindings(file: ts.SourceFile): {
   forNode: (node: ts.Node) => Binding[] | undefined;
   explicit: Set<string>;
-  localForwards: Forward[];
+  imports: Map<string, Origin>;
+  ambiguous: Set<string>;
+  declared: Set<string>;
+  localForwards: LocalExportForward[];
 } {
   const explicit = new Set<string>();
   const imports = new Map<string, Origin>();
@@ -20,7 +24,7 @@ export function exportBindings(file: ts.SourceFile): {
   const declared = new Set<string>();
   const ambiguous = new Set<string>();
   const exports: { node: ts.Node; exported: string; ref: Reference; indirect: boolean }[] = [];
-  const localForwards: Forward[] = [];
+  const localForwards: LocalExportForward[] = [];
   const byImport = new Map<ts.ImportDeclaration, Binding[]>();
   const declare = (name: string) => {
     if (declared.has(name)) ambiguous.add(name);
@@ -132,5 +136,5 @@ export function exportBindings(file: ts.SourceFile): {
     if (ts.isNamespaceExport(node.exportClause)) return [{ imported: "*", exported: node.exportClause.name.text }];
     return node.exportClause.elements.map(item => ({ imported: (item.propertyName ?? item.name).text, exported: item.name.text }));
   };
-  return { forNode, explicit, localForwards };
+  return { forNode, explicit, localForwards, imports, ambiguous, declared };
 }

@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { createReferenceArchitecture } from "#src/features/architecture/index.js";
 import type { BoundOperation } from "#src/features/repository/composition/operations/operation.types.js";
+import type { WorkspaceOwnerLookup } from "#src/features/repository/domain/workspace-owner-contract.types.js";
 import { readCodeGraphGitignoreWith } from "#src/features/repository/infrastructure/observation/checks/codegraph-source-index.js";
 import { collectFastifyKnipEntriesWith } from "#src/features/repository/infrastructure/observation/fastify-knip-facts.js";
 import { libraryIntegrationManifestScopesWith, requiredIntegrationDependenciesWith } from "#src/features/repository/infrastructure/observation/library-integration-manifests.js";
@@ -38,7 +39,7 @@ export const absoluteWorkspaceNodeRoot: BoundOperation<typeof absoluteWorkspaceN
 export const invokeWorkspaceTool = invokeWorkspaceToolWith.bind(undefined, spawnSync);
 export const relativeWorkspacePath = relativeWorkspacePathWith.bind(undefined, path);
 export const walkWorkspaceSourceFiles = createWalkWorkspaceSourceFiles(fs);
-export const workspaceOwnerForPath: ReturnType<typeof createWorkspaceOwnerForPath> = createWorkspaceOwnerForPath(absoluteWorkspaceNodeRoot);
+export const workspaceOwnerForPath: WorkspaceOwnerLookup = createWorkspaceOwnerForPath(absoluteWorkspaceNodeRoot);
 /** Resolve workspace tools from the calling adapter's file or import.meta.url. */
 export function workspaceToolRequireFrom(filename: string): NodeJS.Require {
   return createRequire(filename.startsWith("file:") ? new URL(filename) : filename);
