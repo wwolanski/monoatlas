@@ -41,7 +41,7 @@ function write(relative, contents) {
 }
 
 const json = value => `${JSON.stringify(value, null, 2)}\n`;
-function configFor({ ports = false, apiException = null, selectReactQuery = false } = {}) {
+function configFor({ ports = false, apiException = null, apiControls = {}, selectReactQuery = false } = {}) {
   const config = repositoryModelConfig({
     apps: [{ id: "web", workspaceId: "web", root: workspaces.web.root, units: ["orders"] }],
     servers: [{ id: "api", workspaceId: "api", root: workspaces.api.root, units: ["orders"] }],
@@ -68,6 +68,9 @@ function configFor({ ports = false, apiException = null, selectReactQuery = fals
   config.tooling.typescript.lintProject = "tsconfig.json";
   config.tooling.typescript.manifest = ["apps/*/src/**/*.ts", "packages/*/src/**/*.ts"];
   if (apiException) config.tooling.rules["API-001"] = { enabled: true, severity: "error", options: {}, exceptions: [apiException] };
+  for (const [ruleId, control] of Object.entries(apiControls)) {
+    config.tooling.rules[ruleId] = { enabled: true, severity: "error", options: {}, exceptions: [], ...control };
+  }
   return config;
 }
 
@@ -123,6 +126,15 @@ try {
   assert.equal(inspection.rule.id, "API-001");
   assert.ok(inspection.rule.summary, "inspection must expose a stable rule summary");
   checks.push("installed CLI inspection exposes API-001 requirement metadata");
+
+  for (const ruleId of ["API-022", "API-023", "API-024"]) {
+    const inspection = JSON.parse(run(process.execPath, [cliPath, "inspect-rule", ruleId, "--format", "json", "--full"]));
+    assert.equal(inspection.apiVersion, "monoatlas.rule-inspection/v4", `${ruleId} inspection must expose the versioned rule contract`);
+    assert.equal(inspection.rule.id, ruleId);
+    assert.ok(inspection.rule.summary, `${ruleId} inspection must expose a stable rule summary`);
+    assert.ok(inspection.rule.reason && inspection.rule.fix, `${ruleId} inspection must explain the requirement and repair`);
+  }
+  checks.push("installed CLI inspection exposes API-022–024 requirement metadata");
 
   const analyze = async (command = "check", status = 0, expectedUnresolved = null) => {
     for (const project of configFor().tooling.typescript.projects) {
@@ -213,6 +225,84 @@ try {
     }
   }
   checks.push("F04 direct owned module entry control passes");
+
+  // API-022–024 cover imports and forwarding inside a package feature. Keep
+  // the public entry, composition, and private adapter in the installed
+  // consumer so the normal repository check resolves the complete chain.
+  const packageFeature = sourcePath("lib");
+  const featureEntry = `${packageFeature}/index.ts`;
+  const compositionCopy = `${packageFeature}/composition/copy.ts`;
+  const compositionAlias = `${packageFeature}/composition/alias.ts`;
+  const compositionForward = `${packageFeature}/composition/forward.ts`;
+  const privateAdapter = `${packageFeature}/infrastructure/adapters/db-adapter.ts`;
+  write(featureEntry, 'export { copy } from "./composition/copy.js";\n');
+  write(compositionCopy, 'import * as ns from "../infrastructure/adapters/db-adapter.js";\nexport const copy = ns.foo;\n');
+  write(compositionAlias, 'import { foo as importedFoo } from "../infrastructure/adapters/db-adapter.js";\nexport const alias = importedFoo;\n');
+  write(compositionForward, 'export { user } from "../../users/index.js";\n');
+  write(privateAdapter, 'export const foo = 1;\n');
+  const { api: apiChain, cli: cliChain } = await analyze("check", 1);
+  for (const result of [apiChain, cliChain]) {
+    assertHasRule(result, "API-001", featureEntry, "feature entry must not expose a private infrastructure adapter");
+    assertHasRule(result, "API-002", featureEntry, "API-002 must recognize pass-through from the feature entry");
+    assertHasRule(result, "API-022", compositionCopy, "API-022 must recognize an internal namespace import");
+    assertHasRule(result, "API-023", compositionAlias, "API-023 must recognize an internal import alias");
+    assertHasRule(result, "API-024", compositionCopy, "API-024 must recognize a copied namespace export from a non-entry file");
+    assertHasRule(result, "API-005", compositionForward, "API-005 must recognize a direct foreign-module re-export");
+    assertNoRule(result, "API-024", compositionForward, "a direct re-export remains governed by API-005");
+    assertNoRule(result, "API-024", featureEntry, "API-024 applies to non-entry files, leaving public entry forwarding to its own requirements");
+  }
+  checks.push("API-022–024 inspect internal namespace imports, aliases, and copied exports in the package chain");
+
+  // Two modules may expose the same imported name. The aliases and exception
+  // must be evaluated per source file, without merging those import bindings.
+  const collision = `${packageFeature}/composition/collision.ts`;
+  write(`${packageFeature}/infrastructure/adapters/other-adapter.ts`, 'export const foo = 2;\n');
+  write(collision, 'import { foo as adapterFoo } from "../infrastructure/adapters/db-adapter.js";\nimport { foo as otherFoo } from "../infrastructure/adapters/other-adapter.js";\nexport const copy = adapterFoo;\nexport const otherCopy = otherFoo;\n');
+  const collisionResult = await analyze("check", 1);
+  for (const result of [collisionResult.api, collisionResult.cli]) {
+    assert.equal(diagnostics(result, ["API-023"], collision).length, 2,
+      "API-023 must recognize both aliased imports when two imported names collide");
+    assert.equal(diagnostics(result, ["API-024"], collision).length, 2,
+      "API-024 must resolve each copied export from its actual aliased import despite the name collision");
+    assertHasRule(result, "API-001", featureEntry, "a same-name import from another adapter must not change the resolved feature export target");
+    assertHasRule(result, "API-002", featureEntry, "a same-name import from another adapter must not change pass-through ownership");
+  }
+  checks.push("same-name imports remain separate API-023 bindings and do not redirect API-001/API-002 or API-024 ownership");
+
+  writeConfig({ apiControls: { "API-023": { exceptions: [collision] } } });
+  const exceptedCollision = await analyze("check", 1);
+  for (const result of [exceptedCollision.api, exceptedCollision.cli]) {
+    assertNoRule(result, "API-023", collision, "API-023 exception must suppress both imports in the matching collision file");
+    assertHasRule(result, "API-023", compositionAlias, "API-023 exception must leave the separate alias finding active");
+    assert.equal(diagnostics(result, ["API-024"], collision).length, 2,
+      "API-023 exception must leave both independent API-024 copy findings active");
+  }
+  checks.push("API-023 path exception suppresses both colliding imports without suppressing independent rules");
+
+  writeConfig({ apiControls: {
+    "API-022": { enabled: false },
+    "API-023": { enabled: false },
+  } });
+  const { api: importRulesOffApi, cli: importRulesOffCli } = await analyze("check", 1);
+  for (const result of [importRulesOffApi, importRulesOffCli]) {
+    assertNoRule(result, "API-022", compositionCopy, "API-022 must be independently controllable");
+    assertNoRule(result, "API-023", compositionAlias, "API-023 must be independently controllable");
+    assertHasRule(result, "API-024", compositionCopy, "disabling import rules must leave API-024 active");
+    assertHasRule(result, "API-001", featureEntry, "disabling import rules must leave entry privacy active");
+    assertHasRule(result, "API-002", featureEntry, "disabling import rules must leave entry pass-through policy active");
+  }
+  checks.push("API-022 and API-023 controls can disable both import-shape rules while API-024 remains active");
+
+  writeConfig({ apiControls: { "API-024": { enabled: false } } });
+  const { api: indirectRuleOffApi, cli: indirectRuleOffCli } = await analyze("check", 1);
+  for (const result of [indirectRuleOffApi, indirectRuleOffCli]) {
+    assertNoRule(result, "API-024", compositionCopy, "API-024 must be independently controllable");
+    assertHasRule(result, "API-022", compositionCopy, "disabling API-024 must leave API-022 active");
+    assertHasRule(result, "API-023", compositionAlias, "disabling API-024 must leave API-023 active");
+    assertHasRule(result, "API-001", featureEntry, "disabling API-024 must leave entry privacy active");
+    assertHasRule(result, "API-002", featureEntry, "disabling API-024 must leave entry pass-through policy active");
+  }
+  checks.push("API-024 is independently controlled while both import-shape rules remain active");
 
   // F07/F08 are recorded as differential rows even when the changed profile is not yet supported.
   // These assertions require source-provider execution, not an inline mocked provider.

@@ -81,6 +81,10 @@ function fixture() {
   client.testing = null;
   object(tooling.testing).roots = [{ path: "client/tests/src/features", ownership: "mirrored" }];
   object(client.rules)["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["index.mjs", "index.ts"] }, exceptions: [] };
+  // The composition operations and their adapters both export loadOrder and saveOrder.
+  object(client.rules)["API-023"] = {
+    enabled: true, severity: "error", options: {}, exceptions: ["client/src/features/orders/composition/feature.mjs"],
+  };
   tooling.alias = "@migration/source";
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 
