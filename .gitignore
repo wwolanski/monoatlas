@@ -10,6 +10,8 @@ tmp/
 .agents/
 *.[mM][dD]
 !/README.md
+!/packages/analyzer/README.md
+!/packages/cli/README.md
 !/packages/analyzer/ARCHITECTURE.md
 *.[lL][oO][gG]
 /docs/

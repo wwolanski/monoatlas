@@ -182,7 +182,7 @@ export function applyRepositoryChangePlan(options?: {
 export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown, input?: ComparisonOptions): ReportComparison;
 
 // Warning: (ae-forgotten-export) The symbol "getAgentContext_2" needs to be exported by the entry point index.d.ts
-// Warning: (ae-missing-release-tag) "getAgentContext" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "composeAgentContext" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function getAgentContext(options?: Parameters<typeof getAgentContext_2>[0]): ReturnType<typeof getAgentContext_2>;
@@ -192,7 +192,7 @@ export function getAgentContext(options?: Parameters<typeof getAgentContext_2>[0
 // Warning: (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
 // Warning: (ae-forgotten-export) The symbol "InspectionOptions" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "PathInspection" needs to be exported by the entry point index.d.ts
-// Warning: (ae-missing-release-tag) "inspectRepositoryPath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "inspectRepositoryPathAtTarget" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function inspectRepositoryPath(input: InspectionOptions): PathInspection;

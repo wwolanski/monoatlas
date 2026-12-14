@@ -27,7 +27,7 @@ export function loadWorkspaceCustomization(root?: string): Promise<WorkspaceCust
 
 // Warning: (ae-forgotten-export) The symbol "PlanRequest" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-forgotten-export) The symbol "ChangePlan" needs to be exported by the entry point workspace.d.ts
-// Warning: (ae-missing-release-tag) "planRepositoryChange" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "composeRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function planRepositoryChange<T extends PlanRequest>(input?: {
@@ -48,7 +48,7 @@ export function proposeWorkspaceAdoption(input?: {
 
 // Warning: (ae-forgotten-export) The symbol "executeRepositoryChangePlan" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-forgotten-export) The symbol "ExecutionResult" needs to be exported by the entry point workspace.d.ts
-// Warning: (ae-missing-release-tag) "recoverRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "recoverRepositoryChangeExecution" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function recoverRepositoryChangePlan(options?: Omit<Parameters<typeof executeRepositoryChangePlan>[0], "root"> & {
@@ -61,7 +61,7 @@ export function recoverRepositoryChangePlan(options?: Omit<Parameters<typeof exe
 export const resolveRepositoryRoot: (start?: string | undefined) => string;
 
 // Warning: (ae-forgotten-export) The symbol "saveRepositoryChangePlan_2" needs to be exported by the entry point workspace.d.ts
-// Warning: (ae-missing-release-tag) "saveRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "saveComposedRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function saveRepositoryChangePlan(input?: Parameters<typeof saveRepositoryChangePlan_2>[0]): {
@@ -73,7 +73,7 @@ export function saveRepositoryChangePlan(input?: Parameters<typeof saveRepositor
 // Warning: (ae-forgotten-export) The symbol "Design" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-forgotten-export) The symbol "SeedResult" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-forgotten-export) The symbol "Project" needs to be exported by the entry point workspace.d.ts
-// Warning: (ae-missing-release-tag) "seedWorkspace" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "renderSeedWorkspace" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function seedWorkspace(root?: string, options?: SeedWorkspaceOptions<Design>): SeedResult<Design, Project>;
@@ -87,7 +87,7 @@ export function syncWorkspace(root?: string, input?: {
 }): SyncWorkspaceResult;
 
 // Warning: (ae-forgotten-export) The symbol "validateRepositoryChangePlan_2" needs to be exported by the entry point workspace.d.ts
-// Warning: (ae-missing-release-tag) "validateRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "validateComposedRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function validateRepositoryChangePlan(input?: Parameters<typeof validateRepositoryChangePlan_2>[0]): {

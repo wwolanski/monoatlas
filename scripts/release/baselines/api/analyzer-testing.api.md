@@ -4,22 +4,22 @@
 
 ```ts
 
-// Warning: (ae-missing-release-tag) "discoverTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicDiscoverTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const discoverTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
-// Warning: (ae-missing-release-tag) "importTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicImportTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const importTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
-// Warning: (ae-missing-release-tag) "inspectTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicInspectTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const inspectTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
-// Warning: (ae-missing-release-tag) "runTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicRunTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const runTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
@@ -129,7 +129,7 @@ export interface TestingOperationReport {
     };
 }
 
-// Warning: (ae-missing-release-tag) "verifyTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicVerifyTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const verifyTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;

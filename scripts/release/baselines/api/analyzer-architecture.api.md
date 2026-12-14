@@ -246,7 +246,7 @@ export interface ApplicationDeclaration {
 // @public (undocumented)
 export type Applications = Readonly<Record<string, ApplicationDeclaration>>;
 
-// Warning: (ae-missing-release-tag) "applicationsConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicApplicationsConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const applicationsConfigSchema: Readonly<Record<string, unknown>>;
@@ -522,12 +522,12 @@ export type ArchitectureChoiceRequest = {
     readonly value: boolean;
 };
 
-// Warning: (ae-missing-release-tag) "architectureConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicArchitectureConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const architectureConfigSchema: ArchitectureJsonSchema;
 
-// Warning: (ae-missing-release-tag) "architectureConfigSchemas" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicArchitectureConfigSchemas" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const architectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
@@ -564,11 +564,11 @@ export type ArchitectureContractChangeRequest = ArchitectureChangeRequestFields 
     };
 };
 
-// Warning: (ae-forgotten-export) The symbol "ArchitectureContractComparison_2" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-forgotten-export) The symbol "DomainArchitectureContractComparison" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "ArchitectureContractComparison" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ArchitectureContractComparison = ArchitectureContractComparison_2<RuleApplication, RuleApplicationComparison>;
+export type ArchitectureContractComparison = DomainArchitectureContractComparison<RuleApplication, RuleApplicationComparison>;
 
 // Warning: (ae-missing-release-tag) "ArchitectureContractTransition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -774,11 +774,11 @@ export interface ArchitectureDecisionOption {
     readonly requiresNodes?: readonly string[];
 }
 
-// Warning: (ae-forgotten-export) The symbol "ArchitectureDecisionPreview_2" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-forgotten-export) The symbol "DomainArchitectureDecisionPreview" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "ArchitectureDecisionPreview" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type ArchitectureDecisionPreview = ArchitectureDecisionPreview_2<RuleApplication, RuleApplicationComparison>;
+export type ArchitectureDecisionPreview = DomainArchitectureDecisionPreview<RuleApplication, RuleApplicationComparison>;
 
 // Warning: (ae-missing-release-tag) "ArchitectureDecisionRecord" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3459,7 +3459,7 @@ export const compareAnalysisReports: (before: unknown, after: unknown, options?:
 
 // Warning: (ae-forgotten-export) The symbol "compareArchitectureChange_2" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-forgotten-export) The symbol "PublicComparison" needs to be exported by the entry point architecture.d.ts
-// Warning: (ae-missing-release-tag) "compareArchitectureChange" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "composeArchitectureChange" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function compareArchitectureChange(input: Omit<Parameters<typeof compareArchitectureChange_2>[0], "contract" | "change"> & {
@@ -3468,7 +3468,7 @@ export function compareArchitectureChange(input: Omit<Parameters<typeof compareA
 }): PublicComparison;
 
 // Warning: (ae-forgotten-export) The symbol "compareArchitectureTransitions_2" needs to be exported by the entry point architecture.d.ts
-// Warning: (ae-missing-release-tag) "compareArchitectureTransitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "composeArchitectureTransitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function compareArchitectureTransitions(options: Omit<Parameters<typeof compareArchitectureTransitions_2>[0], "before" | "after"> & {
@@ -3495,7 +3495,7 @@ export function compareExplorations(before: ArchitectureExploration, after: Arch
 // @public
 export function comparePolicyEffects(before: ArchitecturePolicyModel, after: ArchitecturePolicyModel): PolicyEffectComparison;
 
-// Warning: (ae-missing-release-tag) "compareRepositoryDesigns" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCompareRepositoryDesigns" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const compareRepositoryDesigns: (before: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign, after: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign, options?: {
@@ -3704,22 +3704,22 @@ export const createReferenceArchitecture: (options?: ReferenceArchitectureOption
 // @public
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
 
-// Warning: (ae-missing-release-tag) "createRepositorySeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateRepositorySeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createRepositorySeedProject: (design: RepositoryDesign) => RepositorySeedProject;
 
-// Warning: (ae-missing-release-tag) "createSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createSeedDesign: (options?: SeedDesignOptions) => SeedDesign;
 
-// Warning: (ae-missing-release-tag) "createSeedDesignFromPreset" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "composeSeedDesignFromPreset" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export function createSeedDesignFromPreset(id: string, overrides?: SeedDesignOptions): SeedDesign;
 
-// Warning: (ae-missing-release-tag) "createSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createSeedProject: (design: SeedDesign) => SeedProject;
@@ -3744,7 +3744,7 @@ export function createServerHttp(input: ServerArchitectureConfig, options?: Fast
 // @public (undocumented)
 export function createServerSchedule(architecture: ServerArchitectureConfig): ServerScheduleConfig;
 
-// Warning: (ae-missing-release-tag) "createServerSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateServerSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createServerSeedDesign: (input?: ServerSeedOptions | ServerSeedDesign | (Pick<ServerSeedDesign, "architecture"> & Partial<Pick<ServerSeedDesign, "applicationId" | "root" | "starters" | "example" | "exposeHeadRoutes">>)) => ServerSeedDesign;
@@ -3780,7 +3780,7 @@ export const createServerSeedProject: (input: ServerSeedDesign, declaredRuntime?
 // @public (undocumented)
 export function createServerWorkers(architecture: ServerArchitectureConfig): ServerWorkersConfig;
 
-// Warning: (ae-missing-release-tag) "createSystemIntegrationPlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateSystemIntegrationPlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createSystemIntegrationPlan: (before: SystemSeedDesign, after: SystemSeedDesign) => {
@@ -3800,12 +3800,12 @@ export const createSystemIntegrationPlan: (before: SystemSeedDesign, after: Syst
     readonly limitations: readonly string[];
 };
 
-// Warning: (ae-missing-release-tag) "createSystemSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateSystemSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createSystemSeedDesign: (input?: SystemSeedOptions | SystemSeedDesign | (Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)) => SystemSeedDesign;
 
-// Warning: (ae-missing-release-tag) "createSystemSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicCreateSystemSeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const createSystemSeedProject: (input: SystemSeedDesign) => {
@@ -4011,7 +4011,7 @@ export function evaluateBehaviorRequirements(input: {
     limitations: string[];
 };
 
-// Warning: (ae-missing-release-tag) "evaluateImportBoundaryPolicies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicEvaluateImportBoundaryPolicies" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const evaluateImportBoundaryPolicies: (input: {
@@ -4149,7 +4149,7 @@ export interface ExecutionEvidence {
 // @public (undocumented)
 export function explainArchitectureChoice(reference: ReferenceArchitecture, featureName: string | undefined, request: ArchitectureChoiceRequest, availability: ArchitectureChoiceOption<string | boolean>): ArchitectureChoiceExplanation;
 
-// Warning: (ae-missing-release-tag) "explainArchitectureControl" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicExplainArchitectureControl" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const explainArchitectureControl: (model: ArchitecturePolicyModel, options: {
@@ -4235,7 +4235,7 @@ export function exploreArchitecture(input: {
     extensions?: Record<string, boolean>;
 }): ArchitectureExploration;
 
-// Warning: (ae-missing-release-tag) "extensionRelationships" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicExtensionRelationships" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const extensionRelationships: (reference: DecisionReferenceArchitecture, source: ArchitectureExplanationNode, requirement: ArchitectureRequirement | undefined, featureName?: string) => ArchitectureChoiceRelationship[];
@@ -4347,14 +4347,14 @@ export interface FastifyRuntimeOptions {
 // @public
 export function getArchitectureImportProjection(model: ArchitectureImportModel, sourcePath: string): ArchitectureImportProjection;
 
-// Warning: (ae-missing-release-tag) "getArchitectureOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetArchitectureOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getArchitectureOptions: (reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: {
     featureName?: string;
 }) => ArchitectureOptions;
 
-// Warning: (ae-missing-release-tag) "getArchitecturePolicyInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetArchitecturePolicyInspection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getArchitecturePolicyInspection: (model: ArchitecturePolicyModel, options: {
@@ -4363,7 +4363,7 @@ export const getArchitecturePolicyInspection: (model: ArchitecturePolicyModel, o
     readonly coverage?: ControlCoverage | null;
 }) => ArchitecturePolicyInspection;
 
-// Warning: (ae-missing-release-tag) "getArchitecturePolicyProjection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetArchitecturePolicyProjection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getArchitecturePolicyProjection: (model: ArchitecturePolicyModel, selector: {
@@ -4389,12 +4389,12 @@ export const getArchitectureSeedPlan: (reference: ReferenceArchitecture, options
 // @public (undocumented)
 export function getChoiceGuide(id: string): string | undefined;
 
-// Warning: (ae-missing-release-tag) "getChoiceOptionGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetChoiceOptionGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getChoiceOptionGuide: (id: string, value: string) => string | undefined;
 
-// Warning: (ae-missing-release-tag) "getControlCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetControlCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getControlCoverage: (options?: {
@@ -4453,7 +4453,7 @@ export function getHttpRuntimeOptionsDefinition(): HttpRuntimeOptionsDefinition;
 // @public (undocumented)
 export const getNodeInspection: (node: ArchitectureReferenceNode, decisions?: readonly ArchitectureDecisionRecord[], policies?: readonly ArchitecturePolicyBinding[], flows?: readonly ArchitectureFlow[], presets?: readonly ArchitecturePresetRecord[]) => ArchitectureNodeInspection;
 
-// Warning: (ae-missing-release-tag) "getPolicyEffectMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetPolicyEffectMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getPolicyEffectMetadata: (references?: readonly DecisionReferenceArchitecture[]) => PolicyEffectMetadata;
@@ -4487,7 +4487,7 @@ export const getRepositoryModelReference: (config: unknown, options?: {
 // @public
 export function getRepositoryRuleLocations(reference: RuleLocationReference): ReadonlyMap<string, ReadonlySet<string>>;
 
-// Warning: (ae-missing-release-tag) "getRoleGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetRoleGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getRoleGuide: (role: string) => {
@@ -4497,12 +4497,12 @@ export const getRoleGuide: (role: string) => {
     avoid: string;
 };
 
-// Warning: (ae-missing-release-tag) "getRuleArchitectureMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetRuleArchitectureMetadata" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getRuleArchitectureMetadata: (ruleId: string) => RuleArchitectureMetadata;
 
-// Warning: (ae-missing-release-tag) "getRuleGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicGetRuleGuide" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const getRuleGuide: () => {
@@ -4738,7 +4738,7 @@ export interface ImportBoundaryPolicy {
 // @public (undocumented)
 export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;
 
-// Warning: (ae-missing-release-tag) "inspectRepositoryModelPath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicInspectRepositoryModelPath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: {
@@ -5638,7 +5638,7 @@ export interface PackageArchitectureOptions {
     };
 }
 
-// Warning: (ae-missing-release-tag) "packageArchitecturePaths" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicPackageArchitecturePaths" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const packageArchitecturePaths: (policy: RepositoryPackage["policy"]) => readonly {
@@ -6304,7 +6304,7 @@ export interface PortAdapterSymbol {
     readonly responsibilities: readonly string[];
 }
 
-// Warning: (ae-missing-release-tag) "previewArchitectureDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "composeArchitectureDecisionPreview" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;
@@ -6314,7 +6314,7 @@ export function previewArchitectureDecision(input: DecisionPreviewInput): Archit
 // @public
 export function previewHttpRuntimeOptions(before: unknown, after: unknown): HttpRuntimeOptionPreview;
 
-// Warning: (ae-missing-release-tag) "previewRepositoryHttpRuntimeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicPreviewRepositoryHttpRuntimeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const previewRepositoryHttpRuntimeOptions: (config: RepositoryModelConfig | AuthoredRepositoryConfig, applicationId: string, proposed: unknown) => OwnerHttpRuntimeOptionPreview;
@@ -6366,7 +6366,7 @@ export function readRepositoryConfiguration(config: unknown): RepositoryModelCon
 // @public (undocumented)
 export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
 
-// Warning: (ae-missing-release-tag) "reconcileArchitectureDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicReconcileArchitectureDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const reconcileArchitectureDecision: (input: DecisionPreviewInput) => ArchitectureDecisionCandidate;
@@ -6465,7 +6465,7 @@ export interface RepositoryBusinessUnit {
 // @public (undocumented)
 export const repositoryConfigSchema: ArchitectureJsonSchema;
 
-// Warning: (ae-missing-release-tag) "repositoryConfigurationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicRepositoryConfigurationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const repositoryConfigurationCatalog: Readonly<Record<string, unknown>>;
@@ -6727,7 +6727,7 @@ export interface RepositoryModelConfig {
     readonly workspaces: Readonly<Record<string, RepositoryWorkspace>>;
 }
 
-// Warning: (ae-missing-release-tag) "repositoryModelConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicRepositoryModelConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
@@ -7080,7 +7080,7 @@ export const resolveApplicationPaths: (value: Applications, paths?: Partial<Refe
     readonly allowResolved?: boolean;
 }) => ReferenceArchitecturePaths;
 
-// Warning: (ae-missing-release-tag) "resolveArchitectureImportModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicResolveArchitectureImportModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const resolveArchitectureImportModel: (options?: {
@@ -7850,7 +7850,7 @@ export interface ServerWorkersConfig {
     readonly version: 1;
 }
 
-// Warning: (ae-missing-release-tag) "setArchitectureExtension" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicSetArchitectureExtension" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const setArchitectureExtension: <T extends ArchitectureSelections>(choices: T, id: string, enabled: boolean) => Omit<T, "decisions" | "extensions"> & Pick<ArchitectureSelections, "decisions" | "extensions">;
@@ -8595,7 +8595,7 @@ export const validateArchitectureCatalog: (catalog: ArchitectureDecisionCatalog,
     readonly extensionOrder: readonly string[];
 };
 
-// Warning: (ae-missing-release-tag) "validateExplicitArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicValidateExplicitArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const validateExplicitArchitecture: (value: unknown, options?: ExplicitArchitectureOptions) => ExplicitArchitectureIssue[];
@@ -8610,7 +8610,7 @@ export function validateHttpRuntimeOptions(value: unknown, field?: string): Repo
 // @public (undocumented)
 export const validateImportBoundaryCatalog: (catalog?: ImportBoundaryCatalog) => ImportBoundaryCatalog;
 
-// Warning: (ae-missing-release-tag) "validateLibraryIntegrationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicValidateLibraryIntegrationCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const validateLibraryIntegrationCatalog: (catalog?: LibraryIntegrationCatalog, options?: {
@@ -8618,7 +8618,7 @@ export const validateLibraryIntegrationCatalog: (catalog?: LibraryIntegrationCat
     readonly ruleIds?: readonly string[];
 }) => LibraryIntegrationCatalog;
 
-// Warning: (ae-missing-release-tag) "validatePolicyEffectDefinitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "publicValidatePolicyEffectDefinitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const validatePolicyEffectDefinitions: (catalog: ArchitectureDecisionCatalog, options?: {
@@ -8647,8 +8647,8 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
 
 // Warnings were encountered during analysis:
 //
-// dist/features/architecture/domain/model.types.d.ts:380:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/model.types.d.ts:802:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/model.types.d.ts:379:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/model.types.d.ts:801:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:22:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:49:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
