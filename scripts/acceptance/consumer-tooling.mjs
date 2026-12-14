@@ -107,6 +107,14 @@ try {
 
   const hybridFile = `${domain}/check-engines.mjs`;
   const typedFile = `${domain}/check-typed-engine.ts`;
+  const bindingSource = `${domain}/binding-source.ts`;
+  const bindingConsumer = `${domain}/testing/check-bindings.ts`;
+  write(bindingSource, "export const run = 1; export { run as default, run as class };\n");
+  write(bindingConsumer, [
+    'import { default as handler, class as kind, run as renamed } from "../binding-source.js";',
+    "export const result = handler + kind + renamed;",
+    "export const active = result > 0;",
+  ].join("\n"));
   write(hybridFile, [
     "/* eslint-disable no-debugger, no-control-regex */",
     "debugger;",
@@ -137,11 +145,18 @@ try {
         oxlintModule: ${JSON.stringify(extensionModule)} } } });\n`);
   try {
     saveConfig((config) => {
+      setRule(config, "API-023", { enabled: true, severity: "error", exceptions: [] });
+      config.applications.client.rules["QUALITY-001"].options.maxLines = 2;
       config.tooling.tools.typecheck.enabled = false;
       config.tooling.tools.knip.enabled = false;
     });
     const checked = JSON.parse(run(process.execPath, [cli, "check", "--owner", "client", "--format", "json", "--full"], consumer, 1));
     assert.deepEqual(checked.errors, []);
+    const aliases = diagnosticsAt(checked, bindingConsumer, "API-023");
+    assert.equal(aliases.length, 1, "only the optional alias should be reported");
+    assert.match(aliases[0].message, /run.*renamed/);
+    assert.deepEqual(diagnosticsAt(checked, bindingConsumer, "QUALITY-001").map(item => item.measured?.value), [3],
+      "production files under a testing folder must be measured");
     assert.equal(diagnosticsAt(checked, hybridFile, "no-debugger")[0]?.provider.id, "oxlint");
     assert.equal(diagnosticsAt(checked, hybridFile, "QUALITY-002")[0]?.evidence.engine, "oxlint");
     assert.equal(diagnosticsAt(checked, hybridFile, "no-unused-vars")[0]?.evidence.engine, "oxlint");
@@ -154,6 +169,8 @@ try {
     assert.ok(checked.execution.records.some(({ executor, status, scope }) =>
       executor.provider === "oxlint" && status === "completed" && scope.paths.includes(typedFile)));
   } finally {
+    fs.rmSync(path.join(consumer, bindingConsumer));
+    fs.rmSync(path.join(consumer, bindingSource));
     fs.rmSync(path.join(consumer, hybridFile));
     fs.rmSync(path.join(consumer, typedFile));
     fs.rmSync(path.join(consumer, extensionModule));
