@@ -80,12 +80,12 @@
   code: "import(pathToFileURL(analyzerEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/consumer-tooling.mjs
-  line: 352
+  line: 454
   column: 32
   code: "import(pathToFileURL(analyzerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/consumer-tooling.mjs
-  line: 353
+  line: 455
   column: 42
   code: "import(pathToFileURL(analyzerRequire.resolve(\"@monoatlas/analyzer/eslint\")).href)"
   reason: *installed-consumer

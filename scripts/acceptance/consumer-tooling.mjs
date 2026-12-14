@@ -289,6 +289,108 @@ try {
     for (const tool of ["eslint", "typecheck", "knip"]) config.tooling.tools[tool].enabled = false;
   });
   const { analyzeRepository } = await import(pathToFileURL(analyzerEntry).href);
+
+  // Public API checks must follow a composition export through wrappers and
+  // object surfaces to the private adapter. API-025 independently checks that
+  // a public Composition operation leaves multi-step work in Application.
+  const architectureFeature = "client/src/features/orders";
+  const architectureEntry = `${architectureFeature}/index.ts`;
+  const architectureComposition = `${architectureFeature}/composition/public-api.ts`;
+  const adapters = `${architectureFeature}/infrastructure/adapters.ts`;
+  write(adapters, `export async function loadFont(font: string): Promise<string> { return font; }
+export async function saveAnnotation(value: string): Promise<void> { void value; }
+export interface FontAdapterOptions { cacheKey: string }
+`);
+  write(architectureComposition, `import { loadFont, saveAnnotation } from "../infrastructure/adapters.js";
+import type { FontAdapterOptions } from "../infrastructure/adapters.js";
+
+export function loadFontWrapper(font: string) { return loadFont(font); }
+export const annotationAdapters = Object.freeze({ load: loadFont, save: saveAnnotation });
+export function createAnnotationAdapters() { return { load: loadFont, save: saveAnnotation }; }
+export type PublicFontOptions = FontAdapterOptions;
+export function loadWithPrivateSignature(...args: Parameters<typeof loadFont>): ReturnType<typeof loadFont> {
+  return loadFont(...args);
+}
+export async function submitAnnotation(input: { font: string; value: string }) {
+  await loadFont(input.font);
+  await saveAnnotation(input.value);
+}
+`);
+  write(architectureEntry, `export {
+  loadFontWrapper,
+  annotationAdapters,
+  createAnnotationAdapters,
+  type PublicFontOptions,
+  loadWithPrivateSignature,
+  submitAnnotation,
+} from "./composition/public-api.js";
+export { createAnnotation } from "./composition/create-annotation.js";
+`);
+  write(`${architectureFeature}/application/create-annotation.ts`, `export interface AnnotationStore { save(value: string): Promise<void> }
+export interface FontLoader { load(font: string): Promise<string> }
+export function createAnnotationUseCase(dependencies: { store: AnnotationStore; fonts: FontLoader }) {
+  return async function createAnnotation(input: { font: string; value: string }) {
+    await dependencies.fonts.load(input.font);
+    await dependencies.store.save(input.value);
+  };
+}
+`);
+  write(`${architectureFeature}/composition/create-annotation.ts`, `import { createAnnotationUseCase } from "../application/create-annotation.js";
+import { loadFont, saveAnnotation } from "../infrastructure/adapters.js";
+export const createAnnotation = createAnnotationUseCase({
+  fonts: { load: loadFont },
+  store: { save: saveAnnotation },
+});
+`);
+  saveConfig((config) => {
+    setRule(config, "API-001", { enabled: true, severity: "error", exceptions: [] });
+    setRule(config, "API-025", { enabled: true, severity: "error", exceptions: [] });
+  });
+  const architectureAnalysis = await analyzeRepository({ root: consumer, command: "check" });
+  assert.deepEqual(architectureAnalysis.errors.filter(({ stage }) => stage === "configuration"), [],
+    "the installed analyzer must accept the public API and Composition rule controls");
+  const warmArchitectureAnalysis = await analyzeRepository({ root: consumer, command: "check" });
+  const comparableArchitectureDiagnostics = (result) => result.diagnostics
+    .filter(({ ruleId }) => ruleId === "API-001" || ruleId === "API-025")
+    .map(({ ruleId, location, message, evidence }) => ({ ruleId, location, message, evidence }));
+  assert.deepEqual(comparableArchitectureDiagnostics(warmArchitectureAnalysis), comparableArchitectureDiagnostics(architectureAnalysis),
+    "repeated analysis with a warm facts cache must preserve the same architectural evidence");
+  const architectureDiagnostics = (ruleId, symbol) => architectureAnalysis.diagnostics.filter((item) =>
+    item.ruleId === ruleId && new RegExp(`\\b${symbol}\\b`).test(`${item.message} ${JSON.stringify(item.evidence ?? {})}`));
+  for (const symbol of ["loadFontWrapper", "annotationAdapters", "createAnnotationAdapters", "PublicFontOptions", "loadWithPrivateSignature"]) {
+    assert.ok(architectureDiagnostics("API-001", symbol).length,
+      `API-001 must trace ${symbol} to its private infrastructure adapter through the installed package`);
+  }
+  assert.ok(architectureDiagnostics("API-025", "submitAnnotation").length,
+    "API-025 must report a public Composition operation that sequences two infrastructure calls");
+  assert.deepEqual(architectureDiagnostics("API-025", "createAnnotation"), [],
+    "a public Composition value configured from an Application use case and injected adapters is valid");
+  assert.deepEqual(architectureDiagnostics("API-001", "createAnnotation"), [],
+    "a ready Application operation must not be classified as a direct infrastructure export");
+
+  saveConfig((config) => setRule(config, "API-001", { enabled: false }));
+  const disabledPrivacy = await analyzeRepository({ root: consumer, command: "check" });
+  assert.deepEqual(disabledPrivacy.diagnostics.filter(({ ruleId }) => ruleId === "API-001"), [],
+    "disabling API-001 suppresses only its own public infrastructure findings");
+  assert.ok(disabledPrivacy.diagnostics.some((item) => item.ruleId === "API-025" &&
+    /\bsubmitAnnotation\b/.test(`${item.message} ${JSON.stringify(item.evidence ?? {})}`)),
+  "API-025 remains independently active when API-001 is disabled");
+  saveConfig((config) => setRule(config, "API-001", { enabled: true, exceptions: [architectureEntry] }));
+  const exceptedPrivacy = await analyzeRepository({ root: consumer, command: "check" });
+  assert.deepEqual(exceptedPrivacy.diagnostics.filter(({ ruleId, location }) => ruleId === "API-001" &&
+    location?.file === architectureEntry), [], "an API-001 path exception suppresses its matching public entry");
+  assert.ok(exceptedPrivacy.diagnostics.some((item) => item.ruleId === "API-025" &&
+    /\bsubmitAnnotation\b/.test(`${item.message} ${JSON.stringify(item.evidence ?? {})}`)),
+  "an API-001 exception does not suppress the independent Composition requirement");
+  saveConfig((config) => setRule(config, "API-001", { enabled: true, exceptions: [] }));
+
+  for (const ruleId of ["API-001", "API-025"]) {
+    const inspection = JSON.parse(run(process.execPath, [cli, "inspect-rule", ruleId, "--format", "json", "--full"]));
+    assert.equal(inspection.rule.id, ruleId);
+    assert.ok(inspection.rule.reason && inspection.rule.fix,
+      `${ruleId} installed inspection must explain the architectural requirement and a repair`);
+  }
+
   const analysis = await analyzeRepository({ root: consumer, command: "check" });
   assert.deepEqual(analysis.errors.filter(({ stage }) => stage === "configuration"), []);
   assert.deepEqual(analysis.errors.filter(({ stage, owner }) => stage === "type-locality" && owner?.packageId === "contracts"), []);
