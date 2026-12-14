@@ -6,6 +6,7 @@ export default defineConfig({
   ...config,
   test: {
     ...config.test,
+    maxWorkers: 2,
     coverage: {
       provider: "v8",
       include: ["packages/analyzer/src/**/*.{ts,mts}"],

@@ -71,19 +71,8 @@ jobs:
           NODE
       - name: Test web, server, and workspace routes
         run: npm test -- --project web --project server --project workspace-routes
-      - name: Stamp the release candidate in the runner checkout
-        id: version
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        run: |
-          version=$(node scripts/release/github-version.mjs --stamp)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "MONOATLAS_VERSION=$version" >> "$GITHUB_ENV"
-      - name: Install Chromium for browser tests
-        run: npx playwright install --with-deps chromium
-      - name: Build and test the web client
-        run: npm run test:web
       - name: Test packages and measure analyzer coverage
-        run: npm run test:coverage:analyzer -- --maxWorkers=2 --testTimeout=60000
+        run: npm run test:coverage:analyzer -- --testTimeout=60000
       - name: Publish analyzer LCOV to Coveralls
         if: github.ref == 'refs/heads/master' && github.event.repository.private == false
         continue-on-error: true
@@ -103,6 +92,17 @@ jobs:
             ...rows, "",
           ].join("\n"));
           NODE
+      - name: Stamp the release candidate in the runner checkout
+        id: version
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: |
+          version=$(node scripts/release/github-version.mjs --stamp)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "MONOATLAS_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Build and test the web client
+        run: npm run test:web
       - name: Validate packed release candidates
         run: |
           mkdir -p "$RUNNER_TEMP/delivery"
