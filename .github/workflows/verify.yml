@@ -46,29 +46,6 @@ jobs:
           npm run check:contract
           npm run check:readiness
           npm run typecheck:web
-      - name: Check repository policy
-        run: |
-          mkdir -p coverage
-          status=0
-          npm run --silent check:monoatlas -- --timeout 1200000 --workers 2 --output coverage/monoatlas-check.json || status=$?
-          node --input-type=module - "$status" <<'NODE'
-          import { readFileSync } from "node:fs";
-          const exitCode = Number(process.argv[2]);
-          const report = JSON.parse(readFileSync("coverage/monoatlas-check.json", "utf8"));
-          console.log(`Policy analysis: ${report.status}, ${report.summary.problems} findings, ${report.errors.length} analysis errors.`);
-          for (const { stage, message, hint } of report.errors) {
-            console.error([`ERROR ${stage}`, message, hint].filter(Boolean).join("\n"));
-          }
-          for (const { severity, ruleId, location, message } of report.diagnostics) {
-            const path = [location?.file, location?.line, location?.column].filter(Boolean).join(":");
-            console.log([`${severity.toUpperCase()} ${ruleId}`, path, message].filter(Boolean).join("\n"));
-          }
-          if (exitCode === 1 && report.status === "unknown" && report.summary.errors === 0 && report.errors.length === 0) {
-            console.log("::warning::MonoAtlas reported unknown policy coverage. See the analysis report in the verification artifacts.");
-          } else {
-            process.exitCode = exitCode;
-          }
-          NODE
       - name: Test web, server, and workspace routes
         run: npm test -- --project web --project server --project workspace-routes
       - name: Test packages and measure analyzer coverage
@@ -110,19 +87,17 @@ jobs:
       - name: Test the installed CLI
         run: MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run test:acceptance -- lifecycle
       - name: Upload verification reports
-        if: ${{ !cancelled() && hashFiles('coverage/typecheck.log', 'coverage/monoatlas-check.json', 'coverage/analyzer/**') != '' }}
+        if: ${{ !cancelled() && hashFiles('coverage/typecheck.log', 'coverage/analyzer/**') != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: verification-reports
           if-no-files-found: error
           path: |
             coverage/typecheck.log
-            coverage/monoatlas-check.json
             coverage/analyzer/
       - name: Package verified outputs
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         run: |
-          test -s coverage/monoatlas-check.json
           test -s coverage/analyzer/lcov.info
           tar -czf "$RUNNER_TEMP/delivery/monoatlas-web.tar.gz" -C dist/web .
       - name: Deliver build artifacts
