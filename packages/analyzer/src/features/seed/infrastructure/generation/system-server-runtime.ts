@@ -3,10 +3,10 @@ import { collectPortableDependencies, createServerArchitecture, portableServerSc
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/primitives.js";
 import { projectFastifyOptions } from "#src/features/seed/domain/generation/fastify-option-projection.js";
 import type { RuntimeExports, SystemDesign, SystemSelection } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { createBackgroundHandlerEntries, createBackgroundRuntimeEntries } from "#src/features/seed/infrastructure/generation/server-background-runtime.js";
 import { runtimeHandlerFacadeExports, serverModuleFiles } from "#src/features/seed/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/features/seed/infrastructure/generation/server-module-layout.js";
 import { backgroundLauncher, backgroundModuleExports, backgroundProcessFiles, backgroundStartup, renderBackgroundProcess } from "#src/features/seed/infrastructure/generation/server-runtime-process.js";
-import { createBackgroundHandlerEntries, createBackgroundRuntimeEntries } from "#src/features/seed/infrastructure/generation/server-runtime.js";
 import {
   renderCreateNoteCommandTypesSource,
   renderCreateNoteUseCaseSource,

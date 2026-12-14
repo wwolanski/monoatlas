@@ -1,5 +1,5 @@
-import { serverRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
-import type { ArchitectureContentKind, ServerArchitectureConfig, FastifyArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/index.js";
+import { serverRuntimeCatalog } from "#src/features/architecture/catalogs.js";
+import type { ServerArchitectureConfig, FastifyArchitectureConfig } from "#src/features/architecture/index.js";
 import {
   collectPortableDependencies, generatedServerPackageContracts, materializeRepositoryConfig, materializeRepositoryTooling, portableServerScopes,
   projectRepositoryTooling,
@@ -13,6 +13,9 @@ import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/d
 import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/generation/relative-seed-path.js";
+import {
+  createBackgroundHandlerEntries, createBackgroundRuntimeEntries,
+} from "#src/features/seed/infrastructure/generation/server-background-runtime.js";
 import { generatedEntry, serverModuleFiles } from "#src/features/seed/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/features/seed/infrastructure/generation/server-module-layout.js";
 import { backgroundLauncher, backgroundProcessFiles, backgroundStartup, renderBackgroundProcess } from "#src/features/seed/infrastructure/generation/server-runtime-process.js";
@@ -39,17 +42,17 @@ function rootManifest(design: ServerDesign, packageName: string, architecture: S
     type: "module",
     workspaces: [design.root],
     scripts: { ...scripts, knip: "knip --config .monoatlas/knip.json" },
-    devDependencies: { ...runtimeCatalog.rootDevDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
-    engines: { node: runtimeCatalog.node.engines },
+    devDependencies: { ...serverRuntimeCatalog.rootDevDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
+    engines: { node: serverRuntimeCatalog.node.engines },
   };
 }
 
 function serverManifest(design: ServerDesign, packageName: string, architecture: ServerArchitectureConfig) {
-  const dependencies = architecture.fastify ? { ...runtimeCatalog.dependencies } : {};
+  const dependencies = architecture.fastify ? { ...serverRuntimeCatalog.dependencies } : {};
   Object.assign(dependencies, projectFastifyOptions(architecture.fastify?.options).dependencies,
     collectPortableDependencies(portableServerScopes(architecture, design.root)));
-  if (architecture.fastify?.registration === "autoload") Object.assign(dependencies, runtimeCatalog.optionalDependencies);
-  const devDependencies: Record<string, string> = { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
+  if (architecture.fastify?.registration === "autoload") Object.assign(dependencies, serverRuntimeCatalog.optionalDependencies);
+  const devDependencies: Record<string, string> = { ...serverRuntimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
   if (!architecture.fastify) delete devDependencies["@fastify/type-provider-json-schema-to-ts"];
   const scripts: Record<string, string> = {
     build: "tsc -p tsconfig.build.json",
@@ -73,7 +76,7 @@ function serverManifest(design: ServerDesign, packageName: string, architecture:
     type: "module",
     exports: { ...(architecture.fastify ? { ".": `./dist/${architecture.fastify.entry.file.replace(/\.ts$/, ".js")}` } : {}),
       "./bootstrap": "./dist/src/app/bootstrap/main.js" },
-    engines: { node: runtimeCatalog.node.engines },
+    engines: { node: serverRuntimeCatalog.node.engines },
     scripts,
     dependencies,
     devDependencies,
@@ -119,7 +122,7 @@ function serverConfig(design: ServerDesign, architecture: ServerArchitectureConf
   });
   Object.assign(config, { testingSystem: generatedTestingSystem(config, [generatedTestSuite({
     id: `${design.applicationId}-integration`, owner: `application:${design.applicationId}`, kind: "integration",
-    runner: "node-test", runnerVersion: runtimeCatalog.node.reference, cwd: root,
+    runner: "node-test", runnerVersion: serverRuntimeCatalog.node.reference, cwd: root,
     files: ["tests/**/*.integration.test.ts"], environment: "node",
   })]) });
   return config;
@@ -285,211 +288,6 @@ export default async function healthPlugin(app: FastifyInstance): Promise<void> 
   typedApp.get("/health", { schema: healthSchema }, async () => ({ status: "ok" as const }));
 }
 `;
-}
-
-function sharedRuntimeContractFile(workspaceRoot: string, architecture: ServerArchitectureConfig) {
-  if (!architecture.schedule && !architecture.workers) return [];
-  const sharedRoot = architecture.directories.shared;
-  const declarations = [];
-  if (architecture.schedule) declarations.push(`export interface ScheduledJob {
-  id: string;
-  schedule: { everyMs: number } | { time: string; timeZone: string };
-  handler: () => Promise<void>;
-}
-
-export interface Scheduler {
-  schedule(job: ScheduledJob): void | Promise<void>;
-  close(): Promise<void>;
-}`);
-  if (architecture.workers) declarations.push(`export interface QueueMessage {
-  id: string;
-  text: string;
-}
-
-export interface WorkerRegistration {
-  id: string;
-  queue: string;
-  handler: (message: QueueMessage) => Promise<unknown>;
-}
-
-export interface WorkerRegistry {
-  register(consumer: WorkerRegistration): void | Promise<void>;
-}
-
-export interface WorkerRuntime extends WorkerRegistry {
-  close(): Promise<void>;
-}`);
-  return [generatedEntry(`${workspaceRoot}/${sharedRoot}/server-runtime.types.ts`, `${declarations.join("\n\n")}\n`)];
-}
-
-export function scheduleRuntimeFiles(workspaceRoot: string, configuration: ServerScheduleConfig, architecture: ServerArchitectureConfig): ReturnType<typeof generatedEntry>[] {
-  const contractPath = relativeSeedPath(configuration.entry.file, `${architecture.directories.shared}/server-runtime.types.ts`);
-  const imports = configuration.jobs.map(({ handler }, index) =>
-    `import { ${handler.export} as scheduledHandler${index} } from "${relativeSeedPath(configuration.entry.file, `${architecture.directories.units}/${handler.module}/${architecture.entries.public}`)}";`);
-  imports.unshift(`import type { Scheduler } from "${contractPath}";`);
-  const registrations = configuration.jobs.map((job, index) =>
-    `  await scheduler.schedule({ id: ${JSON.stringify(job.id)}, schedule: ${json(job.schedule).trim()}, handler: scheduledHandler${index} });`).join("\n");
-  const registrationExport = `export { registerSchedule as ${configuration.entry.export} };`;
-  const adapterContractImport = relativeSeedPath("src/app/infrastructure/in-memory-scheduler.ts", `${architecture.directories.shared}/server-runtime.types.ts`);
-  return [
-    generatedEntry(`${workspaceRoot}/${configuration.entry.file}`, `${imports.join("\n")}\n\n
-async function registerSchedule(scheduler: Scheduler): Promise<void> {
-${registrations}
-}
-\n${registrationExport}
-`),
-    generatedEntry(`${workspaceRoot}/src/app/infrastructure/in-memory-scheduler.ts`, `import type { Scheduler, ScheduledJob } from "${adapterContractImport}";\n\n
-
-export class InMemoryScheduler implements Scheduler {
-  readonly #timers = new Set<NodeJS.Timeout>();
-  readonly #lastRun = new Map<string, string>();
-  readonly #running = new Map<string, Promise<void>>();
-  #closed = false;
-
-  schedule(job: ScheduledJob): void {
-    if (this.#closed) throw new Error("The scheduler is closed.");
-    const timer = setInterval(() => this.#tick(job), "everyMs" in job.schedule ? job.schedule.everyMs : 30_000);
-    this.#timers.add(timer);
-  }
-
-  #tick(job: ScheduledJob): void {
-    if (this.#closed || this.#running.has(job.id)) return;
-    if ("time" in job.schedule) {
-      const current = new Date();
-      const time = new Intl.DateTimeFormat("en-GB", { timeZone: job.schedule.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(current);
-      const day = new Intl.DateTimeFormat("en-CA", { timeZone: job.schedule.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(current);
-      const key = day + "T" + time;
-      if (time !== job.schedule.time || this.#lastRun.get(job.id) === key) return;
-      this.#lastRun.set(job.id, key);
-    }
-    const running = job.handler().catch((error: unknown) => console.error("Scheduled job failed.", error)).finally(() => {
-      this.#running.delete(job.id);
-    });
-    this.#running.set(job.id, running);
-  }
-
-  async close(): Promise<void> {
-    this.#closed = true;
-    for (const timer of this.#timers) clearInterval(timer);
-    this.#timers.clear();
-    await Promise.allSettled([...this.#running.values()]);
-    this.#running.clear();
-    this.#lastRun.clear();
-  }
-}
-`),
-  ];
-}
-
-export function workerRuntimeFiles(workspaceRoot: string, configuration: ServerWorkersConfig, architecture: ServerArchitectureConfig): ReturnType<typeof generatedEntry>[] {
-  const contractPath = relativeSeedPath(configuration.entry.file, `${architecture.directories.shared}/server-runtime.types.ts`);
-  const imports = configuration.consumers.map(({ handler }, index) =>
-    `import { ${handler.export} as workerHandler${index} } from "${relativeSeedPath(configuration.entry.file, `${architecture.directories.units}/${handler.module}/${architecture.entries.public}`)}";`);
-  imports.unshift(`import type { WorkerRegistry } from "${contractPath}";`);
-  const registrations = configuration.consumers.map((consumer, index) =>
-    `  await workers.register({ id: ${JSON.stringify(consumer.id)}, queue: ${JSON.stringify(consumer.queue)}, handler: workerHandler${index} });`).join("\n");
-  return [
-    generatedEntry(`${workspaceRoot}/${configuration.entry.file}`, `${imports.join("\n")}\n\nasync function registerConfiguredWorkers(workers: WorkerRegistry): Promise<void> {
-${registrations}
-}
-\nexport { registerConfiguredWorkers as ${configuration.entry.export} };
-`),
-    generatedEntry(`${workspaceRoot}/src/app/infrastructure/in-memory-worker-runtime.ts`, String.raw`import type { QueueMessage, WorkerRegistration, WorkerRuntime } from "../../shared/server-runtime.types.ts";
-
-const MAX_ATTEMPTS = 3;
-
-export class InMemoryWorkerRuntime implements WorkerRuntime {
-  readonly #consumers = new Map<string, WorkerRegistration[]>();
-  readonly #active = new Set<Promise<unknown[]>>();
-  #closed = false;
-
-  register(consumer: WorkerRegistration): void {
-    if (this.#closed) throw new Error("The worker runtime is closed.");
-    const consumers = this.#consumers.get(consumer.queue) ?? [];
-    consumers.push(consumer);
-    this.#consumers.set(consumer.queue, consumers);
-  }
-
-  async enqueue(queue: string, message: QueueMessage): Promise<unknown[]> {
-    if (this.#closed) throw new Error("The worker runtime is closed.");
-    const operation = this.#deliver(queue, message);
-    this.#active.add(operation);
-    try {
-      return await operation;
-    } finally {
-      this.#active.delete(operation);
-    }
-  }
-
-  async #deliver(queue: string, message: QueueMessage): Promise<unknown[]> {
-    const consumers = this.#consumers.get(queue);
-    if (!consumers?.length) throw new Error("No worker is registered for queue " + queue + ".");
-    const results: unknown[] = [];
-    for (const consumer of consumers) {
-      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-        try {
-          results.push(await consumer.handler(message));
-          break;
-        } catch (error) {
-          if (attempt === MAX_ATTEMPTS) throw error;
-        }
-      }
-    }
-    return results;
-  }
-
-  async close(): Promise<void> {
-    this.#closed = true;
-    await Promise.allSettled([...this.#active]);
-    this.#consumers.clear();
-  }
-}
-`),
-  ];
-}
-
-function runtimeHandlerFile(
-  workspaceRoot: string, unit: string, scheduled: readonly string[], workers: readonly string[],
-  architecture: ServerArchitectureConfig,
-) {
-  const exports = [...new Set([...scheduled, ...workers])];
-  if (!exports.length) return [];
-  const declarations = exports.map((name, index) => {
-    const localName = `runtimeHandler${index}`;
-    if (scheduled.includes(name) && workers.includes(name)) return `export async function ${localName}(message?: unknown): Promise<void> {\n  void message;\n  // Add the business action for the scheduled task or queue message here.\n}`;
-    if (workers.includes(name) && name === "handleExampleMessage") return `const completedMessages = new Set<string>();\n\nexport async function ${localName}(message: { id: string; text: string }): Promise<"handled" | "duplicate"> {\n  if (completedMessages.has(message.id)) return "duplicate";\n  completedMessages.add(message.id);\n  // Add the business action for the queue message here.\n  return "handled";\n}`;
-    if (workers.includes(name)) return `export async function ${localName}(message: unknown): Promise<void> {\n  void message;\n  // Add the business action for the queue message here.\n}`;
-    return `export async function ${localName}(): Promise<void> {\n  // Add the business action for the scheduled task here.\n}`;
-  });
-  return [generatedEntry(`${workspaceRoot}/${architecture.directories.units}/${unit}/${architecture.layers.application}/runtime-handlers.ts`, `${declarations.join("\n\n")}\n`)];
-}
-
-export function createBackgroundRuntimeEntries(
-  root: string, architecture: ServerArchitectureConfig,
-): { kind: "file"; path: string; content: string; contentKind: ArchitectureContentKind; technical: true; reason: { code: string; message: string; }; }[] {
-  return [
-    ...sharedRuntimeContractFile(root, architecture),
-    ...(architecture.schedule ? scheduleRuntimeFiles(root, architecture.schedule, architecture) : []),
-    ...(architecture.workers ? workerRuntimeFiles(root, architecture.workers, architecture) : []),
-    ...customWorkerAdapterFile(root, architecture.workers),
-  ];
-}
-
-export function createBackgroundHandlerEntries(
-  root: string, architecture: ServerArchitectureConfig,
-): { kind: "file"; path: string; content: string; contentKind: ArchitectureContentKind; technical: true; reason: { code: string; message: string; }; }[] {
-  const jobs = architecture.schedule?.jobs ?? [];
-  const consumers = architecture.workers?.consumers ?? [];
-  return Object.keys(architecture.modules).flatMap((unit) => runtimeHandlerFile(root, unit,
-    jobs.filter(({ handler }) => handler.module === unit).map(({ handler }) => handler.export),
-    consumers.filter(({ handler }) => handler.module === unit).map(({ handler }) => handler.export), architecture));
-}
-
-function customWorkerAdapterFile(workspaceRoot: string, configuration: ServerWorkersConfig | undefined) {
-  if (configuration?.adapter?.kind !== "custom") return [];
-  const adapterPath = configuration.adapter.file;
-  const importPath = relativeSeedPath(adapterPath, "src/app/infrastructure/in-memory-worker-runtime.ts");
-  return [generatedEntry(`${workspaceRoot}/${adapterPath}`, `import { InMemoryWorkerRuntime } from "${importPath}";\n\nasync function createConfiguredWorkerAdapter() {\n  return new InMemoryWorkerRuntime();\n}\n\nexport { createConfiguredWorkerAdapter as ${configuration.adapter.export} };\n`)];
 }
 
 function appAssemblySource(architecture: ServerArchitectureConfig) {
@@ -995,7 +793,7 @@ function readme(design: ServerDesign, packageName: string, architecture: ServerA
     : "The app registers the health plugin and declared module assembly plugins explicitly.";
   const guidePath = "../".repeat(design.root.split("/").length) + ".monoatlas/AGENTS.md";
   return `# ${design.applicationId} Node server\n\n` +
-    `This is a Node.js ${design.applicationId} server using TypeScript ESM${architecture.fastify ? " and Fastify 5" : ""}. The runtime reference is Node v${runtimeCatalog.node.reference}; supported versions: ${runtimeCatalog.node.engines}.\n\n` +
+    `This is a Node.js ${design.applicationId} server using TypeScript ESM${architecture.fastify ? " and Fastify 5" : ""}. The runtime reference is Node v${serverRuntimeCatalog.node.reference}; supported versions: ${serverRuntimeCatalog.node.engines}.\n\n` +
     `- Build: \`npm run build --workspace ${packageName}\`\n` +
     `- Development: \`npm run dev --workspace ${packageName}\`\n` +
     `- Start: \`npm run start --workspace ${packageName}\`\n` +
@@ -1035,7 +833,7 @@ export function createServerRuntime(design: ServerDesign, architecture: ServerAr
     generatedEntry(`${root}/.env.example`, ["HOST=127.0.0.1", "PORT=3000",
       ...(architecture.fastify?.options.cors && "env" in architecture.fastify.options.cors.origin && architecture.fastify.options.cors.origin.env ? [`${architecture.fastify.options.cors.origin.env}=https://client.example.test`] : []),
       ...(architecture.fastify?.options.jwt ? [`${architecture.fastify.options.jwt.secretEnv}=replace-with-at-least-32-bytes`] : [])].join("\n") + "\n", "structural"),
-    generatedEntry(`${root}/.node-version`, `${runtimeCatalog.node.reference}\n`),
+    generatedEntry(`${root}/.node-version`, `${serverRuntimeCatalog.node.reference}\n`),
     generatedEntry(`${root}/README.md`, readme(design, packageName, architecture), "structural"),
     generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource(architecture)),
     ...backgroundProcessFiles(architecture).filter((file) => file !== "src/app/bootstrap/main.ts")
@@ -1047,10 +845,7 @@ export function createServerRuntime(design: ServerDesign, architecture: ServerAr
       ...(architecture.fastify.routes.some(({ method, url }) => method === "GET" && url === "/health")
         ? [generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource())] : []),
     ] : []),
-    ...sharedRuntimeContractFile(root, architecture),
-    ...(architecture.schedule ? scheduleRuntimeFiles(root, architecture.schedule, architecture) : []),
-    ...(architecture.workers ? workerRuntimeFiles(root, architecture.workers, architecture) : []),
-    ...customWorkerAdapterFile(root, architecture.workers),
+    ...createBackgroundRuntimeEntries(root, architecture),
     ...workerExampleProducerEntries(root, architecture, producerUnit),
     generatedEntry(`${root}/tests/integration/server-runtime.integration.test.ts`, testSource(design, architecture)),
     ...(architecture.schedule || architecture.workers ? [generatedEntry(`${root}/tests/integration/server-background-runtime.integration.test.ts`, backgroundTestSource(architecture, design.applicationId)!)] : []),
