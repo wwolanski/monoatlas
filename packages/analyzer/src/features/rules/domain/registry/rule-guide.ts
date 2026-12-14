@@ -51,6 +51,7 @@ const entries = new Map<string, RuleRegistration>(Object.entries(registry).flatM
 // Keep the relationship independent of which worker currently executes a rule.
 const requirementGroups = [
   ["API-001", "BOUNDARY-042"],
+  ["API-001", "API-025"],
   ["API-002", "API-004", "API-005", "API-024"],
   ["API-022", "API-023"],
   ["API-003", "API-020"],

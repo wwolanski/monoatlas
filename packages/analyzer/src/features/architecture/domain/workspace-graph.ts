@@ -7,6 +7,7 @@ import type { ContractEdge, ContractGraph, ContractNode } from "#src/features/ar
 import { evaluatePackageFeatureBoundaries, packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
 import { evaluatePackagePrivacy, packagePrivacyRuleIds, packagePrivacyRules } from "#src/features/architecture/domain/package-public-api.js";
 import { evaluatePackageSharedBoundaries, packageSharedRuleIds, packageSharedRules } from "#src/features/architecture/domain/package-shared-boundaries.js";
+import { publicSurface } from "#src/features/architecture/domain/public-surface.js";
 import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 import { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 
@@ -83,7 +84,7 @@ function graphChecks(facts?: GraphOwnerFacts) {
   include("packageFeature", ...(facts ? packagePrivacyRules(policy, facts.node.observedRoles) : packagePrivacyRuleIds));
   if (!facts || facts.node.owner?.kind === "application") {
     include("moduleEntry", "API-020");
-    include("feature", "API-001", "BOUNDARY-008");
+    include("feature", "API-001", "API-025", "BOUNDARY-008");
   }
   return checks;
 }
@@ -340,6 +341,11 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
         const local = edges.filter(edge => edge.fromWorkspaceId === node.id && edge.toWorkspaceId === node.id &&
           !edge.testOnly && !edge.toolingConfig && edge.status === "resolved");
         const origins = exportOrigins(local);
+        findings.push(...publicSurface(local, origins, {
+          entry: path => entries.has(path), infrastructure: path => infrastructure.has(path),
+          composition: edge => edge.composition === true,
+          unknown: ({ path, host }, rule, reason) => packageContracts.unknown.push({ path, host, rule, reason, workspaceId: node.id }),
+        }));
         for (const edge of local) {
           const target = edge.sourceTarget ?? edge.target;
           if (!target) continue;

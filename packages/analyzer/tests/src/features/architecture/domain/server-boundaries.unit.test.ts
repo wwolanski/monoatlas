@@ -23,11 +23,51 @@ function fixture(ports = true, units = ["orders", "billing"]) {
 const root = "services/api/src/modules";
 const file = (value: string) => `${root}/${value}.ts`;
 const edge = (source: string, target: string, extra: Record<string, unknown> = {}) => ({ path: file(source), sourceTarget: file(target), status: "resolved", kind: "type", runtime: "erased", specifier: "./target.js", line: 1, column: 1, ...extra });
-type Edge = { path: string; specifier?: string; form?: string; sourceTarget?: string; status: string };
+type Edge = { path: string; host?: string; specifier?: string; form?: string; sourceTarget?: string; status: string };
 const evaluate = (edges: Edge[], ports = true, options: Record<string, unknown> = {}) => evaluateServerArchitecture({ application: fixture(ports).app, graph: { edges }, ...options });
 const codes = (edges: Edge[], ports = true, options: Record<string, unknown> = {}) => evaluate(edges, ports, options).findings.map(({ ruleId }) => ruleId);
 
 describe("server role boundary contract", () => {
+  it.each([false, true])("tracks public composition with ports enabled = %s", ports => {
+    const entry = edge("orders/index", "orders/composition/checkout", {
+      form: "re-export", importedNames: ["checkout"], host: "node",
+    });
+    const operation = (name: string, call: number) => edge("orders/composition/checkout", "orders/infrastructure/" + name, {
+      host: "node", form: "import", kind: "value", runtime: "value",
+      surface: [{ exported: "checkout", imported: name, relation: "operation", line: 4, column: 1, call }],
+    });
+    const calls = [operation("save", 12), operation("notify", 20)];
+    expect(codes([entry, ...calls], ports).filter(id => id.startsWith("API-0"))).toEqual(["API-025"]);
+    expect(codes([entry, calls[0], { ...calls[1], host: "browser" }], ports)).not.toContain("API-025");
+    const delegated = edge("orders/composition/checkout", "orders/infrastructure/save", {
+      host: "node", form: "import", surface: [
+        { exported: "checkout", imported: "save", relation: "delegate", line: 4, column: 1 },
+        { exported: "checkout", imported: "save", relation: "signature", line: 4, column: 1 },
+      ],
+    });
+    const leaks = evaluate([entry, delegated], ports).findings.filter(item => item.ruleId === "API-001");
+    expect(leaks).toHaveLength(1);
+    expect(leaks[0].details).toContain("orders/composition/checkout.ts:4");
+    expect(leaks[0].details).toContain("orders/infrastructure/save.ts");
+  });
+
+  it("checks all members of recursive public contracts and keeps value cycles uncertain", () => {
+    const entry = edge("orders/index", "orders/domain/order", { form: "re-export", importedNames: ["Order"] });
+    const member = (from: string, to: string, exported: string, imported: string, relation = "signature") =>
+      edge("orders/" + from, "orders/" + to, {
+        form: "import", surface: [{ exported, imported, relation, line: 2, column: 1 }],
+      });
+    const cycle = (relation: string) => [
+      member("domain/order", "domain/item", "Order", "Item", relation),
+      member("domain/item", "domain/order", "Item", "Order", relation),
+    ];
+    const recursive = [entry, ...cycle("signature")];
+    expect(evaluate(recursive).unknown.some(item => "ruleId" in item && item.ruleId === "API-001")).toBe(false);
+    expect(codes(recursive)).not.toContain("API-001");
+    expect(codes([...recursive, member("domain/item", "infrastructure/db", "Item", "Row")])).toContain("API-001");
+    expect(evaluate([entry, ...cycle("delegate")]).unknown.some(item => "ruleId" in item && item.ruleId === "API-001")).toBe(true);
+  });
+
   it("merges graph and specifier evidence while preserving separate exports and adapter privacy", () => {
     const edges = ["infrastructure/adapters/db-adapter", "infrastructure/db"].map((source, index) =>
       edge("orders/index", "orders/" + source, { form: "re-export", importedNames: ["db"], line: index + 1 }));

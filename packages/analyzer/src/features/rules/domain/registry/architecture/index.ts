@@ -14,6 +14,7 @@ import {
   coreDirectIo,
   applicationDirectIo,
 } from "#src/features/rules/domain/registry/architecture/boundary-successors.js";
+import { compositionApplicationBypass } from "#src/features/rules/domain/registry/architecture/composition-application-bypass.js";
 import { crossModuleDeepImport } from "#src/features/rules/domain/registry/architecture/cross-module-deep-import.js";
 import { domainToApplication } from "#src/features/rules/domain/registry/architecture/domain-to-application.js";
 import { domainToInfrastructureFramework } from "#src/features/rules/domain/registry/architecture/domain-to-infrastructure-framework.js";
@@ -176,6 +177,7 @@ export const architectureMessages: Record<string, RuleDefinition> = {
   uiToInfrastructure: configured(uiToInfrastructure),
   crossModuleDeepImport: configured(crossModuleDeepImport),
   publicInfrastructureExport: configuredWithInputs(publicInfrastructureExport, moduleEntryInputs),
+  compositionApplicationBypass,
   privateInfrastructure: configured(privateInfrastructure),
   infrastructureToUi: configured(infrastructureToUi),
   productionToTests: configuredWithInputs({ ...productionToTests, executors: [...productionToTests.executors, {
@@ -384,6 +386,6 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
     { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/checks/workspace-graph.js" }] },
   [...definition.configuration.inputs,
     { path: "packages.<id>.architecture.decisions.layers", role: "layout", description: "Explicit package layers distinguish private infrastructure from operations assembled in composition." },
-    { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Follow resolved local static re-exports per host. Computed expressions, cycles and ambiguous wildcard chains cannot prove a private origin." },
+    { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Follow resolved local exports and statically recognized value origins per resolver host, including aliases, direct delegation and object members. Computed or dynamic construction, cycles and ambiguous chains remain unknown." },
   ]);
 }

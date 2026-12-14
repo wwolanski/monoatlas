@@ -105,13 +105,13 @@ function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rul
     if (packageBoundaryRuleIds.includes(ruleId)) {
       const owned = inventory.files.filter(file => file.workspaceId === node.id && !file.testOnly && !file.toolingConfig).map(file => file.path);
       const paths = !selected ? [] : node.owner?.kind === "application" && ruleId === "BOUNDARY-008" ? owned
-        : node.owner?.kind === "application" && ["API-020", "API-001"].includes(ruleId)
-        ? (graph.featureFiles ?? []).filter(file => file.workspaceId === node.id && (file.hasNamedExport !== undefined || ruleId === "API-001" && file.moduleEntry)).map(file => file.path)
+        : node.owner?.kind === "application" && ["API-020", "API-001", "API-025"].includes(ruleId)
+        ? (graph.featureFiles ?? []).filter(file => file.workspaceId === node.id && (file.hasNamedExport !== undefined || ["API-001", "API-025"].includes(ruleId) && file.moduleEntry)).map(file => file.path)
         : packageFeatureRulePaths(node, ruleId, owned);
       const active = paths.filter(path => !isRuleExcepted(rulesForPath(path, node.owner), ruleId, path));
       const status = !selected ? "not-selected" : !enabled ? "disabled" : failed ? "failed"
         : !paths.length ? "not-applicable" : !active.length ? "excepted" : "completed";
-      const incomplete = (ruleId.startsWith("BOUNDARY-") || ruleId === "API-021" || ruleId === "API-001") &&
+      const incomplete = (ruleId.startsWith("BOUNDARY-") || ruleId === "API-021" || ["API-001", "API-025"].includes(ruleId)) &&
         (graph.unknown.some(item => item.fromWorkspaceId === node.id || item.rule === ruleId && item.workspaceId === node.id) ||
           graph.prerequisites.some(item => item.stage === "workspace-resolver" && typeof item.field === "string" && owned.includes(item.field)));
       return {

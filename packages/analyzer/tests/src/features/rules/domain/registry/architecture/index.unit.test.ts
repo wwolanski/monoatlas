@@ -45,6 +45,25 @@ describe("architectureMessages", () => {
     }
   });
 
+  it("registers API-025 as an independently inspectable public Composition responsibility", () => {
+    expect(architectureMessages.compositionApplicationBypass).toMatchObject({
+      code: "API-025",
+      subject: "export-declaration",
+      details: expect.arrayContaining([expect.stringContaining("at least two distinct direct infrastructure calls")]),
+      executors: expect.arrayContaining([
+        expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" }),
+        expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "server-architecture" }),
+      ]),
+      configuration: { architecture: { status: "unmapped", effects: [] } },
+    });
+    expect(inspectRule(lintMessageRegistry, "API-025")).toMatchObject({
+      rule: { id: "API-025", summary: expect.stringContaining("Composition"), reason: expect.stringContaining("Application"),
+        details: expect.arrayContaining([expect.stringContaining("at least two distinct direct infrastructure calls")]),
+        executors: expect.arrayContaining([expect.objectContaining({ rule: "workspace-graph" }), expect.objectContaining({ rule: "server-architecture" })]) },
+      configuration: { defaults: { enabled: true, severity: "error", exceptions: [] } },
+    });
+  });
+
   it("declares the package ports-and-adapters executor and its owner activation inputs", () => {
     const ids = ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042",
       "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "BOUNDARY-063",

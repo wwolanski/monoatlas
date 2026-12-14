@@ -50,7 +50,7 @@ it("exposes a supported producer and recognition limit for every advertised prof
   const guide = getRuleGuide();
   const ids = new Set(guide.map(({ code }) => code));
   const related = new Map(guide.map(({ code, relatedRules }) => [code, relatedRules]));
-  for (const [left, right] of [["API-001", "BOUNDARY-042"], ["API-003", "API-020"],
+  for (const [left, right] of [["API-001", "BOUNDARY-042"], ["API-001", "API-025"], ["API-003", "API-020"],
     ["BOUNDARY-007", "BOUNDARY-070"], ["BOUNDARY-024", "BOUNDARY-025"], ["TYPESCRIPT-004", "TYPESCRIPT-007"]]) {
     expect(related.get(left), left).toContain(right);
     expect(related.get(right), right).toContain(left);

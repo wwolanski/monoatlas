@@ -1,6 +1,7 @@
 import { exportOrigins, forwardedBindings, infrastructureExposure } from "#src/features/architecture/domain/export-origin.js";
 import type { ExportEdge } from "#src/features/architecture/domain/export-origin.types.js";
 import { matchPackageLayer, packageFeatureEntries, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
+import { publicSurface } from "#src/features/architecture/domain/public-surface.js";
 import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.types.js";
 
 interface PackageNode {
@@ -12,13 +13,14 @@ interface PackageNode {
 interface Finding { ruleId: string; path: string; details: string; line?: number; column?: number }
 interface Uncertain { path: string; rule: string; reason: string; host?: string }
 
-export const packagePrivacyRuleIds: readonly string[] = ["API-001", "BOUNDARY-008", "BOUNDARY-073"];
+export const packagePrivacyRuleIds: readonly string[] = ["API-001", "API-025", "BOUNDARY-008", "BOUNDARY-073"];
 
 export function packagePrivacyRules(policy?: PackageNode["packagePolicy"], observedRoles?: Readonly<Record<string, string>>): string[] {
   if (!policy?.enabled) return [];
   const rules = policy.facade?.directEntries ? ["BOUNDARY-073"] : [];
   if (policy.layout === "layered" || policy.layout === "feature-layered" || policy.layout === "auto" && observedRoles?.infrastructure) {
     rules.push("API-001");
+    if (policy.layers.application && policy.layers.composition && policy.layers.infrastructure) rules.push("API-025");
     if (packageFeatureRoot(policy.layers)) rules.push("BOUNDARY-008");
   }
   return rules;
@@ -85,5 +87,10 @@ export function evaluatePackagePrivacy(node: PackageNode, edges: readonly Export
       }
     }
   }
+  if (active.includes("API-001")) for (const item of publicSurface(edges, origins, {
+    entry: file => entries.has(file), infrastructure: privateSource,
+    composition: edge => active.includes("API-025") && matchPackageLayer(Object.entries(policy.layers), relative(edge.path))?.role === "composition",
+    unknown: ({ path, host }, rule, reason) => uncertain({ path, host, rule, reason }),
+  })) findings.set(JSON.stringify(item), item);
   return [...findings.values()];
 }

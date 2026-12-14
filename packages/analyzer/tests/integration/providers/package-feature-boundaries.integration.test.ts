@@ -80,9 +80,10 @@ it("recognizes feature APIs, type-only private imports and cross-owner re-export
     ]);
     write("src/orders/use/order.ts", 'import { safe } from "../../payments/index.js"; export const order = safe;');
     expect(check()).toEqual([["src/payments/index.ts", "API-001"]]);
+    write("src/payments/infra/db.ts", "export function db() { return 1; } export const cache = 2;");
     write("src/payments/wire/operation.ts", 'import { db } from "../infra/db.js"; export const service = () => db;');
     write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
-    expect(check()).toEqual([]);
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
     for (const forward of [
       'import * as store from "../infra/db.js"; export const service = store.db;',
       'import { db } from "../infra/db.js"; const copy = db; export { copy as service };',
@@ -94,6 +95,75 @@ it("recognizes feature APIs, type-only private imports and cross-owner re-export
     }
     write("src/payments/wire/operation.ts", 'import { db } from "../infra/db.js"; export const service = createService(db);');
     expect(check()).toEqual([]);
+
+    // Public exposure follows values through composition helpers, transparent
+    // calls and static object properties. This exercises the workspace graph,
+    // including the same import observer used by repository checks.
+    write("src/payments/infra/db.ts", "export const db = 1; export function loadFont(value: string) { return value; } export function save(value: unknown) { return value; }");
+    write("src/payments/wire/operation.ts", 'import { loadFont } from "../infra/db.js"; export function service(value: string) { return loadFont(value); }');
+    write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]); // warm observation cache
+
+    for (const exposed of [
+      'export const service = { loadFont };',
+      'export const service = { load: loadFont };',
+      'export const service = { nested: { loadFont } };',
+      'export const service = Object.freeze({ load: loadFont });',
+      'const adapter = { loadFont }; export const service = { ...adapter };',
+      'export function service() { return { loadFont }; }',
+      'export function identity<T>(value: T) { return value; } export const service = identity(loadFont);',
+    ]) {
+      write("src/payments/wire/operation.ts", `import { loadFont } from "../infra/db.js"; ${exposed}`);
+      write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+      expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
+    }
+    write("src/payments/infra/db.ts", 'export interface FontOptions { source: string } export function loadFont(value: FontOptions) { return value; }');
+    write("src/payments/wire/operation.ts", 'import { loadFont } from "../infra/db.js"; export type PublicOptions = ReturnType<typeof loadFont>; export function service(...args: Parameters<typeof loadFont>): ReturnType<typeof loadFont> { return loadFont(...args); }');
+    write("src/payments/index.ts", 'export { service } from "./wire/operation.js"; export type { PublicOptions } from "./wire/operation.js";');
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
+
+    for (const wrapper of [
+      'export function service(value: string) { return loadFont(value); }',
+      'export const service = (value: string) => loadFont(value);',
+      'export async function service(value: string) { return await loadFont(value); }',
+      'export const service = (...args: Parameters<typeof loadFont>) => loadFont(...args);',
+      'export function service(value: string) { const result = loadFont(value); return result; }',
+      'function execute(value: string) { return loadFont(value); } export function service(value: string) { return execute(value); }',
+      'export const service = loadFont.bind(null);',
+    ]) {
+      write("src/payments/wire/operation.ts", `import { loadFont } from "../infra/db.js"; ${wrapper}`);
+      write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+      expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
+    }
+    write("src/payments/wire/operation.ts", 'import { loadFont } from "../infra/db.js"; export function service(loadFont: string) { return loadFont; }');
+    write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+    expect(check()).toEqual([]); // a parameter shadows the imported adapter name
+    write("src/payments/infra/db.ts", 'export function loadFont(value: string) { return value; } export function createAdapter() { return loadFont; } export class FontAdapter { load(value: string) { return loadFont(value); } }');
+    write("src/payments/wire/factory.ts", 'import { createAdapter } from "../infra/db.js"; export function createPublicAdapter() { return createAdapter(); }');
+    write("src/payments/wire/operation.ts", 'import { createPublicAdapter } from "./factory.js"; export const service = createPublicAdapter();');
+    write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
+    write("src/payments/infra/db.ts", 'export class FontAdapter { load(value: string) { return value; } }');
+    write("src/payments/wire/operation.ts", 'import { FontAdapter } from "../infra/db.js"; export const service = new FontAdapter();');
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-001"]);
+
+    // Composition may bind infrastructure to an application-owned operation.
+    write("src/payments/infra/db.ts", "export function loadFont(value: string) { return value; } export function save(value: unknown) { return value; }");
+    write("src/payments/use/use.ts", 'export function createUseCase(loader: { load(value: string): string }) { return (value: string) => loader.load(value); }');
+    write("src/payments/wire/operation.ts", 'import { loadFont } from "../infra/db.js"; import { createUseCase } from "../use/use.js"; export const service = createUseCase({ load: loadFont });');
+    write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+    expect(check()).toEqual([]);
+
+    // Business operations in a public composition module that directly call
+    // multiple infrastructure operations are covered separately by API-025.
+    write("src/payments/wire/operation.ts", 'import { loadFont, save } from "../infra/db.js"; export async function service(input: string) { const font = await loadFont(input); return save(font); }');
+    write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+    expect(check()).toContainEqual(["src/payments/index.ts", "API-025"]);
+    // Reset the public composition surface so the later cross-feature checks
+    // remain focused on their own fixtures.
+    write("src/payments/wire/operation.ts", "export const service = 1;");
+    write("src/payments/index.ts", "export const valid = true;");
     write("src/payments/types.ts", "export {};");
     write("src/orders/use/order.ts", 'import type { Payment } from "../../payments/domain/payment.js";');
     write("src/orders/index.ts", 'export { valid } from "../payments/index.js";');
@@ -138,6 +208,7 @@ it.each([true, false])("projects and checks only configured client and server en
         expect(rules.some(item => item.ruleId === "API-022" && item.applicability === "applicable")).toBe(true);
         expect(rules.some(item => item.ruleId === "API-023" && item.applicability === "applicable")).toBe(true);
         expect(rules.some(item => item.ruleId === "API-001" && item.applicability === "applicable")).toBe(entry);
+        expect(rules.some(item => item.ruleId === "API-025" && item.applicability === "applicable")).toBe(entry);
         expect(rules.some(item => item.ruleId === "API-005")).toBe(!entry);
         expect(rules.some(item => item.ruleId === "API-024")).toBe(!entry);
         mkdirSync(dirname(join(root, path)), { recursive: true });

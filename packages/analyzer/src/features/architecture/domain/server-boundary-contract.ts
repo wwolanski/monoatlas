@@ -9,6 +9,7 @@ import {
   directionalPortAdapterDependency, directionalPortAdapterDependencyIds, directionalPortAdapterRules,
   evaluateAdapterDeclaration, portAdapterFilenameIssue, portAdapterFilenameRules, portAdapterSourceFile,
 } from "#src/features/architecture/domain/port-adapter-contract.js";
+import { publicSurface } from "#src/features/architecture/domain/public-surface.js";
 import type { ResolvedRepositoryApplication, RepositoryBusinessUnit, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { resolveServerLocation, serverModuleBoundaryPaths, serverPathInside as inside } from "#src/features/architecture/domain/server-architecture.js";
 import { serverRuntimeRuleApplications, serverRuntimeRuleIds } from "#src/features/architecture/domain/server-runtime-contract.js";
@@ -72,7 +73,7 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "BOUNDARY-063", "API-001", "API-006", "API-011", "API-012", "TEST-001", "DEPS-005",
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "BOUNDARY-063", "API-001", "API-025", "API-006", "API-011", "API-012", "TEST-001", "DEPS-005",
   ...Object.values(directionalPortAdapterRules), ...Object.values(portAdapterFilenameRules).map(({ ruleId }) => ruleId),
   ...fastifyRuleIds, ...serverRuntimeRuleIds, ...serverStorageRuleIds])]);
 
@@ -89,7 +90,7 @@ export function serverRuleApplications(input: ResolvedRepositoryApplication): Se
     for (const [role, rules] of Object.entries(roleRules)) for (const ruleId of rules) add(ruleId, [`${unit.path}/${app.roles[role]}`], unit, role);
     for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-053"]) add(ruleId, [unit.path], unit);
     const publicEntry = `${unit.path}/${app.architecture.entries.public}`;
-    for (const ruleId of ["API-001", "BOUNDARY-057"]) add(ruleId, [publicEntry], unit);
+    for (const ruleId of ["API-001", "API-025", "BOUNDARY-057"]) add(ruleId, [publicEntry], unit);
     if (app.architecture.modules[unit.id].portsAndAdapters) {
       const { ports, adapters, portsIn, portsOut, adaptersIn, adaptersOut } = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
       add("BOUNDARY-039", [`${unit.path}/${app.roles.infrastructure}`], unit, "ports-and-adapters");
@@ -194,11 +195,18 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   const findings: ServerFinding[] = [];
   const unknown: (ServerFact | PortAdapterGraph["unknown"][number])[] = [];
   const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
-  const origins = exportOrigins(edges.filter(edge => edgeOwnerMatches(edge, app, "to")));
+  const local = edges.filter(edge => edgeOwnerMatches(edge, app, "to"));
+  const origins = exportOrigins(local);
   const adapterGraph = portsAndAdapters ?? {};
   const tests = new Set([...testPaths, ...edges.filter((edge) => edge.testOnly).map((edge) => edge.path)]);
   const fileSet = new Set(files ?? []);
   const add = (id: string, fact: ServerFact, detail: string, templateData?: unknown) => findings.push({ ...finding(id, fact, detail), ...(templateData ? { templateData } : {}) });
+  for (const item of publicSurface(local, origins, {
+    entry: path => resolveServerLocation(app, path).entryRole === "public",
+    infrastructure: path => inside(app.root, path) && resolveServerLocation(app, path).role === "infrastructure",
+    composition: edge => resolveServerLocation(app, edge.path).role === "composition",
+    unknown: (site, ruleId, reason) => unknown.push({ ...site, ruleId, reason }),
+  })) add(item.ruleId, { ...item }, item.details);
   const dependency = (fact: ServerFact, source: ServerLocation, specifier: string | null | undefined) => {
     const category = classifyCoreDependency(specifier);
     if (source.role === "domain" && category === "presentation") add("BOUNDARY-011", fact, "Domain depends on a presentation framework, including its types.");
@@ -371,5 +379,5 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   findings.push(...runtimeCycles(cycleNodes, cycleEdges).map((item) => ({ ...item,
     details: item.details.replace("workspace dependency cycle", "module dependency cycle") })));
   unknown.push(...(adapterGraph.unknown ?? []).filter((item) => inside(app.root, item.file ?? "")));
-  return { findings: [...new Map(findings.map((item) => [`${item.ruleId}:${item.path}:${item.line ?? 0}:${item.column ?? 0}:${item.ruleId === "API-001" ? item.details : ""}`, item])).values()], unknown };
+  return { findings: [...new Map(findings.map((item) => [`${item.ruleId}:${item.path}:${item.line ?? 0}:${item.column ?? 0}:${["API-001", "API-025"].includes(item.ruleId) ? item.details : ""}`, item])).values()], unknown };
 }

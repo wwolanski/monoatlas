@@ -297,7 +297,10 @@ function moduleApplications(model: RepositoryModel, app: ResolvedRepositoryAppli
   const moduleRules = app.units.flatMap(unit => {
     const paths = featurePublicEntryPaths(unit.path, names);
     const privacy = app.profile.id === "react-client" ? ["API-001"] : [];
-    const sources: Source[] = [...privacy, ...entryLintRules, "API-005", "API-024", ...(app.namedExports ? ["API-020"] : [])].map(ruleId => ({
+    const applicationBypass = app.profile.id === "react-client" && app.architecture?.profile === "feature-layered" &&
+      Boolean(app.architecture.layers.application && app.architecture.layers.composition && app.architecture.layers.infrastructure)
+      ? ["API-025"] : [];
+    const sources: Source[] = [...privacy, ...applicationBypass, ...entryLintRules, "API-005", "API-024", ...(app.namedExports ? ["API-020"] : [])].map(ruleId => ({
       ruleId, scope: "feature", owner: unit.id, applicability: "applicable",
       target: { id: `module:${app.id}:${unit.id}:exports`, owner: unit.id,
         ...(ruleId === "API-005" || ruleId === "API-024" ? { paths: [unit.path], excludedPaths: paths } : { paths }) },
@@ -336,7 +339,7 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
         origins: [{ kind: "package-features", packageId: pkg.id }] });
     };
     for (const ruleId of [...(featureLayout ? packageFeatureRuleIds : []), ...packagePrivacyRules(pkg.policy, pkg.observedRoles)]) {
-      if (["API-001", "API-020", "API-021", "STRUCTURE-011"].includes(ruleId)) add(ruleId, [...entries]);
+      if (["API-001", "API-020", "API-021", "STRUCTURE-011", "API-025"].includes(ruleId)) add(ruleId, [...entries]);
       else if (ruleId === "BOUNDARY-073") add(ruleId, [...facades]);
       else add(ruleId, [pkg.root]);
     }
@@ -560,7 +563,7 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     .flatMap((boundary) => boundary.rules ?? [])])];
   const importScopes = importRuleScopesForPath(unitReference ?? null, node, path);
   const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? []), ...(reference.operationApplications ?? []), ...inputs].filter((application) =>
-    (!pkg && application.ruleId === "API-001" && application.owner === location.unitId ||
+    (!pkg && ["API-001", "API-025"].includes(application.ruleId) && application.owner === location.unitId ||
       application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`))) &&
     !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
     // Registry fallbacks describe unresolved catalogue activation. They are
@@ -569,7 +572,7 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     (application.applicability !== "unknown" ||
       !application.origins.every((origin) => isRegistryOrigin(origin)) || relatedRules.includes(application.ruleId)))
     .map((application) => {
-      if (app && application.ruleId === "API-001" && !application.target.paths.includes(path)) {
+      if (app && ["API-001", "API-025"].includes(application.ruleId) && !application.target.paths.includes(path)) {
         return { ...application, applicability: "out-of-scope" as const };
       }
       const scope = importScopes?.get(application.ruleId);

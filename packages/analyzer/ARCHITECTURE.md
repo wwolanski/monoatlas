@@ -188,8 +188,55 @@ At a designated entry, API-002 checks for a forwarding layer and API-001
 checks whether the final owner is private infrastructure. These checks work
 even when the two import policies are disabled.
 
-The recognizer follows named and default imports, constant chains, static
-namespace properties, literal keys and simple namespace destructuring.
-It stops at mutable bindings, calls, dynamic keys and ambiguous origins.
-For example, `export const service = createService(adapter)` defines a new
-value. Keep the adapter private and expose the composed operation.
+The identity analysis follows named and default imports, constant chains,
+static namespace properties, literal keys and simple namespace destructuring.
+Calls do not preserve identity. The public surface analysis tracks calls,
+properties and explicit signatures separately, using the same resolved paths.
+
+### Private infrastructure and public operations
+
+API-001 follows a public export across resolved local modules, including
+transparent calls that pass each argument in order and return the result.
+It recognizes ordinary and async functions, spread parameters, a single
+result constant, static object members, simple spreads, Object.freeze,
+binding a receiver, new instances and selected factories. Returning an
+injected adapter unchanged or exposing a direct method reference still
+couples consumers to that implementation. A public type alias, parameter,
+result or interface member can expose the same dependency through a type
+import, typeof, Parameters or ReturnType.
+
+API-025 applies to public operations owned by Composition in a layered
+architecture. It looks for at least two direct infrastructure calls driven
+by input data or a condition on that data. It considers awaited, returned
+and standalone calls. A call to an Application operation with supplied
+dependencies is ordinary composition. Neither rule requires the optional
+ports-and-adapters extension. Use the owner's application contracts and
+selected port layout when the capability is a use case.
+
+```ts
+// API-001 when load is a private infrastructure implementation
+export const loadFont = (request: Request) => load(request);
+
+// API-025 when both calls resolve to private infrastructure
+export async function publish(request: Request) {
+  await load(request.font);
+  await save(request);
+}
+
+// Composition can export a configured operation or group several of them
+export const annotations = { publish: createPublishUseCase({ load, save }) };
+```
+
+Pure calculations may belong to Domain or a presentation model. Keep
+technical details private. A use case may delegate one operation to an
+injected port without adding validation or other work. Binding a separate
+dependency to a free function partially applies it. A generic projection
+of that bound function's type can describe the remaining call signature.
+
+These are static checks. A property chosen at runtime, competing export
+routes or a cycle can leave the origin unknown. Arbitrary transformations,
+inferred types, mutations, callbacks and runtime wiring are outside this
+proof. A configuration value can resemble business input. Check technical
+initialization and lifecycle operations against the declared owner before
+changing them. Use `matlas inspect-rule API-001` and
+`matlas inspect-rule API-025` for activation and repair guidance.
