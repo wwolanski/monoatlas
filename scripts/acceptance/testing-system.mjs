@@ -207,25 +207,9 @@ async function main() {
   // The generic fixture remains JSON-valid YAML and includes two non-npm workspaces without package manifests.
   for (const owner of ["tools/python", "tools/dotnet", "pilots/execbook"]) assert.equal(fs.existsSync(path.join(consumer, owner, "package.json")), false);
 
-  // Use one committed ExecBook test as payload in a scratch-only pilot. The source worktree can be dirty;
-  // read HEAD by object ID and compare its status before/after so no consumer file is ever changed.
-  const execbook = path.resolve(repository, "../execbook");
+  // Use the bundled, sanitized ExecBook behavior snapshot for a scratch-only pilot.
   const execbookPath = "scripts/tests/test-discovery.integration.test.mjs";
-  const execbookCheckout = fs.existsSync(path.join(execbook, ".git"));
-  // This pilot deliberately migrates the legacy layout. An already migrated
-  // checkout is a different input; use the recorded sanitized legacy fixture.
-  const execbookAvailable = execbookCheckout && run("git", ["cat-file", "-e", `HEAD:${execbookPath}`], execbook, [0, 128],
-    { recordOutput: false }).status === 0;
-  const execbookStatusBefore = execbookAvailable
-    ? run("git", ["status", "--porcelain", "--untracked-files=no"], execbook).stdout : null;
-  const execbookRevision = execbookAvailable ? run("git", ["rev-parse", "HEAD"], execbook).stdout.trim() : null;
-  if (execbookAvailable) {
-    const tracked = run("git", ["ls-files", "--error-unmatch", execbookPath], execbook, [0, 1]);
-    if (tracked.status !== 0 || !tracked.stdout.includes(execbookPath)) throw new Error(`The selected ExecBook pilot input is not committed: ${execbookPath}`);
-  }
-  const pilotSource = execbookAvailable
-    ? run("git", ["show", `HEAD:${execbookPath}`], execbook, [0], { recordOutput: false }).stdout
-    : execbookPilotSnapshot.test;
+  const pilotSource = execbookPilotSnapshot.test;
   const isolatedPilotPath = "pilots/execbook/scripts/tests/test-discovery.integration.test.mjs";
   write(consumer, isolatedPilotPath, pilotSource);
 
@@ -268,12 +252,8 @@ async function main() {
   assert.equal(execbookProposed.location.status, "matched");
   const pilotHelperPath = "pilots/execbook/scripts/check-test-ownership.mjs";
   const pilotSuiteTablePath = "pilots/execbook/scripts/lib/test-suites.mjs";
-  const helperSource = execbookAvailable
-    ? run("git", ["show", "HEAD:scripts/check-test-ownership.mjs"], execbook, [0], { recordOutput: false }).stdout
-    : execbookPilotSnapshot.helper;
-  const suiteTableSource = execbookAvailable
-    ? run("git", ["show", "HEAD:scripts/lib/test-suites.mjs"], execbook, [0], { recordOutput: false }).stdout
-    : execbookPilotSnapshot.suiteTable;
+  const helperSource = execbookPilotSnapshot.helper;
+  const suiteTableSource = execbookPilotSnapshot.suiteTable;
   const pilotTestSource = pilotSource
     .replace(" * Integration scenario: load a real temporary Vitest configuration and discover\n", " * @scenario-id execbook-test-ownership-discovery\n * @targets technical:execbook#responsibility:scripts\n * @covers EXECBOOK-TEST-OWNERSHIP-001\n * @scenario Test ownership follows files through moves and prevents overlapping gates.\n * @flow A test file moves between owner roots → actual Vitest selectors are reloaded → orphan and duplicate ownership are reported.\n * @expect Discovery selects the moved file once under its new gate, and test bodies remain unexecuted during discovery.\n * Integration scenario: load a real temporary Vitest configuration and discover\n")
     .replace("from '../check-test-ownership.mjs'", "from '../../scripts/check-test-ownership.mjs'");
@@ -328,12 +308,9 @@ async function main() {
     ...(pilotRun.value.runs ?? []), ...(pilotRun.value.suites ?? []), ...(pilotRun.value.reports ?? [])].filter(Boolean);
   const pilotCases = pilotReports.flatMap((entry) => entry.discovery?.cases ?? entry.cases ?? []);
   assert.ok(pilotCases.length > 0, "the installed Node runner must report the moved behavior test");
-  const execbookStatusAfter = execbookAvailable
-    ? run("git", ["status", "--porcelain", "--untracked-files=no"], execbook).stdout : null;
-  if (execbookAvailable) assert.equal(execbookStatusAfter, execbookStatusBefore, "the isolated pilot must leave all ExecBook worktree changes untouched");
   pilots.push({ id: "execbook-isolated-pilot", status: "passed", source: execbookPath,
-    sourceKind: execbookAvailable ? "local-committed-source" : "checked-in-sanitized-snapshot",
-    snapshotProvenance: execbookAvailable ? null : execbookPilotSnapshot.provenance, sourceRevision: execbookRevision,
+    sourceKind: "checked-in-sanitized-snapshot",
+    snapshotProvenance: execbookPilotSnapshot.provenance, sourceRevision: null,
     sourceSha256: digest(pilotSource), migratedSha256: digest(pilotTestSource), helperSha256: digest(helperSource),
     currentLocation: execbookCurrent.location.status, proposedLocation: proposedFacts.location.status,
     proposedPath: proposedFacts.expectedPath, oldLocationFinding: execbookFinding.ruleId,
@@ -346,11 +323,10 @@ async function main() {
     discovery: { status: pilotDiscovery.value.status, level: discoveryRuns[0]?.discovery?.level,
       selectedFiles: discoveredFiles, limitations: discoveryRuns.flatMap((entry) => entry.limitations ?? []) },
     behaviorRun: pilotRun.value.status, cases: pilotCases.length,
-    sourceWorktreeUnchanged: execbookAvailable ? true : "not-applicable; compatible legacy input unavailable" });
-  pilots.push({ id: "execbook-upstream-checkout", status: execbookAvailable ? "observed" : "skipped",
-    reason: execbookAvailable ? "Committed source was read by object ID; worktree status was unchanged."
-      : "Compatible committed legacy ExecBook inputs are unavailable; the sanitized checked-in behavior snapshot ran instead.",
-    sourceRevision: execbookRevision, sourceWorktreeUnchanged: execbookAvailable ? true : null });
+    sourceWorktreeUnchanged: "not-applicable; bundled sanitized snapshot used" });
+  pilots.push({ id: "execbook-upstream-checkout", status: "skipped",
+    reason: "The bundled sanitized behavior snapshot ran; no adjacent ExecBook checkout is required.",
+    sourceRevision: null, sourceWorktreeUnchanged: null });
   const projectedCapabilities = Object.fromEntries(["vitest", "node-test", "playwright", "external"].map((runner) =>
     [runner, arch.getTestingCapabilities(runner, "javascript")]));
   capabilities.runners = projectedCapabilities;

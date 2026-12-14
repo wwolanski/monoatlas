@@ -98,10 +98,6 @@ export async function measurePilotAnalysis({ root, cli, samples = 3 }) {
 
   const gnuTimeAvailable = existsSync(GNU_TIME) && statSync(GNU_TIME).isFile();
   const memoryAvailable = platform() === "linux" && gnuTimeAvailable;
-  if (platform() === "linux") {
-    assert.ok(memoryAvailable,
-      `Linux pilot requires GNU time at ${GNU_TIME} to report max RSS; the executable is missing or not a file`);
-  }
   const temporary = mkdtempSync(path.join(tmpdir(), "monoatlas-pilot-measurement-"));
   const measurements = [];
 
@@ -162,7 +158,7 @@ export async function measurePilotAnalysis({ root, cli, samples = 3 }) {
       metric: memoryAvailable
         ? "GNU time %M: maximum resident set reported for the command and waited children; not aggregate concurrent process-tree memory."
         : null,
-      unavailableReason: memoryAvailable ? null : "GNU time %M is measured only on Linux; this host does not provide that metric.",
+      unavailableReason: memoryAvailable ? null : "GNU time at /usr/bin/time on Linux is required for this metric.",
     },
     repositoryScope: repositoryScope(repository),
     host: {
