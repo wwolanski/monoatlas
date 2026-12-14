@@ -11,16 +11,17 @@ export function buildReferenceTree(nodes: readonly ArchitectureReferenceNode[]):
   const byPath = new Map<string, ReferenceTreeNode>(nodes.map((node) => [node.path, { ...node, children: [] }]));
   for (const node of nodes) {
     const entry = byPath.get(node.path);
-    const parent = byPath.get(node.path.split("/").slice(0, -1).join("/"));
+    const parent = byPath.get(node.path.substring(0, node.path.lastIndexOf("/")));
     if (!entry) continue;
     if (parent) parent.children.push(entry);
     else roots.push(entry);
   }
   const directoriesFirst = (left: ReferenceTreeNode, right: ReferenceTreeNode): number =>
     Number(right.kind === "directory") - Number(left.kind === "directory");
-  const sortSiblings = (siblings: readonly ReferenceTreeNode[]): ReferenceTreeNode[] =>
-    [...siblings].sort(directoriesFirst).map((sibling) => ({ ...sibling, children: sortSiblings(sibling.children) }));
-  return sortSiblings(roots);
+  for (const node of byPath.values()) {
+    if (node.children.length > 1) node.children.sort(directoriesFirst);
+  }
+  return roots.sort(directoriesFirst);
 }
 
 export function filterReferenceTree(nodes: ReferenceTreeNode[], query: string): ReferenceTreeNode[] {

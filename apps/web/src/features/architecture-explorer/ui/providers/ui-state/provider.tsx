@@ -29,8 +29,8 @@ export function ArchitectureExplorerUIStateProvider({ revealPath, activeOwnerRoo
   if (policySubject && state.importSource) dispatch({ type: "import-source/cleared" });
   const scope = `${state.treeView}:${activeFeatureName}`;
   const importSources = availableImportSourcesByScope[scope] ?? [];
-  const directoriesChanged = referenceNodes.filter((node) => node.kind === "directory").length !== state.directories.size ||
-    referenceNodes.some((node) => node.kind === "directory" && !state.directories.has(node.path));
+  const directoriesChanged = useMemo(() => referenceNodes.filter((node) => node.kind === "directory").length !== state.directories.size ||
+    referenceNodes.some((node) => node.kind === "directory" && !state.directories.has(node.path)), [referenceNodes, state.directories]);
   if (directoriesChanged || state.scope !== scope || (state.importSource && (
     state.importSource.scope !== scope || !importSources.includes(state.importSource.path)
   ))) {

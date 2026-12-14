@@ -351,6 +351,7 @@
 .tree-tools { border-left: none; padding: 0; gap: 1px; }
 .explorer-actions .tree-tools button { margin: 0; width: 28px; }
 .file-tree { margin-inline: 12px; }
+.file-tree-item[aria-posinset] > .file-row { height: 100%; }
 .file-row { height: 36px; border-radius: 7px; }
 .file-row::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 19px; width: calc(21px * var(--depth));

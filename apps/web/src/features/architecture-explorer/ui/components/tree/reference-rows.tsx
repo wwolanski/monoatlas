@@ -15,6 +15,7 @@ import { StructureIcon } from "@web/shared/ui/components/architecture/structure-
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 import { ProjectionStatusBadge } from "@web/features/architecture-explorer/ui/components/tree/projection-status.js";
 import { navigateTreeRows } from "@web/features/architecture-explorer/ui/components/tree/tree-keyboard.js";
+import { WindowedTree } from "@web/features/architecture-explorer/ui/components/tree/windowed-tree.js";
 import { policyTargetStatus } from "@web/features/architecture-explorer/ui/model/inspection-projection.js";
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
 import { TREE_LAYOUT_TRANSITION } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
@@ -120,7 +121,18 @@ export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactEle
   const policyEffects = policyProjection?.effects ?? noPolicyEffects;
   const rows = useMemo(() => visibleRows(nodes, props.collapsed, props.searching), [nodes, props.collapsed, props.searching]);
   const style: CSSProperties & { "--tree-highlight-duration": string } = { "--tree-highlight-duration": `${CHANGE_HIGHLIGHT_DURATION_MS}ms` };
-  return <ul className={cx("file-tree")} data-testid="file-tree" aria-label="Repository paths" onKeyDown={navigateTreeRows} data-inspection-mode={policyProjection ? "policy" : importProjection ? "imports" : undefined} style={style}>
+  const paths = useMemo(() => rows.filter(({ node }) => !props.feedback.removed.has(node.path)).map(({ node }) => node.path), [rows, props.feedback.removed]);
+  const inspection = policyProjection ? "policy" : importProjection ? "imports" : undefined;
+  const renderRow = (node: ReferenceTreeNode, depth: number) =>
+    <ReferenceRow {...rowProps} policyEffects={policyEffects} policyTargets={policyTargets} importTargets={importTargets} node={node} depth={depth} selected={props.selected === node.path} />;
+  // Keep one rendering mode across expand, collapse and search so the list never remounts on a filter.
+  if (props.feedback.entries.length >= 500) {
+    return <WindowedTree rows={rows} paths={paths} selected={props.selected} style={style} inspection={inspection} renderRow={renderRow} />;
+  }
+  return <ul className={cx("file-tree")} data-testid="file-tree" aria-label="Repository paths"
+    onKeyDown={(event) => navigateTreeRows(event, paths, (path) =>
+      event.currentTarget.querySelector<HTMLButtonElement>(`[data-tree-path="${CSS.escape(path)}"]`)?.focus())}
+    data-inspection-mode={inspection} style={style}>
     <AnimatePresence initial={false}>
       {rows.map(({ node, depth }) => <motion.li
         key={node.path}
@@ -140,7 +152,7 @@ export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactEle
         }}
         transition={{ duration: reducedMotion ? 0 : 0.1, height: reducedMotion ? { duration: 0 } : TREE_LAYOUT_TRANSITION, layout: reducedMotion ? { duration: 0 } : TREE_LAYOUT_TRANSITION }}
       >
-        <ReferenceRow {...rowProps} policyEffects={policyEffects} policyTargets={policyTargets} importTargets={importTargets} node={node} depth={depth} selected={props.selected === node.path} />
+        {renderRow(node, depth)}
       </motion.li>)}
     </AnimatePresence>
   </ul>;

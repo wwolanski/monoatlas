@@ -301,3 +301,54 @@ test("keeps the navigation and sidebar aligned across workspace pages and histor
   await page.goForward();
   await checkLayout("Rule groups");
 });
+
+test("keeps a large project tree bounded while scrolling, searching and navigating by keyboard", async ({ page }) => {
+  // Extend the development server's project projection only in this browser.
+  await page.route("**/seed-design/application/use-cases/repository-explorer-project.ts", async (route) => {
+    const original = JSON.stringify(route.request().url() + "?original");
+    await route.fulfill({ contentType: "text/javascript", body: `
+      import { repositoryExplorerProject as project } from ${original};
+      const entries = [];
+      for (let folder = 0; folder < 1000; folder++) {
+        const path = "client/mock-" + folder;
+        entries.push({ path, kind: "directory", technical: true, description: "Test folder" });
+        for (let file = 0; file < 20; file++) {
+          entries.push({ path: path + "/item-" + file + ".ts", kind: "file", technical: true, description: "Test file" });
+        }
+      }
+      export function repositoryExplorerProject(...args) {
+        const view = project(...args);
+        return { ...view, project: { ...view.project, entries: [...view.project.entries, ...entries] } };
+      }
+    ` });
+  });
+  await page.reload();
+  const tree = page.getByTestId("file-tree");
+  const viewport = page.getByTestId("workspace-content");
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await expect.poll(() => tree.evaluate((list) => list.scrollHeight)).toBeGreaterThan(700_000);
+  const rows = tree.getByTestId("file-tree-item");
+  expect(await rows.count()).toBeLessThan(80);
+  await viewport.evaluate((area) => { area.scrollTop = area.scrollHeight / 2; });
+  const middle = tree.locator('[data-tree-path*="mock-"]').first();
+  await expect(middle).toBeAttached();
+  const current = tree.locator('[data-tree-path*="mock-"]').nth(15);
+  await current.focus();
+  await page.keyboard.press("End");
+  await expect(rows.last().getByTestId("file-select")).toBeFocused();
+  await expect(rows.last()).toBeInViewport();
+  await page.keyboard.press("Home");
+  await expect(rows.first().getByTestId("file-select")).toBeFocused();
+  await expect(rows.first()).toBeInViewport();
+  const search = page.getByRole("searchbox", { name: "Search structure" });
+  await search.fill("mock-999/item-19.ts");
+  const file = tree.getByRole("button", { name: "Inspect client/mock-999/item-19.ts", exact: true });
+  await file.click();
+  await expect(file).toHaveAttribute("aria-pressed", "true");
+  await search.clear();
+  await expect.poll(() => tree.evaluate((list) => list.scrollHeight)).toBeGreaterThan(700_000);
+  await expect(file).toHaveAttribute("aria-pressed", "true");
+  await expect(file).toBeInViewport();
+  await page.getByRole("button", { name: "Collapse all" }).click();
+  await expect(file).toHaveCount(0);
+});

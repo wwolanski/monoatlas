@@ -33,9 +33,12 @@ export function updateTreeFeedback(previous: TreeFeedback, source: readonly Arch
   previousView: { collapsed: ReadonlySet<string>; search: string } = { collapsed, search }): TreeFeedback {
   const oldPaths = new Set(previous.source.map((node) => node.path));
   const newPaths = new Set(source.map((node) => node.path));
+  if (source.length === previous.source.length && source.every((node) => oldPaths.has(node.path)) && !previous.removed.size) {
+    return { ...previous, entries: source, source, revision: previous.revision + 1 };
+  }
   const oldVisible = visiblePaths(previous.source, previousView.collapsed, previousView.search);
   const newVisible = visiblePaths(source, collapsed, search);
-  const unfilteredVisible = visiblePaths(source, collapsed, "");
+  const unfilteredVisible = search.trim() ? visiblePaths(source, collapsed, "") : newVisible;
   const flashes = new Map(previous.flashes);
   const removed = new Set(previous.removed);
   const unread = new Set([...previous.unread].filter((path) => newPaths.has(path)));
@@ -57,18 +60,22 @@ export function updateTreeFeedback(previous: TreeFeedback, source: readonly Arch
     const unfilteredTarget = visibleAncestor(node.path, unfilteredVisible);
     if (!newVisible.has(node.path) && unfilteredTarget && unfilteredTarget !== node.path) unread.add(node.path);
   }
-  // Keep departing rows in their original position while their highlight fades.
-  const entries = [...source];
-  for (let index = previous.entries.length - 1; index >= 0; index--) {
-    const node = previous.entries[index];
-    if (!removed.has(node.path) || newPaths.has(node.path)) continue;
-    // Hidden descendants are not retained; anchor to the next surviving row.
-    let nextIndex = -1;
-    for (let following = index + 1; following < previous.entries.length && nextIndex < 0; following++) {
-      nextIndex = entries.findIndex((entry) => entry.path === previous.entries[following].path);
+  // Group removed rows by the next surviving path in one pass, even for whole deleted subtrees.
+  const before = new Map<string, ArchitectureReferenceNode[]>();
+  let pending: ArchitectureReferenceNode[] = [];
+  for (const node of previous.entries) {
+    if (removed.has(node.path)) pending.push(node);
+    else if (pending.length && newPaths.has(node.path)) {
+      before.set(node.path, pending);
+      pending = [];
     }
-    entries.splice(nextIndex < 0 ? entries.length : nextIndex, 0, node);
   }
+  const entries: ArchitectureReferenceNode[] = [];
+  for (const node of source) {
+    for (const departed of before.get(node.path) ?? []) entries.push(departed);
+    entries.push(node);
+  }
+  for (const departed of pending) entries.push(departed);
   return { source, entries, flashes, removed, unread, revision };
 }
 
