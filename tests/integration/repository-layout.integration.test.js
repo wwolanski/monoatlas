@@ -16,7 +16,7 @@ import { loadConfig } from "@monoatlas/analyzer/config";
 import { createConfig, ESLint } from "@monoatlas/analyzer/eslint";
 
 import extension from "../../.monoatlas/index.js";
-import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
+import { getRegistryCoverage } from "../../scripts/check-contracts.mjs";
 
 const root = process.cwd();
 const workspaces = ["packages/analyzer", "packages/cli", "apps/web"];

@@ -12,3 +12,4 @@ export function buildRegistrySnapshot(options: {
   additionalAcceptanceCorpora?: readonly (readonly string[])[];
 }): RegistrySnapshot;
 export function serializeRegistrySnapshot(value: RegistrySnapshot): string;
+export function checkRegistrySnapshot(options?: { write?: boolean }): void;

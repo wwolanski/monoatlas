@@ -201,3 +201,26 @@ export function serializeRegistrySnapshot(value) {
   });
   return `{\n${fields.join(",\n")}\n}`;
 }
+
+export function checkRegistrySnapshot({ write = false } = {}) {
+  const destination = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/registry-baselines/testing-system-registry-baseline.json");
+  const expectedCounts = { total: 362, rule: 361, "project-validation": 1 };
+  const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts,
+    apiVersion: "monoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
+      ["testing-system", "scripts/acceptance/testing-system.mjs", "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."],
+    ] })) + "\n";
+  if (write) {
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, baseline);
+    console.log(`Recorded reviewed testing-system registry contract (${expectedCounts.total} entries).`);
+  } else {
+    if (!fs.existsSync(destination) || fs.readFileSync(destination, "utf8") !== baseline) throw new Error("Testing-system contract drift. Review before recording a new baseline with --write.");
+    console.log(`Testing-system registry contract matches (${expectedCounts.total} entries).`);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  if (args.length > 1 || args.length === 1 && args[0] !== "--write") throw new Error("Usage: registry-snapshot.mjs [--write]");
+  checkRegistrySnapshot({ write: args[0] === "--write" });
+}

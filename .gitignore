@@ -10,6 +10,7 @@ tmp/
 .agents/
 *.[mM][dD]
 !/README.md
+!/scripts/README.md
 !/.monoatlas/AGENTS.md
 !/packages/analyzer/README.md
 !/packages/cli/README.md

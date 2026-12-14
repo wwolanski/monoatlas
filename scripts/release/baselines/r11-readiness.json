@@ -2448,44 +2448,12 @@
       "scope": "Reference full Linux integration, clean clone/install, all required acceptance suites and installed tarball consumers.",
       "status": "error",
       "freshEvidence": [],
-      "gap": "Global OOM interrupted Playwright10. A sequential retry with Chromium1, cgroup4GiB/swap0 was killed by systemd-oomd during Vitest under ancestor session memory pressure. Heavy verification stopped; full check and aggregate acceptance need isolated-runner execution for final inputs.",
-      "interruptionReports": [
-        "docs/archive/vision/implementation/monorepo-r11/linux-node24-interruption.json",
-        "docs/archive/vision/implementation/monorepo-r11/capped-attempt/interruption.json"
-      ]
+      "gap": "Global OOM interrupted Playwright10. A sequential retry with Chromium1, cgroup4GiB/swap0 was killed by systemd-oomd during Vitest under ancestor session memory pressure. Heavy verification stopped; full check and aggregate acceptance need isolated-runner execution for final inputs."
     },
     {
       "id": "linux-node26",
       "scope": "Linux smoke for supported Node 26: clean install, build/check and installed tarball consumer; full Linux integration is the Node 24 reference lane.",
       "status": "pending",
-      "previousEvidence": [
-        {
-          "kind": "ci-lane",
-          "laneId": "linux-node26",
-          "result": "passed",
-          "receipt": "docs/archive/vision/implementation/monorepo-r11/linux-node26.json",
-          "sha256": "4497302b7f5598c49f0283f1e4233e8429a61ba208e648d0cc22d817b0f1ff0a",
-          "assertion": "Linux smoke for supported Node 26: clean install, build/check and installed tarball consumer; full Linux integration is the Node 24 reference lane.",
-          "command": "node scripts/release/run-lane.mjs --output /home/vv/.cache/monoatlas-r11-verification-vhswsv5m/accepted-evidence/linux-node26.json",
-          "exitCode": 0,
-          "commit": "16b6dd40024750516dfc581bdc0299c43f021291",
-          "inputFingerprint": "989066874fe6d7e67c8cd983ff661bd54115352cc98cd658e73b3685d5ebd739",
-          "recordedAt": "2026-11-01T23:41:45.466Z",
-          "environment": {
-            "os": "linux",
-            "arch": "x64",
-            "runtime": "v26.12.1"
-          },
-          "artifactHashes": {
-            "analyzer": "6820378d50c7436be599c4665ca21de5323fea62fe3e66bf0084e9da070dd8be",
-            "cli": "61e459dba3df95255990e0cdf40b194e1936f579270a8386741b13d9d3587b80"
-          },
-          "tarballHashes": {
-            "analyzer": "6820378d50c7436be599c4665ca21de5323fea62fe3e66bf0084e9da070dd8be",
-            "cli": "61e459dba3df95255990e0cdf40b194e1936f579270a8386741b13d9d3587b80"
-          }
-        }
-      ],
       "freshEvidence": [],
       "gap": "Previous inputs passed; worker limit and checkpoint receipts changed after host OOM. Repeat sequentially for the current fingerprint."
     },

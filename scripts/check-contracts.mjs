@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import { lintMessageRegistry, validateRuleRegistry } from "@monoatlas/analyzer/registry";
 import { validatePolicyEffectRegistry } from "@monoatlas/analyzer/architecture";
 
+import { checkRegistrySnapshot } from "./baselines/registry-snapshot.mjs";
+import { runContractFreeze } from "./release/contract-freeze.mjs";
+
 const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(scriptPath), "..");
 
@@ -96,6 +99,8 @@ export function runRegistryCoverageCheck(root = projectRoot) {
 }
 
 if (path.resolve(process.argv[1] ?? "") === scriptPath) {
+  console.log(runContractFreeze([]));
+  checkRegistrySnapshot();
   const report = runRegistryCoverageCheck();
   if (report.missing.length > 0 || report.orphan.length > 0 || report.contractIssues.length > 0) {
     process.exitCode = 1;

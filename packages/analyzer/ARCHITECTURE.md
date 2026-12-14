@@ -146,7 +146,7 @@ guard against untyped implementations and handwritten declaration shadows.
 The build generates the validator declaration. Negative ESLint fixture
 projects have their own intentionally invalid inputs.
 
-Use `npm run check:analysis-inventory` to verify stage and command selection
+Use `npm test -- command-selection.unit.test.ts` to verify stage and command selection
 against the recorded baseline. For installed-package changes, run
 `npm run check:distribution`. It verifies export branches, declaration
 consumers, runtime assets and browser imports using the same two tarballs.

@@ -31,8 +31,6 @@ jobs:
         run: |
           npm run check:contract
           npm run check:readiness
-          npm run check:registry-coverage
-          npm run check:baseline:testing
           npm run typecheck:web
       - name: Check repository policy
         run: |
@@ -82,7 +80,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/delivery"
           MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run check:distribution
       - name: Test the installed CLI
-        run: MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run test:acceptance:lifecycle
+        run: MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run test:acceptance -- lifecycle
       - name: Upload verification reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

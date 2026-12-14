@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolvePackageManager } from "../acceptance/package-manager.mjs";
+import { laneCommands, laneLog } from "./readiness.mjs";
 import { inputEvidence } from "./input-evidence.mjs";
 import { assertIsolatedTemporaryRoot } from "../acceptance/isolated-scratch.mjs";
 
@@ -12,8 +13,8 @@ const args = process.argv.slice(2);
 const major = Number(process.versions.node.split(".")[0]);
 const osName = { linux: "linux", darwin: "macos", win32: "windows" }[process.platform];
 const laneId = `${osName}-node${major}`;
-const allowed = ["linux-node24", "linux-node26", "macos-node24", "windows-node24"];
-if (!allowed.includes(laneId) || args.length !== 2 || args[0] !== "--output") {
+const scripts = laneCommands(laneId);
+if (!scripts.length || args.length !== 2 || args[0] !== "--output") {
   throw new Error("Usage: node scripts/release/run-lane.mjs --output receipt.json (Linux Node 24/26 or macOS/Windows Node 24).");
 }
 const receiptPath = path.resolve(args[1]);
@@ -37,12 +38,12 @@ function writeReceipt() {
 }
 
 async function command(script) {
-  const logPath = path.join(directory, `${laneId}-${script.replaceAll(":", "-")}.log`);
+  const logPath = path.join(directory, laneLog(laneId, script));
   const log = fs.createWriteStream(logPath);
   const started = Date.now();
   evidence.activeCommand = { command: `npm run ${script}`, log: path.basename(logPath), startedAt: new Date(started).toISOString() };
   writeReceipt();
-  const child = spawn(npm.executable, [...npm.args, "run", script], { cwd: root,
+  const child = spawn(npm.executable, [...npm.args, "run", ...script.split(" ")], { cwd: root,
     env: { ...process.env, MONOATLAS_CANDIDATE_DIR: candidateDirectory, MONOATLAS_BETA_RECEIPT: betaPath,
       MONOATLAS_MONOREPO_ACCEPTANCE_RECEIPT: path.join(directory, `${laneId}-monorepo-changes.json`) }, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { log.write(chunk); process.stdout.write(chunk); });
@@ -63,17 +64,7 @@ async function command(script) {
 try {
   writeReceipt();
   assertIsolatedTemporaryRoot();
-  await command("check:contract");
-  await command("check:readiness");
-  await command("check:distribution");
-  await command("build:web");
-  if (laneId === "linux-node24") {
-    await command("check");
-    await command("test:acceptance");
-  } else {
-    await command("test:acceptance:workspace-graph");
-    await command("test:acceptance:beta");
-  }
+  for (const script of scripts) await command(script);
   const beta = JSON.parse(fs.readFileSync(betaPath, "utf8"));
   if (beta.status !== "passed" || beta.inputFingerprint !== inputs.inputFingerprint) throw new Error("Beta receipt does not attest these inputs.");
   const candidate = JSON.parse(fs.readFileSync(path.join(candidateDirectory, "distribution.json"), "utf8"));

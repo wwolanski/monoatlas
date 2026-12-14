@@ -2,27 +2,9 @@
   "schema": "monoatlas.analysis-parity-inventory/v1",
   "baseline": {
     "revision": "bd101972",
-    "reviewDate": "2026-12-13",
-    "source": "docs/design/analysis-parity.md and docs/design/verification.md"
+    "reviewDate": "2026-12-13"
   },
   "referenceEnvironment": { "platform": "linux", "node": "24.22.1", "npm": "11.19.1" },
-  "checkoutObservations": {
-    "kind": "point-observation-not-permanent-assertion",
-    "commands": [
-      { "command": "check", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 108, "executionRecords": 16121, "unknownCoverageRecords": 110, "jsonBytes": 33064907 },
-      { "command": "lint", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 108, "executionRecords": 16071, "unknownCoverageRecords": 99, "jsonBytes": 32148595 },
-      { "command": "repo", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 108, "executionRecords": 15176, "unknownCoverageRecords": 113, "jsonBytes": 31388107 },
-      { "command": "typecheck", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 0, "executionRecords": 117, "unknownCoverageRecords": 111, "jsonBytes": 2407830 },
-      { "command": "dead-code", "exit": 0, "status": "partial", "freshness": "current", "diagnostics": 0, "errors": 0, "unknown": 0, "executionRecords": 112, "unknownCoverageRecords": 112, "jsonBytes": 2329249 }
-    ],
-    "checkStatusUnknownRecords": 5,
-    "dynamicLoadReviewSites": 81,
-    "inventoryFiles": 1523,
-    "workspaceNodes": 6,
-    "graphEdges": 12224,
-    "projects": 6,
-    "plannedProviderTasks": 16
-  },
   "commands": [
     { "id": "check", "defaultArgs": ["check"], "selectionArgs": [[], ["--checks-only"], ["--eslint-only"]] },
     { "id": "lint", "defaultArgs": ["lint"], "selectionArgs": [[], ["--checks-only"], ["--eslint-only"]] },
@@ -139,13 +121,5 @@
     "process-tree-termination-windows",
     "process-tree-termination-macos",
     "rollback-rehearsal"
-  ],
-  "releaseChecks": [
-    "npm run check:monoatlas",
-    "npm run check",
-    "npm run test:acceptance:analysis-scaling",
-    "npm run test:acceptance:workspace-graph",
-    "npm run test:acceptance:consumer-tooling",
-    "package, web, and server commands from analyzer-execution.md verification checklist"
   ]
 }

@@ -26,7 +26,7 @@ const dirtyPaths = execFileSync("git", ["status", "--porcelain"], { cwd: reposit
   .split("\n").filter(Boolean);
 const evidence = {
   acceptance: "R8 installed monorepo change planning and adoption",
-  command: "npm run test:acceptance:monorepo-changes",
+  command: "npm run test:acceptance -- monorepo-changes",
   capturedAt: new Date().toISOString(),
   sourceRevision,
   workingTree: { dirty: dirtyPaths.length > 0, changedPathCount: dirtyPaths.length,

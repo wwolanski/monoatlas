@@ -359,11 +359,6 @@
   column: 33
   code: "import(pathToFileURL(path.join(source, \"..\", file)).href)"
   reason: "Load each runtime file named by the analyzer export map to record the public entrypoint inventory."
-- path: scripts/baselines/check-analysis-parity-inventory.mjs
-  line: 50
-  column: 10
-  code: "import(pathToFileURL(filename).href)"
-  reason: "Compare the fixed command and stage modules from the selected baseline checkout or the built candidate."
 - path: scripts/acceptance/rule-coverage-consumer.mjs
   line: 123
   column: 39

@@ -1,7 +1,6 @@
-name: MonoAtlas CI
+name: Release verification
 
 on:
-  # Automatic MonoAtlas CI is intentionally paused; run this workflow manually.
   workflow_dispatch:
 
 permissions:
@@ -48,9 +47,9 @@ jobs:
       - name: Measure generated v2 scale corpora
         run: set -o pipefail; node scripts/performance/benchmark.mjs --verify-repeat --output "$RUNNER_TEMP/r10-performance.json" 2>&1 | tee "$RUNNER_TEMP/performance.log"
       - name: Measure testing sessions with installed packages
-        run: npm run benchmark:testing -- --output "${{ runner.temp }}/testing-session-benchmark.json"
+        run: node scripts/performance/testing-benchmark.mjs --output "${{ runner.temp }}/testing-session-benchmark.json"
       - name: Verify MonoAtlas's declared test gate through runner adapters
-        run: npm run test:testing-system -- --output "${{ runner.temp }}/testing-system-self/receipt.json"
+        run: node scripts/testing-system-self-check.mjs --output "${{ runner.temp }}/testing-system-self/receipt.json"
       - name: Upload CI evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -113,7 +112,7 @@ jobs:
         env:
           MONOATLAS_ACCEPTANCE_OFFLINE: '0'
           MONOATLAS_TESTING_SYSTEM_RECEIPT: ${{ runner.temp }}/testing-system-compatibility.json
-        run: npm run test:acceptance:testing-system
+        run: npm run test:acceptance -- testing-system
       - name: Upload compatibility evidence
         if: always()
         uses: actions/upload-artifact@v7

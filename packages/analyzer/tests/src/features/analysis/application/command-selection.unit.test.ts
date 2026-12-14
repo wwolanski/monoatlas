@@ -5,11 +5,11 @@ import {
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/features/analysis/application/command-selection.js";
-import type { analysisStages } from "#src/features/analysis/application/stages.js";
-import { stageExecutorState } from "#src/features/analysis/application/stages.js";
+import { analysisStages, stageExecutorState } from "#src/features/analysis/application/stages.js";
 import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
+import inventory from "../../../../../../../scripts/baselines/analysis-parity-inventory.json" with { type: "json" };
 import { explicitFixtureConfig } from "../../../../../../../tests/support/explicit-fixture-config.js";
 
 type JsonObject = Record<string, unknown>;
@@ -49,21 +49,30 @@ const config: StageConfig = (() => {
 })();
 
 describe("analysis command selection", () => {
-  it.each([
-    ["check", [], ["eslint", "knip", "typecheck"], true, true],
-    ["check", ["--checks-only"], [], true, true],
-    ["check", ["--eslint-only"], ["eslint"], false, false],
-    ["lint", [], ["eslint"], true, false],
-    ["lint", ["--checks-only"], [], true, false],
-    ["lint", ["--eslint-only"], ["eslint"], false, false],
-    ["repo", [], [], true, true],
-    ["repo", ["--eslint-only"], [], false, false],
-    ["typecheck", [], ["typecheck"], false, false],
-    ["dead-code", [], ["knip"], false, false],
-  ] as const)("selects consistent providers for %s %j", (command, args, expectedTools, repositoryChecks, clientChecks) => {
-    expect([...selectWorkspaceTools(command, args)].sort()).toEqual(expectedTools);
-    expect(isRepositoryNativeCheckSelected(command, args)).toBe(repositoryChecks);
-    expect(isOwnerNativeCheckSelected(command, args)).toBe(clientChecks);
+  it("matches the recorded analysis stages and benchmark commands", () => {
+    const commands = inventory.commands.map(({ id }) => id);
+    expect(inventory.schema).toBe("monoatlas.analysis-parity-inventory/v1");
+    expect(commands).toEqual(["check", "lint", "repo", "typecheck", "dead-code"]);
+    expect(analysisStages.map(({ id, commands, tool }) => ({ id, commands, ...(tool ? { tool } : {}) })))
+      .toEqual(inventory.stages);
+    expect(new Set(analysisStages.flatMap(({ commands }) => commands))).toEqual(new Set(commands));
+    const cases = inventory.requiredCases.map(({ id }) => id);
+    expect(cases.length).toBeGreaterThan(0);
+    expect(new Set(cases).size).toBe(cases.length);
+    for (const workload of inventory.performanceWorkloads.filter(({ commands }) => commands)) {
+      expect(workload.commands).toEqual(commands);
+    }
+    for (const workload of inventory.performanceWorkloads.filter(({ command }) => command)) {
+      expect([...commands, "inspect", "context"]).toContain(workload.command);
+    }
+  });
+
+  it.each(inventory.selectionCases)("selects consistent providers for $id", (entry) => {
+    const { command, args, workspaceTools, repositoryNative, clientNative } = entry;
+    expect(inventory.commands.map(({ id }) => id)).toContain(command);
+    expect([...selectWorkspaceTools(command, args)].sort()).toEqual([...workspaceTools].sort());
+    expect(isRepositoryNativeCheckSelected(command, args)).toBe(repositoryNative);
+    expect(isOwnerNativeCheckSelected(command, args)).toBe(clientNative);
   });
 
   it.each(["--checks-only", "--eslint-only"])("excludes typecheck for check %s", (flag) => {

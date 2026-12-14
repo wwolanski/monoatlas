@@ -46,9 +46,9 @@ function receiptFixture(receipt, baseDirectory = os.tmpdir()) {
 
 const laneScripts = {
   "linux-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "check", "test:acceptance"],
-  "linux-node26": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "macos-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "windows-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
+  "linux-node26": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance -- workspace-graph", "test:acceptance -- beta-pilot"],
+  "macos-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance -- workspace-graph", "test:acceptance -- beta-pilot"],
+  "windows-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance -- workspace-graph", "test:acceptance -- beta-pilot"],
 };
 
 function laneFixture(laneId = "linux-node24", { scope, scripts = laneScripts[laneId], activeCommand } = {}) {
@@ -59,7 +59,7 @@ function laneFixture(laneId = "linux-node24", { scope, scripts = laneScripts[lan
   };
   const fixture = receiptFixture({});
   const commands = scripts.map((script) => {
-    const log = `${laneId}-${script.replaceAll(":", "-")}.log`;
+    const log = `${laneId}-${script.replace(" -- ", "-").replaceAll(":", "-")}.log`;
     const bytes = Buffer.from(`completed npm run ${script}\n`);
     fs.writeFileSync(path.join(fixture.root, log), bytes);
     return { command: `npm run ${script}`, exitCode: 0, elapsedMs: 10, log,

@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { architectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
-import { getRegistryContractIssues, getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
+import { getRegistryContractIssues, getRegistryCoverage } from "../../scripts/check-contracts.mjs";
 
 const scratch = [];
 afterEach(() => {

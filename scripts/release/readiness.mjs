@@ -18,12 +18,18 @@ export const READINESS_RECEIPT_SCHEMA = "monoatlas.r11-receipt/v1";
 const SCENARIO_IDS = Array.from({ length: 164 }, (_, index) => `S-${String(index + 1).padStart(3, "0")}`);
 const MUST_IDS = Array.from({ length: 12 }, (_, index) => `MUST-${String(index + 1).padStart(2, "0")}`);
 const REQUIRED_LANES = ["linux-node24", "linux-node26", "macos-node24", "windows-node24"];
-const REQUIRED_LANE_COMMANDS = {
-  "linux-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "check", "test:acceptance"],
-  "linux-node26": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "macos-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-  "windows-node24": ["check:contract", "check:readiness", "check:distribution", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
-};
+export function laneCommands(laneId) {
+  if (!REQUIRED_LANES.includes(laneId)) return [];
+  const common = ["check:contract", "check:readiness", "check:distribution", "build:web"];
+  return laneId === "linux-node24"
+    ? [...common, "check", "test:acceptance"]
+    : [...common, "test:acceptance -- workspace-graph", "test:acceptance -- beta-pilot"];
+}
+
+export function laneLog(laneId, script) {
+  return `${laneId}-${script.replace(" -- ", "-").replaceAll(":", "-")}.log`;
+}
+
 const laneScope = (laneId) => laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke";
 const REQUIRED_TRIAGE_IDS = [
   "R11-BLOCK-PLATFORM-MATRIX",
@@ -378,14 +384,14 @@ export function validateEvidenceArtifacts(registry, repositoryRoot, { mode = "re
       if (receipt.laneResult !== item.result) errors.push(`${label} lane result does not match the registry evidence`);
       if (receipt.scope !== laneScope(owner.id)) errors.push(`${label} scope does not match the required lane scope ${laneScope(owner.id)}`);
       if (Object.hasOwn(receipt, "activeCommand")) errors.push(`${label} cannot pass while an activeCommand is recorded`);
-      const requiredCommands = REQUIRED_LANE_COMMANDS[owner.id] ?? [];
+      const requiredCommands = laneCommands(owner.id);
       if (!Array.isArray(receipt.commands) || receipt.commands.length !== requiredCommands.length) {
         errors.push(`${label} must contain the exact completed command sequence for ${owner.id}`);
       } else {
         for (const [index, script] of requiredCommands.entries()) {
           const command = receipt.commands[index];
           const expectedCommand = `npm run ${script}`;
-          const expectedLog = `${owner.id}-${script.replaceAll(":", "-")}.log`;
+          const expectedLog = laneLog(owner.id, script);
           if (!isRecord(command) || command.command !== expectedCommand) {
             errors.push(`${label} command ${index + 1} must be ${expectedCommand} in lane order`);
             continue;
