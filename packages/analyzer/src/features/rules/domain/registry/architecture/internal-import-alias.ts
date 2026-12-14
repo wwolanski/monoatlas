@@ -9,7 +9,7 @@ export const internalImportAlias = defineMessage({
   reason:
     "Keeping an imported symbol's owner-assigned name visible prevents internal aliases from hiding its identity and complicating code search.",
   details: ["Source: {{source}}", "Imported symbol: {{symbol}}", "Local name: {{localName}}"],
-  fix: 'Use the original imported name "{{symbol}}" throughout the importing file.',
+  fix: 'Use the original imported name "{{symbol}}" throughout the importing file. If names collide, rename a local helper or separate the operations into modules that each use the original name. A namespace import or forwarding constant can also violate API-022 or API-024.',
   executors: [{
     provider: "monoatlas",
     integration: "custom-eslint-rule",

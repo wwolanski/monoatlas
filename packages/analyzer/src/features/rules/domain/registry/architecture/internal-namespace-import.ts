@@ -9,7 +9,7 @@ export const internalNamespaceImport = defineMessage({
   reason:
     "Named imports make each dependency on a workspace-owned module explicit and keep internal APIs reviewable.",
   details: ["Source: {{source}}", "Namespace: {{localName}}"],
-  fix: "Replace the namespace binding with named imports for the members you use.",
+  fix: "Replace the namespace binding with named imports for the members you use. When a library expects a registry object, assemble its explicit members at the integration boundary and preserve the keys the library expects.",
   executors: [{
     provider: "monoatlas",
     integration: "custom-eslint-rule",

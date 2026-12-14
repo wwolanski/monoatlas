@@ -1865,6 +1865,7 @@
       "defaultSeverity": "error",
       "description": "Module public API must not expose private infrastructure implementations.",
       "details": [
+        "Checks package entry files themselves as well as export chains. A manifest subpath directed at a private infrastructure file exposes it even when the file has no imports.",
         "Recognizes resolved public export origins, including identity-preserving aliases, transparent delegation, and statically exposed object members when their implementation is in a declared infrastructure layer.",
         "Cycles, ambiguous origins, and computed or dynamic construction cannot establish that an export is private or safe. Review unknown coverage separately from findings."
       ],
@@ -1911,7 +1912,7 @@
       },
       "provider": "eslint-plugin-boundaries",
       "rationale": "Infrastructure is a private implementation detail of its owner. Aliases, transparent wrappers, returned objects, and factory results still expose the implementation when their value or public type comes from infrastructure.",
-      "remediation": "Export the capability's intentional domain or application contract and keep the concrete implementation private. When the owner requires an application operation, implement it in Application and wire its dependencies in Composition. Do not forward the adapter through a new name, wrapper, object, or factory. Pure domain functions and configured application operations may remain public when the owner's policy allows them.",
+      "remediation": "Identify what callers need and remove unused exports. Keep pure calculations in their owning model and rendering in the UI when the profile supports it. Declare public types independently of private adapters, including types selected with typeof or ReturnType. When the owner requires an application operation, implement it in Application and wire its dependencies in Composition. Do not forward the adapter through a new name, wrapper, object, or factory. Pure domain functions and configured application operations may remain public when the owner's policy allows them.",
       "subject": "export-declaration",
       "tags": [
         "deterministic"
@@ -4442,7 +4443,7 @@
       },
       "provider": "monoatlas",
       "rationale": "Named imports make each dependency on a workspace-owned module explicit and keep internal APIs reviewable.",
-      "remediation": "Replace the namespace binding with named imports for the members you use.",
+      "remediation": "Replace the namespace binding with named imports for the members you use. When a library expects a registry object, assemble its explicit members at the integration boundary and preserve the keys the library expects.",
       "subject": "import-specifier",
       "tags": [
         "deterministic"
@@ -4540,7 +4541,7 @@
       },
       "provider": "monoatlas",
       "rationale": "Keeping an imported symbol's owner-assigned name visible prevents internal aliases from hiding its identity and complicating code search.",
-      "remediation": "Use the original imported name \"{{symbol}}\" throughout the importing file.",
+      "remediation": "Use the original imported name \"{{symbol}}\" throughout the importing file. If names collide, rename a local helper or separate the operations into modules that each use the original name. A namespace import or forwarding constant can also violate API-022 or API-024.",
       "subject": "import-specifier",
       "tags": [
         "deterministic"
