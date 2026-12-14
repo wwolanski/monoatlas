@@ -149,7 +149,7 @@ function importsInFile(source: string, filename: string, scriptKind: ts.ScriptKi
     ts.forEachChild(node, collectBindings);
   };
   collectBindings(sourceFile);
-  const forwards = exportBindings(sourceFile);
+  const forwards = exportBindings(sourceFile).forNode;
   const add = (node: ts.Node, expression: ts.Node | undefined, form: ImportFact["form"], kind: ImportFact["kind"] = "value", reason?: string, inlineTypes = false) => {
     const location = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
     const specifier = expression ? literalText(expression) : null;

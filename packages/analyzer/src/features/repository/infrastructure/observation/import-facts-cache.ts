@@ -1,4 +1,4 @@
-import { createFileFactsCache, fileFactsCacheSchema } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
+import { createFileFactsCache } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
 import type { FactsOptions } from "#src/features/repository/infrastructure/observation/file-facts-cache.types.js";
 import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.types.js";
 
@@ -36,5 +36,3 @@ export function createImportFactsCache(options: FactsOptions): ReturnType<typeof
   return createFileFactsCache<ImportFact[]>({ ...options, kind: "import-syntax",
     validateFacts: (facts) => Array.isArray(facts) && facts.every(validFact) });
 }
-
-export const importFactsCacheSchema = fileFactsCacheSchema;

@@ -352,7 +352,7 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
               for (const origin of origins(edge, binding.imported, uncertain("API-001"))) {
                 if (infrastructure.has(origin.path)) findings.push(finding("API-001",
                   { ...edge, line: binding.line ?? edge.line, column: binding.column ?? edge.column },
-                  infrastructureExposure(edge.path, binding.exported, origin.path)));
+                  infrastructureExposure(edge.path, binding.exported, origin.path, target)));
               }
             }
           }

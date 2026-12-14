@@ -80,6 +80,11 @@ describe("no-pass-through-public-api resolver cache lifetime", () => {
       const firstMessages = lint();
       expect(firstMessages, JSON.stringify(firstMessages)).toHaveLength(1);
       expect(firstMessages[0]).toMatchObject({ messageId: "passThrough" });
+      fs.writeFileSync(applicationPath, "import * as ns from '../domain/foo.js'; export const foo = ns.foo;");
+      const forwarded = lint();
+      expect(forwarded).toHaveLength(1);
+      expect(forwarded[0].message).toContain("application/foo.ts");
+      expect(forwarded[0].message).toContain("domain/foo.ts");
       fs.writeFileSync(applicationPath, "export const foo = 1\n");
       expect(lint()).toEqual([]);
     } finally {

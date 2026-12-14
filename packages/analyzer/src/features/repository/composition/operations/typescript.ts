@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import ts from "typescript";
+
 import { testingSystemCatalog } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import type { BoundOperation } from "#src/features/repository/composition/operations/operation.types.js";
 import { resolveEslintModuleWith } from "#src/features/repository/infrastructure/observation/eslint-module-resolver.js";
+import { exportBindings } from "#src/features/repository/infrastructure/observation/export-bindings.js";
 import { collectFastifyFactsWith } from "#src/features/repository/infrastructure/observation/fastify-facts.js";
 import { createFileFactsCache } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
 import { createImportOriginsWith } from "#src/features/repository/infrastructure/observation/import-origins.js";
@@ -22,6 +25,12 @@ import { collectRepositorySystemFactsWith, consumerFacts } from "#src/features/r
 import { collectTestingInventoryWith, resolveLocalRunnerBindingsWith, resolveLocalScript, testingSuiteRunnerWith } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
 import { analyzeTypeLocalityWith, isIsolatedLintModuleWith, observeProjectConsumersWith, readLocalityProject } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 import { readPathConfig, typeScriptPathTargetsWith, typeScriptPathsForFileWith } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
+
+/** Accept an existing parser tree or a lint buffer without a TypeScript node map. */
+export function observeModuleExports(filename: string, input: ts.SourceFile | string): ReturnType<typeof exportBindings> & { file: ts.SourceFile } {
+  const file = typeof input === "string" ? ts.createSourceFile(filename, input, ts.ScriptTarget.Latest, true) : input;
+  return { file, ...exportBindings(file) };
+}
 
 export const typeScriptPathsForFile = typeScriptPathsForFileWith.bind(undefined, readPathConfig);
 export const moduleSpecifierCandidates: BoundOperation<typeof moduleSpecifierCandidatesWith> = moduleSpecifierCandidatesWith.bind(undefined, typeScriptPathsForFile);

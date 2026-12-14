@@ -37,6 +37,10 @@ export function exportOrigins(edges: readonly ExportEdge[]) {
         unknown?.("Competing wildcard routes cannot establish a unique symbol origin.");
         return [];
       }
+      if (name !== "*" && routes.filter(({ binding }) => binding.exported === name).length > 1) {
+        unknown?.("Competing explicit exports cannot establish a unique symbol origin.");
+        return [];
+      }
       seen.add(identity);
       const result = routes.flatMap(({ target, binding }) =>
         trace(target, binding.exported === "*" ? name : binding.imported));
@@ -48,6 +52,7 @@ export function exportOrigins(edges: readonly ExportEdge[]) {
   };
 }
 
-export function infrastructureExposure(path: string, symbol: string, target: string): string {
-  return `Public entry "${path}" exposes "${symbol}" from private infrastructure "${target}".`;
+export function infrastructureExposure(path: string, symbol: string, target: string, firstTarget = target): string {
+  const via = firstTarget === target ? "" : ` through "${firstTarget}"`;
+  return `Public entry "${path}" exposes "${symbol}"${via} from private infrastructure "${target}".`;
 }

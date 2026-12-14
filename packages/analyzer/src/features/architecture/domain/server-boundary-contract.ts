@@ -277,7 +277,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
         const site = { path: edge.path, line: binding.line ?? edge.line, column: binding.column ?? edge.column };
         for (const origin of origins(edge, binding.imported, reason => unknown.push({ ...site, ruleId: "API-001", reason }))) {
           if (inside(app.root, origin.path) && resolveServerLocation(app, origin.path).role === "infrastructure") {
-            add("API-001", site, infrastructureExposure(edge.path, binding.exported, origin.path));
+            add("API-001", site, infrastructureExposure(edge.path, binding.exported, origin.path, edge.sourceTarget ?? edge.target ?? origin.path));
           }
         }
       }

@@ -69,7 +69,7 @@ export function evaluatePackagePrivacy(node: PackageNode, edges: readonly Export
       for (const binding of bindings) {
         const sources = origins(edge, binding.imported, reason => uncertain({ path, host, rule: "API-001", reason }));
         for (const source of sources) if (privateSource(source.path)) {
-          add("API-001", infrastructureExposure(path, binding.exported, source.path), binding);
+          add("API-001", infrastructureExposure(path, binding.exported, source.path, target), binding);
         }
       }
     }

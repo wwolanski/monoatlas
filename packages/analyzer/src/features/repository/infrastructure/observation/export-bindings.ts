@@ -3,52 +3,134 @@ import ts from "typescript";
 import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.types.js";
 
 type Binding = NonNullable<ImportFact["forwarded"]>[number];
+interface Reference { name: string; member?: string }
+interface Origin { declaration: ts.ImportDeclaration; imported: string; namespace: boolean; typeOnly: boolean }
+interface Forward { node: ts.Node; source: string; imported: string; exported: string; indirect: boolean }
 
-/** Record syntax only. A computed result or a factory call is a new definition. */
-export function exportBindings(file: ts.SourceFile): (node: ts.Node) => Binding[] | undefined {
-  const local = new Map<string, Binding[]>();
+/** Follow module-scope identities only. Reading a property preserves origin
+ * only on an actual namespace import, never on an arbitrary imported object. */
+export function exportBindings(file: ts.SourceFile): {
+  forNode: (node: ts.Node) => Binding[] | undefined;
+  explicit: Set<string>;
+  localForwards: Forward[];
+} {
   const explicit = new Set<string>();
-  const record = (node: ts.Node, imported: string, exported: string) => {
-    const location = file.getLineAndCharacterOfPosition(node.getStart(file));
-    const bindings = local.get(imported) ?? [];
-    bindings.push({ imported, exported, line: location.line + 1, column: location.character + 1 });
-    local.set(imported, bindings);
-    explicit.add(exported);
+  const imports = new Map<string, Origin>();
+  const aliases = new Map<string, Reference>();
+  const declared = new Set<string>();
+  const ambiguous = new Set<string>();
+  const exports: { node: ts.Node; exported: string; ref: Reference; indirect: boolean }[] = [];
+  const localForwards: Forward[] = [];
+  const byImport = new Map<ts.ImportDeclaration, Binding[]>();
+  const declare = (name: string) => {
+    if (declared.has(name)) ambiguous.add(name);
+    declared.add(name);
   };
-  const names = (name: ts.BindingName) => {
-    if (ts.isIdentifier(name)) explicit.add(name.text);
-    else for (const element of name.elements) if (ts.isBindingElement(element)) names(element.name);
+  const unwrap = (expression: ts.Expression) => {
+    while (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) ||
+      ts.isTypeAssertionExpression(expression) || ts.isNonNullExpression(expression) ||
+      ts.isSatisfiesExpression(expression)) expression = expression.expression;
+    return expression;
+  };
+  const reference = (expression: ts.Expression): Reference | undefined => {
+    const value = unwrap(expression);
+    if (ts.isIdentifier(value)) return { name: value.text };
+    if (!ts.isPropertyAccessExpression(value) && !ts.isElementAccessExpression(value)) return;
+    const base = unwrap(value.expression);
+    if (!ts.isIdentifier(base)) return;
+    if (ts.isPropertyAccessExpression(value)) return { name: base.text, member: value.name.text };
+    if (ts.isStringLiteralLike(value.argumentExpression)) return { name: base.text, member: value.argumentExpression.text };
   };
   for (const node of file.statements) {
-    if (ts.isExportDeclaration(node)) {
+    if (ts.isImportDeclaration(node) && node.importClause) {
+      const clause = node.importClause;
+      const add = (name: string, imported: string, namespace = false, typeOnly = clause.isTypeOnly) => {
+        declare(name);
+        imports.set(name, { declaration: node, imported, namespace, typeOnly });
+      };
+      if (clause.name) add(clause.name.text, "default");
+      const named = clause.namedBindings;
+      if (named && ts.isNamespaceImport(named)) add(named.name.text, "*", true);
+      else if (named) for (const item of named.elements) {
+        add(item.name.text, (item.propertyName ?? item.name).text, false, clause.isTypeOnly || item.isTypeOnly);
+      }
+    } else if (ts.isExportDeclaration(node)) {
       if (node.exportClause && ts.isNamedExports(node.exportClause)) {
         for (const item of node.exportClause.elements) {
           explicit.add(item.name.text);
-          if (!node.moduleSpecifier) record(node, (item.propertyName ?? item.name).text, item.name.text);
+          if (!node.moduleSpecifier) exports.push({ node: item, exported: item.name.text,
+            ref: { name: (item.propertyName ?? item.name).text }, indirect: false });
         }
       } else if (node.exportClause) explicit.add(node.exportClause.name.text);
-    } else if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) {
-      record(node, node.expression.text, "default");
-    } else if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some(item => item.kind === ts.SyntaxKind.ExportKeyword)) {
-      if (ts.isVariableStatement(node)) for (const item of node.declarationList.declarations) names(item.name);
-      else if ("name" in node && node.name && ts.isIdentifier(node.name)) explicit.add(node.name.text);
+    } else if (ts.isExportAssignment(node)) {
+      explicit.add("default");
+      let expression = node.expression;
+      // ESTree drops parentheses, so API-005 already handles (importedName).
+      while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
+      const ref = reference(expression);
+      if (ref && !node.isExportEquals) exports.push({ node, exported: "default", ref, indirect: !ts.isIdentifier(expression) });
+    } else {
+      const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+      const exported = modifiers?.some(item => item.kind === ts.SyntaxKind.ExportKeyword);
+      if (ts.isVariableStatement(node)) {
+        const constant = Boolean(node.declarationList.flags & ts.NodeFlags.Const);
+        const variable = (id: ts.BindingName, ref?: Reference) => {
+          if (!ts.isIdentifier(id)) {
+            for (const part of id.elements) {
+              if (!ts.isBindingElement(part)) continue;
+              const key = part.propertyName ?? part.name;
+              const member = ts.isObjectBindingPattern(id) && !part.dotDotDotToken && !part.initializer &&
+                (ts.isIdentifier(key) || ts.isStringLiteral(key)) ? key.text : undefined;
+              variable(part.name, ref && ref.member === undefined && member !== undefined ? { ...ref, member } : undefined);
+            }
+            return;
+          }
+          declare(id.text);
+          if (ref) aliases.set(id.text, ref);
+          if (exported) {
+            explicit.add(id.text);
+            if (ref) exports.push({ node: id, exported: id.text, ref: { name: id.text }, indirect: true });
+          }
+        };
+        for (const item of node.declarationList.declarations) {
+          variable(item.name, constant && item.initializer ? reference(item.initializer) : undefined);
+        }
+      } else if (ts.isDeclarationStatement(node)) {
+        const name = node.name && ts.isIdentifier(node.name) ? node.name.text : undefined;
+        if (name && !ts.isInterfaceDeclaration(node) && !ts.isTypeAliasDeclaration(node)) declare(name);
+        if (exported && modifiers?.some(item => item.kind === ts.SyntaxKind.DefaultKeyword)) explicit.add("default");
+        else if (exported && name) explicit.add(name);
+      }
     }
   }
-  return node => {
-    if (ts.isExportDeclaration(node)) {
-      if (!node.exportClause) return [{ imported: "*", exported: "*", except: [...explicit, "default"] }];
-      if (ts.isNamespaceExport(node.exportClause)) return [{ imported: "*", exported: node.exportClause.name.text }];
-      return node.exportClause.elements.map(item => ({ imported: (item.propertyName ?? item.name).text, exported: item.name.text }));
+  for (const entry of exports) {
+    let { name, member } = entry.ref;
+    const visited = new Set<string>();
+    while (aliases.has(name) && !visited.has(name) && !ambiguous.has(name)) {
+      visited.add(name);
+      const next = aliases.get(name)!;
+      if (member !== undefined && next.member !== undefined) break;
+      member ??= next.member;
+      name = next.name;
     }
-    if (!ts.isImportDeclaration(node) || !node.importClause || !local.size) return;
-    const result: Binding[] = [];
-    const add = (name: string, imported: string) => {
-      for (const binding of local.get(name) ?? []) result.push({ ...binding, imported });
-    };
-    const { name, namedBindings } = node.importClause;
-    if (name) add(name.text, "default");
-    if (namedBindings && ts.isNamespaceImport(namedBindings)) add(namedBindings.name.text, "*");
-    else if (namedBindings) for (const item of namedBindings.elements) add(item.name.text, (item.propertyName ?? item.name).text);
-    return result.length ? result : undefined;
+    const origin = imports.get(name);
+    const indirect = entry.indirect || visited.size > 0;
+    if (!origin || ambiguous.has(name) || indirect && origin.typeOnly ||
+        member !== undefined && !origin.namespace || !ts.isStringLiteral(origin.declaration.moduleSpecifier)) continue;
+    const imported = member ?? origin.imported;
+    const { node, exported } = entry;
+    localForwards.push({ node, source: origin.declaration.moduleSpecifier.text, imported, exported, indirect });
+    const location = file.getLineAndCharacterOfPosition(node.getStart(file));
+    const bindings = byImport.get(origin.declaration) ?? [];
+    bindings.push({ imported, exported, line: location.line + 1, column: location.character + 1 });
+    byImport.set(origin.declaration, bindings);
+  }
+  const forNode = (node: ts.Node): Binding[] | undefined => {
+    if (ts.isImportDeclaration(node)) return byImport.get(node);
+    if (!ts.isExportDeclaration(node)) return;
+    if (!node.exportClause) return [{ imported: "*", exported: "*", except: [...explicit, "default"] }];
+    if (ts.isNamespaceExport(node.exportClause)) return [{ imported: "*", exported: node.exportClause.name.text }];
+    return node.exportClause.elements.map(item => ({ imported: (item.propertyName ?? item.name).text, exported: item.name.text }));
   };
+  return { forNode, explicit, localForwards };
 }

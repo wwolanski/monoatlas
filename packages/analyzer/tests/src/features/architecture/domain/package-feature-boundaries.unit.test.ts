@@ -110,7 +110,7 @@ describe("module privacy and distribution facades", () => {
 
   it("exposes the actual entry selectors and independent facade decisions in public inspection", () => {
     const paths = (id: string) => getRuleInspection(id).configuration.inputs.map(input => input.path);
-    for (const id of ["API-001", "API-002", "API-003", "API-004", "API-005", "API-020"]) {
+    for (const id of ["API-001", "API-002", "API-003", "API-004", "API-005", "API-020", "API-024"]) {
       expect(paths(id), id).toEqual(expect.arrayContaining([
         "rules.BOUNDARY-007.options.entrypoints", "applications.<id>.architecture.entries.public",
         "packages.<id>.architecture.features.<name>.decisions.public-entries",
@@ -159,6 +159,12 @@ it("requires resolved auto layers and keeps wildcard ambiguity separate from a k
   const result = evaluateWorkspaceGraphResult({ nodes: [observed], edges: [...ambiguous, direct] });
   expect(result.unknown).toMatchObject([{ rule: "API-001", path: facade, reason: expect.stringContaining("wildcard") }]);
   expect(result.findings).toMatchObject([{ ruleId: "API-001", path: facade }]);
+  const duplicate = evaluateWorkspaceGraphResult({ nodes: [observed], edges: [
+    transfer(facade, pass, "db"), transfer(pass, infrastructure + "/db.ts", "db"),
+    transfer(pass, "packages/core/src/logic/other.ts", "db"),
+  ] });
+  expect(duplicate.unknown).toMatchObject([{ rule: "API-001", path: facade, reason: expect.stringContaining("explicit") }]);
+  expect(duplicate.findings).toEqual([]);
 });
 
 it("checks application named entries and supplements direct client policies with indirect origins", () => {

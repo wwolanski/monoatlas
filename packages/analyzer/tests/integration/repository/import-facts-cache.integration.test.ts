@@ -19,7 +19,8 @@ import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixture
 import { createResolverContext } from "../../../src/features/repository/application/resolver-context.js";
 import { observeWorkspaceImports } from "../../../src/features/repository/composition/operations/workspace.js";
 import { discoverWorkspaceInventory } from "../../../src/features/repository/composition/operations/workspace.js";
-import { createImportFactsCache, importFactsCacheSchema } from "../../../src/features/repository/infrastructure/observation/import-facts-cache.js";
+import { fileFactsCacheSchema } from "../../../src/features/repository/infrastructure/observation/file-facts-cache.js";
+import { createImportFactsCache } from "../../../src/features/repository/infrastructure/observation/import-facts-cache.js";
 
 const roots: string[] = [];
 function makeDirectory(prefix: string) {
@@ -76,6 +77,8 @@ describe("opt-in parsed import facts cache", () => {
     fs.writeFileSync(path.join(root, "services/api/src/target.js"), "export const value = 1;\n");
     fs.writeFileSync(path.join(root, "services/api/src/main.ts"), [
       'import { value as importedValue } from "./target.js";',
+      'import * as targetNamespace from "./target.js";',
+      'const first = targetNamespace.value; export const copied = first;',
       'import "./target.js";',
       'import type { Value } from "./target.js";',
       'import { type Value as InlineValue } from "./target.js";',
@@ -101,6 +104,9 @@ describe("opt-in parsed import facts cache", () => {
     expect(cold.errors).toEqual([]);
     expect(warm.cache!.hits).toBeGreaterThan(0);
     expect(withoutCacheStats(warm)).toEqual(withoutCacheStats(cold));
+    expect(warm.edges).toContainEqual(expect.objectContaining({
+      form: "import", forwarded: [expect.objectContaining({ imported: "value", exported: "copied", line: 3 })],
+    }));
     expect(cold.edges.map(({ form }) => form)).toEqual(expect.arrayContaining([
       "import", "re-export", "dynamic-import", "require", "vite-glob",
     ]));
@@ -147,7 +153,7 @@ describe("opt-in parsed import facts cache", () => {
     const cacheInput = { ...input, relativePath: "invalid-facts/file.ts" };
     const { key } = cache.get(cacheInput);
     fs.mkdirSync(cacheDirectory, { recursive: true });
-    fs.writeFileSync(path.join(cacheDirectory, `${key}.json`), JSON.stringify({ schema: importFactsCacheSchema, key,
+    fs.writeFileSync(path.join(cacheDirectory, `${key}.json`), JSON.stringify({ schema: fileFactsCacheSchema, key,
       facts: [{ ...facts[0], importedNames: ["value"], unrecognized: true }], integrity: "invalid" }));
 
     const recovered = createImportFactsCache(options(root, cacheDirectory));
@@ -164,7 +170,7 @@ describe("opt-in parsed import facts cache", () => {
     initial.set(key, facts);
     const filename = path.join(cacheDirectory, `${key}.json`);
     const entry = parseFixtureJson(fs.readFileSync(filename, "utf8"));
-    entry.schema = importFactsCacheSchema + 1;
+    entry.schema = fileFactsCacheSchema + 1;
     fs.writeFileSync(filename, JSON.stringify(entry));
     expect(createImportFactsCache(options(root, cacheDirectory)).get(cacheInput).facts).toEqual(facts);
     expect(createImportFactsCache({ ...options(root, cacheDirectory), recognizerDigest: "recognizer-b" }).get(cacheInput).facts).toBeNull();
