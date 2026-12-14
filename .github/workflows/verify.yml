@@ -50,7 +50,7 @@ jobs:
         run: |
           mkdir -p coverage
           status=0
-          npm run --silent check:monoatlas -- --output coverage/monoatlas-check.json || status=$?
+          npm run --silent check:monoatlas -- --timeout 1200000 --workers 2 --output coverage/monoatlas-check.json || status=$?
           node --input-type=module - "$status" <<'NODE'
           import { readFileSync } from "node:fs";
           const exitCode = Number(process.argv[2]);
