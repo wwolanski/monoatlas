@@ -108,12 +108,16 @@ describe("M5 architecture inventory declarations", () => {
   });
 
   it("keeps import and integration rules explicitly outside spatial projection", () => {
-    for (const id of ["BOUNDARY-001", "BOUNDARY-024", "QUERY-001", "XSTATE-001", "DEPS-008"]) {
+    for (const id of [
+      "BOUNDARY-001", "BOUNDARY-024", "QUERY-001", "XSTATE-001", "DEPS-008",
+      "API-022", "API-023", "API-024",
+    ]) {
       const metadata = getRuleArchitectureMetadata(id);
       expect(metadata.status, id).toBe("unmapped");
       expect(metadata.effects, id).toEqual([]);
       expect(metadata.projection.support, id).toBe("unsupported");
       expect(metadata.projection.reason, id).not.toBe("");
+      expect(inspection(id).configuration.architecture.reason, id).not.toMatch(/No architecture effects are mapped yet/);
     }
   });
 });

@@ -73,6 +73,8 @@ it("recognizes feature APIs, type-only private imports and cross-owner re-export
     write("src/payments/index.ts", 'export { renamed as service } from "./use/pass.js"; export const safe = true;');
     write("src/orders/use/order.ts", 'import { service } from "../../payments/index.js"; export const order = service;');
     expect(check().sort()).toEqual([
+      ["src/orders/index.ts", "API-001"],
+      ["src/orders/index.ts", "BOUNDARY-008"],
       ["src/orders/use/order.ts", "BOUNDARY-008"],
       ["src/payments/index.ts", "API-001"],
     ]);
@@ -80,6 +82,17 @@ it("recognizes feature APIs, type-only private imports and cross-owner re-export
     expect(check()).toEqual([["src/payments/index.ts", "API-001"]]);
     write("src/payments/wire/operation.ts", 'import { db } from "../infra/db.js"; export const service = () => db;');
     write("src/payments/index.ts", 'export { service } from "./wire/operation.js";');
+    expect(check()).toEqual([]);
+    for (const forward of [
+      'import * as store from "../infra/db.js"; export const service = store.db;',
+      'import { db } from "../infra/db.js"; const copy = db; export { copy as service };',
+      'import { db } from "../infra/db.js"; const a = db; const b = a; export const service = b;',
+      'import * as store from "../infra/db.js"; const { db: service } = store; export { service };',
+    ]) {
+      write("src/payments/wire/operation.ts", forward);
+      expect(check()).toEqual([["src/payments/index.ts", "API-001"]]);
+    }
+    write("src/payments/wire/operation.ts", 'import { db } from "../infra/db.js"; export const service = createService(db);');
     expect(check()).toEqual([]);
     write("src/payments/types.ts", "export {};");
     write("src/orders/use/order.ts", 'import type { Payment } from "../../payments/domain/payment.js";');
@@ -122,8 +135,11 @@ it.each([true, false])("projects and checks only configured client and server en
         const rules = inspectRepositoryModelReference(model, path).ruleApplications;
         const entry = name === (enabled ? "business.ts" : "index.ts");
         expect(rules.some(item => item.ruleId === "API-020")).toBe(active);
+        expect(rules.some(item => item.ruleId === "API-022" && item.applicability === "applicable")).toBe(true);
+        expect(rules.some(item => item.ruleId === "API-023" && item.applicability === "applicable")).toBe(true);
         expect(rules.some(item => item.ruleId === "API-001" && item.applicability === "applicable")).toBe(entry);
         expect(rules.some(item => item.ruleId === "API-005")).toBe(!entry);
+        expect(rules.some(item => item.ruleId === "API-024")).toBe(!entry);
         mkdirSync(dirname(join(root, path)), { recursive: true });
         writeFileSync(join(root, path), "export {};");
         inventory.files.push({ path, workspaceId, owner, host: "node", testOnly: false, toolingConfig: false });

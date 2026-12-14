@@ -139,6 +139,7 @@ function projectOwnerContext(
     rules,
     packagePolicy,
     declaredPackageInventory,
+    workspacePackages: packages.map(({ name, root }) => ({ name, root })),
     alias: tooling.alias,
     ignores: tooling.ignores ?? [],
     typescript: { ...asRecord(tooling.typescript),

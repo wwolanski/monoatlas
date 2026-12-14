@@ -148,7 +148,8 @@ export async function runWorkspaceTools({
       const result = await measure("eslint", async () => {
         const { runWorkspaceEslint } = await import("#src/features/analysis/infrastructure/eslint/workspace-lint.js");
         return runWorkspaceEslint({ root: absoluteRoot, tooling,
-          inventory: { ...scopedInventory, applications: config.model?.applications ?? [] },
+          inventory: { ...scopedInventory, applications: config.model?.applications ?? [],
+            workspacePackages: (config.model?.packages ?? []).map(({ name, root }) => ({ name, root })) },
           projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") });
       });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);

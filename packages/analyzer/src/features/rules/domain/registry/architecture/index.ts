@@ -23,8 +23,11 @@ import { domainToUi } from "#src/features/rules/domain/registry/architecture/dom
 import { explicitPortDependencies } from "#src/features/rules/domain/registry/architecture/explicit-port-dependencies.js";
 import { fastifyMessages } from "#src/features/rules/domain/registry/architecture/fastify.js";
 import { forbiddenPackageDependency } from "#src/features/rules/domain/registry/architecture/forbidden-package-dependency.js";
+import { indirectReExport } from "#src/features/rules/domain/registry/architecture/indirect-re-export.js";
 import { infrastructureToUi } from "#src/features/rules/domain/registry/architecture/infrastructure-to-ui.js";
 import { innerLayerToComposition } from "#src/features/rules/domain/registry/architecture/inner-layer-to-composition.js";
+import { internalImportAlias } from "#src/features/rules/domain/registry/architecture/internal-import-alias.js";
+import { internalNamespaceImport } from "#src/features/rules/domain/registry/architecture/internal-namespace-import.js";
 import { internalReExport } from "#src/features/rules/domain/registry/architecture/internal-re-export.js";
 import { browserPackageBoundary, productionToolingPackageBoundary, publicContractTypeBoundary } from "#src/features/rules/domain/registry/architecture/package-contract-boundaries.js";
 import { directPackageFacade, packageFeatureMessages } from "#src/features/rules/domain/registry/architecture/package-feature-boundaries.js";
@@ -193,6 +196,13 @@ export const architectureMessages: Record<string, RuleDefinition> = {
     { path: "packages.<id>.architecture.decisions.facade.stableNames", role: "requirement-activation", description: "Require original export names on distribution facades. Set false for an SDK that publishes different external names." },
   ]),
   internalReExport: configuredWithInputs(internalReExport, [...moduleEntryInputs, distributionEntry]),
+  internalNamespaceImport: withProjectionLimitation(configured(internalNamespaceImport),
+    "This fixed import-shape requirement is evaluated from workspace-owned imports and is not projected from architecture choices."),
+  internalImportAlias: withProjectionLimitation(configured(internalImportAlias),
+    "This fixed import-name requirement is evaluated from workspace-owned imports and is not projected from architecture choices."),
+  indirectReExport: withProjectionLimitation(
+    configuredWithInputs(indirectReExport, [...moduleEntryInputs, distributionEntry]),
+    "This fixed forwarding requirement is evaluated against non-public source files and designated entrypoints, not projected from architecture choices."),
   privatePackageImport: withProjectionLimitation(privatePackageImport,
     "This fixed package export boundary is enforced from declared exports and resolved workspace import visibility; it does not project feature-layer policy effects.", [
     ...packageInputs,

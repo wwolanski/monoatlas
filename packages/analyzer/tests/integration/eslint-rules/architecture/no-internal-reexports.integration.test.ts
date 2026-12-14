@@ -14,6 +14,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
+import indirectRule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-indirect-reexports.js";
 import rule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import { discoverPackageSourceEntrypoints, isDesignatedPublicApi } from "#src/features/repository/composition/operations/typescript.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
@@ -98,6 +99,41 @@ const error = (symbol: string, source: string, filename = internalFile) => ({
     symbol,
     source,
   },
+});
+
+const named = "import { foo } from './private.js'; ";
+const namespace = "import * as ns from './private.js'; ";
+ruleTester.run("no-indirect-reexports", eslintRule(indirectRule), {
+  valid: [
+    { code: namespace + "export const copy = ns.foo;", filename: featurePublicApi },
+    ...[
+      named + "export { foo };",
+      named + "export default foo;",
+      named + "export default (foo);",
+      named + "export const service = createService(foo);",
+      named + "export function use(foo: string) { const copy = foo; return copy; }",
+      named + "export const copy = foo.property;",
+      named + "let copy = foo; export { copy };",
+      named + "const a = b; const b = a; export { a };",
+      namespace + "export const copy = ns[key];",
+      namespace + "export const copy = ns.foo.bar;",
+      namespace + "export const copy = flag ? ns.foo : ns.bar;",
+      "export { foo } from './private.js';",
+    ].map(code => ({ code, filename: internalFile })),
+  ],
+  invalid: [
+    named + "const copy = foo; export { copy };",
+    named + "export const copy = foo;",
+    named + "const a = foo; const b = a; export const copy = b;",
+    namespace + "export const copy = ns.foo;",
+    namespace + "const a = ns; export const copy = (a['foo'] as Fn)!;",
+    namespace + "export const { foo: copy } = ns;",
+    namespace + "const original = ns.foo; export { original as copy };",
+    namespace + "export default ns.foo;",
+    namespace + "export const copy = ns;",
+  ].map(code => ({ code, filename: internalFile, errors: [{
+    ...error(code.includes("export default") ? "default" : "copy", "./private.js"), messageId: "indirectReExport",
+  }] })),
 });
 
 ruleTester.run("no-internal-reexports", eslintRule(rule), {

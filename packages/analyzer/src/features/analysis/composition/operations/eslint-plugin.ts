@@ -1,3 +1,6 @@
+import noIndirectReexports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-indirect-reexports.js";
+import noInternalImportAliases from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-import-aliases.js";
+import noInternalNamespaceImports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-namespace-imports.js";
 import noInternalReexports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import noPassThroughPublicApi from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import noPublicApiExportAlias from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
@@ -16,6 +19,9 @@ const eslintPlugin = {
   configs: {},
   rules: {
     "no-internal-reexports": noInternalReexports,
+    "no-internal-namespace-imports": noInternalNamespaceImports,
+    "no-internal-import-aliases": noInternalImportAliases,
+    "no-indirect-reexports": noIndirectReexports,
     "no-pass-through-public-api": noPassThroughPublicApi,
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
@@ -34,6 +40,9 @@ Object.assign(eslintPlugin.configs, {
       plugins: { monoatlas: eslintPlugin },
       rules: {
         "monoatlas/no-internal-reexports": "error",
+        "monoatlas/no-internal-namespace-imports": "error",
+        "monoatlas/no-internal-import-aliases": "error",
+        "monoatlas/no-indirect-reexports": "error",
         "monoatlas/no-pass-through-public-api": "error",
         "monoatlas/no-public-api-export-alias": "error",
         "monoatlas/no-public-api-wildcard-export": "error",

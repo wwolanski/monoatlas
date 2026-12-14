@@ -1,6 +1,9 @@
 import { coreBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/core-boundaries.js";
 import { explicitPortDependencyRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
 import { libraryBoundaryRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/library-boundaries.js";
+import noIndirectReexports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-indirect-reexports.js";
+import noInternalImportAliases from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-import-aliases.js";
+import noInternalNamespaceImports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-namespace-imports.js";
 import noInternalReExports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import noPassThroughPublicApi from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import noPublicApiExportAlias from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
@@ -32,6 +35,9 @@ import typeFilesOnly from "#src/features/analysis/infrastructure/eslint/rules/ty
 export const localArchitectureRules = {
   rules: {
     "no-internal-reexports": noInternalReExports,
+    "no-internal-namespace-imports": noInternalNamespaceImports,
+    "no-internal-import-aliases": noInternalImportAliases,
+    "no-indirect-reexports": noIndirectReexports,
     "no-private-package-imports": noPrivatePackageImports,
     "allowed-package-dependencies": allowedPackageDependencies,
     ...packageLayerBoundaryRules,

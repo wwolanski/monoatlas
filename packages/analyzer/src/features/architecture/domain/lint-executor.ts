@@ -24,6 +24,9 @@ export const moduleEntryRules = {
 
 export const moduleSourceRules = {
   "local/no-internal-reexports": "error",
+  "local/no-internal-namespace-imports": "error",
+  "local/no-internal-import-aliases": "error",
+  "local/no-indirect-reexports": "error",
 } as const;
 
 export const productionTypeRules = {

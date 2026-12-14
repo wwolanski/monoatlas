@@ -11,16 +11,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   builtinEslintExecutorAvailability,
-  shippedEslintIntegrations,
 } from "#src/features/analysis/domain/integration-descriptors.js";
 import { hasBuiltinEslintExecutor } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
+import { lintIntegrations } from "#src/features/architecture/contracts.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
 import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 const integrations = new Set(["core-rule", "eslint-plugin", "custom-eslint-rule"]);
 const key = ({ provider, integration, rule }: { provider: string; integration: string; rule: string }) => `${provider}:${integration}:${rule}`;
-const shipped = shippedEslintIntegrations.flatMap(({ provider, integration, rules }) =>
+const shipped = lintIntegrations.flatMap(({ provider, integration, rules }) =>
   rules.map((rule) => ({ provider, integration, rule })));
 const registered = collectRuleDefinitions(lintMessageRegistry).flatMap(({ definition }) =>
   definition.executors.filter((executor) => integrations.has(executor.integration)));

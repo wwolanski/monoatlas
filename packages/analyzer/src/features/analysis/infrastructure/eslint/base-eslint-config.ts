@@ -393,6 +393,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         publicEntrypoints,
         packagePolicy: effectiveConfig.packagePolicy,
         packageRoot: effectiveConfig.pkg?.root ?? null,
+        workspacePackages: effectiveConfig.workspacePackages,
         packageContract: effectiveConfig.pkg?.contract ?? null,
         declaredPackageInventory: effectiveConfig.declaredPackageInventory,
         testing,

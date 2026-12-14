@@ -26,6 +26,25 @@ describe("architectureMessages", () => {
     expect(architectureMessages.publicContractTypeBoundary).toMatchObject({ code: "API-007", subject: "export-declaration" });
   });
 
+  it("registers the three internal import and forwarding requirements with inspectable executors", () => {
+    const expectations = [
+      ["API-022", "internalNamespaceImport", "local/no-internal-namespace-imports", "no-internal-namespace-imports"],
+      ["API-023", "internalImportAlias", "local/no-internal-import-aliases", "no-internal-import-aliases"],
+      ["API-024", "indirectReExport", "local/no-indirect-reexports", "no-indirect-reexports"],
+    ] as const;
+    for (const [id, name, rule, file] of expectations) {
+      expect(architectureMessages[name]).toMatchObject({
+        code: id,
+        executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule,
+          file: `src/features/analysis/infrastructure/eslint/rules/architecture/${file}.js` }],
+      });
+      expect(inspectRule(lintMessageRegistry, id)).toMatchObject({
+        rule: { id, name, executors: [{ rule }] },
+        configuration: { defaults: { enabled: true, severity: "error", exceptions: [] } },
+      });
+    }
+  });
+
   it("declares the package ports-and-adapters executor and its owner activation inputs", () => {
     const ids = ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042",
       "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "BOUNDARY-063",

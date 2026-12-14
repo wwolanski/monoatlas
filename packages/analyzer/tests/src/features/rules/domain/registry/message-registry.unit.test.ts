@@ -67,6 +67,14 @@ describe("lint message registry", () => {
         'Non-public-API file re-exports "{{symbol}}" from another source file.',
       ),
     });
+    expect(lintMessageRegistry.architecture.internalNamespaceImport.code).toBe("API-022");
+    expect(lintMessageRegistry.architecture.internalImportAlias.code).toBe("API-023");
+    expect(lintMessageRegistry.architecture.indirectReExport).toMatchObject({
+      code: "API-024",
+      message: expect.stringContaining(
+        'Internal file "{{forwardingFile}}" indirectly re-exports "{{symbol}}" from "{{source}}".',
+      ),
+    });
     expect(
       lintMessageRegistry.architecture.selfPublicEntrypointImport,
     ).toMatchObject({

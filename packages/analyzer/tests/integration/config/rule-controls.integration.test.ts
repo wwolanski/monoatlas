@@ -104,6 +104,26 @@ describe("MonoAtlas rule controls", () => {
     );
   });
 
+  it("keeps indirect forwarding independent of import controls and direct forwarding", async () => {
+    const file = "src/features/layers/domain/__eslintArchitectureFixture.jsx";
+    const source = [
+      "import * as ui from '@/components/ui/button';",
+      "import { Button as LocalButton } from '@/components/ui/button';",
+      "export const copy = ui.Button;",
+      "const second = LocalButton; export { second };",
+      "export { Button } from '@/components/ui/button';",
+    ].join("\n");
+    const codes = async (rules = {}) => (await lintWithRules(file, source, rules))
+      .map(item => item.message.split(":")[0]).filter(code => /^API-0(05|2[234])$/.test(code)).sort();
+    expect(await codes()).toEqual(["API-005", "API-022", "API-023", "API-024", "API-024"]);
+    expect(await codes({ "API-022": false, "API-023": false })).toEqual(["API-005", "API-024", "API-024"]);
+    for (const id of ["API-022", "API-023", "API-024"]) {
+      const expected = ["API-005", "API-022", "API-023", "API-024", "API-024"].filter(code => code !== id);
+      expect(await codes({ [id]: { exceptions: [file] } })).toEqual(expected);
+      expect(await codes({ [id]: false })).toEqual(expected);
+    }
+  });
+
   it("disables API-005 globally and for an exception path", async () => {
     const source = "export { Button } from '@/components/ui/button'\n";
     const file = "src/features/layers/domain/__eslintArchitectureFixture.jsx";

@@ -37,7 +37,7 @@ export function inspectPackageContext(packageContext: PackageContext, policies: 
     policy.origins.some((origin) => origin.kind === "blueprint") &&
     (policy.modules.some((name) => name === role) || policy.nodeIds?.includes(`feature.${role}`)))
     .map((policy) => ({ ...policy, targetOwners: [name] })) : [];
-  const rules: string[] = enabled ? ["API-005", ...(enforcePublicImports ? ["BOUNDARY-017"] : []),
+  const rules: string[] = enabled ? ["API-005", "API-022", "API-023", "API-024", ...(enforcePublicImports ? ["BOUNDARY-017"] : []),
     ...(allowedDependencies === null ? [] : ["BOUNDARY-018"]),
     ...(layerRules[String(role)] ?? []), ...coreRules(role),
     ...(packageContext.layout === "feature-layered" ? packageFeatureRuleIds : [])] : [];

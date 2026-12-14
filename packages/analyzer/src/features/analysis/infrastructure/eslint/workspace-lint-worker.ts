@@ -37,6 +37,7 @@ interface WorkerInput {
   importAlias?: string | null;
   importSourceFiles?: string | null;
   typescriptProject?: string | null;
+  workspacePackages?: { name: string; root: string }[];
   application?: RepositoryModel["applications"][number];
   sourceRoot?: string | null;
   modulesRoot?: string | null;
@@ -44,14 +45,14 @@ interface WorkerInput {
 
 async function createConfig({ root, patterns, typedPatterns, ignored, ruleControls,
   importAlias = null, importSourceFiles = null, typescriptProject = null,
-  application, sourceRoot = null, modulesRoot = null, environment }: WorkerInput) {
+  application, workspacePackages, sourceRoot = null, modulesRoot = null, environment }: WorkerInput) {
   const extension = application
     ? (await loadExtensionAt(workspaceCustomizationEntry(root))).extension
     : defineRepoExtension({ name: "repository-custom-rules" });
   const extensionConfig = createExtensionPlugin(extension.rules);
   const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
   const project = typescriptProject ? path.resolve(root, typescriptProject) : null;
-  const settings = { monoatlas: { root, repositoryRoot: root,
+  const settings = { monoatlas: { root, repositoryRoot: root, workspacePackages,
     alias: importAlias, resolverContext: createResolverContext(),
     moduleResolutionProjects: project ? [project] : [],
     paths: { source: sourceRoot ? path.relative(root, sourceRoot).split(path.sep).join("/") || "." : null,

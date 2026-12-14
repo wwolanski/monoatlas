@@ -28,6 +28,7 @@ type Application = RepositoryModel["applications"][number];
 interface LintInventory {
   nodes: Node[];
   applications?: readonly Application[];
+  workspacePackages?: { name: string; root: string }[];
   files?: (WorkspaceInventory["files"][number] & { host?: string; hosts?: string[] })[];
 }
 type SourcePaths = ReturnType<typeof ownerSourcePaths>;
@@ -40,6 +41,7 @@ interface Scope {
   sourceRoot: string | null;
   modulesRoot: string | null;
   application?: Application;
+  workspacePackages?: LintInventory["workspacePackages"];
   typescriptProject: string | null;
   ownerRuleControls: Rules;
   importPolicy: Alias & { enabled: boolean; sourceFiles: string | null };
@@ -206,7 +208,7 @@ function controlsForOwner(ruleControls: Rules, importPolicy: Alias, sourcePaths:
 
 function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs,
   ruleControls, ownerRuleControls, importPolicy, fix, eslintOnly,
-  application, typescriptProject, sourceRoot, modulesRoot }: Options & Scope): ScopeResult {
+  application, workspacePackages, typescriptProject, sourceRoot, modulesRoot }: Options & Scope): ScopeResult {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
   try {
     const effectiveRuleControls = ownerRuleControls ?? ruleControls;
@@ -215,7 +217,7 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
     const asPattern = (file: string) => escape(relativeWorkspacePath(root, file));
     const typedPatterns = files.filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && projectFiles.has(file)).map(asPattern);
     const input = JSON.stringify({ files, patterns: files.map(asPattern), typedPatterns, ignored, environment, fix, eslintOnly,
-      application, typescriptProject, sourceRoot, modulesRoot,
+      application, workspacePackages, typescriptProject, sourceRoot, modulesRoot,
       timeoutMs, ruleControls: application ? effectiveRuleControls : builtinRuleControls, importAlias: importPolicy?.alias ?? null,
       importSourceFiles: importPolicy?.sourceFiles ?? null });
     const result = invokeWorkspaceTool(process.execPath, [WORKER], { root, timeoutMs, input });
@@ -403,7 +405,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
         : [];
       const scope = { owner: effectiveOwner, node, files: scopedFiles, environment,
         sourceRoot: sourcePaths?.sourceRoot ?? null, modulesRoot: sourcePaths?.moduleRoot ?? null,
-        application: app, typescriptProject,
+        application: app, workspacePackages: inventory.workspacePackages, typescriptProject,
         ownerRuleControls: effectiveRuleControls,
         importPolicy: { ...importPolicy, alias: ownerScopedFiles.length ? importPolicy.alias : null,
           sourceFiles: ownerScopedFiles.length ? importPolicy.sourceFiles : null,

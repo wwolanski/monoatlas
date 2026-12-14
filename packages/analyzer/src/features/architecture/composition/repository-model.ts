@@ -284,13 +284,23 @@ function moduleApplications(model: RepositoryModel, app: ResolvedRepositoryAppli
   const rules = { ...model.tooling.rules as Rules, ...app.rules as Rules };
   const names = app.architecture?.profile === "module-layered" ? [app.architecture.entries.public] :
     getRuleControl(rules, "BOUNDARY-007").options.entrypoints as string[] | undefined;
-  return app.units.flatMap(unit => {
+  const sourceRoot = app.paths.source;
+  const sourceApplications: Source[] = sourceRoot ? ["API-022", "API-023"].map((ruleId) => ({
+    ruleId, scope: "feature", owner: app.id, applicability: "applicable",
+    target: { id: `application:${app.id}:workspace-imports`, owner: app.id, paths: [sourceRoot] },
+    origins: [{ kind: "application-source", applicationId: app.id }],
+  })) : [];
+  const sourceRules = composeRuleApplications({ definitions: definitions(), sources: sourceApplications, rules }).applications.map(application => ({
+    ...application, id: `${app.id}:${application.id}`, repositoryOwner: app.owner,
+    repositoryScope: { kind: "application" as const, applicationId: app.id },
+  }));
+  const moduleRules = app.units.flatMap(unit => {
     const paths = featurePublicEntryPaths(unit.path, names);
     const privacy = app.profile.id === "react-client" ? ["API-001"] : [];
-    const sources: Source[] = [...privacy, ...entryLintRules, "API-005", ...(app.namedExports ? ["API-020"] : [])].map(ruleId => ({
+    const sources: Source[] = [...privacy, ...entryLintRules, "API-005", "API-024", ...(app.namedExports ? ["API-020"] : [])].map(ruleId => ({
       ruleId, scope: "feature", owner: unit.id, applicability: "applicable",
       target: { id: `module:${app.id}:${unit.id}:exports`, owner: unit.id,
-        ...(ruleId === "API-005" ? { paths: [unit.path], excludedPaths: paths } : { paths }) },
+        ...(ruleId === "API-005" || ruleId === "API-024" ? { paths: [unit.path], excludedPaths: paths } : { paths }) },
       origins: [{ kind: "module-entries", applicationId: app.id, unitId: unit.id },
         ...policy.filter(item => item.ruleId === ruleId && item.owner === unit.id && item.applicability === "applicable")
           .flatMap(item => item.origins)],
@@ -300,6 +310,7 @@ function moduleApplications(model: RepositoryModel, app: ResolvedRepositoryAppli
       repositoryScope: { kind: "business-unit" as const, applicationId: app.id, unitId: unit.id },
     }));
   });
+  return [...sourceRules, ...moduleRules];
 }
 
 function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packages"][number]) {
@@ -310,6 +321,11 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
     origins: [{ kind: "package-contract", packageId: pkg.id }],
   }));
   if (pkg.policy.enabled) {
+    sources.push(...["API-022", "API-023"].map((ruleId) => ({
+      ruleId, scope: "repository" as const, owner: "repository" as const, applicability: "applicable" as const,
+      target: { id: `package:${pkg.id}:workspace-imports`, owner: pkg.name, paths: [pkg.root] },
+      origins: [{ kind: "package-source", packageId: pkg.id }],
+    })));
     const { entries, facades } = packageApiPaths({ root: pkg.root, packagePolicy: pkg.policy, packageContract: pkg.contract });
     const featureLayout = pkg.policy.layout === "feature-layered";
     const moduleLayout = featureLayout || pkg.policy.layout === "layered" || pkg.policy.layout === "auto" && Boolean(pkg.observedRoles?.infrastructure);
@@ -332,6 +348,7 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
       add(ruleId, [...new Set([...(moduleEntries ? entries : []), ...(facade ? facades : [])])]);
     }
     add("API-005", [pkg.root], [...new Set([...entries, ...facades])]);
+    add("API-024", [pkg.root], [...new Set([...entries, ...facades])]);
   }
   return composeRuleApplications({ definitions: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category)),
     sources, rules: model.tooling.rules as Rules }).applications.map((application) => ({ ...application,
@@ -421,7 +438,7 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
     }
     return withSystemApplications({ ...app, ownerChoices: choicesByApplication.get(app.id), references, policy,
       ruleApplications: [...moduleApplications(model, app, ruleApplications), ...ruleApplications.filter(({ owner, ruleId }) =>
-        !["API-007", "DEPS-016", "API-001", "API-005", ...entryLintRules, ...systemRuleIds].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner)))] }, app.id);
+        !["API-007", "DEPS-016", "API-001", "API-005", "API-024", ...entryLintRules, ...systemRuleIds].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner)))] }, app.id);
   }) };
   return projection;
 }

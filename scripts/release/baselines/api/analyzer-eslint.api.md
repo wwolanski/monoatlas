@@ -38,6 +38,9 @@ export const eslintPlugin: {
     configs: {};
     rules: {
         "no-internal-reexports": Rule<"internalReExport">;
+        "no-internal-namespace-imports": Rule<"internalNamespaceImport">;
+        "no-internal-import-aliases": Rule<"internalImportAlias">;
+        "no-indirect-reexports": Rule<"indirectReExport">;
         "no-pass-through-public-api": Rule<"passThrough">;
         "no-public-api-export-alias": Rule<"exportAlias">;
         "no-public-api-wildcard-export": Rule<"wildcardExport">;

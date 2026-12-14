@@ -155,3 +155,41 @@ Use `npm run check:analysis-inventory` to verify stage and command selection
 against the recorded baseline. For installed-package changes, run
 `npm run check:distribution`. It verifies export branches, declaration
 consumers, runtime assets and browser imports using the same two tarballs.
+
+## Internal imports and forwarded exports
+
+Use `matlas inspect-rule API-024` to see the requirement, its executor and
+the entrypoint settings. Configure each rule separately in `tooling.rules`.
+
+| Rule | Recognized syntax |
+| --- | --- |
+| API-022 | Namespace imports, including `import type * as Types`, from workspace modules |
+| API-023 | Renamed named imports, including declaration-level and inline type imports |
+| API-024 | Internal files forwarding an imported value via top-level constants or a static namespace member |
+
+API-022 and API-023 use resolved paths and workspace package ownership.
+External packages such as `zod` are allowed. For a name collision, restrict the
+exception to the file that needs both names. The other rules still apply.
+
+```yaml
+tooling:
+  rules:
+    API-023:
+      enabled: true
+      severity: error
+      options: {}
+      exceptions: [server/src/modules/library/register-http.ts]
+```
+
+For example, `export const copy = ns.foo` in a composition file preserves
+the imported value. API-024 identifies the forwarding file, symbol and source.
+API-005 handles direct forwarding, including `import { foo } …; export { foo }`.
+At a designated entry, API-002 checks for a forwarding layer and API-001
+checks whether the final owner is private infrastructure. These checks work
+even when the two import policies are disabled.
+
+The recognizer follows named and default imports, constant chains, static
+namespace properties, literal keys and simple namespace destructuring.
+It stops at mutable bindings, calls, dynamic keys and ambiguous origins.
+For example, `export const service = createService(adapter)` defines a new
+value. Keep the adapter private and expose the composed operation.
