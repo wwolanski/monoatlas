@@ -1,5 +1,5 @@
 import { ChevronRightIcon, CodeIcon, DownloadIcon, PlayIcon, StopIcon } from "@radix-ui/react-icons";
-import { AlertDialog, Button, Tooltip } from "@radix-ui/themes";
+import { AlertDialog, Button, Skeleton, Spinner, Tooltip } from "@radix-ui/themes";
 import { BookOpen, Compass, FilePenLine, Pencil, ShieldCheck, SlidersHorizontal, SquareTerminal, Workflow } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 
@@ -7,6 +7,7 @@ import { CopyButton, SearchField } from "@web/shared/ui/components/fields.js";
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
 import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js";
+import { SidebarHeading } from "@web/shared/ui/components/sidebar-heading.js";
 import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
 
 import type { OperationsRunnerPort } from "@web/features/operations/application/use-cases/operations-runner.types.js";
@@ -228,8 +229,8 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   };
 
   const sidebar = <div className={styles.sidebar}>
+    <SidebarHeading page="operations" />
     <div className={styles.sidebarHead}>
-      <h2>Commands</h2>
       <SearchField label="Search operations" placeholder="Find a command…" value={search} onChange={setSearch} />
     </div>
     <nav className={styles.groupList} aria-label="Operation categories" onKeyDown={navigateListButtons}>
@@ -261,7 +262,6 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const inspector = <OperationInspector usage={usage} examples={commandExamples} notes={activeTopic?.notes ?? command.notes} />;
 
   return renderWorkspace({
-    styleClassName: styles.operationsRoot,
     sidebar,
     toolbar,
     inspector,
@@ -347,8 +347,9 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
         </div>
 
         <div className={styles.actions}>
+          {loadingWorkspace && <Skeleton width="155px" height="36px" />}
           {workspace && <button ref={runButton} type="button" className={styles.runButton} disabled={loadingWorkspace || hasActiveRun || submitting || !hasRequiredValues || !hasRequiredOptions || (usesStdin && !seedInput)} onClick={begin}>
-            <PlayIcon aria-hidden="true" />{submitting ? "Starting…" : requiresReview ? "Review and run" : "Run operation"}
+            <Spinner loading={submitting} size="1"><PlayIcon aria-hidden="true" /></Spinner>{requiresReview ? "Review and run" : "Run operation"}
           </button>}
           {workspace && (!hasRequiredValues || !hasRequiredOptions || (usesStdin && !seedInput)) ? <span className={styles.fieldHelp}>Complete the required inputs to run this command.</span> : null}
           {!workspace && !loadingWorkspace && <details className={styles.connectGuide}>
@@ -434,7 +435,7 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
           {runError && <p role="alert">{runError}</p>}
           <div className={styles.confirmActions}>
             <AlertDialog.Cancel><Button variant="soft" color="gray">Go back</Button></AlertDialog.Cancel>
-            <Button onClick={() => { void execute(); }} disabled={submitting}><PlayIcon />{submitting ? "Starting…" : "Confirm and run"}</Button>
+            <Button onClick={() => { void execute(); }} loading={submitting}><PlayIcon />Confirm and run</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>
@@ -446,7 +447,7 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
           <pre className={styles.previewCode}><code>{argsPreview(routePlanArgs())}</code></pre>
           <div className={styles.confirmActions}>
             <AlertDialog.Cancel><Button variant="soft" color="gray">Go back</Button></AlertDialog.Cancel>
-            <Button onClick={() => { void runRoutePlan(); }} disabled={submitting}><PlayIcon />{submitting ? "Creating…" : "Create plan"}</Button>
+            <Button onClick={() => { void runRoutePlan(); }} loading={submitting}><PlayIcon />Create plan</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>

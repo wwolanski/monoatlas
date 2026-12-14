@@ -1,9 +1,6 @@
-.header, .title, .actions, .quick, .quick button, .extension, .extension button, .body h2, .category, .history, .history button, .diff, .diff > div > div, .disclosure summary, .rule > div, .group button, .relation, .choice, .extensionGuide > div:first-child, .unlock > div {
+.title, .actions, .quick, .quick button, .extension, .extension button, .body h2, .category, .history, .history button, .diff, .diff > div > div, .disclosure summary, .rule > div, .group button, .relation, .choice, .extensionGuide > div:first-child, .unlock > div {
   display: flex; align-items: center; gap: 9px;
 }
-.header { min-height: var(--panel-head); padding: 0 20px; border-bottom: 1px solid var(--border); gap: 12px; }
-.header h1 { font: var(--panel-title); letter-spacing: -.025em; color: var(--ink); margin: 0 auto 0 0; }
-.header > svg { color: #58596c; }
 .scroller { overflow-y: auto; scrollbar-gutter: stable; flex: 1; min-height: 0; padding: 7px 0 20px; background: #fafafd; }
 .body { margin: 0; padding: 0 17px; min-width: 0; border: 0; }
 .body h2 { font-size: 13px; font-weight: 640; letter-spacing: -.018em; color: var(--ink); margin: 15px 0 7px; }
@@ -93,7 +90,6 @@
 @media (max-width: 1365px) {
   .body { padding-inline: 14px; }
   .extension { gap: 3px; }
-  .header { padding-inline: 15px; }
 }
 @media (max-height: 975px) {
   .categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }

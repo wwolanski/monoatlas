@@ -19,8 +19,8 @@ export function Explorer(props: WorkspaceProps): ReactElement {
 
 export function RuleLibrary({ nodes = [], reference, children }: { reference?: RepositoryModelReference; nodes?: readonly ArchitectureReferenceNode[]; children?: ReactNode }): ReactElement {
   const locations = useMemo(() => reference && getRepositoryRuleLocations(reference), [reference]);
-  return <Tooltip.Provider delayDuration={300}><div className="desktop">
-    <Navigation page="rules">{children}</Navigation>
+  return <Tooltip.Provider delayDuration={300}>
+    <Navigation>{children}</Navigation>
     <Library nodes={nodes} locations={locations} />
-  </div></Tooltip.Provider>;
+  </Tooltip.Provider>;
 }

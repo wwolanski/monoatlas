@@ -1,3 +1,5 @@
+import { workspaceRoutes } from "@monoatlas/workspace-routes";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, type ReactElement } from "react";
 
 import { openSeedPreview } from "@web/app/routes/seed-handoff.js";
@@ -5,10 +7,11 @@ import { Navigation } from "@web/shared/ui/components/navigation.js";
 
 import { ArchitectureExplorer, RepositoryReview } from "@web/features/architecture-explorer/index.js";
 import { ContractChangesFeature } from "@web/features/contract-changes/index.js";
-import { Explorer, RuleReference } from "@web/features/explorer/index.js";
+import { Explorer, RuleLibrary, RuleReference } from "@web/features/explorer/index.js";
 import { SeedDesignFeature } from "@web/features/seed-design/index.js";
 import { TestingEvidence } from "@web/features/test-system/index.js";
 
+import type { Page } from "@web/shared/ui/navigation.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
 const renderRuleReference: RenderRuleReference = (code, presentation) => <RuleReference code={code} presentation={presentation} />;
@@ -25,9 +28,14 @@ function LocationLink({ select, entries }: { select: (path: string) => void; ent
   return null;
 }
 
-export function StructurePage(): ReactElement {
-  return <SeedDesignFeature renderStart={(content, project) => <><Navigation page="structure" project={project} />{content}</>}
-    onOpenSeed={openSeedPreview} renderRuleReference={renderRuleReference}>{(workspace) => <>
+export default function ProjectPage({ page }: { page: Page }): ReactElement {
+  return <SeedDesignFeature renderStart={(content, project) => page === "operations" ? null
+    : page === "rules" ? <RuleLibrary /> : <><Navigation project={project} />{content}</>}
+    onOpenSeed={openSeedPreview} renderRuleReference={renderRuleReference}>{(workspace) =>
+    page === "operations" ? null : page === "rules" ?
+    <RuleLibrary reference={workspace.repositoryReference} nodes={workspace.project.entries}>
+      <a href={workspaceRoutes.structure}><ArrowLeft size={15} />Back to project</a>
+    </RuleLibrary> : <>
       <LocationLink select={workspace.onSelectPath} entries={workspace.project.entries} />
       <ArchitectureExplorer {...workspace} renderRuleReference={renderRuleReference}
         contractChangesAction={<ContractChangesFeature key={workspace.contextId} model={workspace.policyModel} edit={workspace.contractEdit} transitions={workspace.contractTransitions} />}

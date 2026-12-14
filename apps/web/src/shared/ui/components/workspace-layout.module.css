@@ -1,0 +1,41 @@
+.workspace { min-height: 0; display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); font-size: 13px; line-height: 1.5; background: white; }
+.skip { position: fixed; top: -50px; left: 18px; z-index: 20; padding: 8px; background: white; }
+.skip:focus { top: 8px; }
+.grid {
+  --settings-width: clamp(345px,25.4vw,430px);
+  --right: var(--inspector-width);
+  --details: 0px;
+  display: grid; min-height: 0;
+  grid-template-columns: calc(var(--configuration-width) + var(--details)) minmax(0,1fr) var(--right);
+}
+.grid:has([data-detail-open=true]) { --details: var(--settings-width); }
+.grid[data-inspector=false] { --right: 0px; }
+.grid > * { min-height: 0; min-width: 0; }
+.sidebar { overflow: hidden; border-right: 1px solid var(--border); background: var(--sidebar); }
+.inspector { overflow: hidden; border-left: 1px solid var(--border); }
+.main { display: flex; flex-direction: column; container: workspace / inline-size; }
+.scroll { min-height: 0; flex: 1; overflow: auto; scrollbar-gutter: stable; }
+.toolbar { padding: 0 20px; min-height: var(--panel-head); display: flex; align-items: center; container: structure-heading / inline-size; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 41px; padding: 8px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.footer > span { display: flex; align-items: center; gap: 8px; }
+@container workspace (max-width: 490px) { .footer { padding-inline: 12px; font-size: 11px; } .footer > span:first-child { display: none; } .toolbar { padding-inline: 12px; } }
+@media (max-width: 1365px) {
+  .grid { --settings-width: 324px; }
+}
+
+@media (max-width: 1279px) {
+  .grid { --settings-width: var(--configuration-width); }
+  .grid:has([data-detail-open=true]) { --details: 0px; }
+}
+.workspace[data-page="operations"] .inspector { overflow: auto; scrollbar-gutter: stable; }
+
+.loading {
+  display: grid; min-height: 0; background: white;
+  grid-template-columns: var(--configuration-width) minmax(0, 1fr) var(--inspector-width);
+}
+.loading[data-page="rules"] { grid-template-columns: var(--configuration-width) minmax(0, 1fr) var(--library-inspector-width); }
+.loading > div { display: grid; align-content: start; gap: 20px; padding: 22px 20px; overflow: hidden; }
+.loading > div:first-child { padding-top: 0; background: var(--sidebar); border-right: 1px solid var(--border); }
+.loading > div:last-child { border-left: 1px solid var(--border); }
+
+.loading > div:first-child > header { margin-inline: -20px; }

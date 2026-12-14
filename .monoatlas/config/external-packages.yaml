@@ -114,6 +114,7 @@ react:
 react-dom:
   version: 19.3.1
   entries:
+    .: *browser-runtime
     ./client: *browser-runtime
 zustand:
   version: 5.0.15

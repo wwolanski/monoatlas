@@ -8,7 +8,7 @@ import { Badge } from "@web/shared/ui/components/badge.js";
 import { IconButton, Row, Sections, TabPanel } from "@web/shared/ui/components/controls.js";
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { StructureIcon } from "@web/shared/ui/components/structure-icon.js";
-
+import { navigate } from "@web/shared/ui/navigation.js";
 
 import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
@@ -42,7 +42,7 @@ function CatalogCoverage({ code }: { code: string }) {
 
 function Guidance({ rule, nodes, targets }: { targets?: ReadonlySet<string>; nodes: readonly ArchitectureReferenceNode[]; rule: Inspection["rule"] }) {
   const locations = nodes.filter((node) => targets?.has(node.path) || node.rules.includes(rule.id));
-  const inspect = (path: string) => window.location.assign(workspaceRoutes.structure + "?path=" + encodeURIComponent(path));
+  const inspect = (path: string) => navigate(workspaceRoutes.structure + "?path=" + encodeURIComponent(path));
   return <>
     <h3><Lightbulb />Reason</h3><Template text={rule.reason} />
     {rule.details.length > 0 && <><h3>Guidance</h3>{rule.details.map((text) => <Template key={text} text={text} />)}</>}

@@ -274,3 +274,30 @@ test.describe("stable panels", () => {
     await expect(cards.first().getByRole("button", { name: /Policy effects/ })).toBeFocused();
   });
 });
+
+test("keeps the navigation and sidebar aligned across workspace pages and history", async ({ page }) => {
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  const sidebar = page.getByRole("complementary", { name: /^(Configuration|Rule groups|Commands)$/ });
+  await expect(sidebar).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const original = await navigation.elementHandle();
+  const links = await navigation.boundingBox();
+  const width = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
+  const checkLayout = async (label: string) => {
+    await expect(sidebar).toHaveAccessibleName(label);
+    await expect(sidebar.locator("header").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    expect(await sidebar.evaluate((element) => element.getBoundingClientRect().width)).toBe(width);
+    expect(await original.evaluate((element) => element.isConnected)).toBe(true);
+    expect(await navigation.boundingBox()).toEqual(links);
+  };
+  await navigation.getByRole("link", { name: "Rule library" }).click();
+  await checkLayout("Rule groups");
+  await navigation.getByRole("link", { name: "Operations" }).click();
+  await checkLayout("Commands");
+  await page.goBack();
+  await checkLayout("Rule groups");
+  await page.goBack();
+  await checkLayout("Configuration");
+  await page.goForward();
+  await checkLayout("Rule groups");
+});

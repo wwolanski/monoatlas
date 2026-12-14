@@ -1,5 +1,7 @@
 import { workspaceRoutes } from "@monoatlas/workspace-routes";
 
+import { navigate } from "@web/shared/ui/navigation.js";
+
 import type { RepositoryDesign } from "@monoatlas/analyzer/architecture";
 
 const storageKey = "monoatlas.explorer.operations.seed-design.v1";
@@ -7,7 +9,7 @@ const storageKey = "monoatlas.explorer.operations.seed-design.v1";
 export function openSeedPreview(design: RepositoryDesign): void {
   sessionStorage.setItem(storageKey, JSON.stringify(design));
   const query = new URLSearchParams({ command: "seed", design: "-", format: "json", "dry-run": "true", draft: design.fingerprint });
-  window.location.assign(`${workspaceRoutes.operations}?${query}`);
+  navigate(`${workspaceRoutes.operations}?${query}`);
 }
 
 export function readSeedPreview(): string {

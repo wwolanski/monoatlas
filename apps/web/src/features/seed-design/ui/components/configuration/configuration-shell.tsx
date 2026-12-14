@@ -1,7 +1,7 @@
-import { SlidersHorizontal } from "lucide-react";
 import { useEffect, type ReactElement, type ReactNode, type Ref } from "react";
 
 import { Entity } from "@web/shared/ui/components/entity.js";
+import { SidebarHeading } from "@web/shared/ui/components/sidebar-heading.js";
 
 import layout from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import policy from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
@@ -34,7 +34,7 @@ export function ConfigurationShell({ status, scope, disabled, controls, selected
 
   return <div className={layout["configuration-panels"] + " " + policy.configurationPanels} data-detail-open={open} data-repository-workspace="true">
     <div className={layout["configuration-shell"]} data-testid="configuration-shell">
-      <header className={styles.header}><SlidersHorizontal size={18} /><h1>Configuration</h1>{status}</header>
+      <SidebarHeading page="structure">{status}</SidebarHeading>
       <div className={styles.scroller}>
         {scope}
         <fieldset ref={controls} disabled={disabled} className={styles.body}>
