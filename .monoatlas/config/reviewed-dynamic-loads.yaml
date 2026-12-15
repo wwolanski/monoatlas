@@ -325,17 +325,17 @@
   code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer/testing\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 190
+  line: 191
   column: 64
   code: "import(pathToFileURL(consumerFixture).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 176
+  line: 177
   column: 25
   code: "import(pathToFileURL(testingPath).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 174
+  line: 175
   column: 16
   code: "require(\"@monoatlas/analyzer/architecture\")"
   reason: *installed-consumer

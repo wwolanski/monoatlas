@@ -11,6 +11,7 @@ import { execbookPilotSnapshot } from "./fixtures/execbook-pilot.mjs";
 import { verifyTestingHeaderMatrix } from "./fixtures/testing-header-matrix.mjs";
 import { verifyTestingStaticRuleMatrix } from "./fixtures/testing-static-rule-matrix.mjs";
 import { verifyTestingEvidenceRuleMatrix } from "./fixtures/testing-evidence-rule-matrix.mjs";
+import { verifyTestingExecutionPolicy } from "./fixtures/testing-execution-policy.mjs";
 import { verifyTestingBacklog } from "./fixtures/testing-backlog.mjs";
 import { verifyTestingProviderExtras } from "./fixtures/testing-provider-extras.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
@@ -207,6 +208,10 @@ async function main() {
   // The generic fixture remains JSON-valid YAML and includes two non-npm workspaces without package manifests.
   for (const owner of ["tools/python", "tools/dotnet", "pilots/execbook"]) assert.equal(fs.existsSync(path.join(consumer, owner, "package.json")), false);
 
+  const cli = installedCli;
+  pilots.push(await verifyTestingExecutionPolicy({ testing, cli, command,
+    root: consumer, config, write, writeJson }));
+
   // Use the bundled, sanitized ExecBook behavior snapshot for a scratch-only pilot.
   const execbookPath = "scripts/tests/test-discovery.integration.test.mjs";
   const pilotSource = execbookPilotSnapshot.test;
@@ -335,7 +340,6 @@ async function main() {
     analyzer: versions.analyzer, cli: versions.cli, technicalOwnersWithoutManifests: ["python", "dotnet"],
     localMirror: inspected.expectedPath, api: inspection.apiVersion ?? inspection.testingSystem?.apiVersion ?? null });
 
-  const cli = installedCli;
   const cliInspection = command(cli, ["tests", "inspect"]);
   assert.ok(cliInspection.value.ok === true || cliInspection.value.status === "observed" || cliInspection.value.status === "passed",
     `installed CLI inspection must complete: ${JSON.stringify(cliInspection.value)}`);
