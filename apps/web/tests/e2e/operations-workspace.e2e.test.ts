@@ -7,7 +7,7 @@
  */
 
 import { createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, type RepositoryDesign } from "@monoatlas/analyzer/architecture";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test-fixtures.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { strFromU8, unzipSync } from "fflate";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";

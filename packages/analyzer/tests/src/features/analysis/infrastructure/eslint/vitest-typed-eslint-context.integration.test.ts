@@ -7,6 +7,7 @@
  */
 
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
@@ -14,14 +15,20 @@ import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { adaptTypeScriptRuleConfig } from "#src/features/analysis/infrastructure/eslint/typescript-rule-adapter.js";
+import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 
-const projectRoot = path.resolve("packages/analyzer/tests/fixtures/shared/eslint-project");
-const projectFile = path.join(projectRoot, "tsconfig.json");
+const projectTemplate = path.resolve("packages/analyzer/tests/fixtures/shared/eslint-project/tsconfig.json");
 const temporaryRoots: string[] = [];
 
 async function lintTyped(source: string, { filename = "quality.unit.test.ts" } = {}) {
-  const directory = await fs.mkdtemp(path.join(projectRoot, "src/features/canvas/vitest-typed-context-"));
-  temporaryRoots.push(directory);
+  // Other analyses can observe the workspace package through their installation links.
+  const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), "vitest-typed-context-"));
+  temporaryRoots.push(projectRoot);
+  const projectFile = path.join(projectRoot, "tsconfig.json");
+  await fs.copyFile(projectTemplate, projectFile);
+  linkWorkspaceNodeModules(projectRoot);
+  const directory = path.join(projectRoot, "src/features/canvas");
+  await fs.mkdir(directory, { recursive: true });
   const absoluteFilename = path.join(directory, filename);
   await fs.writeFile(absoluteFilename, source);
   const config = adaptTypeScriptRuleConfig([{
@@ -32,7 +39,7 @@ async function lintTyped(source: string, { filename = "quality.unit.test.ts" } =
         ecmaVersion: "latest",
         sourceType: "module",
         project: projectFile,
-        tsconfigRootDir: process.cwd(),
+        tsconfigRootDir: projectRoot,
       },
     },
     plugins: { "@typescript-eslint": tseslint.plugin },
@@ -41,7 +48,7 @@ async function lintTyped(source: string, { filename = "quality.unit.test.ts" } =
       "@typescript-eslint/no-unsafe-assignment": "error",
     },
   }]).config;
-  const eslint = new ESLint({ cwd: process.cwd(), overrideConfigFile: true, overrideConfig: config });
+  const eslint = new ESLint({ cwd: projectRoot, overrideConfigFile: true, overrideConfig: config });
   const [result] = await eslint.lintFiles([absoluteFilename]);
   expect(result.messages.filter(({ fatal }) => fatal)).toEqual([]);
   return result.messages;

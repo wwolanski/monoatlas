@@ -6,7 +6,7 @@
  * @expect Selection and filters restore from the URL, and inspection links open accepted Operations forms.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test-fixtures.ts";
 
 test("browses and reopens an Architecture subcategory", async ({ page }) => {
   await page.goto("/rules");

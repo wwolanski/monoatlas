@@ -5,7 +5,7 @@
  * @flow Add feature → create project → add client, server and package → load example.
  * @expect Projects persist independently and exports follow the selected design.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test-fixtures.ts";
 import { strFromU8, unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 
@@ -103,11 +103,11 @@ test("return to seed settings from preview, then follow a decision into checks a
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/structure");
   await page.getByRole("button", { name: "Preview seed" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Showing 39 of 50 files");
+  await expect(page.getByRole("dialog")).toContainText("Showing 39 of 51 files");
   await page.getByRole("button", { name: "Seed settings" }).click();
   const workspaces = page.getByRole("list", { name: "Included workspaces" });
   await expect(workspaces).toContainText("39 files");
-  await expect(workspaces).toContainText("11 files");
+  await expect(workspaces).toContainText("12 files");
   await expect(page.getByRole("button", { name: "Seed", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByLabel("Seed target application")).toHaveValue("client");
   await page.getByLabel("Active owner").selectOption("client");

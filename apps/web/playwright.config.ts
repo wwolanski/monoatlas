@@ -1,18 +1,18 @@
 import { defineConfig } from "@playwright/test";
-
-const baseURL = "http://127.0.0.1:5578";
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  workers: 3,
+  // Both browser suites declare a single private service per run.
+  workers: 1,
   forbidOnly: true,
   reporter: process.env.MONOATLAS_PLAYWRIGHT_JSON_REPORT
     ? [["list"], ["json", { outputFile: process.env.MONOATLAS_PLAYWRIGHT_JSON_REPORT }]] : "list",
+  outputDir: process.env.MONOATLAS_PLAYWRIGHT_OUTPUT_DIR
+    ? path.resolve(process.env.MONOATLAS_PLAYWRIGHT_OUTPUT_DIR)
+    : path.join(tmpdir(), `monoatlas-playwright-${randomUUID()}`),
   projects: [{ name: "web", use: { browserName: "chromium" } }],
-  use: { baseURL, viewport: { width: 1440, height: 900 }, screenshot: "only-on-failure", trace: "retain-on-failure" },
-  webServer: {
-    command: "npm run dev --workspace @monoatlas/web -- --host 127.0.0.1 --port 5578 --strictPort",
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-  },
+  use: { viewport: { width: 1440, height: 900 }, screenshot: "only-on-failure", trace: "retain-on-failure" },
 });

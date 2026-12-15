@@ -6,7 +6,7 @@
  * @expect The tree, inspector and configuration agree throughout the preview.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test-fixtures.ts";
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 

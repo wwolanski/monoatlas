@@ -5,7 +5,7 @@
  * @flow Structure page → testing report panel → select JSON report → inspect status and suite scope.
  * @expect The panel shows suite ownership, runner, expected location and gaps while preserving unverified provenance.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test-fixtures.ts";
 
 test("imports a MonoAtlas gate projection and marks unverified evidence as not accepted", async ({ page }) => {
   await page.goto("/structure");

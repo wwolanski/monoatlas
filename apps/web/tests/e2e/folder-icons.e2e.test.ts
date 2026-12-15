@@ -6,7 +6,7 @@
  * @expect The override affects the selected folder type, persists across reloads, and can be reset.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test-fixtures.ts";
 
 test("applies, saves and resets a folder icon across Structure views", async ({ page }) => {
   await page.goto("/structure");
