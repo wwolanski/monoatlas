@@ -149,6 +149,8 @@ describe("repository design seed project", () => {
       overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
     });
     expect(seedJson(byPath.get("package.json")!.content)).not.toHaveProperty("devDependencies");
+    expect(seedJson(byPath.get("package.json")!.content, "scripts").check).toBe("matlas check");
+    expect(byPath.get(".monoatlas/AGENTS.md")?.content).toContain("<!-- monoatlas:generated-testing-guide:start -->");
     expect(seedJson(byPath.get(".monoatlas/config.yaml")!.content)).toEqual(first.config);
     expect(first.entries.filter(({ path }) => path.endsWith(".monoatlas/AGENTS.md")).map(({ path }) => path))
       .toEqual([".monoatlas/AGENTS.md"]);

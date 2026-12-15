@@ -12,6 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ensureCustomRulesScaffold } from "#src/features/seed/composition/operations/scaffold.js";
 import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { seedJson, seedObject } from "#tests/support/seed-json.js";
@@ -130,7 +131,16 @@ describe("seedWorkspace", () => {
     expect(created.files).toContain(".monoatlas/tsconfig.eslint.json");
     const guide = fs.readFileSync(path.join(root, ".monoatlas/AGENTS.md"), "utf8");
     const instructions = fs.readFileSync(new URL("../../../../../.monoatlas/AGENTS.md", import.meta.url), "utf8");
-    expect(guide.startsWith(instructions)).toBe(true);
+    const [shared, local] = instructions.split("<!-- repository-specific guidance -->");
+    expect(shared.trim()).toContain("Working with MonoAtlas and CodeGraph");
+    expect(local).toContain("tests run --gate ci");
+    expect(guide.startsWith(shared.trimEnd())).toBe(true);
+    expect(guide).not.toContain("packages/cli/bin/matlas.js");
+    expect(guide).toContain("tests run --gate generated-primary");
+    const guidePath = path.join(root, ".monoatlas/AGENTS.md");
+    fs.unlinkSync(guidePath);
+    expect(ensureCustomRulesScaffold(root).created).toContain("AGENTS.md");
+    expect(fs.readFileSync(guidePath, "utf8")).toBe(guide);
     expect(guide).toContain("npm exec --no -- matlas check");
     expect(created.files).toContain("client/src/assets/.gitkeep");
     expect(created.files).toContain("client/src/shared/lib/.gitkeep");

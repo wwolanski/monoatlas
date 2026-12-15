@@ -63,6 +63,15 @@ describe("seed application composition", () => {
       { id: "client-e2e", owner: "application:client", kind: "e2e", runner: "playwright",
         files: { include: ["client/tests/e2e/**/*.e2e.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"], exclude: [] } },
     ]);
+    expect(testingSystem.apiVersion).toBe("monoatlas.testing-system/v3");
+    expect(suites).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "client-unit", executionPolicy: {
+        environmentProof: "project", maxWorkers: 1, maxConcurrency: null, budget: null,
+      } }),
+      expect.objectContaining({ id: "client-e2e", executionPolicy: {
+        environmentProof: "none", maxWorkers: 1, maxConcurrency: null, budget: null,
+      } }),
+    ]));
     expect(suites.every((suite) => records(suite.variants).some(({ id, required }) => id === "default" && required === true))).toBe(true);
     expect(gates[0]).toMatchObject({ id: "generated-primary",
       requiredSuites: expect.arrayContaining([{ suite: "client-unit", variants: ["default"] }, { suite: "client-e2e", variants: ["default"] }]),
@@ -84,6 +93,19 @@ describe("seed application composition", () => {
     const rootManifest = parseFixtureJson(entries.find((entry) => entry.path === "package.json")!.content!);
     expect(rootManifest.type).toBe("module");
     expect(rootManifest).not.toHaveProperty("devDependencies");
+    const clientManifest = parseFixtureJson(entries.find((entry) => entry.path === "client/package.json")!.content!);
+    expect(clientManifest.scripts).toMatchObject({
+      "tests:run": "matlas tests run --gate generated-primary",
+      "tests:verify": "matlas tests verify --gate generated-primary",
+    });
+    expect(entries.find((entry) => entry.path === ".github/workflows/verify.yml")?.content).toContain("MONOATLAS_CI_TEST_WORKERS: 1");
+    expect(entries.find((entry) => entry.path === ".github/workflows/verify.yml")?.content).toContain("MONOATLAS_TEST_WORKERS: 1");
+    expect(entries.find((entry) => entry.path === ".github/workflows/verify.yml")?.content).toContain("npm run tests:verify");
+    const guide = entries.find((entry) => entry.path === ".monoatlas/AGENTS.md")?.content ?? "";
+    expect(guide).toContain("<!-- monoatlas:generated-testing-guide:start -->");
+    expect(guide).toContain("client-unit");
+    expect(guide).toContain("tests/e2e/**/*.e2e.test");
+    expect(entries.find((entry) => entry.path.endsWith("vitest.config.js"))?.content).toContain("passWithNoTests: true");
     const knip = parseFixtureJson(entries.find((entry) => entry.path === ".monoatlas/knip.json")!.content!);
     const syncStateEntries = entries.filter((entry) => entry.path === ".monoatlas/sync-state.json");
     expect(syncStateEntries).toHaveLength(1);
@@ -104,6 +126,34 @@ describe("seed application composition", () => {
     expect(objectAt(knip, "workspaces", "client")).not.toHaveProperty("$schema");
     expect(objectAt(knip, "workspaces", "client")).not.toHaveProperty("rules");
     expect(objectAt(knip, "workspaces", ".").entry).toContain(".monoatlas/index.js");
+  });
+
+  it("keeps managed test ownership but omits an empty gate when optional test files are omitted", () => {
+    const design = createSeedDesign({ featureNames: ["orders"], selection: { starters: false, examples: [], excluded: [] } });
+    const project = createSeedProject(design);
+    const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content ?? ""]));
+    const config = parseFixtureJson(files.get(".monoatlas/config.yaml")!);
+    const testingSystem = objectAt(config, "testingSystem");
+    const rootManifest = parseFixtureJson(files.get("package.json")!);
+    const clientManifest = parseFixtureJson(files.get("client/package.json")!);
+    const vitestConfig = files.get("client/vitest.config.js") ?? files.get("vitest.config.js");
+
+    expect(testingSystem.apiVersion).toBe("monoatlas.testing-system/v3");
+    expect(records(testingSystem.suites)).toEqual([expect.objectContaining({
+      id: "client-unit", owner: "application:client", runner: "vitest",
+      executionPolicy: { environmentProof: "project", maxWorkers: 1, maxConcurrency: null, budget: null },
+    })]);
+    expect(testingSystem.gates).toEqual([]);
+    expect(objectAt(rootManifest, "scripts")).toMatchObject({ check: "matlas check" });
+    expect(objectAt(rootManifest, "scripts")).not.toHaveProperty("tests:run");
+    expect(objectAt(rootManifest, "scripts")).not.toHaveProperty("tests:verify");
+    expect(objectAt(clientManifest, "scripts").verify).toBe("npm run check && npm run build");
+    expect(files.get(".github/workflows/verify.yml")).toContain("- run: npm run check");
+    expect(files.get(".github/workflows/verify.yml")).toContain("- run: npm run build");
+    expect(files.get(".github/workflows/verify.yml")).not.toContain("tests:run");
+    expect(files.get(".github/workflows/verify.yml")).not.toContain("tests:verify");
+    expect(project.entries.filter(({ path }) => /(?:^|\/)tests?\//.test(path) && /\.(?:test|spec)\./.test(path))).toEqual([]);
+    expect(vitestConfig).toContain("passWithNoTests: true");
   });
 
   it("allows native TypeScript extension imports in the shared no-emit project for generated server owners", () => {

@@ -10,6 +10,7 @@ import { createClientTestingSeed } from "#src/features/seed/domain/generation/cl
 import type {
   FileMetadata, SourceEntry, ClientDesign, RuntimeContribution, Example,
 } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
 import { createGlobalStateSeedSource } from "#src/features/seed/infrastructure/generation/global-state-seed-source.js";
@@ -207,7 +208,7 @@ test("renders the React application", async ({ page }) => {
     description: "Optional browser smoke test for the generated application shell.",
   } : null;
   const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
-  const hasUnitTests = testEntries.length > 0;
+  const hasUnitTests = testEntries.length > 0 || Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.[cm]?[jt]sx?$/.test(name));
   knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
   const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.e2e\.test\.[cm]?[jt]sx?$/.test(name));
   const repositoryConfig: unknown = JSON.parse(tooling[".monoatlas/config.yaml"]);
@@ -219,27 +220,55 @@ test("renders the React application", async ({ page }) => {
     const app = repositoryConfig.applications[clientApplication.id];
     Object.assign(app, { rules: { ...app.rules, "API-023": { enabled: true, severity: "error", options: {}, exceptions } } });
   }
+  const clientUnitSuiteId = `${clientApplication.id}-unit`;
+  // Keep the managed suite declaration so the first focused test can be
+  // added without rebuilding ownership. Only gate suites with actual files.
+  const generatedSuites = [...repositoryConfig.testingSystem.suites];
+  const primaryGateSuiteIds = [
+    ...(hasUnitTests ? [clientUnitSuiteId] : []),
+    ...(hasBrowserTests ? [`${clientApplication.id}-e2e`] : []),
+  ];
   if (hasBrowserTests) {
     const applicationRoot = clientApplication.root;
     const applicationTestRoot = applicationRoot === "." ? testRoot : testRoot.slice(applicationRoot.length + 1);
     const browserSuite = generatedTestSuite({ id: `${clientApplication.id}-e2e`, owner: `application:${clientApplication.id}`,
       kind: "e2e", runner: "playwright", runnerVersion: "1.64.1", cwd: applicationRoot, environment: "browser",
       files: [`${applicationTestRoot}/**/*.e2e.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`] });
-    Object.assign(repositoryConfig, { testingSystem: generatedTestingSystem(repositoryConfig, [...repositoryConfig.testingSystem.suites, browserSuite]) });
+    generatedSuites.push(browserSuite);
   }
+  Object.assign(repositoryConfig, { testingSystem: generatedTestingSystem(repositoryConfig, generatedSuites,
+    undefined, undefined, primaryGateSuiteIds) });
+  tooling[".monoatlas/AGENTS.md"] = renderGeneratedTestingGuide(repositoryConfig.testingSystem);
   const testScripts = testing && hasUnitTests ? {
     test: testing.plan.commands.test, "test:watch": testing.plan.commands.watch,
     ...(testing.plan.commands.coverage ? { "test:coverage": testing.plan.commands.coverage } : {}),
   } : {};
+  const primaryGate = repositoryConfig.testingSystem.gates.find(({ id }) => id === "generated-primary");
+  const gateScripts = primaryGate ? {
+    "tests:run": "matlas tests run --gate generated-primary",
+    "tests:verify": "matlas tests verify --gate generated-primary",
+  } : {};
   const manifest = {
     name: "monoatlas-react-project", private: true, type: "module", engines: adapter.engines,
     scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview", ...testScripts,
+      ...gateScripts,
       ...(hasBrowserTests ? { "test:e2e": clientTestingCatalog.commands.e2e } : {}),
-      check: "matlas check", verify: `npm run check && ${hasUnitTests ? "npm test && " : ""}npm run build${hasBrowserTests ? " && npm run test:e2e" : ""}` },
+      check: "matlas check", verify: `npm run check && ${primaryGate ? "npm run tests:run && npm run tests:verify && " : ""}${hasUnitTests ? "npm test && " : ""}npm run build${hasBrowserTests ? " && npm run test:e2e" : ""}` },
     dependencies: { ...adapter.dependencies, ...dependencies },
     devDependencies: { ...adapter.devDependencies, ...(testing?.plan.dependencies ?? {}) },
   };
   if (!hasBrowserTests) delete (manifest.devDependencies as Record<string, string>)["@playwright/test"];
+  tooling[".github/workflows/verify.yml"] = [
+    "name: verify", "", "on: [push, pull_request]", "", "permissions:", "  contents: read", "",
+    "jobs:", "  verify:", "    runs-on: ubuntu-latest", "    env:",
+    "      MONOATLAS_TEST_WORKERS: 1", "      MONOATLAS_CI_TEST_WORKERS: 1", "    steps:",
+    "      - uses: actions/checkout@v4", "      - uses: actions/setup-node@v4", "        with:",
+    "          node-version: 24", "          cache: npm", "      - run: npm ci",
+    ...(hasBrowserTests ? ["      - run: npx playwright install --with-deps chromium"] : []),
+    "      - run: npm run check",
+    ...(primaryGate ? ["      - run: npm run tests:run", "      - run: npm run tests:verify"] : []),
+    "      - run: npm run build", "",
+  ].join("\n");
   let newFeature = "billing";
   while (design.featureNames.includes(newFeature)) newFeature += "-new";
   const featureRequest = json({

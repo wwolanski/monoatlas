@@ -1,11 +1,16 @@
+import fs from "node:fs";
 import path from "node:path";
 
 import { CODEGRAPH_GITIGNORE_PATH } from "#src/features/architecture/primitives.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { loadConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
 import { createScaffoldKnipConfig, ensureCodeGraphGitignore, installFrontendCheckScript, SCAFFOLD_FILES, writeScaffoldFiles } from "#src/features/seed/infrastructure/workspace/scaffold.js";
+import { parseScaffoldFile } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
 
 export const CUSTOM_RULES_DIR = ".monoatlas";
 
@@ -35,6 +40,12 @@ export function ensureCustomRulesScaffold(
   const directory = path.resolve(repositoryRoot, CUSTOM_RULES_DIR);
   const layout: SeedScaffoldLayout = detectRepositoryLayout(repositoryRoot);
   const files = getScaffoldFiles(repositoryRoot, layout);
+  if (!fs.existsSync(path.join(directory, "AGENTS.md"))) {
+    const declaration = fs.existsSync(path.join(directory, "config.yaml"))
+      ? loadConfigurationFiles(repositoryRoot).parsed
+      : parseScaffoldFile("config.yaml", files["config.yaml"]);
+    files["AGENTS.md"] = renderGeneratedTestingGuide(resolveRepositoryConfig(declaration, repositoryRoot).testingSystem);
+  }
   const { created, updated } = writeScaffoldFiles(directory, layout, files);
   if (ensureCodeGraphGitignore(repositoryRoot)) updated.push(CODEGRAPH_GITIGNORE_PATH);
   const packageScript = installScripts

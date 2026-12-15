@@ -128,7 +128,8 @@ export function createServerSeedProject(
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 
   const byPath = new Map<string, ProjectEntry>();
-  const technicalRootFiles = new Set(["package.json", ".monoatlas/config.yaml", ".monoatlas/knip.json", ".monoatlas/AGENTS.md", CODEGRAPH_GITIGNORE_PATH]);
+  const technicalRootFiles = new Set(["package.json", ".monoatlas/config.yaml", ".monoatlas/knip.json", ".monoatlas/AGENTS.md",
+    ".github/workflows/verify.yml", CODEGRAPH_GITIGNORE_PATH]);
   for (const entry of files) {
     if (!entry || typeof entry !== "object" || entry.kind !== "file" || typeof entry.path !== "string" || typeof entry.content !== "string") {
       throw new TypeError("Server runtime entries must be files with normalized paths and string content.");

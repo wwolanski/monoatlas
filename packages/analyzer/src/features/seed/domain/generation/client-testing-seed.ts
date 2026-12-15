@@ -28,6 +28,7 @@ export default mergeConfig(viteConfig, defineConfig({
   test: {
     environment: ${json(plan.environment)},
     globals: false,
+    passWithNoTests: true,
     include: ${json(plan.include)},
     exclude: ${json(plan.exclude)},
     setupFiles: [${json(plan.setupFile)}],

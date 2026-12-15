@@ -9,8 +9,8 @@ import {
 } from "#src/features/architecture/primitives.js";
 import { projectFastifyOptions, projectFastifyTestEnvironment } from "#src/features/seed/domain/generation/fastify-option-projection.js";
 import { httpNewClientTestHelper, isolateHttpTestRequests } from "#src/features/seed/domain/generation/http-rate-limit-test.js";
+import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
-import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/generation/relative-seed-path.js";
 import {
@@ -34,6 +34,8 @@ const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 function rootManifest(design: ServerDesign, packageName: string, architecture: ServerArchitectureConfig) {
   const script = (name: string) => `npm run ${name} --workspace ${packageName}`;
   const scripts = Object.fromEntries(["build", "dev", "start", "test", "typecheck"].map((name) => [name, script(name)]));
+  Object.assign(scripts, { check: "matlas check", "tests:run": "matlas tests run --gate generated-primary",
+    "tests:verify": "matlas tests verify --gate generated-primary" });
   if (architecture.fastify?.options.openapiExport) scripts["openapi:export"] = `npm run build --workspace ${packageName}`;
   return {
     name: `monoatlas-${design.applicationId}-workspace`,
@@ -821,11 +823,20 @@ export function createServerRuntime(design: ServerDesign, architecture: ServerAr
   const httpRegistrationPaths = [architecture.fastify?.entry.file, architecture.workers?.adapter.kind === "custom" ? architecture.workers.adapter.file : undefined];
   const registrations = httpRegistrationPaths.includes(defaultRegistrations)
     ? `${architecture.directories.assembly}/register-application-http.ts` : defaultRegistrations;
+  const config = serverConfig(design, architecture, manifest.dependencies);
   const entries = [
     generatedEntry(".gitignore", `${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`),
     generatedEntry("package.json", json(rootManifest(design, packageName, architecture))),
-    generatedEntry(".monoatlas/config.yaml", authoredRepositoryConfigJson(serverConfig(design, architecture, manifest.dependencies))),
-    generatedEntry(".monoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
+    generatedEntry(".github/workflows/verify.yml", [
+      "name: verify", "", "on: [push, pull_request]", "", "permissions:", "  contents: read", "",
+      "jobs:", "  verify:", "    runs-on: ubuntu-latest", "    env:",
+      "      MONOATLAS_TEST_WORKERS: 1", "      MONOATLAS_CI_TEST_WORKERS: 1", "    steps:",
+      "      - uses: actions/checkout@v4", "      - uses: actions/setup-node@v4", "        with:",
+      `          node-version: ${serverRuntimeCatalog.node.reference}`, "          cache: npm", "      - run: npm ci",
+      "      - run: npm run check", "      - run: npm run tests:run", "      - run: npm run tests:verify", "      - run: npm run build", "",
+    ].join("\n")),
+    generatedEntry(".monoatlas/config.yaml", authoredRepositoryConfigJson(config)),
+    generatedEntry(".monoatlas/AGENTS.md", renderGeneratedTestingGuide(config.testingSystem)),
     generatedEntry(".monoatlas/knip.json", json(knipConfig(design, architecture))),
     generatedEntry(`${root}/package.json`, json(manifest)),
     generatedEntry(`${root}/tsconfig.json`, json(tsconfig())),

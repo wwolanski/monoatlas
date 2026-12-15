@@ -4,7 +4,7 @@ import {
   seedContentFingerprint, seedDataFingerprint,
 } from "#src/features/architecture/primitives.js";
 import type { OwnerRef, RenderedEntry, RenderedOwner, Manifest } from "#src/features/seed/domain/generation/generation-model.types.js";
-import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
+import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
 import { relativeSeedPath } from "#src/features/seed/infrastructure/generation/relative-seed-path.js";
 import { repositorySystemDevelopment } from "#src/features/seed/infrastructure/generation/system-development.js";
@@ -349,6 +349,8 @@ export function composeRepositorySeed({ config, owners }: CompositionInput<Rende
       knipConfigs: [], typeConfigs: [], ignores: [] };
 
     for (const entry of result.entries) {
+      if (entry.path === ".monoatlas/AGENTS.md") continue;
+      if (entry.path === ".github/workflows/verify.yml") continue;
       if (config.system && (entry.path === owner.root + "/README.md" || entry.path === ".monoatlas/README.md")) continue;
       if (entry.path === ".gitignore") {
         entry.content!.split(/\r?\n/).filter((line) => line && !codeGraphIgnoreLines.has(line)).forEach((line) => ignores.add(line));
@@ -385,8 +387,13 @@ export function composeRepositorySeed({ config, owners }: CompositionInput<Rende
       overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
     } : {}),
     scripts: {
+      check: "matlas check",
       ...(hasScript("build") ? { build: "npm run build --workspaces --if-present" } : {}),
       ...(hasScript("test") ? { test: "npm run test --workspaces --if-present" } : {}),
+      ...(config.testingSystem?.gates.some(({ id }) => id === "generated-primary") ? {
+        "tests:run": "matlas tests run --gate generated-primary",
+        "tests:verify": "matlas tests verify --gate generated-primary",
+      } : {}),
       ...development?.scripts,
       ...Object.fromEntries(Object.entries(scripts).sort(([a], [b]) => lexical(a, b))),
     },
@@ -396,10 +403,22 @@ export function composeRepositorySeed({ config, owners }: CompositionInput<Rende
     "Build and watch the shared packages and run the connected client and API."));
   projected.push(entryFor(".monoatlas/config.yaml", authoredRepositoryConfigJson(config), allOwners, "repository-design-config",
     "Complete explicit repository ownership configuration supplied by the repository design."));
-  projected.push(entryFor(".monoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE, allOwners, "repository-agent-guide",
+  projected.push(entryFor(".monoatlas/AGENTS.md", renderGeneratedTestingGuide(config.testingSystem), allOwners, "repository-agent-guide",
     "MonoAtlas command discovery, architecture inspection and verification workflow."));
   projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
     "Deterministic root workspace manifest composed from the declared owners."));
+  const hasPrimaryGate = Boolean(config.testingSystem?.gates.some(({ id }) => id === "generated-primary"));
+  projected.push(entryFor(".github/workflows/verify.yml", [
+    "name: verify", "", "on: [push, pull_request]", "", "permissions:", "  contents: read", "",
+    "jobs:", "  verify:", "    runs-on: ubuntu-latest", "    env:",
+    "      MONOATLAS_TEST_WORKERS: 1", "      MONOATLAS_CI_TEST_WORKERS: 1", "    steps:",
+    "      - uses: actions/checkout@v4", "      - uses: actions/setup-node@v4", "        with:",
+    "          node-version: 24", "          cache: npm", "      - run: npm ci",
+    ...(config.testingSystem?.suites.some(({ runner }) => runner === "playwright") ? ["      - run: npx playwright install --with-deps chromium"] : []),
+    "      - run: npm run check",
+    ...(hasPrimaryGate ? ["      - run: npm run tests:run", "      - run: npm run tests:verify"] : []),
+    ...(hasScript("build") ? ["      - run: npm run build"] : []), "",
+  ].join("\n"), allOwners, "repository-ci-workflow", "Runs the declared repository gate after dependency setup."));
   projected.push(entryFor("README.md", development?.readme ?? "# MonoAtlas repository seed\n\nGenerated from the complete explicit MonoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`matlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.monoatlas/AGENTS.md).\n",
     allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
   const gitignoreLines = [...ignores].sort(lexical);

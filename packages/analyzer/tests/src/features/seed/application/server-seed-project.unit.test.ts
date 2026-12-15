@@ -24,6 +24,8 @@ describe("server seed project renderer", () => {
     expect(project.entries).toContainEqual(expect.objectContaining({ kind: "directory", path: "server", technical: true }));
     expect(project.entries.every((entry) => entry.technical && entry.reason?.message)).toBe(true);
     expect(contentAt(project, ".monoatlas/AGENTS.md")).toContain("npm exec --no -- matlas check");
+    expect(contentAt(project, ".monoatlas/AGENTS.md")).toContain("<!-- monoatlas:generated-testing-guide:start -->");
+    expect(contentAt(project, ".monoatlas/AGENTS.md")).toContain("api-integration");
     expect(contentAt(project, ".gitignore")).toContain("# Keep source ports and adapters in the CodeGraph index.\n!**/application/ports/out/\n!**/infrastructure/adapters/out/");
     const rootManifest = parseFixtureJson(contentAt(project, "package.json"));
     const serverManifest = parseFixtureJson(contentAt(project, "server/package.json"));
@@ -37,6 +39,13 @@ describe("server seed project renderer", () => {
     expect(project.design.architecture).not.toHaveProperty("units");
     expect(objectAt(config, "applications", "api")).not.toHaveProperty("units");
     expect(objectAt(rootManifest, "scripts").knip).toBe("knip --config .monoatlas/knip.json");
+    expect(objectAt(rootManifest, "scripts")).toMatchObject({
+      check: "matlas check",
+      "tests:run": "matlas tests run --gate generated-primary",
+      "tests:verify": "matlas tests verify --gate generated-primary",
+    });
+    expect(contentAt(project, ".github/workflows/verify.yml")).toContain("MONOATLAS_CI_TEST_WORKERS: 1");
+    expect(contentAt(project, ".github/workflows/verify.yml")).toContain("npm run tests:verify");
     expect(objectAt(rootManifest, "devDependencies").knip).toBe("6.44.0");
     expect(objectAt(rootManifest, "engines").node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
     expect(contentAt(project, "server/.node-version")).toBe("24.22.1\n");
@@ -55,9 +64,11 @@ describe("server seed project renderer", () => {
     expect(objectAt(buildTsconfig, "compilerOptions").rootDir).toBeUndefined();
     expect(objectAt(config, "applications", "api").testing).toEqual({ runner: "node-test", environment: "node", files: ["tests/**/*.integration.test.ts"] });
     expect(config.testingSystem).toMatchObject({ convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v3",
       owners: [expect.objectContaining({ owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed" })],
       suites: [expect.objectContaining({ id: "api-integration", owner: "application:api", kind: "integration", runner: "node-test",
         runnerVersion: "24.22.1", files: { include: ["server/tests/**/*.integration.test.ts"], exclude: [] },
+        executionPolicy: { environmentProof: "none", maxWorkers: 1, maxConcurrency: null, budget: null },
         variants: expect.arrayContaining([expect.objectContaining({ id: "default", required: true })]) })],
       gates: [expect.objectContaining({ id: "generated-primary", requiredSuites: [{ suite: "api-integration", variants: ["default"] }] })],
     });

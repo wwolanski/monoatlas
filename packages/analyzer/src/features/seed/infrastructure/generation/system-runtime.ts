@@ -10,8 +10,8 @@ import {
   seedContentFingerprint,
 } from "#src/features/architecture/primitives.js";
 import type { SystemDesign } from "#src/features/seed/domain/generation/generation-model.types.js";
+import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
-import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { authoredRepositoryConfigJson } from "#src/features/seed/infrastructure/generation/authored-repository-config.js";
 import { backgroundProcessFiles, backgroundProcessScripts } from "#src/features/seed/infrastructure/generation/server-runtime-process.js";
 import { createSystemClientRuntime } from "#src/features/seed/infrastructure/generation/system-client-runtime.js";
@@ -183,11 +183,22 @@ export function createSystemRuntime(
         build: "npm run build:packages && npm run build --workspace @example/api && npm run build --workspace @example/client",
         ...(exportOpenApi ? { "openapi:export": "npm run build:packages && npm run build --workspace @example/api" } : {}),
         test: "npm run build:packages && npm test --workspaces --if-present",
+        "tests:run": "matlas tests run --gate generated-primary",
+        "tests:verify": "matlas tests verify --gate generated-primary",
+        verify: "npm run check && npm run tests:run && npm run tests:verify && npm run test && npm run build",
         typecheck: "npm run build:packages && npm run typecheck --workspace @example/contracts && npm run typecheck --workspace @example/core && npm run typecheck --workspace @example/api && npm run typecheck --workspace @example/client && tsc --noEmit -p tsconfig.tools.json",
         dev: "node scripts/dev.mjs", start: "npm start --workspace @example/api", generate: "npm run build --workspace @example/contracts && node --import tsx scripts/generate.ts",
         check: "matlas check", "check:contracts": "matlas repo" },
       devDependencies: { "@example/contracts": "1.0.0", "@monoatlas/cli": "0.0.0-local", "@types/node": serverRuntimeCatalog.devDependencies["@types/node"], knip: serverRuntimeCatalog.rootDevDependencies.knip, tsx: serverRuntimeCatalog.devDependencies.tsx,
         [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER } })),
+    file(".github/workflows/verify.yml", [
+      "name: verify", "", "on: [push, pull_request]", "", "permissions:", "  contents: read", "",
+      "jobs:", "  verify:", "    runs-on: ubuntu-latest", "    env:",
+      "      MONOATLAS_TEST_WORKERS: 1", "      MONOATLAS_CI_TEST_WORKERS: 1", "    steps:",
+      "      - uses: actions/checkout@v4", "      - uses: actions/setup-node@v4", "        with:",
+      `          node-version: ${serverRuntimeCatalog.node.reference}`, "          cache: npm", "      - run: npm ci",
+      "      - run: npm run check", "      - run: npm run tests:run", "      - run: npm run tests:verify", "      - run: npm run build", "",
+    ].join("\n")),
     file("apps/api/package.json", json({ name: "@example/api", version: "1.0.0", private: true, type: "module",
       exports: { ".": "./dist/src/app/assembly/build-app.js" }, engines: { node: serverRuntimeCatalog.node.engines }, scripts: {
         build: "tsc -p tsconfig.build.json", start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",
@@ -204,7 +215,7 @@ export function createSystemRuntime(
     file("apps/api/tsconfig.build.json", json({ extends: "./tsconfig.json", compilerOptions: { noEmit: false, sourceMap: true },
       include: ["src/**/*.ts"], exclude: ["scripts", "tests", "dist", "node_modules"] })),
     file(".monoatlas/config.yaml", authoredRepositoryConfigJson(config)),
-    file(".monoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
+    file(".monoatlas/AGENTS.md", renderGeneratedTestingGuide(config.testingSystem)),
     file(".monoatlas/knip.json", json({ workspaces: {
       ".": { entry: ["scripts/dev.mjs", "scripts/generate.ts"], project: ["scripts/**/*.{mjs,ts}"] },
       "apps/api": { entry: ["src/app/bootstrap/main.ts", ...separateProcesses, ...Object.values((config.applications.api.architecture as ServerArchitectureConfig).fastify!.modules), "tests/integration/notes-api.integration.test.ts",

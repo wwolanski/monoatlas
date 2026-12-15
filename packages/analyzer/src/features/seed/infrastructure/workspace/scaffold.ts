@@ -5,8 +5,8 @@ import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraph
 import { readCodeGraphGitignore } from "#src/features/repository/observations.js";
 import { discoverPackageSourceEntrypoints } from "#src/features/repository/typescript.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/validation.js";
+import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/domain/generation/testing-guide.js";
 import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
-import { REPOSITORY_AGENT_GUIDE } from "#src/features/seed/infrastructure/generation/agent-guide.js";
 import { isLegacyScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
 import { createScaffoldState, isObject, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
 

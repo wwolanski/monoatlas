@@ -40,8 +40,19 @@ describe("full system seed", () => {
     expect(project.config.catalogVersion).toBe(1);
     const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content]));
     expect(files.get(".monoatlas/AGENTS.md")).toContain("npm exec --no -- matlas check");
+    expect(files.get(".monoatlas/AGENTS.md")).toContain("<!-- monoatlas:generated-testing-guide:start -->");
+    expect(files.get(".monoatlas/AGENTS.md")).toContain("contracts-unit");
+    expect(files.get(".monoatlas/AGENTS.md")).toContain("MONOATLAS_TEST_WORKERS");
+    expect(files.get(".github/workflows/verify.yml")).toContain("MONOATLAS_CI_TEST_WORKERS: 1");
+    expect(files.get(".github/workflows/verify.yml")).toContain("npm run tests:verify");
+    const rootManifest = parseFixtureJson(files.get("package.json")!);
+    expect(objectAt(rootManifest, "scripts")).toMatchObject({
+      "tests:run": "matlas tests run --gate generated-primary",
+      "tests:verify": "matlas tests verify --gate generated-primary",
+    });
     expect(validateRepositoryModelConfig(project.config)).toEqual([]);
     expect(project.config.testingSystem).toMatchObject({ convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v3",
       owners: expect.arrayContaining([
         expect.objectContaining({ owner: "application:client", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
         expect.objectContaining({ owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
@@ -49,7 +60,8 @@ describe("full system seed", () => {
         expect.objectContaining({ owner: "package:core", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
       ]),
       suites: expect.arrayContaining([
-        expect.objectContaining({ id: "api-integration", owner: "application:api", kind: "integration", runner: "node-test" }),
+        expect.objectContaining({ id: "api-integration", owner: "application:api", kind: "integration", runner: "node-test",
+          executionPolicy: { environmentProof: "none", maxWorkers: 1, maxConcurrency: null, budget: null } }),
         expect.objectContaining({ id: "client-unit", owner: "application:client", kind: "unit", runner: "node-test" }),
         expect.objectContaining({ id: "contracts-unit", owner: "package:contracts", kind: "unit", runner: "node-test" }),
         expect.objectContaining({ id: "core-unit", owner: "package:core", kind: "unit", runner: "node-test" }),
