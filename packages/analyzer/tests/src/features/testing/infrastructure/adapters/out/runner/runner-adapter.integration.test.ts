@@ -391,6 +391,43 @@ if (typeof test.failing === "function") test.failing("Node expected failure rema
   }
 }, 60_000);
 
+test("Node distinguishes identical subtests registered at one location under different parents", async () => {
+  const sample = await fixture("node-test");
+  try {
+    await fs.writeFile(path.join(sample.directory, "sample.unit.test.js"), `
+import { test } from "node:test";
+for (const mode of ["stop", "disconnect"]) test(mode, async t => {
+  await t.test("platform check", { skip: true }, () => {});
+});
+`);
+    const result = await runTestSuite({ root, suite: sample.value, variant: { id: "default", shard: "default" } });
+    assert.equal(result.execution.status, "completed", JSON.stringify(result.errors));
+    const children = result.attempts.filter(({ status }) => status === "skipped");
+    assert.deepEqual(children.map(({ title }) => title).sort(), ["disconnect > platform check", "stop > platform check"]);
+    assert.equal(new Set(children.map(({ caseId }) => caseId)).size, 2);
+    assert.ok(children.every(({ attempt }) => attempt === 1));
+  } finally {
+    await sample.cleanup();
+  }
+}, 60_000);
+
+test("Node rejects repeated subtests when the entire parent path and source location collide", async () => {
+  const sample = await fixture("node-test");
+  try {
+    await fs.writeFile(path.join(sample.directory, "sample.unit.test.js"), `
+import { test } from "node:test";
+for (let index = 0; index < 2; index++) test("same", async t => {
+  await t.test("platform check", () => {});
+});
+`);
+    const result = await runTestSuite({ root, suite: sample.value, variant: { id: "default", shard: "default" } });
+    assert.equal(result.execution.status, "error", JSON.stringify(result.errors));
+    assert.ok(result.errors.some(({ code }) => code === "TEST_NODE_CASE_ID_COLLISION"), JSON.stringify(result.errors));
+  } finally {
+    await sample.cleanup();
+  }
+}, 60_000);
+
 test("Node persistent failures stop at the retry limit and retain every process attempt", async () => {
   const sample = await fixture("node-test");
   const counter = await externalCounter();

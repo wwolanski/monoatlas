@@ -15,7 +15,7 @@ interface TestEventData {
 interface TestEvent { type: string; data?: TestEventData }
 interface Identity {
   id: string; file: string | null; definitionFile: string | null; title: string;
-  leafName: string; fullName?: string; line?: number | null; column?: number | null;
+  leafName: string; line?: number | null; column?: number | null;
   testNumber?: number | null; stable: boolean; runtimeKey: string | null;
 }
 interface ReporterCase {
@@ -77,7 +77,7 @@ export default class MonoAtlasNodeReporter extends Transform {
       const title = typeof data.name === "string" && data.name ? data.name : previous?.leafName ?? "<unnamed test>";
       const parentRuntimeKey = file && Number.isInteger(data.parentId) ? `${file}\0${data.parentId}` : null;
       const parent = parentRuntimeKey ? runtimeCases.get(parentRuntimeKey) : null;
-      const fullName = parent?.fullName ? `${parent.fullName} > ${title}` : previous?.fullName ?? title;
+      const fullName = parent?.title ? `${parent.title} > ${title}` : previous?.title ?? title;
       const line = Number.isInteger(data.line) ? data.line : Number.isInteger(data.location?.line) ? data.location!.line : previous?.line ?? null;
       const column = Number.isInteger(data.column) ? data.column : Number.isInteger(data.location?.column) ? data.location!.column : previous?.column ?? null;
       const testNumber = Number.isInteger(data.testNumber) ? data.testNumber : previous?.testNumber ?? null;
@@ -88,7 +88,7 @@ export default class MonoAtlasNodeReporter extends Transform {
       const disambiguator = testNumber ?? baseOccurrence;
       const named = (typeof data.name === "string" && data.name.length > 0) || (previous?.leafName && previous.leafName !== "<unnamed test>");
       const stable = Boolean(terminal && resolvedFile && resolvedDefinitionFile && line !== null && column !== null && named &&
-        (data.parentId === undefined || data.parentId === 0 || parent?.fullName));
+        (data.parentId === undefined || data.parentId === 0 || parent?.title));
       const id = createHash("sha256").update(`${base}\0${disambiguator}`).digest("hex").slice(0, 24);
       const identity = { id, file: resolvedFile, definitionFile: resolvedDefinitionFile, title: fullName,
         leafName: title, line, column, testNumber, stable, runtimeKey };
