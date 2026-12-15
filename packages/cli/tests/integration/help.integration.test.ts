@@ -271,6 +271,7 @@ describe("CLI help", () => {
     expect(discover).toContain("--suite ID [--variant ID]");
     expect(discover).not.toContain("--gate");
     const inspect = await helpText(["help", "tests", "inspect"]);
+    expect(inspect).toContain("matlas tests inspect [--file PATH]");
     expect(inspect).not.toContain("--suite");
     const example = await helpText(["help", "tests", "example"]);
     expect(example).toContain("matlas tests example --profile technical-bridge");
@@ -280,6 +281,16 @@ describe("CLI help", () => {
     const importHelp = await helpText(["help", "tests", "import"]);
     expect(importHelp).toContain("--evidence FILE");
     expect(importHelp).not.toContain("--gate");
+  });
+
+  it("lists testing migration and explains preview, saving and application", async () => {
+    expect(await helpText(["tests", "--help"])).toContain("matlas help tests migrate");
+    const migrate = await helpText(["tests", "migrate", "--help"]);
+    expect(await helpText(["help", "tests", "migrate"])).toBe(migrate);
+    expect(migrate).toContain("matlas tests migrate [--profile preserve|recommended] [--save FILE] [--apply]");
+    expect(migrate).toContain("The default profile is preserve");
+    expect(migrate).toContain("--save FILE");
+    expect(migrate).not.toContain("--suite");
   });
 
   it("shows request JSON only for the selected plan kind", async () => {

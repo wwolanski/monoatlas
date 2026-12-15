@@ -17,9 +17,9 @@ export const testingTopics: Record<string, {
 }> = {
   inspect: {
     summary: "Inspect the declared test system and static findings.",
-    usage: [""],
-    flags: [],
-    examples: [""],
+    usage: ["[--file PATH]"],
+    flags: ["--file"],
+    examples: ["", "--file packages/analyzer/tests/example.unit.test.ts"],
     notes: ["Reads configuration, test inventory and static findings without starting a runner."],
   },
   discover: {
@@ -68,6 +68,14 @@ export const testingTopics: Record<string, {
       ...Object.entries(testingExamples).map(([name, { description }]) => `${name} — ${description}`),
       "The native Node runner uses its built-in TypeScript loader. Custom runners use the monoatlas.test-bridge/v1 protocol.",
     ],
+  },
+  migrate: {
+    summary: "Preview or apply the testing system migration to v3.",
+    usage: ["[--profile preserve|recommended] [--save FILE] [--apply]"],
+    flags: ["--profile", "--save", "--apply"],
+    examples: ["", "--profile recommended --save migration.json", "--profile preserve --apply"],
+    notes: ["The default profile is preserve. Review the preview before repeating the command with --apply.",
+      "Each invocation generates a new plan. Use --save to write a copy of the plan to a new file."],
   },
 };
 
