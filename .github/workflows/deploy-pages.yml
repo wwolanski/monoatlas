@@ -1,4 +1,4 @@
-name: "@monoatlas/web"
+name: GitHub Pages
 
 on:
   workflow_dispatch:
@@ -46,7 +46,7 @@ jobs:
       pages: write
       id-token: write
     environment:
-      name: github-pages
+      name: "@monoatlas/web"
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/deploy-pages@v5
