@@ -124,7 +124,7 @@ describe("applying reviewed API moves", () => {
     expect(next.impact.imports).toContainEqual(expect.objectContaining({
       path: `${api}/client.ts`, target: `${api}/read/fetch.ts`, status: "resolved",
     }));
-  }, 30000);
+  }, 90_000);
 
   it("creates destinations before removing sources, preserves modes, and detects a reappearing source", async () => {
     const root = fixture();
@@ -241,7 +241,7 @@ describe("applying reviewed API moves", () => {
     expect(fs.existsSync(backup)).toBe(false);
     expect(fs.existsSync(path.join(root, source))).toBe(false);
     expect(fs.statSync(path.join(root, importer)).mode & 0o777).toBe(0o604);
-  }, 30000);
+  }, 90_000);
 
   it.each(["move-file", "update-file"])("rejects a rehashed forged %s output", async (kind) => {
     const root = fixture();

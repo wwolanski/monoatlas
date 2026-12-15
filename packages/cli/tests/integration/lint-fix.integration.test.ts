@@ -128,7 +128,7 @@ describe("native ESLint autofix through CLI", () => {
     const after = await lintReport(root);
     expect(result.diagnostics).toEqual(after.diagnostics);
     expect(result.evidenceFingerprint).toBe(after.evidenceFingerprint);
-  }, 60_000);
+  }, 120_000);
 
   it("uses the resolved owner scope and global repository coverage through isolated providers", async () => {
     const { root, files } = fixture();

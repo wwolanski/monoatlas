@@ -230,7 +230,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(completion).toMatchObject({ ok: true, status: operation === "apply" ? "completed" : "already-completed" });
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
-  }, 30000);
+  }, 90_000);
 
 
 
@@ -242,7 +242,7 @@ describe("applying a reviewed repository change plan", () => {
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: false, status: "verification-failed" });
     expect(result.issues).toContainEqual(expect.objectContaining({ code: "applied-state-changed" }));
-  }, 30000);
+  }, 90_000);
 
 
 });

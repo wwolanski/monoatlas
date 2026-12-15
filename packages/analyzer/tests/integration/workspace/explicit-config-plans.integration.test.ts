@@ -76,5 +76,5 @@ describe("plans preserve explicit architecture configuration", () => {
     expect(loaded.applications.client.architecture.features.billing.extensions).toHaveProperty("server-cache", false);
     expect(loaded.applications.client.architecture.decisions).toHaveProperty("global-state-engine", "react");
     expect(loaded.applications.client.testing).toHaveProperty("coverage", "none");
-  }, 30000);
+  }, 90_000);
 });

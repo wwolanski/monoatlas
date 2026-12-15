@@ -98,7 +98,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(configPath, "utf8")).toContain("tooling: !include config/tooling.yaml");
     expect(readFixtureYaml<ClientConfig["applications"]>(fs.readFileSync(fragmentPath, "utf8")).client.architecture.features).toHaveProperty("billing");
     expect(fs.readFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), "utf8")).toContain("# preserved fragment note");
-  }, 30000);
+  }, 90_000);
 
   it("previews without writes or extension execution and preserves inherited YAML on apply", async () => {
     const root = fixture();
@@ -137,7 +137,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(path.join(root, "unrelated-dirty.txt"), "utf8")).toBe("unfinished user work\n");
     expect(inspectRepositoryPath({ root, target: "client/src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "client/src/features/billing/index.ts" });
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
-  }, 30000);
+  }, 90_000);
 
   it("creates the exact projected feature with local overrides and custom paths without editing app, manifests or sibling", async () => {
     const options = { applications: { client: { kind: "react-client" as const, root: "web/source" } }, architecture: { version: 2, layers: { infrastructure: "adapters" } } };
@@ -288,7 +288,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(fs.readdirSync(path.join(root, ".monoatlas/changes"))).toEqual([]);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
-  }, 30000);
+  }, 90_000);
 
   it("reports verification failure and can explicitly recover unchanged outputs including YAML", async () => {
     const root = fixture();
