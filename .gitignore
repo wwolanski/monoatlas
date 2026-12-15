@@ -16,7 +16,9 @@ tmp/
 !/packages/cli/README.md
 !/packages/analyzer/ARCHITECTURE.md
 *.[lL][oO][gG]
-/docs/
+/docs/*
+!/docs/CURRENT_STATE/
+!/docs/CURRENT_STATE/**/*.[mM][dD]
 .web-task-results/
 r.txt
 

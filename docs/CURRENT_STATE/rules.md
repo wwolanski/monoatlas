@@ -1,0 +1,143 @@
+# Rules and Policies
+
+MonoAtlas separates the meaning of a requirement from where it applies, how it is checked, and whether evidence was collected. For repository structure, see [Architecture](architecture.md). For command and configuration details, see [Usage](usage.md). For test evidence expectations, see [Testing](testing.md).
+
+## Rule identity
+
+Each public registry entry with `kind: rule` represents one independently testable and repairable requirement. Its ID, summary, reason, and repair direction keep a stable meaning. If two obligations can be violated or fixed independently, give them separate IDs, even when one adapter or AST traversal detects both.
+
+`TYPECHECK-001` is the sole `project-validation` entry. It delegates project validation to the configured type-checking tool.
+
+A registry definition describes the public contract, including its family, subject, certainty, capability where applicable, default severity, configuration schema, architecture associations, and executor metadata. Registry validation checks that declarations are complete and internally consistent.
+
+## Application and execution
+
+A declared architecture effect can establish when a requirement applies and provide its evaluation parameters. The rule ID continues to identify the same obligation across applications. Shared policy resolvers produce the same result for CLI and web consumers.
+
+The analyzer selects stages according to the command and resolved configuration. An executor identifies the provider, integration, and provider-side check. An adapter recognizes facts from source or provider output and maps only supported findings to public IDs. A domain evaluator judges the requirement against the recognized facts and declared context.
+
+The rule library reads `possibleWorkspaces` from `getRuleGuide()`. Each registered check identifies the architecture element it inspects. The element defines which workspace profiles can own it in [architecture-elements.ts](../../packages/analyzer/src/features/architecture/domain/architecture-elements.ts). For example, schema, access and authentication checks on an HTTP operation inherit the same ownership even when their activation conditions differ.
+
+The guide combines the possible owners across all checks for a rule. The planner uses the same ownership check before selecting a worker. Repository-only checks have an empty workspace list. Adding a rule to an existing handler requires no Library configuration. A new handler must identify its element so that the registry tests can verify coverage. Use repository inspection and execution records to check activation and coverage for a particular project.
+
+The analyzer reports application and execution independently.
+
+- Application or activation determines whether a requirement is relevant in a declared context.
+- `enabled` and severity control whether an applicable rule is checked and the consequence of a finding.
+- Exceptions exclude configured paths from a rule's findings.
+- Executor availability and command selection determine whether the check can run.
+- Execution records and coverage report what actually ran and what evidence it produced.
+
+Verify a pass using the execution record and its scope. Record provider errors, timeouts, cancellation, and invalid output as execution failures. Inspection describes policy and coverage through read-only operations.
+
+## Reading coverage across owners
+
+For typed lint, each file first uses matching projects from `tooling.typescript.projects` in its owner. Projects listed only under `tooling.tools.typecheck.projects` can cover files outside that selection. Multiple matches at the same priority leave the project unresolved. The analyzer never borrows a sibling owner's program.
+
+A guide target describes a potential subject and its recognition limits. Check the resolved application for the selected workspace and module, then match the executor, paths and coverage in the report. An observed subset tells you only about those files. In particular a clean diagnostic list can accompany a missing project, a disabled provider, an unresolved import or an excluded command. Preserve those distinctions when aggregating results. Two units with the same local name can have different decisions.
+
+Use `node scripts/baselines/rule-coverage.mjs analysis.json` on a saved JSON report from the same package revision to compare guide targets with observations. Pass `--json` for the individual records, controls and inspection data. The optional design appendix supplies the original comparison columns. This audit reads the report offline.
+
+### Static recognition
+
+- Public entry checks follow statically resolved exports and local imports forwarded as exports. API-001 protects private infrastructure independently of the ports layout. BOUNDARY-008 checks the infrastructure boundary of the public API when applicable. Move the public contract to the owning domain or application layer and wire its implementation in composition. A renamed export still points to that definition. A cycle or ambiguous star chain can prevent proof. Dynamic construction of an exported object does not establish its provenance.
+- API-002 checks pass-through exports at a module entry. A distribution facade can forward its feature entries. BOUNDARY-070 catches a facade that bypasses a feature entry, while `policy.facade.directEntries` activates BOUNDARY-073 for forwarding between peer distribution facades.
+- API-003 checks star forwarding and API-020 checks for a named export. Both can apply to the same entry. For distribution facades, `policy.facade.explicitExports` selects API-003 and `policy.facade.stableNames` selects API-004. A layered SDK can require an explicit list and still permit external aliases by setting the first flag to true and the second to false. Feature entries retain their own requirements.
+- API-005 checks direct re-exports and statically imported names exported later from a file outside the designated entries. The source can be another file in the same feature. It also checks default exports of imported identifiers.
+- QUALITY-001 includes production files in directories named `testing` when the workspace inventory distinguishes test-only files. Standalone directory scans without that classification skip `testing` directories.
+- API-022 and API-023 check namespace imports and renamed bindings from workspace-owned internal modules, including designated entries. They require a statically recognized import and preserve the imported symbol's name. API-023 permits required local names for default exports, reserved words and export names that cannot be local bindings. Quoting an otherwise valid identifier does not exempt it. These rules do not infer dependencies created through computed runtime loading.
+- API-024 checks indirect re-exports from non-public files, including forwarding through a constant or namespace member. Designated entries and declared package facades remain public forwarding points. It is separate from API-005, which checks direct internal re-exports and imported bindings exported later.
+- Package shared boundaries use the package-relative paths in `architecture.decisions.shared-layers`. The four fields are `shared`, `ui`, `transport` and `composition`. Use null for a role the package does not have. Shared code cannot import a feature (BOUNDARY-019) or application composition (BOUNDARY-020). A feature cannot import application composition (BOUNDARY-021). Core and pure shared code cannot import shared UI (BOUNDARY-022) or shared transport (BOUNDARY-023). BOUNDARY-023 also covers UI callers. Layer-dependent checks in auto layouts require observed layer directories.
+- BOUNDARY-024 checks whether a recognized library import has an active integration at the importing production file. A flat or auto package's `sourceRoots` limits the selection to those directories. For example, selecting XState in `lib` still leaves an import in the same package's `other/work.ts` unselected. Test files, workspace tooling entries and files owned by another workspace fall outside this check for that package. BOUNDARY-025 separately evaluates allowed import roles. If a selected source root lacks a declared role, role coverage remains unknown.
+- ENV-001 checks the declaration of a secret in `browserExports` once for the named browser application. ENV-002 checks direct static `import.meta.env` reads in the client and package files reachable via browser value imports. Evaluation uses the consuming client’s declarations. A type-only edge supplies no browser runtime reachability. Node-only usage supplies no evidence about the browser. Computed keys and runtime indirection can escape static recognition.
+
+## Architecture effects and controls
+
+Architecture policy effects express responsibilities, allowed or forbidden activities, conditions, and structural presence in a declared scope. The model records the owner, scope, and affected targets in separate fields. Evaluators combine constraints on the same subject and evaluate each different subject on its own terms.
+
+Policy projection and path inspection return resolved context, evaluation, and related controls. Their results can include `allowed`, `forbidden`, `conditional`, `mixed`, `out-of-scope`, or `unknown`. `unsupported` indicates that the requested effect has no evaluator. Structural presence is a separate dimension. Parent rows can summarize differing child constraints as `mixed` without assigning one child's policy to the whole tree.
+
+These APIs describe the resolved contract. For observed facts, run the analysis checks with the relevant adapters and review their evidence.
+
+For `feature-layered` packages, the workspace graph checks for missing
+feature entries (`STRUCTURE-011`), files outside the declared layers and
+entries (`STRUCTURE-012`) and undeclared features (`STRUCTURE-013`). On
+resolved production imports it checks access to another feature's private
+modules (`BOUNDARY-070`), imports of the same feature's entry
+(`BOUNDARY-071`) and imports of the package facade from within a feature
+(`BOUNDARY-072`). `API-020` requires a statically visible named export in
+each entry. Client and server applications can require the same check for
+each configured module entry with `architecture.decisions.named-exports: true`.
+An absent or false decision leaves this application check inactive.
+`API-021` checks resolved re-exports to a different owner. These
+checks do not infer symbol ownership through arbitrary runtime operations.
+Scope and exceptions use the importing file or the
+expected path of a missing entry. See [package layouts](architecture.md#package-layouts-and-ports).
+
+For opted-in packages and their individually enabled features, `check`, `repo` and `lint --checks-only` use the
+package's resolved production files and local import graph. Both layouts
+apply `BOUNDARY-039` through `BOUNDARY-042`, `API-006`, `STRUCTURE-009` and
+`STRUCTURE-010`. Port and adapter filenames include `-port` and `-adapter`.
+`BOUNDARY-063` checks named exports selected by
+`tooling.rules.BOUNDARY-063.options.entries` under the package composition
+root. Each entry supplies a repository-relative `file` and an `export` name.
+TYPE-001, TYPE-003 and TYPE-004 apply to eligible TypeScript sources by default. Control each rule independently under `tooling.rules`. The analysis recognizes package port
+contracts and their referenced types within the same ports boundary.
+
+The directional ports-and-adapters layout activates `STRUCTURE-008` for source
+placement and `BOUNDARY-059` through `BOUNDARY-062` for resolved dependency
+edges. `API-006` checks outbound adapter declarations in this layout, and
+`API-010` checks recognized exported inbound adapter signatures for an
+application-owned inbound port. Declaration evidence establishes a static
+relationship. Runtime binding and behavior require execution evidence.
+
+- `API-011` requires each recognized required operation in `application/ports/in`
+  to have an explicitly typed implementation in the same owner's application
+  layer. A named factory can return the whole port. Individual functions can
+  use an indexed operation type such as `BillingPort["refund"]`, including
+  with `satisfies`. MonoAtlas records the implementation relationship in
+  `context`.
+- `API-012` checks the designated public entry of a directional provider.
+  For feature-layered packages, this includes each feature’s index and named
+  entries. Package-wide layouts use source entrypoints and declared runtime
+  and types entries in the package contract.
+  Keep the provider's outbound ports in the private application factory and
+  export a bound operation whose signature describes business inputs and
+  results. The check follows named re-exports and supported explicit types,
+  including nested dependency objects. Inferred signatures and dynamic
+  exports may require manual inspection.
+- `BOUNDARY-063` checks production composition exports listed in
+  `tooling.rules.BOUNDARY-063.options.entries`, each with a repository-relative
+  `file` and an `export` name. A confirmed missing or mismatched port binding
+  is an error by default. Unresolved bindings produce a warning at the
+  affected location and unknown execution coverage. Direct adapter factory
+  calls, local constants, and recognized conditional variants can establish
+  the binding. Dynamic container lookup requires review or a statically visible
+  binding at composition.
+
+Both layouts apply `STRUCTURE-009` to source filenames under the port root
+and `STRUCTURE-010` to filenames under the adapter root. Filenames include
+`-port` and `-adapter` respectively, such as `place-order-port.types.ts` and
+`memory-order-adapter.ts`.
+
+## Operation and entrypoint checks
+
+[Operation contracts](../../packages/analyzer/README.md#operation-contracts) describes the source declarations,
+supported evidence, diagnostic limits and testing, package and tooling checks
+introduced after the [Execbook audit](../audit-data/README.md).
+
+## Authoring a rule
+
+Before adding an ID, state one requirement, the evidence needed to evaluate it, and a repair that satisfies it. Reuse an existing ID with the same meaning. Give independently applicable obligations separate IDs.
+
+Define stable rule metadata in `features/rules/domain/`. Define policy effects, decisions, and application semantics in `features/architecture/domain/`. Keep check orchestration in `features/analysis/application/`, provider fact collection in the relevant `infrastructure/` adapter, and wiring in `composition/`. Expose the common contract to the CLI and web through thin `public/` entry points.
+
+Diagnostics should identify the recognized problem and give a concrete repair that satisfies the architectural requirement. Document recognition limits for runtime registration, dynamic imports, and other cases outside the checker's supported patterns.
+
+Repository-authored rules register through `.monoatlas/index.js`. The [installed-consumer fixture](../../scripts/acceptance/fixtures/no-legacy-call.mjs) shows a rule definition, a matching ESLint executor, and a file scope. Use `inspect-rule --workspace ID` to inspect a local registry entry.
+
+## Evidence and review
+
+Review a rule as one requirement with its activation and parameters. Validate both matching and non-matching cases, including nearby unsupported forms. Check that disabled rules and configured exceptions behave as declared, and that failures remain execution errors. Verify inspection and coverage separately from checker semantics.
+
+Use the registry and catalog validators to check contract completeness. Test the detector at the adapter boundary, the evaluator against recognized facts, and the public integration through the supported consumer entry point when the public contract changes. Include nearby valid cases to verify the checker's scope.
