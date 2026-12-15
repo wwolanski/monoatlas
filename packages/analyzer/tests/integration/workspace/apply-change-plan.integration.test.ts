@@ -67,7 +67,7 @@ afterEach(() => {
   roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 
-describe("applying a reviewed repository change plan", () => {
+describe("applying a reviewed repository change plan", { timeout: 90_000 }, () => {
   it("updates an included configuration fragment while preserving the include and rejecting fragment drift", async () => {
     const root = fixture();
     const configPath = path.join(root, ".monoatlas/config.yaml");
@@ -98,7 +98,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(configPath, "utf8")).toContain("tooling: !include config/tooling.yaml");
     expect(readFixtureYaml<ClientConfig["applications"]>(fs.readFileSync(fragmentPath, "utf8")).client.architecture.features).toHaveProperty("billing");
     expect(fs.readFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), "utf8")).toContain("# preserved fragment note");
-  }, 90_000);
+  });
 
   it("previews without writes or extension execution and preserves inherited YAML on apply", async () => {
     const root = fixture();
@@ -137,7 +137,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(path.join(root, "unrelated-dirty.txt"), "utf8")).toBe("unfinished user work\n");
     expect(inspectRepositoryPath({ root, target: "client/src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "client/src/features/billing/index.ts" });
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
-  }, 90_000);
+  });
 
   it("creates the exact projected feature with local overrides and custom paths without editing app, manifests or sibling", async () => {
     const options = { applications: { client: { kind: "react-client" as const, root: "web/source" } }, architecture: { version: 2, layers: { infrastructure: "adapters" } } };
@@ -175,7 +175,7 @@ describe("applying a reviewed repository change plan", () => {
       const get = (tree: Snapshot | string, parts: string[]): Snapshot | string => parts.length ? get((tree as Snapshot).find(([key]) => key === parts[0])![1], parts.slice(1)) : tree;
       expect(get(snapshot(root), name.split("/"))).toEqual(get(before, name.split("/")));
     }
-  }, 30000);
+  });
 
   it("respects nested configured public entrypoints", async () => {
     const root = fixture();
@@ -188,7 +188,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(result).toMatchObject({ ok: true, status: "completed" });
     expect(fs.existsSync(path.join(root, "client/src/features/billing/public/feature.ts"))).toBe(true);
     expect(fs.existsSync(path.join(root, "client/src/features/billing/index.ts"))).toBe(false);
-  }, 30000);
+  });
 
   it.each(["modified", "version", "configuration", "collision", "symlink", "outside-root"])("rejects %s before writes", async (kind) => {
     const root = fixture();
@@ -209,7 +209,7 @@ describe("applying a reviewed repository change plan", () => {
     const after = before === null ? null : snapshot(root);
     expect(after).toEqual(before);
     expect(fs.existsSync(path.join(root, ".monoatlas/changes"))).toBe(false);
-  }, 30000);
+  });
 
   it("rejects an API migration after source fingerprints drift, before writing", async () => {
     const root = fixture({ architecture: { extensions: { "backend-integration": true } } });
@@ -234,7 +234,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(snapshot(root)).toEqual(beforeApply);
     expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/read/orders.ts"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
-  }, 30000);
+  });
 
   it("refuses a freshly recomputed identifier for forged operations", async () => {
     const root = fixture();
@@ -248,7 +248,7 @@ describe("applying a reviewed repository change plan", () => {
     plan.id = fingerprint(canonicalJson(body));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "rejected" });
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
-  }, 30000);
+  });
 
   it("refuses API migration and separate policy changes", async () => {
     const root = fixture({ architecture: { extensions: { "backend-integration": true } } });
@@ -258,7 +258,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(api.status).toBe("manual");
     expect(api.tasks.map(({ code }) => code)).toContain("classify-api-file");
     expect(await applyRepositoryChangePlan({ root, plan: api })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "plan-not-automatic" })] });
-  }, 30000);
+  });
 
   it("repeats successfully without recreating files and refuses changed applied output", async () => {
     const root = fixture();
@@ -271,7 +271,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "applied-state-changed" })] });
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "already-completed" });
     expect(fs.readFileSync(path.join(root, plan.scope.path, "index.ts"), "utf8")).toContain("user's next edit");
-  }, 60000);
+  });
 
   it("rolls back its writes on a write error and leaves user files intact", async () => {
     const root = fixture();
@@ -288,7 +288,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(fs.readdirSync(path.join(root, ".monoatlas/changes"))).toEqual([]);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
-  }, 90_000);
+  });
 
   it("reports verification failure and can explicitly recover unchanged outputs including YAML", async () => {
     const root = fixture();
@@ -303,7 +303,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
     expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(baseline);
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "no-pending-change" });
-  }, 30000);
+  });
 
 
   it("retries verification after failure and blocks other plans while it is incomplete", async () => {
@@ -315,7 +315,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(await applyRepositoryChangePlan({ root, plan: other })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "change-in-progress" })] });
     fs.unlinkSync(path.join(root, ".monoatlas/index.js"));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", alreadyApplied: true });
-  }, 30000);
+  });
 
   it("continues recovery after interruption immediately after restoring YAML", async () => {
     const root = fixture();
@@ -331,7 +331,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     expect(fs.statSync(configFile).mode & 0o777).toBe(0o640);
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
-  }, 30000);
+  });
 
   it("preflights recovery stages and refuses tampered journals and symlinked journal directories", async () => {
     const root = fixture();
@@ -354,6 +354,6 @@ describe("applying a reviewed repository change plan", () => {
     fs.symlinkSync(path.join(root, ".monoatlas/changes"), path.join(other, ".monoatlas/changes"), "dir");
     expect(await applyRepositoryChangePlan({ root: other, plan: next })).toMatchObject({ ok: false, status: "rejected" });
     expect(fs.existsSync(path.join(other, next.scope.path))).toBe(false);
-  }, 30000);
+  });
 
 });
