@@ -1,4 +1,5 @@
-import type { ArchitectureChangeComparison, ArchitectureSeedEntry, ArchitectureContractTransition, AuthoredRepositoryConfig, RepositoryModelConfig } from "#src/features/architecture/index.js";
+import type { ArchitectureChangeComparison, ArchitectureSeedEntry, ArchitectureContractTransition, AuthoredRepositoryConfig,
+  RepositoryModelConfig, TestingSystemMigrationProposal } from "#src/features/architecture/index.js";
 import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
 import type { DomainArchitectureContractComparison } from "#src/features/changes/domain/decision-preview.types.js";
 
@@ -25,6 +26,11 @@ export interface ChangeWork {
   tasks: ChangeTask[];
   blockers: ChangeIssue[];
 }
+
+export interface TestingAgentGuideRefresh {
+  readonly path: string;
+  readonly action: "not-present" | "appended" | "refreshed" | "current" | "blocked";
+}
 export interface PlanRequest {
   consumers?: readonly string[];
   kind: string;
@@ -38,6 +44,7 @@ export interface PlanRequest {
   examples?: boolean;
   scope?: { kind: string; applicationId?: string; packageId?: string; feature?: string };
   policy?: object;
+  migrationChoice?: "preserve" | "recommended";
 }
 interface GeneratedFile { path: string; contentFingerprint: string }
 interface PackageCreation {
@@ -79,7 +86,8 @@ export interface ChangePlan extends ChangeWork {
   preconditions: { path: string; kind: string; fingerprint?: string; code?: string }[];
   fingerprints: { configuration: string; catalog: string; files: string };
   policies: { controls: readonly unknown[]; requiresSeparateReview: boolean };
-  monorepoChange?: { apiVersion: string; kind: string; consumers: string[]; configurationPaths: string[][]; inspectionInputs?: { path: string; fingerprint: string }[]; moves?: { from: string; to: string }[] };
+  monorepoChange?: { testingSystemMigration?: TestingSystemMigrationProposal; agentGuide?: TestingAgentGuideRefresh; apiVersion: string; kind: string;
+    consumers: string[]; configurationPaths: string[][]; inspectionInputs?: { path: string; fingerprint: string }[]; moves?: { from: string; to: string }[] };
   repositoryRequirements?: readonly ArchitectureSeedEntry[];
   packageCreation?: PackageCreation;
   stateChange?: ArchitectureChangeComparison["stateChange"];

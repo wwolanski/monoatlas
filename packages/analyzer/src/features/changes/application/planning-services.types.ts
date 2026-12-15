@@ -89,4 +89,5 @@ export interface PlanningServices extends ComparisonServices {
   dependencyLiterals(file: string, contents: string): { dependencies: { specifier: string; sourceKind?: string }[]; unknown: ChangeIssue[] };
   repositoryLibraryIntegrations(input: { root: string; architecture: ArchitectureInput; paths?: object }): { activeFeatures: string[]; repositoryActive?: boolean; integration: LibraryIntegrationDefinition & { id: string } }[];
   findNearestPackageManifest(root: string, directory: string): { path: string | null; state: PathState | null; candidates: PathState[] };
+  renderTestingGuide?(system: TestingSystemDeclaration): string;
 }

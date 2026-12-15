@@ -71,12 +71,12 @@ describe("tests command", () => {
     expect(loadConfig).not.toHaveBeenCalled();
     expect(output.apiVersion).toBe("monoatlas.testing-example/v1");
     const profiles = object(output.profiles);
-    expect(Object.keys(profiles)).toEqual(["javascript-typescript", "vitest-policy", "technical-bridge"]);
+    expect(Object.keys(profiles)).toEqual(["javascript-typescript", "vitest-policy", "execution-policy", "technical-bridge"]);
     for (const [name, expected] of Object.entries(testingExamples)) {
       const profile = profiles[name];
       const configuration = object(object(profile).configuration);
       expect(configuration.testingSystem).toMatchObject({ apiVersion: name === "vitest-policy"
-        ? "monoatlas.testing-system/v2" : "monoatlas.testing-system/v1", convention: "owner-mirror/v1" });
+        ? "monoatlas.testing-system/v2" : name === "execution-policy" ? "monoatlas.testing-system/v3" : "monoatlas.testing-system/v1", convention: "owner-mirror/v1" });
       expect(configuration.testingSystem).toEqual(expected.testingSystem);
       expect(validateTestingSystemConfig(expected.testingSystem)).toEqual([]);
       expect(object(configuration.tooling).testing).toMatchObject({ packages: null, roots: expect.any(Array), filePatterns: expect.any(Array), externalPatterns: expect.any(Array), supportPatterns: expect.any(Array) });
@@ -116,6 +116,14 @@ describe("tests command", () => {
     expect(inspect).toHaveBeenCalledWith({ root: "/repo", config: { testingSystem: { apiVersion: "monoatlas.testing-system/v1" } } });
     expect(result.exitCode).toBe(0);
     expect(outputFrom(write).status).toBe("ready");
+  });
+
+  it("passes the selected file only to inspection", async () => {
+    const inspect = vi.fn(() => Promise.resolve({ status: "observed", exitCode: 0, files: [] }));
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["inspect", "--file", "tests/a.unit.test.ts"],
+      write: vi.fn(), loadConfig: () => ({ parsed: {} }), api: { inspect } });
+    expect(inspect).toHaveBeenCalledWith({ root: "/repo", config: {}, filename: "tests/a.unit.test.ts" });
+    expect(() => parseTestingArguments(["run", "--suite", "a", "--file", "x"])).toThrow("does not accept");
   });
 
   it("reports the v2 requirements separately from the last execution evidence", async () => {
@@ -164,6 +172,7 @@ describe("tests command", () => {
     const run = vi.fn(({ onProgress }: { onProgress?: (event: { phase: string; status?: string; suiteId?: string; variantId?: string; shard?: string | number }) => void }) => {
       if (!onProgress) throw new Error("Expected progress callback");
       onProgress({ phase: "measurement", status: "started" });
+      onProgress({ phase: "runner", status: "started", suiteId: "unit", variantId: "linux", shard: 2 });
       onProgress({ phase: "shard", suiteId: "unit", variantId: "linux", shard: 2 });
       onProgress({ phase: "runner", status: "completed", suiteId: "unit", variantId: "linux", shard: 2 });
       onProgress({ phase: "shard", suiteId: "unit", variantId: "linux", shard: 2 });
@@ -178,8 +187,21 @@ describe("tests command", () => {
     }));
     expect(stderr.mock.calls.flat()).toEqual([
       "MonoAtlas tests run: starting release",
+      "MonoAtlas tests run: runner unit linux 2",
       "MonoAtlas tests run: shard unit linux 2",
     ]);
+  });
+
+  it("names the missing observation and explains how to refresh the selected gate", async () => {
+    const verify = vi.fn(() => Promise.resolve({ status: "insufficient", exitCode: 3, vitestExecutionPolicy: { findings: [
+      { ruleId: "TEST-053", suiteId: "client", variantId: "dom", shard: "default", status: "unavailable",
+        expected: "jsdom", reason: "missing-module-environment" },
+    ] } }));
+    const write = vi.fn();
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["verify", "--gate", "release"], format: "text", write,
+      loadConfig: () => ({ parsed: {} }), api: { verify } });
+    expect(write.mock.calls[0][0]).toContain("TEST-053 client/dom shard default at .monoatlas/config.yaml: missing-module-environment. Expected jsdom, observed unknown.");
+    expect(write.mock.calls[0][0]).toContain("matlas tests run --gate release and then matlas tests verify --gate release");
   });
 
   it("explains a gate verification failure in text", async () => {

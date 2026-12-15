@@ -63,6 +63,17 @@ export const testingExamples = Object.freeze({
     toolingTesting: toolingTesting("tests"),
     testingSystem: vitestTesting,
   },
+  "execution-policy": {
+    description: "Vitest v3 project proof and a single worker. Measure the worker tree before setting a memory budget.",
+    toolingTesting: toolingTesting("tests"),
+    testingSystem: {
+      ...vitestTesting, apiVersion: "monoatlas.testing-system/v3", vitestPolicy: vitestTesting.vitestPolicy ?? null,
+      suites: vitestTesting.suites.map((suite) => ({ ...suite,
+        environmentVariables: { MONOATLAS_TEST_WORKERS: { classification: "public" as const, required: false },
+          MONOATLAS_CI_TEST_WORKERS: { classification: "public" as const, required: false } },
+        executionPolicy: { environmentProof: "project" as const, maxWorkers: 1, maxConcurrency: 2, budget: null } })),
+    } satisfies TestingSystemDeclaration,
+  },
   "technical-bridge": {
     description: "Standalone Python owner with a declared workspace and monoatlas.test-bridge/v1 adapter.",
     workspaces: { "python-tools": { root: "tools/python", manifest: null } },

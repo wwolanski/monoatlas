@@ -10,7 +10,7 @@ import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import {
   assertSafeWriteTargets, repositoryLibraryIntegrations, ruleApplicationReferences,
 } from "#src/features/repository/observations.js";
-import { createClientTestingSeed, projectFastifyOptions, projectServerRuntimeRegistration } from "#src/features/seed/generation.js";
+import { createClientTestingSeed, projectFastifyOptions, projectServerRuntimeRegistration, renderGeneratedTestingGuide } from "#src/features/seed/generation.js";
 
 const inside = (parent: string, target: string) => parent === target || target.startsWith(`${parent}/`);
 
@@ -83,6 +83,7 @@ export function createChangePlanningOperations(): ChangePlanningOperations {
     planMonorepoMigrationReferences,
     contentFingerprint,
     createClientTestingSeed,
+    renderTestingGuide: renderGeneratedTestingGuide,
     projectFastifyOptions,
     projectServerRuntimeRegistration,
     planMigrationReferences,
@@ -124,6 +125,7 @@ interface ChangePlanningOperations {
   planMonorepoMigrationReferences: typeof planMonorepoMigrationReferences;
   contentFingerprint: typeof contentFingerprint;
   createClientTestingSeed: typeof createClientTestingSeed;
+  renderTestingGuide: typeof renderGeneratedTestingGuide;
   projectFastifyOptions: typeof projectFastifyOptions;
   projectServerRuntimeRegistration: typeof projectServerRuntimeRegistration;
   planMigrationReferences: typeof planMigrationReferences;

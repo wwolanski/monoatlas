@@ -29,7 +29,7 @@ interface PlanDetails<S extends object> {
   forceConfigurationFilePatch?: boolean;
 }
 
-export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
+export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "migrate-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
 export const inside = (parent: string, target: string): boolean => target === parent || target.startsWith(`${parent}/`);
 
 export function assertChangeFields(change: unknown, fields: string[], required = fields): void {

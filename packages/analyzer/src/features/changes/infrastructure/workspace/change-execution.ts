@@ -143,7 +143,7 @@ function renderTestingConfiguration(source: string, contents: unknown, value: un
 
 function renderTargetConfiguration(source: string, document: ConfigDocument, plan: ChangePlan) {
   const paths = plan.monorepoChange?.configurationPaths;
-  const testingOnly = plan.change.kind === "configure-testing-system" && paths && paths.length > 0 &&
+  const testingOnly = ["configure-testing-system", "migrate-testing-system"].includes(plan.change.kind) && paths && paths.length > 0 &&
     paths.every((keys) => keys[0] === "testingSystem");
   const localUpdate = testingOnly ? renderTestingConfiguration(source, document.contents, plan.targetContract.testingSystem) : null;
   setTargetConfiguration(document, plan);

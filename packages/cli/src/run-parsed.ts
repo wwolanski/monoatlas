@@ -96,6 +96,10 @@ async function executeCommand({ command, format: requestedFormat, detailed, outp
   }
 
   if (command === "tests") {
+    if (forwarded[0] === "migrate") {
+      const { runTestingMigrationCommand } = await import("#cli/commands/testing-migrate.js");
+      return runTestingMigrationCommand({ root, repositoryRoot, forwarded: forwarded.slice(1), format: requestedFormat ?? "json", write, reportPath });
+    }
     const { runTestingCommand } = await import("#cli/commands/testing.js");
     const controller = signal ? null : new AbortController();
     const cancel = () => controller?.abort();

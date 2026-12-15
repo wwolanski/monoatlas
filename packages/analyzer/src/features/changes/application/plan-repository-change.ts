@@ -12,6 +12,7 @@ import { planMonorepoContract } from "#src/features/changes/application/plan-mon
 import { planMonorepoMigration } from "#src/features/changes/application/plan-monorepo-migration.js";
 import { planMonorepoTesting } from "#src/features/changes/application/plan-monorepo-testing.js";
 import { planPackageCreation } from "#src/features/changes/application/plan-package-creation.js";
+import { planTestingSystemMigration } from "#src/features/changes/application/plan-testing-system-migration.js";
 import { planTestingSystemChange } from "#src/features/changes/application/plan-testing-system.js";
 import type { PlanningServices } from "#src/features/changes/application/planning-services.types.js";
 import { stateChangeTasks } from "#src/features/changes/application/state-change-tasks.js";
@@ -166,6 +167,7 @@ export function planRepositoryChange({ root, change }: { root?: string; change?:
   if (change?.kind === "configure-tests") return planMonorepoTesting({ root, change: change }, operations);
   if (change?.kind === "configure-fastify-routes") return planFastifyRoutes({ root, change: change as Parameters<typeof planFastifyRoutes>[0]["change"] }, operations);
   if (change?.kind === "configure-testing-system") return planTestingSystemChange({ root, change: change }, operations);
+  if (change?.kind === "migrate-testing-system") return planTestingSystemMigration({ root, change }, operations);
   if (change?.kind === "add-feature") return planApplicationFeature({ root, change: change }, operations);
   if (change?.kind === "configure-ports-and-adapters" && change.scope?.kind === "package") {
     return planMonorepoContract({ root, change: change }, operations);

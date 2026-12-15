@@ -154,10 +154,15 @@ export function testingInspectionOverview(value: Fields, full = false): ReturnTy
 function projectTestingInspectionOverview(value: Fields, full = false) {
   const system = fields(value.system);
   const analysis = fields(value.static);
-  const suites = list(system.suites ?? value.suites);
-  const gates = list(system.gates);
+  const plans = rows(value.suitePlans);
+  const suites = rows(system.suites ?? value.suites).filter(({ id }) =>
+    !value.selectedPath || plans.some((plan) => plan.suiteId === id));
+  const gates = rows(system.gates).filter(({ id }) =>
+    !value.selectedPath || plans.some((plan) => list(plan.gates).includes(id)));
   return {
-    status: value.status, scope: fields(value.file).path ?? "repository",
+    status: value.status, scope: value.selectedPath ?? fields(value.file).path ?? "repository",
+    ...(value.selectedPath ? { selectedPath: value.selectedPath, matchCount: value.matchCount, suitePlans: value.suitePlans } : {}),
+    policyVersion: system.apiVersion === "monoatlas.testing-system/v3" ? "v3" : "v2",
     inventory: {
       files: list(value.files).length,
       executable: rows(value.files).filter(({ executable }) => executable).length,
