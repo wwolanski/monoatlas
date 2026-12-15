@@ -1,10 +1,10 @@
 import type { EvidenceConfig, Inventory } from "#src/features/analysis/composition/evidence-applications.types.js";
 import { identity, subjectKey, workspaceFor } from "#src/features/analysis/domain/evidence-plan.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
-import { matchPackageLayer, packageFeaturePolicy, resolvePackageRoles } from "#src/features/architecture/index.js";
+import { matchPackageLayer, packageFeaturePolicy, resolvePackageRoles, resolveTestingSystem, resolveVitestPolicy } from "#src/features/architecture/index.js";
 import type { RepositoryModel, RepositoryModelReference } from "#src/features/architecture/index.js";
 import { projectModelReference } from "#src/features/architecture/inspection.js";
-import { resolveRuleApplications } from "#src/features/rules/applications.js";
+import { resolveRuleApplications, resolveVitestPolicyRuleApplications } from "#src/features/rules/applications.js";
 import type { RuleApplication } from "#src/features/rules/index.js";
 
 export function contains(root: string, file: string): boolean {
@@ -73,6 +73,15 @@ export function policyApplications(config: EvidenceConfig, inventory: Inventory)
     }
     owners.set(application.id, workspaceId);
     applications.set(application.id, application);
+  }
+  if (reference.testingSystem && resolveVitestPolicy(reference.testingSystem)) {
+    const system = resolveTestingSystem(reference, reference.testingSystem);
+    const policies = resolveVitestPolicyRuleApplications({ system, rules: tooling.rules });
+    for (const policy of policies.applications) {
+      // Runner evidence has separate identities and freshness checks in tests run/verify.
+      if (["TEST-046", "TEST-047", "TEST-048", "TEST-049"].includes(policy.ruleId)) continue;
+      add(policy, workspaceFor(inventory.nodes, policy.target.owner));
+    }
   }
   const packages = packageRoleInputs(model, inventory);
   const catalog = resolveRuleApplications({ rules: tooling.rules, packageRoles: packages });

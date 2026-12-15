@@ -3,7 +3,7 @@ import type { Executor } from "#src/features/analysis/domain/evidence-plan.types
 import { graphRuleIds, operationRequirements, portAdapterRuleIds, systemRuleIds } from "#src/features/architecture/contracts.js";
 import { packagePortsEnabled, serverRuleIds } from "#src/features/architecture/index.js";
 import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/features/architecture/primitives.js";
-import { clientStageExecutors } from "#src/features/rules/index.js";
+import { clientStageExecutors, vitestMessages } from "#src/features/rules/index.js";
 
 interface StageConfig {
   tools: Record<string, { enabled: boolean }>;
@@ -71,6 +71,10 @@ const definitions: AnalysisStage[] = [
         ...["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"].map((ruleId) => [
           native("testing-quality/node-test", ruleId), native("testing-quality/playwright", ruleId),
         ]),
+        ...Object.values(vitestMessages).flatMap(({ code, executors }) => executors
+          .filter(({ provider }) => provider === "oxlint")
+          .map(({ provider, integration, rule }) => executor(provider, integration, rule, code))),
+        ...["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044"].map((id) => native("testing-static-policy", id)),
         native("test-async-assertions", "TEST-035"), native("playwright-async-operations", "TEST-036")),
   },
   { id: "react-platform", commands: repositoryCommands, executors: clientStageExecutors["react-platform"] },

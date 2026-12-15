@@ -33,6 +33,7 @@ export function isOwnerNativeCheckSelected(command: string, eslintArgs: readonly
 }
 
 export function workspaceToolForExecutor(executor: Executor): "eslint" | null {
+  if (executor.provider === "oxlint" && executor.integration === "native" && executor.rule.startsWith("vitest/")) return "eslint";
   return lintToolForRuleExecutor(executor) ??
     (executor?.provider === "eslint" && executor?.integration === "command" && executor?.rule === "eslint" ? "eslint" : null);
 }

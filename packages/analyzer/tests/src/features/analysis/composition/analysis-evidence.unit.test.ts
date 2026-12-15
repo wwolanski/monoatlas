@@ -17,6 +17,37 @@ function configFixture() {
 }
 
 describe("analysis evidence", () => {
+  it("binds static Vitest checks only to the selected test files and leaves runtime proof to the runner", () => {
+    const config = configFixture();
+    const pkg = config.model.packages.find(({ id }) => id === "analyzer");
+    if (!pkg || !config.model.testingSystem) throw new Error("Missing self-check testing config");
+    const { workspaceId, owner, root } = pkg;
+    const test = root + "/tests/src/foo.unit.test.ts";
+    const files = [test, root + "/tests/fixtures/foo.unit.test.ts", root + "/src/foo.ts"]
+      .map(path => ({ workspaceId, path }));
+    const input = { config, command: "check", eslintArgs: [], projects: [],
+      inventory: { nodes: [{ id: workspaceId, root, owner }], files },
+      scope: { full: true, selectedWorkspaceIds: [workspaceId] }, work: [{ id: "testing-static", workId: "testing" }] };
+    const plan = compileAnalysisEvidence(input);
+    for (const ruleId of ["TEST-038", "TEST-044", "VITEST-032", "VITEST-037"]) {
+      const obligations = plan.obligations.filter(item => item.ruleId === ruleId && item.keys.length);
+      expect(obligations.map(item => item.keys), ruleId).toEqual([[test]]);
+      expect(plan.bindings.filter(item => item.obligationId === obligations[0].obligationId))
+        .toMatchObject([{ workId: "testing", reason: null }]);
+    }
+    expect(plan.obligations.some(item => item.ruleId === "TEST-046")).toBe(false);
+    for (const id of ["VITEST-016", "VITEST-019"]) {
+      const providers = plan.bindings.filter(binding => plan.obligations.some(item =>
+        item.ruleId === id && item.obligationId === binding.obligationId && item.keys.includes(test)));
+      expect(providers.filter(({ executor }) => executor.provider === "oxlint")).toHaveLength(1);
+      expect(providers.some(({ executor }) => executor.provider === "@vitest/eslint-plugin")).toBe(true);
+    }
+    const disabled = { ...config.model.testingSystem, vitestPolicy: null };
+    const inactive = compileAnalysisEvidence({ ...input, config: { ...config, model: { ...config.model, testingSystem: disabled } } });
+    expect(inactive.obligations.some(item => ["VITEST-032", "TEST-038"].includes(item.ruleId))).toBe(false);
+    expect(inactive.bindings.some(({ executor }) => executor.provider === "oxlint" && executor.rule.startsWith("vitest/"))).toBe(false);
+  });
+
   it("agrees with the rule guide on eligible owners before command and configuration selection", () => {
     const config = configFixture();
     const profiles = [
@@ -56,7 +87,7 @@ describe("analysis evidence", () => {
       layers: { domain: "src/features/{feature}/domain", application: "src/features/{feature}/application",
         infrastructure: "src/features/{feature}/infrastructure", composition: "src/features/{feature}/composition", ui: "src/features/{feature}/ui" },
       features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null, publicEntries: ["pricing.ts"] } } };
-    const model = { ...config.model, packages: [{ ...pkg, policy }] };
+    const model = { ...config.model, packages: [{ ...pkg, policy }, ...config.model.packages.slice(1)] };
     const present = root + "/src/features/orders/index.ts";
     const source = root + "/src/features/orders/domain/price.ts";
     const files = [
@@ -80,7 +111,7 @@ describe("analysis evidence", () => {
     config.tooling.tools.eslint.enabled = false;
     const pkg = config.model.packages[0];
     const { workspaceId, owner, root } = pkg;
-    const model = { ...config.model, packages: [{ ...pkg, policy: { ...pkg.policy, enabled: false, sourceLint: false } }] };
+    const model = { ...config.model, packages: [{ ...pkg, policy: { ...pkg.policy, enabled: false, sourceLint: false } }, ...config.model.packages.slice(1)] };
     const source = root + "/src/index.ts";
     const tooling = { ...config.tooling, rules: { "TYPE-003": { enabled: false } },
       typeLocality: { ignoredPrefixes: [root + "/generated/"] } };
@@ -155,7 +186,7 @@ describe("analysis evidence", () => {
     expect(identity([1, 2])).not.toEqual(identity([2, 1]));
     expect(identity("1")).not.toEqual(identity(1));
     expect(subjectKey("./App\\foo/../Index.ts")).toEqual("App/Index.ts");
-    for (const path of ["/outside", "root/../../outside", "C:\\outside"]) expect(() => subjectKey(path)).toThrow();
+    for (const path of ["/outside", "root/../../outside", "C:\\outside"]) expect(() => subjectKey(path)).toThrow(TypeError);
   });
 
   it("requires every group but accepts declared alternatives per subject", () => {
@@ -214,7 +245,7 @@ describe("analysis evidence", () => {
       bindings: [{ execution: { attempts: [{ attempt: 1 }] }, eventId: "e3" }] }]);
     expect(explainAnalysisRun({ ...run, evidence: [] }, query).explanations[0].missing).toEqual(find(result)?.evidenceIds);
     expect(explainAnalysisRun(run, { ...query, workId: "W2" }).explanations).toEqual([]);
-    expect(() => explainAnalysisRun(run, { runId: "foreign" })).toThrow();
+    expect(() => explainAnalysisRun(run, { runId: "foreign" })).toThrow(RangeError);
     expect(find(reduceAnalysisEvidence(plan, report, new Map()))?.gaps).toContain("INVALID_REPLY");
     expect(find(reduceAnalysisEvidence(plan, report, new Map([["W1", { producerId: "a".repeat(64) }]])))?.verdict).toBe("passed");
     for (const [disposition, reason] of [["skipped", "WORK_SKIPPED"], ["blocked", "WORK_BLOCKED"],

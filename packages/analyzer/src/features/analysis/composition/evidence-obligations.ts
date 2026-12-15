@@ -7,6 +7,7 @@ import type { EvidencePlan, Executor, Obligation, Workspace } from "#src/feature
 import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
 import { fingerprintEvidenceTuple } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
 import { packageBoundaryRuleIds, packageFeatureRulePaths, resolvePackageRoles } from "#src/features/architecture/index.js";
+import { matchesVitestPolicyPath } from "#src/features/rules/applications.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { inspectedElement, lintMessageRegistry, type RuleApplication } from "#src/features/rules/index.js";
 
@@ -60,6 +61,10 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
     const declared = files.get(node.id) ?? [];
+    if (application.target.selector?.["files.include"]) {
+      const keys = declared.filter((file) => matchesVitestPolicyPath(application, file));
+      return { node, kind: keys.length ? "paths" : "empty", keys };
+    }
     const relevant = (file: string) => locality
       ? isTypeLocalitySource(file, input.config.tooling.typeLocality?.ignoredPrefixes) &&
         (node.owner?.kind !== "package" || !nonProduction.has(file))
@@ -107,7 +112,8 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
   const overrides = new Map<string, Set<string>>();
   for (const policy of applications) {
     const owner = ownerIds.get(policy.id);
-    if (!owner) continue;
+    // A suite adds a native check without replacing the owner's existing JS or other runner bindings.
+    if (!owner || policy.target.selector?.["files.include"]) continue;
     const set = overrides.get(policy.ruleId) ?? new Set<string>();
     set.add(owner);
     overrides.set(policy.ruleId, set);
@@ -132,7 +138,10 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
         : workspaceId && !scope.selectedWorkspaceIds.includes(workspaceId) ? "OWNER_OMITTED" : null;
       const obligation = { obligationId, applicationId, ruleId, workspaceId, kind, keys, selector, selection, controls };
       plan.obligations.push(obligation);
-      const bindings = (executors.get(ruleId) ?? []).map((executor) => bindExecutor(input, application, obligation, executor, node));
+      const bindings = (executors.get(ruleId) ?? []).filter((executor) => {
+        if (ruleId !== "VITEST-016" && ruleId !== "VITEST-019") return true;
+        return (executor.provider === "oxlint") === Boolean(selector?.["files.include"]);
+      }).map((executor) => bindExecutor(input, application, obligation, executor, node));
       if (bindings.length && bindings.every(({ selected }) => selected === false)) obligation.selection ??= "NOT_SELECTED";
       plan.bindings.push(...bindings);
     }

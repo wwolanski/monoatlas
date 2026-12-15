@@ -17,7 +17,7 @@ function producer(input: PlanningInput, executor: Executor, obligation: Obligati
     return input.work.find((task) => task.id === "system");
   }
   const id = executorProducer(obligation.ruleId, executor, profile,
-    provider === "@vitest/eslint-plugin" && input.work.some((task) => task.id === "testing-static"));
+    input.work.some((task) => task.id === "testing-static"));
   if (!id) return null;
   if (id === "typecheck-project") {
     const project = obligation.kind === "project" ? obligation.keys[0] : undefined;

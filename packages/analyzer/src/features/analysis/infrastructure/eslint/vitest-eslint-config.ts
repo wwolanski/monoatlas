@@ -5,6 +5,7 @@ import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/
 import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/features/analysis/infrastructure/eslint/testing-assertion-helpers.js";
 import { createUpstreamRuleAdapter } from "#src/features/analysis/infrastructure/eslint/upstream-rule-adapter.js";
 import { withObservedVitestAssertions } from "#src/features/analysis/infrastructure/eslint/vitest-assertion-flow.js";
+import type { NativeVitestRulePlan } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.types.js";
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/features/architecture/index.js";
 import { testingSuiteRunner } from "#src/features/repository/typescript.js";
@@ -33,6 +34,40 @@ interface VitestOptions {
   packagePlans?: readonly TestPlan[] | null;
   ruleControls?: object;
   root?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function defaultsFromOptionsSchema(schema: unknown): Record<string, unknown> {
+  if (!isRecord(schema) || !isRecord(schema.properties)) return {};
+  const defaults: Record<string, unknown> = {};
+  for (const [name, property] of Object.entries(schema.properties)) {
+    if (isRecord(property) && Object.hasOwn(property, "default")) defaults[name] = property.default;
+  }
+  return defaults;
+}
+
+/** Registry-backed plan for the built-in Oxlint Vitest plugin, independent of the JS plugin pass. */
+export function nativeVitestRulePlans(ruleControls: unknown = {}): NativeVitestRulePlan[] {
+  const plans: NativeVitestRulePlan[] = [];
+  for (const definition of Object.values(vitestMessages)) {
+    for (const executor of definition.executors) {
+      if (executor.provider !== "oxlint" || executor.integration !== "native") continue;
+      if (!executor.rule.startsWith("vitest/")) throw new TypeError(`Invalid native Oxlint Vitest executor: ${executor.rule}`);
+      const control = getRuleControl(ruleControls, definition.code);
+      plans.push({
+        code: definition.code,
+        rule: executor.rule,
+        severity: control.severity ?? definition.defaultSeverity,
+        options: { ...defaultsFromOptionsSchema(definition.configuration.optionsSchema), ...control.options },
+        providerOptions: definition.code === "VITEST-039" ? ["multi"] : [],
+        typescriptOnly: definition.code === "VITEST-037",
+      });
+    }
+  }
+  return plans;
 }
 function withVerifiedVitestAssertionHelpers(rule: HelperRule, { root, cache }: { root: string; cache: ReturnType<typeof createVitestAssertionHelperCache> }) {
   return {

@@ -58,6 +58,7 @@ function matchesSubject(plan: EvidencePlan, obligation: Obligation, record: Exec
   if (obligation.kind === "repository") return record.owner === "repository" ||
     typeof record.owner !== "string" && record.owner?.kind === "repository";
   if (!obligation.workspaceId || workspaceFor(plan.owners, record.owner) !== obligation.workspaceId) return false;
+  if (obligation.selector?.["files.include"] && !record.scope.paths.some((path) => obligation.keys.includes(path))) return false;
   if (obligation.kind !== "project") return record.scope.kind === "paths" ||
     record.scope.kind === "file" && record.scope.paths.length === 1;
   return record.executor.project === obligation.keys[0] && record.scope.kind === "projects" &&

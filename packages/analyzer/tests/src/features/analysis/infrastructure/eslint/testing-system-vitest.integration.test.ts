@@ -12,18 +12,51 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runTestingSystemVitestQuality } from "#src/features/analysis/composition/operations/vitest.js";
+import { lintNativeVitestFiles, parseOxlintVitestOutput } from "#src/features/analysis/infrastructure/eslint/oxlint-vitest-runner.js";
+import { deduplicateVitestDiagnostics } from "#src/features/analysis/infrastructure/eslint/testing-system-vitest.js";
+import { nativeVitestRulePlans } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
+import type { TestingSystemDeclaration } from "#src/features/architecture/index.js";
 
 const roots: string[] = [];
+
+function hasNativeExecutor(diagnostic: { evidence?: unknown }) {
+  const evidence = diagnostic.evidence;
+  if (evidence === null || typeof evidence !== "object" || !("logicalExecutor" in evidence)) return false;
+  const executor = evidence.logicalExecutor;
+  return executor !== null && typeof executor === "object" && "provider" in executor && executor.provider === "oxlint" &&
+    "integration" in executor && executor.integration === "native";
+}
+
 interface QualityOptions {
   filename?: string;
   language?: string;
   testing?: Parameters<typeof runTestingSystemVitestQuality>[0]["config"]["testing"];
+  testingSystem?: TestingSystemDeclaration;
   standalone?: boolean;
   files?: Record<string, string>;
   root?: string | null;
 }
 
-async function run(source: string, rules: Record<string, unknown> = {}, { filename = "packages/example/tests/src/unit.test.js", language = "javascript", testing = {}, standalone = false, files = {}, root: existingRoot = null }: QualityOptions = {}) {
+function testingSystem(apiVersion: TestingSystemDeclaration["apiVersion"] = "monoatlas.testing-system/v2",
+  include = "packages/example/tests/**/*.test.js", management: "managed" | "unmanaged" = "managed"): TestingSystemDeclaration {
+  const shared = {
+    convention: "owner-mirror/v1" as const,
+    owners: [{ owner: "package:example" as const, sourceRoots: ["src"], testRoot: "tests", management, reason: null }],
+    suites: [{ id: "example-unit", owner: "package:example" as const, kind: "unit" as const, runner: "vitest" as const,
+      runnerVersion: "5.1.2", bridgeVersion: null, cwd: ".", config: null, command: null, retryPolicy: { retries: 0 },
+      requiredCapabilities: ["quality" as const], files: { include: [include], exclude: [] }, timeoutMs: 1_000,
+      environment: "node" as const, participants: [], variants: [], prerequisites: [],
+      coverage: { mode: "none" as const, metrics: [], thresholds: {}, include: [], exclude: [] } }],
+    gates: [], requirements: [], quarantine: [], deviations: [],
+  };
+  if (apiVersion === "monoatlas.testing-system/v2") return { ...shared, apiVersion, vitestPolicy: {
+    scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
+    nestedAnalysis: { matlasCheckMaxWorkers: 1 },
+  } };
+  return { ...shared, apiVersion };
+}
+
+async function run(source: string, rules: Record<string, unknown> = {}, { filename = "packages/example/tests/src/unit.test.js", language = "javascript", testing = {}, testingSystem: declaredTestingSystem, standalone = false, files = {}, root: existingRoot = null }: QualityOptions = {}) {
   const root = existingRoot ?? await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-vitest-quality-"));
   if (!existingRoot) roots.push(root);
   const absolute = path.join(root, filename);
@@ -36,7 +69,7 @@ async function run(source: string, rules: Record<string, unknown> = {}, { filena
   }
   const result = await runTestingSystemVitestQuality({ root,
     config: { paths: testing.client ? { source: "client/src", tests: "client/tests", features: "client/src/features" } : {},
-      testing, tooling: { rules }, model: { applications: [] } },
+      testingSystem: declaredTestingSystem, testing, tooling: { rules }, model: { applications: [] } },
     inventory: { files: [{ path: filename, owner: filename.startsWith("client/") ? "application:client" : "package:example",
       executable: true, runner: "vitest", language, assignedSuites: ["client-unit"] }] }, standalone });
   return { ...result, root };
@@ -59,6 +92,154 @@ describe("testing-system Vitest ESLint adapter", () => {
     ]));
     expect(result.records.some(({ ruleId, executor }) => ruleId === "VITEST-005" &&
       executor.provider === "@vitest/eslint-plugin" && executor.integration === "eslint-plugin" && executor.rule === "vitest/no-focused-tests")).toBe(true);
+  });
+
+  it("runs all native Oxlint Vitest checks through v2 and records per-rule file coverage", async () => {
+    const inlineSnapshot = ["`", ...Array.from({ length: 52 }, (_, index) => `snapshot line ${index + 1}`), "`"].join("\n");
+    const result = await run(`
+      import { beforeEach, describe, expect, it, test, vi } from "vitest";
+      if (true) it("conditional registration", () => {});
+      describe("outer", () => describe("second", () => describe("third", () => describe("fourth", () => {
+        it("nested case", () => {});
+      }))));
+      describe("duplicate hooks", () => {
+        beforeEach(() => {});
+        beforeEach(() => {});
+        it("has setup", () => {});
+      });
+      test.todo("pending case");
+      test("poll assertion", () => { expect.poll(() => 1).toBe(1); });
+      test("unbounded throw assertion", () => { expect(() => { throw new Error("actual"); }).toThrow(); });
+      import fs from "node:fs";
+      fs.writeFileSync("temporary.txt", "test");
+      test("snapshots", () => {
+        expect("large").toMatchInlineSnapshot(${inlineSnapshot});
+        expect("first").toMatchSnapshot();
+        expect("second").toMatchSnapshot();
+      });
+    `, {}, { testingSystem: testingSystem() });
+
+    const expected = ["VITEST-016", "VITEST-019", "VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-038", "VITEST-039"];
+    expect(result.diagnostics.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(expected));
+    for (const ruleId of expected) {
+      expect(result.records.some(({ executor, ruleId: recorded, scope }) => recorded === ruleId &&
+        executor.provider === "oxlint" && executor.integration === "native" && scope.coverage === "observed" &&
+        scope.paths.includes("packages/example/tests/src/unit.test.js"))).toBe(true);
+    }
+
+    const legacy = await run(`import { it } from "vitest"; if (true) it("conditional", () => {});`, {}, {
+      testingSystem: testingSystem("monoatlas.testing-system/v1"),
+    });
+    expect(legacy.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-032");
+    expect(legacy.records.some(({ ruleId, executor }) => ruleId === "VITEST-032" && executor.provider === "oxlint")).toBe(false);
+
+    const unmanaged = await run(`import { it } from "vitest"; if (true) it("conditional", () => {});`, {}, {
+      testingSystem: testingSystem("monoatlas.testing-system/v2", "packages/example/tests/**/*.test.js", "unmanaged"),
+    });
+    expect(unmanaged.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-032");
+    expect(unmanaged.records.some(({ ruleId, executor }) => ruleId === "VITEST-032" && executor.provider === "oxlint")).toBe(false);
+  });
+
+  it("applies native Vitest severity, disablement, and path exceptions to diagnostics and coverage", async () => {
+    const filename = "packages/example/tests/src/unit.test.js";
+    const source = `import { it } from "vitest"; if (true) it("conditional", () => {});`;
+    const raised = await run(source, { "VITEST-032": { severity: "error" } }, { testingSystem: testingSystem() });
+    expect(raised.diagnostics.find(({ ruleId }) => ruleId === "VITEST-032")).toMatchObject({ severity: "error" });
+
+    const disabled = await run(source, { "VITEST-032": { enabled: false } }, { testingSystem: testingSystem() });
+    expect(disabled.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-032");
+    expect(disabled.records.some(({ ruleId, executor }) => ruleId === "VITEST-032" && executor.provider === "oxlint")).toBe(false);
+
+    const excepted = await run(source, { "VITEST-032": { exceptions: [filename] } }, { testingSystem: testingSystem() });
+    expect(excepted.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-032");
+    expect(excepted.records.some(({ ruleId, executor }) => ruleId === "VITEST-032" && executor.provider === "oxlint")).toBe(false);
+  });
+
+  it("keeps VITEST-037 TypeScript-only and prefers a native duplicate finding once", async () => {
+    const source = `
+      import { it, test, vi } from "vitest";
+      vi.mock("./service", () => ({ value: 1 }));
+      test.todo("pending case");
+    `;
+    const javascript = await run(source, {}, { testingSystem: testingSystem() });
+    expect(javascript.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-037");
+    expect(javascript.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-019")).toHaveLength(1);
+
+    const typescript = await run(source, {}, {
+      filename: "packages/example/tests/src/unit.test.ts",
+      language: "typescript",
+      testingSystem: testingSystem("monoatlas.testing-system/v2", "packages/example/tests/**/*.test.ts"),
+    });
+    expect(typescript.diagnostics.map(({ ruleId }) => ruleId)).toContain("VITEST-037");
+    expect(typescript.records.some(({ ruleId, executor }) => ruleId === "VITEST-037" &&
+      executor.provider === "oxlint" && executor.rule === "vitest/prefer-import-in-mock")).toBe(true);
+  });
+
+  it("preserves separate native VITEST-016 assertions and deduplicates only identical cross-provider ranges", async () => {
+    const source = `
+      import { it, expect } from "vitest";
+      it("has two floating polls", () => { expect.poll(() => 1).toBe(1); expect.poll(() => 2).toBe(2); });
+    `;
+    const native = await run(source, {}, { testingSystem: testingSystem() });
+    const findings = native.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-016");
+    expect(findings).toHaveLength(2);
+    expect(findings.every((diagnostic) => hasNativeExecutor(diagnostic))).toBe(true);
+    expect(native.records).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "VITEST-016", executor: expect.objectContaining({ provider: "@vitest/eslint-plugin" }) }),
+      expect.objectContaining({ ruleId: "VITEST-016", executor: expect.objectContaining({ provider: "oxlint", integration: "native" }) }),
+    ]));
+
+    const first = findings.at(0);
+    const second = findings.at(1);
+    if (!first || !second) throw new Error("Expected two independent native poll findings.");
+    const javascript = (diagnostic: typeof first) => ({ ...diagnostic,
+      evidence: { logicalExecutor: { provider: "@vitest/eslint-plugin", integration: "eslint-plugin", rule: "vitest/valid-expect" } },
+    });
+    const paired = deduplicateVitestDiagnostics([
+      { owner: "package:example", diagnostic: javascript(first) },
+      { owner: "package:example", diagnostic: first },
+      { owner: "package:example", diagnostic: javascript(second) },
+      { owner: "package:example", diagnostic: second },
+    ]);
+    expect(paired).toHaveLength(2);
+    expect(paired.every(({ diagnostic }) => hasNativeExecutor(diagnostic))).toBe(true);
+
+    const priorEndColumn = typeof first.location?.endColumn === "number" ? first.location.endColumn
+      : typeof first.location?.column === "number" ? first.location.column : 1;
+    const differentRange = { ...first, location: { ...first.location, endColumn: priorEndColumn + 1 } };
+    expect(deduplicateVitestDiagnostics([
+      { owner: "package:example", diagnostic: javascript(first) },
+      { owner: "package:example", diagnostic: first },
+      { owner: "package:example", diagnostic: differentRange },
+    ])).toHaveLength(2);
+    expect(deduplicateVitestDiagnostics([
+      { owner: "package:example", diagnostic: javascript(first) },
+      { owner: "application:example", diagnostic: first },
+    ])).toHaveLength(2);
+  });
+
+  it("aborts an in-flight native Oxlint subprocess", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-vitest-oxlint-cancel-"));
+    roots.push(root);
+    const controller = new AbortController();
+    const plan = nativeVitestRulePlans().filter(({ code }) => code === "VITEST-032");
+    const files = new Map([["packages/example/tests/src/unit.test.js", { owner: "package:example", rules: plan }]]);
+    const timer = setTimeout(() => controller.abort(), 5);
+    try {
+      await expect(lintNativeVitestFiles({ root, files, signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  it("rejects native execution that does not count every requested file", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-vitest-oxlint-missing-"));
+    roots.push(root);
+    const plan = nativeVitestRulePlans().filter(({ code }) => code === "VITEST-032");
+    const files = new Map([["packages/example/tests/src/missing.test.js", { owner: "package:example", rules: plan }]]);
+    expect(() => parseOxlintVitestOutput({ root, output: JSON.stringify({ diagnostics: [], number_of_files: 0, number_of_rules: 1 }),
+      files: ["packages/example/tests/src/missing.test.js"], rules: plan })).toThrow("Oxlint analyzed 0 of 1 requested Vitest files.");
+    await expect(lintNativeVitestFiles({ root, files })).rejects.toThrow(/No files found to lint|Oxlint analyzed 0 of 1/);
   });
 
   it("respects rule disablement and file exceptions in diagnostics and execution records", async () => {

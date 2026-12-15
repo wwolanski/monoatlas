@@ -93,6 +93,26 @@ afterEach(() => {
 });
 
 describe("checkTestingSystem", () => {
+  it("limits recognition of a dynamic write but keeps a parser failure blocking", () => {
+    const root = repository();
+    const file = "apps/client/tests/src/features/orders/domain/total.unit.test.ts";
+    const input = config();
+    Object.assign(input.testingSystem, { apiVersion: "monoatlas.testing-system/v2", vitestPolicy: {
+      scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
+      nestedAnalysis: { matlasCheckMaxWorkers: 1 },
+    } });
+    write(root, file, 'import { writeFileSync } from "node:fs"; import { test } from "vitest"; test("write", () => writeFileSync(target(), "x"));');
+    const result = checkTestingSystem({ root, config: input });
+    expect(result.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-039"))).toEqual([]);
+    expect(result.limitations).toContainEqual(expect.objectContaining({
+      capability: "test-execution-policy", path: file, line: 1, ruleIds: ["TEST-039", "TEST-041"],
+    }));
+    expect(result.records).toContainEqual(expect.objectContaining({ ruleId: "TEST-039", status: "unknown" }));
+    write(root, file, 'import { test } from "vitest"; test("broken", () => {');
+    const invalid = checkTestingSystem({ root, config: input });
+    expect(invalid.unknown.some(({ ruleIds }) => ruleIds.includes("TEST-039"))).toBe(true);
+  });
+
   it("distinguishes resolved external and builtin imports from unresolved private targets", () => {
     const root = repository();
     const filename = "apps/client/tests/src/features/orders/domain/total.unit.test.ts";
