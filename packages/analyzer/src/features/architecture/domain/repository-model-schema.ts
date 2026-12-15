@@ -3,7 +3,7 @@ import catalog from "#src/features/architecture/domain/repository-model-catalog.
 import { architectureConfigSchema } from "#src/features/architecture/domain/schema.js";
 import { serverArchitectureSchema } from "#src/features/architecture/domain/server-architecture.js";
 import { repositorySystemSchema } from "#src/features/architecture/domain/system-model-schema.js";
-import { testingSystemConfigSchema } from "#src/features/architecture/domain/testing-system.js";
+import { testingSystemConfigSchema } from "#src/features/architecture/domain/testing-system-schema.js";
 
 const object = <T extends object>(properties: T) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties: properties as T & Record<string, object> });
 const text = { type: "string", minLength: 1 };

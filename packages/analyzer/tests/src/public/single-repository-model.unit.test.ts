@@ -6,7 +6,8 @@ import type { TestingSystemDeclaration } from "#src/features/architecture/domain
 import {
   authorRepositoryConfiguration, createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig, getRepositoryModelReference, renderPackageBlueprint,
-  inspectRepositoryModelPath
+  createVitestPolicy, inspectRepositoryModelPath, resolveTestingExecutionPolicyRuleIds,
+  testingExecutionPolicyRuleIds, vitestExecutionPolicyRuleIds,
 } from "#src/public/architecture.js";
 import { resolveRepositoryConfig } from "#src/public/config.js";
 import { mutableFixture, type MutableFixture } from "#tests/support/mutable-fixture.js";
@@ -44,6 +45,38 @@ describe("one explicit repository configuration", () => {
     expect(resolved.model.applications.map((app) => app.id)).toEqual(["client"]);
     expect(resolveRepositoryOwner(resolved.model, "client/src/features/example/ui/view.tsx").owner)
       .toMatchObject({ kind: "business-unit", applicationId: "client", unitId: "example" });
+  });
+
+  it("resolves a v3 testing declaration through the public repository configuration API", () => {
+    const config = seedConfig();
+    config.testingSystem!.apiVersion = "monoatlas.testing-system/v3";
+    config.testingSystem!.vitestPolicy = null;
+    for (const suite of config.testingSystem!.suites) suite.executionPolicy = null;
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+    const resolved = resolveRepositoryConfig(config, "/repository");
+    expect(resolved.testingSystem?.apiVersion).toBe("monoatlas.testing-system/v3");
+    expect(resolved.testingSystem?.suites.every((suite) => Object.hasOwn(suite, "executionPolicy"))).toBe(true);
+
+    const incomplete = structuredClone(config);
+    delete incomplete.testingSystem!.suites[0].executionPolicy;
+    expect(validateRepositoryModelConfig(incomplete).some(({ field }) => field.endsWith("suites.0.executionPolicy"))).toBe(true);
+  });
+
+  it("exports the v3 execution rule inventories and suite resolver from the public architecture API", () => {
+    const config = seedConfig();
+    config.testingSystem!.apiVersion = "monoatlas.testing-system/v3";
+    config.testingSystem!.vitestPolicy = createVitestPolicy(1);
+    const suite = config.testingSystem!.suites.find(({ runner }) => runner === "vitest");
+    if (!suite) throw new Error("Generated client testing system has no Vitest suite");
+    suite.executionPolicy = { environmentProof: "project", maxWorkers: 1, maxConcurrency: 1, budget: null };
+
+    expect(testingExecutionPolicyRuleIds).toEqual([
+      "TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055",
+    ]);
+    expect(vitestExecutionPolicyRuleIds).toEqual(["VITEST-040"]);
+    expect(resolveTestingExecutionPolicyRuleIds(config.testingSystem, suite.id)).toEqual([
+      "TEST-050", "TEST-051", "TEST-052", "VITEST-040", "TEST-053", "TEST-054", "TEST-055",
+    ]);
   });
 
   it("activates system requirements only from an explicit system declaration", () => {

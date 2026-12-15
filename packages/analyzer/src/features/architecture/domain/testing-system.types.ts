@@ -20,6 +20,21 @@ export interface VitestPolicy {
   readonly nestedAnalysis: { readonly matlasCheckMaxWorkers: number };
 }
 
+/** Memory budget used to choose a stable per-worker limit for a test suite. */
+export interface TestingBudget {
+  readonly reserveCpu: number;
+  readonly reserveMiB: number;
+  readonly workerMiB: number;
+}
+
+/** Explicit suite-level limits and environment proof required by testing-system v3. */
+export interface TestingExecutionPolicy {
+  readonly environmentProof: "none" | "project" | "module";
+  readonly maxWorkers: number | null;
+  readonly maxConcurrency: number | null;
+  readonly budget: TestingBudget | null;
+}
+
 export type TestingScenarioTarget = { readonly owner: TestingOwnerReference; readonly unit?: string; readonly responsibility?: string };
 
 type TestingScenarioTargetFact = TestingScenarioTarget & { readonly resolution?: "present" | "absent" | "unknown" };
@@ -89,6 +104,8 @@ export interface TestingSuiteDeclaration {
   readonly files: { readonly include: readonly string[]; readonly exclude: readonly string[] };
   readonly timeoutMs: number;
   readonly environment: "node" | "jsdom" | "browser";
+  /** Required, including explicit null, by testing-system v3. */
+  readonly executionPolicy?: TestingExecutionPolicy | null;
   readonly participants: readonly TestingParticipant[];
   readonly variants: readonly TestingVariant[];
   readonly prerequisites: readonly { readonly argv: readonly string[]; readonly cwd: string; readonly timeoutMs: number }[];
@@ -97,6 +114,11 @@ export interface TestingSuiteDeclaration {
   readonly crossOwnerPlacement?: "repository" | "suite-owner";
   /** Classification and presence policy only. Actual values come from the execution environment and never enter a report. */
   readonly environmentVariables?: Readonly<Record<string, { readonly classification: "public" | "private" | "secret"; readonly required: boolean }>>;
+}
+
+/** Suite declaration required by testing-system v3. */
+export interface TestingSuiteV3Declaration extends Omit<TestingSuiteDeclaration, "executionPolicy"> {
+  readonly executionPolicy: TestingExecutionPolicy | null;
 }
 
 export interface TestingSystemGate {
@@ -135,17 +157,27 @@ export interface TestingDeviation {
   readonly expiresAt: string;
 }
 
-export interface TestingSystemDeclaration {
-  readonly apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2";
+interface TestingSystemDeclarationFields {
   readonly convention: "owner-mirror/v1";
-  /** Required, including explicit null, by v2. Absent in v1. */
-  readonly vitestPolicy?: VitestPolicy | null;
   readonly owners: readonly TestingOwnerDeclaration[];
-  readonly suites: readonly TestingSuiteDeclaration[];
   readonly gates: readonly TestingSystemGate[];
   readonly requirements: readonly TestingRequirement[];
   readonly quarantine: readonly TestingQuarantine[];
   readonly deviations: readonly TestingDeviation[];
+}
+
+/** Compatibility shape accepted by existing v1/v2 consumers. Prefer the version-specific v3 type for new declarations. */
+export interface TestingSystemDeclaration extends TestingSystemDeclarationFields {
+  readonly apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2" | "monoatlas.testing-system/v3";
+  /** Required, including explicit null, by v2 and v3; absent in v1. */
+  readonly vitestPolicy?: VitestPolicy | null;
+  readonly suites: readonly TestingSuiteDeclaration[];
+}
+
+export interface TestingSystemV3Declaration extends TestingSystemDeclarationFields {
+  readonly apiVersion: "monoatlas.testing-system/v3";
+  readonly vitestPolicy: VitestPolicy | null;
+  readonly suites: readonly TestingSuiteV3Declaration[];
 }
 
 export interface ResolvedTestingOwner extends TestingOwnerDeclaration {

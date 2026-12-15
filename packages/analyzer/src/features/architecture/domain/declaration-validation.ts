@@ -1,31 +1,5 @@
+import type { DeclarationSchema } from "#src/features/architecture/domain/declaration-validation.types.js";
 import type { ExplicitArchitectureIssue } from "#src/features/architecture/domain/model.types.js";
-
-interface DeclarationSchema {
-  type?: string | readonly string[];
-  const?: unknown;
-  enum?: readonly unknown[];
-  not?: DeclarationSchema;
-  anyOf?: readonly DeclarationSchema[];
-  oneOf?: readonly DeclarationSchema[];
-  allOf?: readonly DeclarationSchema[];
-  if?: DeclarationSchema;
-  then?: DeclarationSchema;
-  else?: DeclarationSchema;
-  minimum?: number;
-  maximum?: number;
-  minLength?: number;
-  pattern?: string;
-  minItems?: number;
-  uniqueItems?: boolean;
-  items?: DeclarationSchema;
-  minProperties?: number;
-  maxProperties?: number;
-  required?: readonly string[];
-  propertyNames?: DeclarationSchema;
-  properties?: Record<string, DeclarationSchema>;
-  patternProperties?: Record<string, DeclarationSchema>;
-  additionalProperties?: boolean | DeclarationSchema;
-}
 const isMapping = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 

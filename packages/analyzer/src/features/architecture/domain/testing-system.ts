@@ -1,103 +1,7 @@
 import { packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
 import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
 import type { RepositoryModel, RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.types.js";
-import type { ResolvedTestingOwner, TestingCapability, TestingCoverage, TestingDeviation, TestingFileFacts, TestingFinding, TestingHeaderFacts, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRuleControls, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy } from "#src/features/architecture/domain/testing-system.types.js";
-
-const object = (properties: Record<string, object>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
-const text = { type: "string", minLength: 1 };
-const pathValue = { type: "string", minLength: 1 };
-const stringList = { type: "array", uniqueItems: true, items: text };
-const ownerRef = { type: "string", pattern: "^(repository|(?:application|package|technical):[a-z][a-z0-9-]*)$" };
-const relativePath = { type: "string", minLength: 1, pattern: "^(?:\\.|[A-Za-z0-9_@.-][A-Za-z0-9_@./-]*)$" };
-const nullableText = { anyOf: [text, { type: "null" }] };
-
-const ownerSchema = object({ owner: ownerRef, sourceRoots: { type: "array", uniqueItems: true, items: relativePath },
-  testRoot: relativePath, management: { enum: ["managed", "unmanaged", "no-executable"] },
-  reason: nullableText });
-ownerSchema.properties.sourceRootKinds = { type: "object", propertyNames: relativePath,
-  additionalProperties: { enum: ["file", "directory"] } };
-ownerSchema.properties.generatedSourceRoots = { type: "array", uniqueItems: true, items: relativePath };
-ownerSchema.properties.sourceRootVariants = { type: "object", propertyNames: relativePath,
-  additionalProperties: { type: "array", minItems: 1, uniqueItems: true, items: text } };
-const commandSchema = object({ executable: text, args: { type: "array", items: text } });
-const environmentVariableSchema = object({ classification: { enum: ["public", "private", "secret"] }, required: { type: "boolean" } });
-const readinessSchema = object({ kind: { enum: ["command", "http", "tcp"] }, target: nullableText,
-  command: { anyOf: [commandSchema, { type: "null" }] }, timeoutMs: { type: "integer", minimum: 1 }, intervalMs: { type: "integer", minimum: 1 } });
-const lifecycleSchema = object({ start: { anyOf: [commandSchema, { type: "null" }] },
-  readiness: { anyOf: [readinessSchema, { type: "null" }] }, cleanup: { anyOf: [commandSchema, { type: "null" }] } });
-const participantSchema = object({ owner: { anyOf: [ownerRef, { type: "null" }] }, kind: { enum: ["real", "mock", "resource"] },
-  resource: nullableText, deployment: { anyOf: [object({ id: nullableText, immutable: { type: "boolean" }, reason: nullableText }), { type: "null" }] },
-  lifecycle: lifecycleSchema });
-const variantSchema = object({ id: text, required: { type: "boolean" }, project: nullableText,
-  platform: { enum: ["any", "linux", "macos", "windows"] }, shards: stringList });
-const prerequisiteSchema = object({ argv: { type: "array", minItems: 1, items: text }, cwd: relativePath,
-  timeoutMs: { type: "integer", minimum: 1 } });
-const coverageSchema = object({ mode: { enum: ["none", "report", "enforce"] },
-  metrics: { type: "array", uniqueItems: true, items: { enum: ["lines", "branches", "functions", "statements"] } },
-  thresholds: { type: "object", propertyNames: { enum: ["lines", "branches", "functions", "statements"] }, additionalProperties: { type: "number", minimum: 0, maximum: 100 } },
-  include: stringList, exclude: { type: "array", items: object({ path: pathValue, reason: text }) } });
-const suiteSchema = object({ id: { type: "string", pattern: "^[a-z][a-z0-9-]*$" }, owner: ownerRef,
-  kind: { enum: ["unit", "integration", "e2e"] }, runner: { enum: ["vitest", "node-test", "playwright", "external"] },
-  runnerVersion: text, cwd: relativePath, config: nullableText,
-  bridgeVersion: nullableText,
-  command: { anyOf: [commandSchema, { type: "null" }] },
-  retryPolicy: object({ retries: { type: "integer", minimum: 0 } }),
-  requiredCapabilities: { type: "array", uniqueItems: true, items: { enum: ["inventory", "imports", "quality", "discovery", "results", "coverage"] } },
-  files: object({ include: { type: "array", minItems: 1, items: text }, exclude: stringList }),
-  timeoutMs: { type: "integer", minimum: 1 }, environment: { enum: ["node", "jsdom", "browser"] },
-  participants: { type: "array", items: participantSchema }, variants: { type: "array", minItems: 1, items: variantSchema },
-  prerequisites: { type: "array", items: prerequisiteSchema }, coverage: coverageSchema });
-suiteSchema.properties.environmentVariables = {
-  type: "object", propertyNames: { type: "string", pattern: "^[A-Z_][A-Z0-9_]*$" }, additionalProperties: environmentVariableSchema,
-};
-suiteSchema.properties.crossOwnerPlacement = { enum: ["repository", "suite-owner"] };
-suiteSchema.required = suiteSchema.required.filter((field) => field !== "environmentVariables");
-const gateSuiteSchema = object({ suite: text, variants: stringList });
-const gateSchema = object({ id: { type: "string", pattern: "^[a-z][a-z0-9-]*$" },
-  scopeOwners: { type: "array", minItems: 1, uniqueItems: true, items: ownerRef },
-  requiredSuites: { type: "array", minItems: 1, items: gateSuiteSchema },
-  requiredCapabilities: { type: "array", uniqueItems: true, items: { enum: ["inventory", "imports", "quality", "discovery", "results", "coverage"] } },
-  policy: object({ allowSkip: { type: "boolean" }, allowFlaky: { type: "boolean" }, allowQuarantine: { type: "boolean" } }) });
-const reviewSchema = object({ required: { type: "boolean" }, reviewer: nullableText, reviewedAt: { anyOf: [text, { type: "null" }] }, scope: nullableText });
-const requirementSchema = {
-  ...object({ id: { type: "string", pattern: "^[A-Z][A-Z0-9._-]*$" }, owner: ownerRef,
-    description: text, critical: { type: "boolean" }, variants: stringList, review: reviewSchema }),
-  allOf: [{ if: { properties: { critical: { const: true } }, required: ["critical"] },
-    then: { properties: { variants: { type: "array", minItems: 1 } } } }],
-};
-const quarantineSchema = object({ suite: text, caseId: nullableText, variant: text, reason: text,
-  maintainer: text, issue: text, expiresAt: { type: "string", format: "date-time" } });
-const deviationSchema = object({ ruleId: { type: "string", pattern: "^[A-Z][A-Z0-9-]*-[0-9]{3}$" }, path: text,
-  reason: text, maintainer: text, issue: text, expiresAt: { type: "string", format: "date-time" } });
-
-const vitestPolicySchema = object({
-  scope: { const: "all-managed-vitest" },
-  execution: object({ pool: { const: "forks" }, isolate: { const: true }, fileParallelism: { const: true }, sequenceConcurrent: { const: false } }),
-  nestedAnalysis: object({ matlasCheckMaxWorkers: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }),
-});
-
-/** v1 remains valid unchanged; v2 adds an explicit policy choice, never run evidence. */
-const testingSystemBaseSchema = object({
-  apiVersion: { enum: ["monoatlas.testing-system/v1", "monoatlas.testing-system/v2"] },
-  convention: { const: "owner-mirror/v1" },
-  vitestPolicy: { anyOf: [vitestPolicySchema, { type: "null" }] },
-  owners: { type: "array", items: ownerSchema },
-  suites: { type: "array", items: suiteSchema },
-  gates: { type: "array", items: gateSchema },
-  requirements: { type: "array", items: requirementSchema },
-  quarantine: { type: "array", items: quarantineSchema },
-  deviations: { type: "array", items: deviationSchema },
-});
-testingSystemBaseSchema.required = testingSystemBaseSchema.required.filter((field) => field !== "vitestPolicy");
-export const testingSystemConfigSchema = {
-  ...testingSystemBaseSchema,
-  allOf: [
-    { if: { properties: { apiVersion: { const: "monoatlas.testing-system/v1" } }, required: ["apiVersion"] },
-      then: { not: { required: ["vitestPolicy"] } } },
-    { if: { properties: { apiVersion: { const: "monoatlas.testing-system/v2" } }, required: ["apiVersion"] },
-      then: { required: ["vitestPolicy"] } },
-  ],
-};
+import type { ResolvedTestingOwner, TestingCapability, TestingCoverage, TestingDeviation, TestingExecutionPolicy, TestingFileFacts, TestingFinding, TestingHeaderFacts, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRuleControls, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy } from "#src/features/architecture/domain/testing-system.types.js";
 
 const SUPPORTED_RUNNERS: Record<TestingRunner, {languages: readonly string[]; capabilities: readonly TestingCapability[]}> = Object.freeze({
   vitest: { languages: ["javascript", "typescript"], capabilities: ["inventory", "imports", "quality", "discovery", "results", "coverage"] },
@@ -110,7 +14,7 @@ const SHARED_JS_QUALITY_RULES = Object.freeze(["VITEST-001", "VITEST-003", "VITE
 const VITEST_RULE_IDS = Object.freeze(["VITEST-001", "VITEST-002", "VITEST-003", "VITEST-005", "VITEST-006", "VITEST-007",
   "VITEST-008", "VITEST-009", "VITEST-010", "VITEST-011", "VITEST-012", "VITEST-013", "VITEST-016", "VITEST-018", "VITEST-019",
   "VITEST-020", "VITEST-021", "VITEST-022", "VITEST-023", "VITEST-024", "VITEST-025", "VITEST-026", "VITEST-027", "VITEST-028",
-  "VITEST-029", "VITEST-030", "VITEST-031", "VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039"]);
+  "VITEST-029", "VITEST-030", "VITEST-031", "VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039", "VITEST-040"]);
 export const vitestPolicyRuleIds = Object.freeze([
   "TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044", "TEST-046", "TEST-047", "TEST-048", "TEST-049",
   "VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039",
@@ -122,10 +26,13 @@ const VITEST_POLICY_TEST_RULE_ID_SET = new Set<string>(VITEST_POLICY_TEST_RULE_I
 const TEST_RULE_IDS = Object.freeze([
   ...Array.from({ length: 30 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`),
   ...VITEST_POLICY_TEST_RULE_IDS,
+  ...Array.from({ length: 6 }, (_, index) => `TEST-${String(index + 50).padStart(3, "0")}`),
 ]);
 const RUNNER_MATRIX: Readonly<Record<string, Readonly<Record<TestingRunner, TestingRuleRunnerStatus>>>> = Object.freeze(Object.fromEntries([...VITEST_RULE_IDS, ...TEST_RULE_IDS].map((ruleId) => {
   let supported: string[];
   if (SHARED_JS_QUALITY_RULES.includes(ruleId)) supported = ["vitest", "node-test", "playwright"];
+  else if (["TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-055", "VITEST-040"].includes(ruleId)) supported = ["vitest"];
+  else if (ruleId === "TEST-054") supported = ["vitest", "node-test", "playwright"];
   else if (ruleId === "VITEST-016") supported = ["vitest"];
   else if (ruleId.startsWith("VITEST-")) supported = ["vitest"];
   else if (VITEST_POLICY_TEST_RULE_ID_SET.has(ruleId)) supported = ["vitest"];
@@ -138,7 +45,7 @@ const RUNNER_MATRIX: Readonly<Record<string, Readonly<Record<TestingRunner, Test
 })));
 export const testingSystemCatalog = Object.freeze({
   version: 1, apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
-  supportedApiVersions: Object.freeze(["monoatlas.testing-system/v1", "monoatlas.testing-system/v2"] as const),
+  supportedApiVersions: Object.freeze(["monoatlas.testing-system/v1", "monoatlas.testing-system/v2", "monoatlas.testing-system/v3"] as const),
   vitestPolicyRuleIds,
   runnerVersions: Object.freeze({ vitest: ["5.1.2"], "node-test": ["24.22.1", "26.12.1"],
     playwright: ["1.64.1"] }),
@@ -156,7 +63,8 @@ export const testingSystemCatalog = Object.freeze({
     participantConsistency: "TEST-025", suiteAssigned: "TEST-026", suitesOverlap: "TEST-027",
     declaredDiscovered: "TEST-028", discoveredModeled: "TEST-029", activeCases: "TEST-030", skips: "TEST-031",
     coverageDenominator: "TEST-032", coverageThreshold: "TEST-033", requirementLinked: "TEST-034",
-    nodePlaywrightAsyncAssertions: "TEST-035", playwrightBrowserOperations: "TEST-036", sourceRootExists: "TEST-037" }),
+    nodePlaywrightAsyncAssertions: "TEST-035", playwrightBrowserOperations: "TEST-036", sourceRootExists: "TEST-037",
+    executionPolicy: Object.freeze(["TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055"]) }),
 });
 
 export class TestingSystemError extends TypeError {
@@ -173,7 +81,13 @@ const normalizedPath = (value: unknown) => typeof value === "string" && value.le
   value.split("/").every((part) => part && part !== ".." && (part !== "." || value === "."));
 const join = (...parts: string[]) => parts.filter((part) => part !== ".").join("/") || ".";
 const issue = (issues: TestingSystemIssue[], field: string, code: string, message: string, relatedFields: readonly string[] = []) => issues.push({ field, code, message, relatedFields });
-const isTestingSystemVersion = (value: unknown) => value === "monoatlas.testing-system/v1" || value === "monoatlas.testing-system/v2";
+const isTestingSystemVersion = (value: unknown) => value === "monoatlas.testing-system/v1" || value === "monoatlas.testing-system/v2" || value === "monoatlas.testing-system/v3";
+/** v3 policy rules are independently activated by the suite's declaration and Vitest profile. */
+export const testingExecutionPolicyRuleIds = Object.freeze([
+  "TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055",
+] as const);
+export const vitestExecutionPolicyRuleIds = Object.freeze(["VITEST-040"] as const);
+const EXECUTION_POLICY_RULE_ID_SET = new Set<string>([...testingExecutionPolicyRuleIds, ...vitestExecutionPolicyRuleIds]);
 type OwnerRecord = OwnerEntry & { id: string; root: string };
 interface OwnerInventory {
   workspaces: RepositoryModelConfig["workspaces"];
@@ -241,7 +155,7 @@ function supportsRunnerVersion(runner: Exclude<TestingRunner, "external">, versi
 export function validateTestingSystemConfig(value: TestingSystemDeclaration, model?: RepositoryModel | RepositoryModelConfig): TestingSystemIssue[] {
   const issues: TestingSystemIssue[] = [];
   if (!value || typeof value !== "object" || !isTestingSystemVersion(value.apiVersion) || value.convention !== "owner-mirror/v1") {
-    issue(issues, "testingSystem", "unsupported-version", "Declare monoatlas.testing-system/v1 or v2 with the owner-mirror/v1 convention.");
+    issue(issues, "testingSystem", "unsupported-version", "Declare monoatlas.testing-system/v1, v2 or v3 with the owner-mirror/v1 convention.");
     return issues;
   }
   if (value.apiVersion === "monoatlas.testing-system/v1" && Object.hasOwn(value, "vitestPolicy")) {
@@ -250,7 +164,10 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
   if (value.apiVersion === "monoatlas.testing-system/v2" && !Object.hasOwn(value, "vitestPolicy")) {
     issue(issues, "testingSystem.vitestPolicy", "required", "Version 2 requires an explicit Vitest policy or null.");
   }
-  if (value.apiVersion === "monoatlas.testing-system/v2" && value.vitestPolicy !== null && !isVitestPolicy(value.vitestPolicy)) {
+  if (value.apiVersion === "monoatlas.testing-system/v3" && !Object.hasOwn(value, "vitestPolicy")) {
+    issue(issues, "testingSystem.vitestPolicy", "required", "Version 3 requires an explicit Vitest policy or null.");
+  }
+  if ((value.apiVersion === "monoatlas.testing-system/v2" || value.apiVersion === "monoatlas.testing-system/v3") && value.vitestPolicy !== null && !isVitestPolicy(value.vitestPolicy)) {
     issue(issues, "testingSystem.vitestPolicy", "invalid-vitest-policy", "Declare the supported all-managed-vitest profile with forks, isolation, file parallelism, sequential cases, and a positive nested analysis worker limit.");
   }
   if (![value.owners, value.suites, value.gates, value.requirements, value.quarantine, value.deviations].every(Array.isArray)) return issues;
@@ -303,6 +220,27 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
     if (!suite || typeof suite.id !== "string") continue;
     if (suites.has(suite.id)) issue(issues, `${field}.id`, "duplicate-suite", `Suite ${suite.id} is declared more than once.`, [`testingSystem.suites.${suites.get(suite.id)}.id`]);
     else suites.set(suite.id, index);
+    if (value.apiVersion === "monoatlas.testing-system/v3") {
+      if (!Object.hasOwn(suite, "executionPolicy")) {
+        issue(issues, `${field}.executionPolicy`, "required", "Version 3 requires an explicit executionPolicy or null for every suite.");
+      } else if (suite.executionPolicy !== null && !isTestingExecutionPolicy(suite.executionPolicy)) {
+        issue(issues, `${field}.executionPolicy`, "invalid-execution-policy", "Declare all executionPolicy fields with supported values and safe integer limits.");
+      } else if (suite.executionPolicy) {
+        const policy = suite.executionPolicy;
+        if (["node-test", "playwright", "external"].includes(suite.runner) && policy.environmentProof !== "none") {
+          issue(issues, `${field}.executionPolicy.environmentProof`, "runner-environment-proof", `${suite.runner} suites require environmentProof: none.`);
+        }
+        if (suite.runner !== "vitest" && policy.maxConcurrency !== null) {
+          issue(issues, `${field}.executionPolicy.maxConcurrency`, "runner-concurrency-not-supported", `The ${suite.runner} runner does not support a case-concurrency limit.`);
+        }
+        if (suite.runner === "external") {
+          issue(issues, `${field}.executionPolicy`, "external-policy-not-supported", "External suites in this release support only executionPolicy: null.");
+        }
+        if (suite.runner === "vitest" && value.vitestPolicy === null) {
+          issue(issues, `${field}.executionPolicy`, "vitest-profile-required", "Vitest executionPolicy requires an active vitestPolicy; otherwise set executionPolicy to null.");
+        }
+      }
+    }
     if (!owners.has(suite.owner)) issue(issues, `${field}.owner`, "undeclared-owner", `Suite ${suite.id} must refer to a declared testing owner.`);
     if (suite.crossOwnerPlacement === "suite-owner") {
       const host = model ? ownerFor(model, suite.owner) : null;
@@ -357,8 +295,10 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
   }
   for (let index = 0; index < value.owners.length; index += 1) for (const other of value.owners.slice(index + 1)) {
     const left = value.owners[index];
-    const leftRoot = ownerFor(model, left.owner)?.root ?? ".";
-    const otherRoot = ownerFor(model, other.owner)?.root ?? ".";
+    const leftRoot = ownerFor(model, left.owner)?.root;
+    const otherRoot = ownerFor(model, other.owner)?.root;
+    // Standalone declarations have owner-relative roots. Resolve cross-owner collisions with the workspace model.
+    if (leftRoot === undefined || otherRoot === undefined) continue;
     const resolvedLeft = join(leftRoot, left.testRoot).toLocaleLowerCase("en-US");
     const resolvedOther = join(otherRoot, other.testRoot).toLocaleLowerCase("en-US");
     if (resolvedLeft === resolvedOther) {
@@ -421,6 +361,22 @@ function isVitestPolicy(value: unknown): value is VitestPolicy {
   return Object.keys(execution).sort().join(",") === "fileParallelism,isolate,pool,sequenceConcurrent" &&
     execution.pool === "forks" && execution.isolate === true && execution.fileParallelism === true && execution.sequenceConcurrent === false &&
     Object.keys(nested).sort().join(",") === "matlasCheckMaxWorkers" && Number.isSafeInteger(nested.matlasCheckMaxWorkers) && Number(nested.matlasCheckMaxWorkers) > 0;
+}
+
+function isTestingExecutionPolicy(value: unknown): value is TestingExecutionPolicy {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const policy = value as Record<string, unknown>;
+  if (Object.keys(policy).sort().join(",") !== "budget,environmentProof,maxConcurrency,maxWorkers" ||
+    !["none", "project", "module"].includes(String(policy.environmentProof))) return false;
+  const validLimit = (limit: unknown) => limit === null || Number.isSafeInteger(limit) && Number(limit) > 0;
+  if (!validLimit(policy.maxWorkers) || !validLimit(policy.maxConcurrency)) return false;
+  if (policy.budget === null) return true;
+  if (!policy.budget || typeof policy.budget !== "object" || Array.isArray(policy.budget)) return false;
+  const budget = policy.budget as Record<string, unknown>;
+  return Object.keys(budget).sort().join(",") === "reserveCpu,reserveMiB,workerMiB" &&
+    Number.isSafeInteger(budget.reserveCpu) && Number(budget.reserveCpu) >= 0 &&
+    Number.isSafeInteger(budget.reserveMiB) && Number(budget.reserveMiB) >= 0 &&
+    Number.isSafeInteger(budget.workerMiB) && Number(budget.workerMiB) > 0;
 }
 
 /** Build an explicit seed draft from known ownership. Test suites and requirements stay caller-owned. */
@@ -503,7 +459,30 @@ export function managedVitestSuiteIds(system: TestingSystemDeclaration): string[
  * @public
  */
 export function resolveVitestPolicy(system: TestingSystemDeclaration | TestingSystemModel | null | undefined): VitestPolicy | null {
-  return system?.apiVersion === "monoatlas.testing-system/v2" ? system.vitestPolicy ?? null : null;
+  return system?.apiVersion === "monoatlas.testing-system/v2" || system?.apiVersion === "monoatlas.testing-system/v3"
+    ? system.vitestPolicy ?? null : null;
+}
+
+/** Resolve the v3 execution requirements selected for one suite. */
+export function resolveTestingExecutionPolicyRuleIds(
+  system: TestingSystemDeclaration | TestingSystemModel | null | undefined,
+  suiteId: string,
+): readonly string[] {
+  if (system?.apiVersion !== "monoatlas.testing-system/v3") return [];
+  const suite = system.suites.find((entry) => entry.id === suiteId);
+  if (!suite) return [];
+  const selected: string[] = [];
+  const managed = system.owners.some((owner) => owner.owner === suite.owner && owner.management === "managed");
+  if (suite.runner === "vitest" && managed && system.vitestPolicy !== null) {
+    selected.push("TEST-050", "TEST-051", "TEST-052", ...vitestExecutionPolicyRuleIds);
+  }
+  const policy = suite.executionPolicy;
+  if (policy) {
+    if (policy.environmentProof !== "none") selected.push("TEST-053");
+    if (policy.maxWorkers !== null || policy.budget !== null) selected.push("TEST-054");
+    if (policy.maxConcurrency !== null) selected.push("TEST-055");
+  }
+  return selected;
 }
 
 /** Match one repository-relative path against a declared suite's include and exclude patterns. */
@@ -544,7 +523,7 @@ export function resolveTestingSystem(model: RepositoryModel, declaration: Testin
 export function resolveTestingFileOwner(system: TestingSystemModel, path: string, { suiteId = null, preferredOwner = null }: {
   readonly suiteId?: string | null; readonly preferredOwner?: TestingOwnerReference | null;
 } = {}): { readonly status: "resolved" | "ambiguous" | "unmanaged" | "unknown"; readonly owner: TestingOwnerReference | null; readonly candidates: readonly TestingOwnerReference[]; readonly source?: "suite" | "explicit" | "path"; readonly reason?: string } {
-  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1 or v2." }]);
+  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1, v2 or v3." }]);
   if (!normalizedPath(path)) throw new TypeError("Test path must be normalized and repository-relative.");
   const selectedSuite = suiteId ? system.suites.find(({ id }) => id === suiteId) : null;
   if (suiteId && !selectedSuite) return { status: "unknown", owner: null, candidates: [], reason: `Unknown suite ${suiteId}.` };
@@ -565,7 +544,7 @@ export function inspectTestFile(system: TestingSystemModel, { path, owner: decla
   readonly targets?: readonly TestingScenarioTarget[]; readonly responsibility?: string | null; readonly suiteId?: string | null;
 }): { readonly owner: TestingOwnerReference | null; readonly role: string; readonly level: TestingLevel | null;
   readonly targets: readonly TestingScenarioTarget[]; readonly expectedPath: string | null; readonly location: Readonly<Record<string, unknown>>; readonly suiteId: string | null } {
-  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1 or v2." }]);
+  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1, v2 or v3." }]);
   if (!normalizedPath(path)) throw new TypeError("Test path must be normalized and repository-relative.");
   const ownership = resolveTestingFileOwner(system, path, { suiteId, preferredOwner: declaredOwner });
   const physicalOwner = declaredOwner ?? ownership.owner;
@@ -663,7 +642,7 @@ function testNameStatus(file: TestingFileFacts): Pick<TestingFinding, "status" |
 
 /** Evaluate independent repository-test obligations from classified files and parser facts. */
 export function evaluateTestingSystemFile(system: TestingSystemModel, file: TestingFileFacts, { allFiles = [file] }: { allFiles?: readonly TestingFileFacts[] } = {}): TestingFinding[] {
-  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1 or v2." }]);
+  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1, v2 or v3." }]);
   const findings: TestingFinding[] = [];
   if (!isTestRole(file)) return findings;
   const namedLevel = levelFromFilename(file.path);
@@ -729,7 +708,7 @@ export function evaluateTestingSystemFile(system: TestingSystemModel, file: Test
 
 /** Evaluate owner source-root presence from repository inventory facts. */
 export function evaluateTestingSourceRoots(system: TestingSystemModel, sourceRoots: readonly TestingSourceRootFact[] = []): TestingFinding[] {
-  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1 or v2." }]);
+  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1, v2 or v3." }]);
   return sourceRoots.map((fact) => {
     const owner = system.owners.find((entry) => entry.owner === fact?.owner);
     const declared = owner?.sourceRoots.includes(fact?.path) === true;
@@ -780,8 +759,9 @@ export const TESTING_SYSTEM_RULE_IDS = Object.freeze([
   projectedRuleIds.activeCases, projectedRuleIds.skips, projectedRuleIds.coverageDenominator,
   projectedRuleIds.coverageThreshold, projectedRuleIds.requirementLinked, projectedRuleIds.nodePlaywrightAsyncAssertions,
   projectedRuleIds.playwrightBrowserOperations, projectedRuleIds.sourceRootExists,
+  ...testingExecutionPolicyRuleIds,
 ]);
-const PROJECTED_TESTING_SYSTEM_RULE_IDS = Object.freeze([...TESTING_SYSTEM_RULE_IDS, ...vitestPolicyRuleIds]);
+const PROJECTED_TESTING_SYSTEM_RULE_IDS = Object.freeze([...TESTING_SYSTEM_RULE_IDS, ...vitestPolicyRuleIds, ...vitestExecutionPolicyRuleIds]);
 const ownerScope = (reference: TestingOwnerReference): TestingOwnerScope => {
   if (reference === "repository") return { kind: "repository" };
   const [kind, id] = reference.split(":", 2);
@@ -796,12 +776,18 @@ const ownerAffects = (reference: TestingOwnerReference) => {
 function activationFor(ruleId: string, suites: readonly TestingSuiteDeclaration[], owner: ResolvedTestingOwner,
   system: TestingSystemModel): TestingRuleApplicationProjection["activation"] {
   if (VITEST_POLICY_RULE_IDS.has(ruleId)) {
-    if (system.apiVersion !== "monoatlas.testing-system/v2") return { status: "not-applicable", reason: "The v1 declaration does not activate Vitest policy requirements." };
-    if (!resolveVitestPolicy(system)) return { status: "not-applicable", reason: "The v2 declaration explicitly has no Vitest policy." };
+    if (system.apiVersion !== "monoatlas.testing-system/v2" && system.apiVersion !== "monoatlas.testing-system/v3") return { status: "not-applicable", reason: "The v1 declaration does not activate Vitest policy requirements." };
+    if (!resolveVitestPolicy(system)) return { status: "not-applicable", reason: `The ${system.apiVersion.slice(-2)} declaration explicitly has no Vitest policy.` };
     if (owner.management !== "managed" || !suites.some(({ runner }) => runner === "vitest")) {
       return { status: "not-applicable", reason: "The owner has no managed Vitest suite in the policy scope." };
     }
     return { status: "active", reason: "The all-managed-vitest profile applies to this owner's Vitest suites." };
+  }
+  if (EXECUTION_POLICY_RULE_ID_SET.has(ruleId)) {
+    const applicableSuites = suites.filter((suite) => resolveTestingExecutionPolicyRuleIds(system, suite.id).includes(ruleId));
+    return applicableSuites.length
+      ? { status: "active", reason: "The v3 execution policy or Vitest profile activates this requirement for the listed suites." }
+      : { status: "not-applicable", reason: "No declared v3 suite policy activates this requirement for the owner." };
   }
   if (projectedRuleIds.scenarioHeader.includes(ruleId)) return suites.some(({ kind }) => ["integration", "e2e"].includes(kind))
     ? { status: "active", reason: "The owner declares integration or end-to-end scenarios." }
@@ -819,7 +805,7 @@ function activationFor(ruleId: string, suites: readonly TestingSuiteDeclaration[
 /** Browser-safe declaration projection. It reports controls and activation while all execution stays not-run. */
 export function getTestingSystemProjection(system: TestingSystemModel,
   controls: TestingRuleControls = {}, byOwner: Readonly<Record<string, TestingRuleControls>> = {}): TestingSystemProjection {
-  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1 or v2." }]);
+  if (!system || !isTestingSystemVersion(system.apiVersion)) throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", relatedFields: [], message: "Expected a resolved monoatlas.testing-system/v1, v2 or v3." }]);
   return { apiVersion: "monoatlas.testing-system-inspection/v1", convention: system.convention,
     owners: system.owners.map((owner): TestingSystemProjection["owners"][number] => {
       const suites = system.suites.filter((suite) => suite.owner === owner.owner);
@@ -831,8 +817,11 @@ export function getTestingSystemProjection(system: TestingSystemModel,
           : value && typeof value === "object" ? { status: "declared", enabled: value.enabled !== false,
             severity: value.severity ?? null, exceptions: [...(value.exceptions ?? [])] }
             : { status: "unresolved", enabled: null, severity: null, exceptions: [] };
-        const vitestPolicyRule = VITEST_POLICY_RULE_IDS.has(ruleId);
-        const applicationSuites = vitestPolicyRule ? suites.filter(({ runner }) => runner === "vitest") : suites;
+        const vitestPolicyRule = VITEST_POLICY_RULE_IDS.has(ruleId) || EXECUTION_POLICY_RULE_ID_SET.has(ruleId) && ruleId.startsWith("VITEST-");
+        const conditionalExecutionRule = EXECUTION_POLICY_RULE_ID_SET.has(ruleId);
+        const applicationSuites = conditionalExecutionRule
+          ? suites.filter((suite) => resolveTestingExecutionPolicyRuleIds(system, suite.id).includes(ruleId))
+          : vitestPolicyRule ? suites.filter(({ runner }) => runner === "vitest") : suites;
         const activation = activationFor(ruleId, suites, owner, system);
         const affects = [...new Set(applicationSuites.flatMap((suite) => suite.participants.map(({ owner: participant }) => participant).filter((value) => value !== null)))];
         return { id: `${owner.owner}:${ruleId}`, ruleId, module: "tests", scope: ownerScope(owner.owner),
@@ -842,6 +831,7 @@ export function getTestingSystemProjection(system: TestingSystemModel,
             generatedSourceRoots: [...(owner.generatedSourceRoots ?? [])],
             sourceRootVariants: structuredClone(owner.sourceRootVariants ?? {}), testRoot: owner.testRoot,
             suiteIds: applicationSuites.map(({ id }) => id), requirementIds: requirements.map(({ id }) => id),
+            executionPolicies: Object.fromEntries(applicationSuites.map(({ id, executionPolicy }) => [id, executionPolicy ?? null])),
             vitestPolicy: resolveVitestPolicy(system) },
           execution: { status: "not-run" } };
       });
@@ -880,6 +870,7 @@ interface TestingRuleApplicationProjection {
     readonly testRoot: string;
     readonly suiteIds: readonly string[];
     readonly requirementIds: readonly string[];
+    readonly executionPolicies: Readonly<Record<string, TestingExecutionPolicy | null>>;
     readonly vitestPolicy: VitestPolicy | null;
   };
   readonly execution: { readonly status: "not-run" };

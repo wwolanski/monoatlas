@@ -63,9 +63,11 @@ export {
   publicResolveClientTesting as resolveClientTesting,
   publicResolveLibraryIntegrations as resolveLibraryIntegrations,
   publicResolvePackageTesting as resolvePackageTesting, resolveRepositoryModel,
-  resolveRepositoryOwner, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy,
+  resolveRepositoryOwner, resolveTestingExecutionPolicyRuleIds, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy,
+  proposeTestingSystemMigration,
   serverModuleBoundaryPaths,
-  publicSetArchitectureExtension as setArchitectureExtension, testingSystemCatalog,
+  publicSetArchitectureExtension as setArchitectureExtension, testingExecutionPolicyRuleIds, testingSystemCatalog,
+  vitestExecutionPolicyRuleIds,
   testingSystemConfigSchema, publicValidateArchitectureCatalog as validateArchitectureCatalog,
   publicValidateExplicitArchitecture as validateExplicitArchitecture, validateHttpRuntimeOptions,
   publicValidateImportBoundaryCatalog as validateImportBoundaryCatalog,
@@ -74,6 +76,7 @@ export {
   validatePolicyEffectInstances,
   validateRepositoryModelConfig, validateTestingSystemConfig,
 } from "#src/features/architecture/index.js";
+export type { TestingSystemMigrationChange, TestingSystemMigrationChoice, TestingSystemMigrationProposal } from "#src/features/architecture/index.js";
 export {
   publicReconcileArchitectureDecision as reconcileArchitectureDecision,
   compareArchitectureChange,
@@ -195,11 +198,11 @@ export type {
   SeedRuntimeAdapter, SeedSelection, SemanticIdentity, ServerArchitectureConfig,
   ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode, ServerJobSchedule,
   ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig,
-  ServerTestingConfig, ServerWorkersConfig, TestingCapability, TestingCommand, TestingCoverage,
+  ServerTestingConfig, ServerWorkersConfig, TestingBudget, TestingCapability, TestingCommand, TestingCoverage, TestingExecutionPolicy,
   TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration,
   TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRunner,
-  TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration,
-  TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy, TestingRuleControl, TestingRuleControls,
+  TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSuiteV3Declaration, TestingSystemDeclaration,
+  TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingSystemV3Declaration, TestingVariant, VitestPolicy, TestingRuleControl, TestingRuleControls,
 } from "#src/features/architecture/index.js";
 export type { PortableArchitecture, PortableScope, PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/index.js";
 export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, VitestExecutionProfileEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/index.js";

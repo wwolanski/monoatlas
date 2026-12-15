@@ -177,10 +177,13 @@ export { normalizeSystemSeedDesign, projectSystemSeedDesign } from "#src/feature
 export {
   TESTING_SYSTEM_RULE_IDS, TestingSystemError, evaluateTestingFacts, evaluateTestingSourceRoots,
   createVitestPolicy, evaluateTestingSystemFile, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, managedVitestSuiteIds, matchesTestingSuiteFile,
-  proposeTestingSystem, proposeTestingSystemV2, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy, testingSystemCatalog,
-  testingSystemConfigSchema, validateTestingSystemConfig, vitestPolicyRuleIds, vitestPolicyTestContextRuleIds,
+  proposeTestingSystem, proposeTestingSystemV2, resolveTestingExecutionPolicyRuleIds, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy, testingExecutionPolicyRuleIds, testingSystemCatalog,
+  validateTestingSystemConfig, vitestExecutionPolicyRuleIds, vitestPolicyRuleIds, vitestPolicyTestContextRuleIds,
 } from "#src/features/architecture/domain/testing-system.js";
-export type { TestingCapability, TestingCommand, TestingCoverage, TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRuleControl, TestingRuleControls, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy } from "#src/features/architecture/domain/testing-system.types.js";
+export { testingSystemConfigSchema } from "#src/features/architecture/domain/testing-system-schema.js";
+export type { TestingBudget, TestingCapability, TestingCommand, TestingCoverage, TestingDeviation, TestingExecutionPolicy, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRuleControl, TestingRuleControls, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSuiteV3Declaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingSystemV3Declaration, TestingVariant, VitestPolicy } from "#src/features/architecture/domain/testing-system.types.js";
+export { proposeTestingSystemMigration } from "#src/features/architecture/domain/testing-system-migration.js";
+export type { TestingSystemMigrationChange, TestingSystemMigrationChoice, TestingSystemMigrationProposal } from "#src/features/architecture/domain/testing-system-migration.types.js";
 export { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 export {
   classifyUiModelFile, formatterMapperDependencyForbidden, isPresentationModel,

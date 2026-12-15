@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { resolveRepositoryModel } from "#src/features/architecture/domain/repository-model.js";
-import { createVitestPolicy, evaluateTestingSystemFile, evaluateTestingSourceRoots, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, managedVitestSuiteIds, proposeTestingSystem, proposeTestingSystemV2, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy, TESTING_SYSTEM_RULE_IDS, testingSystemCatalog, testingSystemConfigSchema, validateTestingSystemConfig } from "#src/features/architecture/domain/testing-system.js";
-import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.types.js";
+import { testingSystemConfigSchema } from "#src/features/architecture/domain/testing-system-schema.js";
+import { createVitestPolicy, evaluateTestingSystemFile, evaluateTestingSourceRoots, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, managedVitestSuiteIds, proposeTestingSystem, proposeTestingSystemV2, resolveTestingExecutionPolicyRuleIds, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy, TESTING_SYSTEM_RULE_IDS, testingSystemCatalog, validateTestingSystemConfig } from "#src/features/architecture/domain/testing-system.js";
+import type { TestingSystemDeclaration, TestingSystemV3Declaration } from "#src/features/architecture/domain/testing-system.types.js";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -38,13 +39,23 @@ const declaration: Declaration = {
 const vitestPolicy = createVitestPolicy(1);
 
 describe("testing system model", () => {
+  it("resolves owner-relative test root collisions only when both workspace roots are known", () => {
+    const collisions = (input: Declaration, repository?: typeof model) =>
+      validateTestingSystemConfig(input, repository).filter(({ code }) => code === "test-root-collision");
+    expect(collisions(declaration)).toEqual([]);
+    expect(collisions(declaration, model)).toEqual([]);
+    const shared = structuredClone(declaration);
+    shared.owners[2].testRoot = "apps/client/TESTS";
+    expect(collisions(shared, model)).toHaveLength(1);
+  });
+
   it("publishes one required mirror convention and no layout alternative", () => {
-    expect((testingSystemConfigSchema.properties.convention as { const: string }).const).toBe("owner-mirror/v1");
+    expect((testingSystemConfigSchema.properties!.convention as { const: string }).const).toBe("owner-mirror/v1");
     expect(testingSystemConfigSchema.properties).not.toHaveProperty("layout");
   });
 
   it("publishes the complete closed rule-by-runner matrix including not-applicable cells", () => {
-    expect(TESTING_SYSTEM_RULE_IDS).toHaveLength(30);
+    expect(TESTING_SYSTEM_RULE_IDS).toHaveLength(36);
     for (const id of [...TESTING_SYSTEM_RULE_IDS, ...Object.keys(testingSystemCatalog.ruleRunners).filter((value) => value.startsWith("VITEST-"))]) {
       expect(Object.keys(testingSystemCatalog.ruleRunners[id])).toEqual(["vitest", "node-test", "playwright", "external"]);
     }
@@ -61,6 +72,14 @@ describe("testing system model", () => {
     expect(validateDeclarations(testingSystemConfigSchema, declaration)).toEqual([]);
     expect(validateDeclarations(testingSystemConfigSchema, { ...declaration, layout: "colocated" })
       .map(({ code }) => code)).toContain("additionalProperties");
+  });
+
+  it("rejects v3-only executionPolicy fields under legacy schema versions", () => {
+    const v1WithPolicy = { ...declaration, suites: declaration.suites.map((suite) => ({ ...suite, executionPolicy: null })) };
+    expect(validateDeclarations(testingSystemConfigSchema, v1WithPolicy)).not.toEqual([]);
+    const v2WithPolicy = { ...proposeTestingSystemV2(declaration, null),
+      suites: declaration.suites.map((suite) => ({ ...suite, executionPolicy: null })) };
+    expect(validateDeclarations(testingSystemConfigSchema, v2WithPolicy)).not.toEqual([]);
   });
 
   it("preserves v1 and validates an explicit v2 Vitest policy choice", () => {
@@ -83,6 +102,103 @@ describe("testing system model", () => {
     expect(validateDeclarations(testingSystemConfigSchema, incomplete).map(({ field }) => field)).toContain("vitestPolicy");
     expect(validateTestingSystemConfig(incomplete, model)
       .map(({ code }) => code)).toContain("required");
+  });
+
+  it("validates v3 suite execution policy and resolves the independently activated rule matrix", () => {
+    const executionPolicy = {
+      environmentProof: "project" as const, maxWorkers: 2, maxConcurrency: 3,
+      budget: { reserveCpu: 1, reserveMiB: 512, workerMiB: 1024 },
+    };
+    const v3: TestingSystemV3Declaration = {
+      ...declaration,
+      apiVersion: "monoatlas.testing-system/v3",
+      vitestPolicy,
+      suites: declaration.suites.map((suite) => ({
+        ...suite,
+        executionPolicy: suite.runner === "external" ? null : executionPolicy,
+      })),
+    };
+    expect(validateDeclarations(testingSystemConfigSchema, v3)).toEqual([]);
+    expect(validateTestingSystemConfig(v3, model)).toEqual([]);
+    const resolved = resolveTestingSystem(model, v3);
+    expect(resolveVitestPolicy(resolved)).toEqual(vitestPolicy);
+    expect(resolveTestingExecutionPolicyRuleIds(resolved, "main-client")).toEqual([
+      "TEST-050", "TEST-051", "TEST-052", "VITEST-040", "TEST-053", "TEST-054", "TEST-055",
+    ]);
+    expect(resolveTestingExecutionPolicyRuleIds(resolved, "main-server")).toEqual([]);
+    const projection = getTestingSystemProjection(resolved);
+    expect(projection.owners[0].ruleApplications.find(({ ruleId }) => ruleId === "TEST-054"))
+      .toMatchObject({ activation: { status: "active" }, parameters: { suiteIds: ["main-client"], executionPolicies: { "main-client": executionPolicy } } });
+
+    const executionOptOut: TestingSystemV3Declaration = {
+      ...v3, suites: v3.suites.map((suite) => ({ ...suite, executionPolicy: suite.runner === "vitest" ? null : suite.executionPolicy })),
+    };
+    expect(resolveTestingExecutionPolicyRuleIds(resolveTestingSystem(model, executionOptOut), "main-client"))
+      .toEqual(["TEST-050", "TEST-051", "TEST-052", "VITEST-040"]);
+    const unmanagedVitest: TestingSystemV3Declaration = {
+      ...executionOptOut,
+      owners: executionOptOut.owners.map((owner) => owner.owner === "application:client"
+        ? { ...owner, management: "unmanaged" as const, reason: "The suite is not managed." } : owner),
+    };
+    expect(resolveTestingExecutionPolicyRuleIds(resolveTestingSystem(model, unmanagedVitest), "main-client")).toEqual([]);
+    const noExecutionLimits: TestingSystemV3Declaration = {
+      ...v3,
+      suites: v3.suites.map((suite) => suite.runner === "external" ? suite : ({
+        ...suite, executionPolicy: { environmentProof: "none", maxWorkers: null, maxConcurrency: null, budget: null },
+      })),
+    };
+    expect(resolveTestingExecutionPolicyRuleIds(resolveTestingSystem(model, noExecutionLimits), "main-client"))
+      .toEqual(["TEST-050", "TEST-051", "TEST-052", "VITEST-040"]);
+
+    const optedOut: TestingSystemV3Declaration = {
+      ...v3, vitestPolicy: null,
+      suites: v3.suites.map((suite) => ({ ...suite, executionPolicy: suite.runner === "vitest" ? null : suite.executionPolicy })),
+    };
+    expect(validateTestingSystemConfig(optedOut, model)).toEqual([]);
+    expect(resolveTestingExecutionPolicyRuleIds(resolveTestingSystem(model, optedOut), "main-client")).toEqual([]);
+
+    const missingPolicy = { ...v3, suites: v3.suites.map(({ executionPolicy, ...suite }) => {
+      if (executionPolicy === undefined) throw new Error("Expected the fixture to declare its execution policy.");
+      return suite;
+    }) };
+    // @ts-expect-error a v3 declaration cannot omit the suite policy in TypeScript.
+    const invalidV3Type: TestingSystemV3Declaration = missingPolicy;
+    void invalidV3Type;
+    expect(validateDeclarations(testingSystemConfigSchema, missingPolicy).map(({ field }) => field))
+      .toContain("suites.0.executionPolicy");
+    const invalidBudget: TestingSystemV3Declaration = {
+      ...v3,
+      suites: v3.suites.map((suite) => suite.runner === "external" ? suite : ({
+        ...suite, executionPolicy: { ...executionPolicy, budget: { ...executionPolicy.budget, workerMiB: 0 } },
+      })),
+    };
+    expect(validateTestingSystemConfig(invalidBudget, model).map(({ code }) => code)).toContain("invalid-execution-policy");
+    const invalidRunnerPolicy: TestingSystemV3Declaration = {
+      ...v3,
+      suites: v3.suites.map((suite) => suite.runner === "external" ? suite : ({
+        ...suite, runner: "node-test", executionPolicy,
+      })),
+    };
+    expect(validateDeclarations(testingSystemConfigSchema, invalidRunnerPolicy)).not.toEqual([]);
+    expect(validateTestingSystemConfig(invalidRunnerPolicy, model).map(({ code }) => code))
+      .toContain("runner-environment-proof");
+    const externalPolicy: TestingSystemV3Declaration = {
+      ...v3,
+      suites: v3.suites.map((suite) => suite.runner === "external" ? ({ ...suite, executionPolicy }) : suite),
+    };
+    expect(validateDeclarations(testingSystemConfigSchema, externalPolicy)).not.toEqual([]);
+    const unsupportedConcurrency: TestingSystemV3Declaration = {
+      ...v3,
+      suites: v3.suites.map((suite) => suite.runner === "external" ? suite : ({
+        ...suite, runner: "node-test", executionPolicy: { ...executionPolicy, environmentProof: "none" },
+      })),
+    };
+    expect(validateDeclarations(testingSystemConfigSchema, unsupportedConcurrency)).not.toEqual([]);
+    const inactiveVitestPolicy: TestingSystemV3Declaration = {
+      ...v3, vitestPolicy: null,
+      suites: v3.suites.map((suite) => suite.runner === "vitest" ? ({ ...suite, executionPolicy }) : suite),
+    };
+    expect(validateDeclarations(testingSystemConfigSchema, inactiveVitestPolicy)).not.toEqual([]);
   });
 
   it("creates a supported policy only from a positive safe worker limit and lists managed Vitest suites", () => {

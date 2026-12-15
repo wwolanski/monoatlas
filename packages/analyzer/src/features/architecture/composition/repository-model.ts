@@ -29,7 +29,7 @@ import { resolveServerLocation, serverGuideRole } from "#src/features/architectu
 import { serverRuleApplications } from "#src/features/architecture/domain/server-boundary-contract.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
 import { systemRuleIds } from "#src/features/architecture/domain/system-rule-applications.js";
-import { resolveTestingSystem } from "#src/features/architecture/domain/testing-system.js";
+import { resolveTestingSystem, testingExecutionPolicyRuleIds, vitestExecutionPolicyRuleIds } from "#src/features/architecture/domain/testing-system.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
 import { getControlCoverage, inspectPackageContext } from "#src/features/inspection/index.js";
 import { projectWorkspaceRuleInspection } from "#src/features/inspection/rules.js";
@@ -387,7 +387,9 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
     config, authored: hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 || ownerConfigurationVersion === 3 });
   const choicesByApplication = new Map(model.applications.map((app, index) => [app.id, choices.applications[index]]));
   const choicesByPackage = new Map(model.packages.map((pkg, index) => [pkg.id, choices.packages[index]]));
-  const systemRuleApplications = composeSystemRuleApplications(model);
+  const executionPolicyRuleIds = new Set<string>([...testingExecutionPolicyRuleIds, ...vitestExecutionPolicyRuleIds]);
+  const systemRuleApplications = composeSystemRuleApplications(model)
+    .filter(({ ruleId }) => !executionPolicyRuleIds.has(ruleId));
   const operationApplications = operationTargets(model).map((target) => {
     const { entry, location, ruleId, controls } = target;
     const source = operationSource(target) as Source;
