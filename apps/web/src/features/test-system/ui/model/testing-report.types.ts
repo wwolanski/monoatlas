@@ -29,6 +29,38 @@ interface TestingCoverageReport {
   missing: readonly string[];
 }
 
+export interface TestingSuitePlan {
+  suiteId: string;
+  owner: string;
+  runner: string;
+  runnerVersion: string;
+  environment: string;
+  matchedPatterns: readonly string[];
+  excludedPatterns: readonly string[];
+  executionPolicy: unknown;
+  budgetPreview: unknown;
+  recordedBudgets: readonly unknown[];
+  variants: readonly unknown[];
+  gates: readonly unknown[];
+  repairCommands: readonly string[];
+  prerequisites: readonly unknown[];
+  missingEvidence: readonly unknown[];
+  slowestModules: readonly unknown[];
+}
+
+export interface TestingFindingReport {
+  ruleId: string;
+  status: string;
+  message: string;
+  location: string | null;
+  scope: string | null;
+  expected: string | null;
+  observed: string | null;
+  cause: string | null;
+  repair: string | null;
+  verification: string | null;
+}
+
 export interface TestingReportView {
   kind: "inspection" | "gate" | "discovery" | "import" | "operation";
   operation: string | null;
@@ -47,9 +79,10 @@ export interface TestingReportView {
   reportedPassed: boolean;
   passed: boolean;
   suites: readonly TestingSuiteReport[];
+  suitePlans: readonly TestingSuitePlan[];
   capabilities: readonly { name: string; status: string }[];
   coverage: readonly TestingCoverageReport[];
   requirements: readonly { id: string; status: string; linkedTests: number | null; activeTests: number | null; reviewed: boolean }[];
   limitations: readonly string[];
-  findings: readonly { ruleId: string; status: string; message: string }[];
+  findings: readonly TestingFindingReport[];
 }

@@ -80,6 +80,14 @@ function runnerDefaults(config: RepositoryModelConfig, owner: TestingOwnerRefere
   };
 }
 
+/** Keep guided suite creation complete for v3 while preserving v1/v2 declarations. */
+function defaultExecutionPolicy(config: RepositoryModelConfig, runner: SuiteRunner): Suite["executionPolicy"] {
+  const system = config.testingSystem;
+  if (system?.apiVersion !== "monoatlas.testing-system/v3") return undefined;
+  if (runner === "external" || runner === "vitest" && system.vitestPolicy === null) return null;
+  return { environmentProof: runner === "vitest" ? "project" : "none", maxWorkers: 1, maxConcurrency: null, budget: null };
+}
+
 function defaultSuite(config: RepositoryModelConfig, owner: TestingOwnerReference, kind: SuiteKind, runner: SuiteRunner): Suite {
   const root = ownerRoot(config, owner);
   const scope = config.testingSystem?.owners.find((entry) => entry.owner === owner);
@@ -89,6 +97,7 @@ function defaultSuite(config: RepositoryModelConfig, owner: TestingOwnerReferenc
   const profile = testingProfile(ownerLanguage(config, owner));
   const hasJavaScriptTestConvention = profile && "requiredSuffixes" in profile;
   const defaults = runnerDefaults(config, owner, runner, runner === "playwright" ? "browser" : "node");
+  const executionPolicy = defaultExecutionPolicy(config, runner);
   const baseId = `${ownerId}-${kind}-${runner}`;
   const ids = new Set(config.testingSystem?.suites.map((entry) => entry.id));
   let id = baseId;
@@ -99,7 +108,8 @@ function defaultSuite(config: RepositoryModelConfig, owner: TestingOwnerReferenc
     bridgeVersion: defaults.bridgeVersion, cwd: root, config: null, command: defaults.command,
     retryPolicy: { retries: 0 }, requiredCapabilities: defaults.requiredCapabilities,
     files: { include: [atRoot(hasJavaScriptTestConvention ? `${testRoot}/**/*.${kind}.test.*` : `${testRoot}/**/*`)], exclude: [] },
-    timeoutMs: 120_000, environment: defaults.environment, participants: [],
+    timeoutMs: 120_000, environment: defaults.environment,
+    ...(executionPolicy === undefined ? {} : { executionPolicy }), participants: [],
     variants: [{ id: "default", required: true, project: null, platform: "any", shards: [] }], prerequisites: [],
     coverage: defaults.coverage,
   };
@@ -107,7 +117,10 @@ function defaultSuite(config: RepositoryModelConfig, owner: TestingOwnerReferenc
 
 function updateRunner(config: RepositoryModelConfig, suite: Suite, runner: SuiteRunner): Suite {
   const defaults = runnerDefaults(config, suite.owner, runner, suite.environment);
+  const executionPolicy = config.testingSystem?.apiVersion === "monoatlas.testing-system/v3"
+    ? defaultExecutionPolicy(config, runner) : suite.executionPolicy;
   return { ...suite, ...defaults, runner, config: null,
+    ...(executionPolicy === undefined ? {} : { executionPolicy }),
     requiredCapabilities: suite.requiredCapabilities.filter((value) => defaults.requiredCapabilities.includes(value)),
     coverage: defaults.requiredCapabilities.includes("coverage") ? suite.coverage : defaults.coverage };
 }

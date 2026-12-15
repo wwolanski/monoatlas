@@ -77,6 +77,27 @@ describe("normalizeTestingReport", () => {
     expect(report.requirements[0]).toMatchObject({ id: "MONEY-ROUNDING", status: "not-assessed", linkedTests: null, activeTests: null });
   });
 
+  it("projects v3 execution plans, budget previews and actionable inspection findings", () => {
+    const report = normalizeTestingReport({ apiVersion: "monoatlas.testing-inspection/v1", status: "observed",
+      suitePlans: [{ suiteId: "orders-unit", owner: "package:orders", runner: "vitest", environment: "project",
+        executionPolicy: { environmentProof: "project", maxWorkers: 1, maxConcurrency: null, budget: null },
+        budgetPreview: { status: "uncalibrated", recommendedWorkers: 1, reason: "No resource sample is recorded." },
+        variants: [{ id: "node" }], gates: ["generated-primary"], repairCommands: ["matlas tests run --suite orders-unit"],
+        prerequisites: ["vitest 4.x"], missingEvidence: ["environment reporter result"], slowestModules: [{ file: "orders.test.ts", durationMs: 1200 }] }],
+      findings: [{ ruleId: "TEST-050", status: "missing-evidence", message: "No project environment proof was recorded.",
+        location: { file: "apps/orders/tests/orders.test.ts" }, scope: { suite: "orders-unit", variant: "node" },
+        expected: "project environment proof", observed: "none", cause: "The reporter did not provide environment data.",
+        repair: "Run the suite with the MonoAtlas reporter.", verification: "matlas tests verify --gate generated-primary" }] });
+
+    expect(report.suitePlans[0]).toMatchObject({ suiteId: "orders-unit", environment: "project",
+      executionPolicy: { maxWorkers: 1, budget: null }, budgetPreview: { status: "uncalibrated" },
+      gates: ["generated-primary"], missingEvidence: ["environment reporter result"] });
+    expect(report.findings[0]).toMatchObject({ location: "apps/orders/tests/orders.test.ts",
+      expected: "project environment proof", observed: "none", repair: "Run the suite with the MonoAtlas reporter.",
+      verification: "matlas tests verify --gate generated-primary" });
+    expect(report.passed).toBe(false);
+  });
+
   it("projects per-variant shard attempts, coverage rows, requirement links and static findings from a gate report", () => {
     const hash = "f".repeat(64);
     const report = normalizeTestingReport({
@@ -131,7 +152,7 @@ describe("normalizeTestingReport", () => {
     expect(report.coverage.map(({ metrics }) => metrics.lines)).toEqual([100, 61]);
     expect(report.requirements[0]).toMatchObject({ id: "ORDERS-CHECKOUT", linkedTests: 1, activeTests: 1, reviewed: false });
     expect(report.capabilities).toEqual([{ name: "pythonAst", status: "unavailable" }, { name: "execution", status: "not-run" }]);
-    expect(report.findings).toEqual([{ ruleId: "TEST-099", status: "violation", message: "Static test fact was not met." }]);
+    expect(report.findings[0]).toMatchObject({ ruleId: "TEST-099", status: "violation", message: "Static test fact was not met." });
   });
 
   it("uses the selected-file union across shards when reporting undiscovered variant files", () => {

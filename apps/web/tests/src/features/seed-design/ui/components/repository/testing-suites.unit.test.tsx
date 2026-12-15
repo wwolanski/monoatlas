@@ -75,6 +75,23 @@ describe("testing suite editor", () => {
     expect(screen.getByRole("textbox", { name: "Included file patterns 1" })).toHaveValue("client/tests/**/*.e2e.test.*");
   });
 
+  it("creates a complete v3 suite with explicit null policy when the Vitest profile is disabled", () => {
+    const config = makeConfig(makeSystem({ apiVersion: "monoatlas.testing-system/v3", vitestPolicy: null,
+      suites: [{ ...suite, executionPolicy: null }] }));
+    const edit = editing(config);
+    render(<TestingSuites config={config} owner={owner} onEdit={edit} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New test suite" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Integration" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save suite" }));
+
+    expect(edit).toHaveBeenCalledOnce();
+    const next = edit.mock.calls[0]?.[0](config);
+    expect(next.testingSystem?.apiVersion).toBe("monoatlas.testing-system/v3");
+    expect(next.testingSystem?.suites[1]).toMatchObject({ id: "application-client-integration-vitest", executionPolicy: null });
+    expect(validateTestingSystemConfig(next.testingSystem!, next)).toEqual([]);
+  });
+
   it("does not invent an executable or version for an external runner", () => {
     const config = makeConfig();
     render(<TestingSuites config={config} owner={owner} onEdit={editing(config)} />);

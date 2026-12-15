@@ -1,4 +1,4 @@
-import type { TestingReportView, TestingSuiteReport } from "@web/features/test-system/ui/model/testing-report.types.js";
+import type { TestingFindingReport, TestingReportView, TestingSuitePlan, TestingSuiteReport } from "@web/features/test-system/ui/model/testing-report.types.js";
 
 type JsonRecord = Record<string, unknown>;
 type VariantDiscoveryFacts = { expectedFiles: string[] | null; selectedFiles: string[] | null };
@@ -11,6 +11,11 @@ const text = (value: unknown, fallback = "unknown"): string => typeof value === 
   ? value.slice(0, 2_000) : fallback;
 const optionalCount = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 const countFact = (value: unknown): number | null => Array.isArray(value) ? value.length : optionalCount(value);
+function detail(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "string") return value.slice(0, 2_000);
+  try { return JSON.stringify(value).slice(0, 2_000); } catch { return "Unable to render this detail."; }
+}
 function containsCappedArray(value: unknown): boolean {
   const pending: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
   let visited = 0;
@@ -270,6 +275,40 @@ function uniqueSuiteKeys(rows: TestingSuiteReport[]): TestingSuiteReport[] {
   });
 }
 
+function suitePlans(value: unknown): TestingSuitePlan[] {
+  return array(value).map((raw) => {
+    const plan = record(raw);
+    return {
+      suiteId: text(plan.suiteId), owner: text(plan.owner), runner: text(plan.runner), runnerVersion: text(plan.runnerVersion, "unspecified"),
+      environment: text(plan.environment), matchedPatterns: array(plan.matchedPatterns).map(String),
+      excludedPatterns: array(plan.excludedPatterns).map(String), executionPolicy: plan.executionPolicy ?? null,
+      budgetPreview: plan.budgetPreview ?? null, recordedBudgets: array(plan.recordedBudgets),
+      variants: array(plan.variants), gates: array(plan.gates),
+      repairCommands: array(plan.repairCommands).map((entry) => text(entry)),
+      prerequisites: array(plan.prerequisites), missingEvidence: array(plan.missingEvidence),
+      slowestModules: array(plan.slowestModules),
+    };
+  });
+}
+
+function findingReport(value: unknown): TestingFindingReport {
+  const item = record(value);
+  const location = record(item.location);
+  const scope = item.scope ?? item.owner ?? item.suiteId;
+  return {
+    ruleId: text(item.ruleId ?? item.code),
+    status: text(item.status, item.passed === false ? "failed" : "observed"),
+    message: text(item.message ?? item.details ?? item.reason, ""),
+    location: detail(location.path ?? location.file ?? item.path ?? item.file ?? item.location),
+    scope: detail(scope),
+    expected: detail(item.expected),
+    observed: detail(item.observed),
+    cause: detail(item.cause ?? item.reason),
+    repair: detail(item.repair ?? item.fix),
+    verification: detail(item.verification ?? item.verify),
+  };
+}
+
 /** Accept only MonoAtlas projections. A runner's raw JSON is not normalized evidence. */
 export function normalizeTestingReport(value: unknown): TestingReportView {
   const report = record(value);
@@ -322,11 +361,7 @@ export function normalizeTestingReport(value: unknown): TestingReportView {
     };
   });
   const topFindings = array(payload.findings);
-  const findings = (topFindings.length ? topFindings : array(staticReport.findings)).map((value) => {
-    const item = record(value);
-    return { ruleId: text(item.ruleId ?? item.code), status: text(item.status, item.passed === false ? "failed" : "observed"),
-      message: text(item.message ?? item.details ?? item.reason, "") };
-  });
+  const findings = (topFindings.length ? topFindings : array(staticReport.findings)).map(findingReport);
   const reportedPassed = gate && payload.status === "passed" && payload.passed === true;
   const limitations = [...new Set([...array(payload.limitations), ...array(staticReport.limitations)])]
     .map((entry) => typeof entry === "string" ? entry : text(record(entry).message));
@@ -357,6 +392,7 @@ export function normalizeTestingReport(value: unknown): TestingReportView {
     reportedPassed,
     passed: false,
     suites,
+    suitePlans: suitePlans(payload.suitePlans),
     capabilities: capabilityEntries(payload, staticReport, system),
     coverage,
     requirements: requirementEntries,

@@ -110,107 +110,74 @@ describe("testing policy editor", () => {
     expect(next.testingSystem?.deviations[1]).toMatchObject({ ruleId: "CUSTOM-404", path: "apps/client/src/session.ts", expiresAt: "2027-02-01T00:00:00Z" });
   });
 
-  it("previews an explicit v1 to v2 profile choice and preserves existing policy data", () => {
-    const config = makeConfig({ requirements: [{ id: "CLIENT-001", owner: owner.owner, description: "Expected result", critical: true,
+  it("previews a behavior-preserving v1 to v3 migration before applying it", () => {
+    const config = makeConfig({ requirements: [{ id: "CLIENT-001", owner: owner.owner, description: "Expected result", critical: false,
       variants: ["default"], review: { required: false, reviewer: null, reviewedAt: null, scope: null } }] });
     const edit = editor(config);
     render(<TestingPolicies config={config} onEdit={edit} />);
 
-    expect(screen.getByText(/current v1 declaration is unchanged/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Apply the Vitest profile" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview change" }));
-    expect(screen.getByRole("dialog", { name: "Review Vitest profile change" })).toHaveTextContent("monoatlas.testing-system/v1 → monoatlas.testing-system/v2");
-    expect(screen.getByRole("dialog")).toHaveTextContent("Managed Vitest suites: client-unit");
+    fireEvent.click(screen.getByRole("button", { name: "Preview v3 migration" }));
+    expect(screen.getByRole("dialog", { name: "Review testing-system v3 migration" })).toHaveTextContent("monoatlas.testing-system/v1 → monoatlas.testing-system/v3");
+    expect(screen.getByRole("dialog")).toHaveTextContent("testingSystem.suites.client-unit.executionPolicy");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Newly activated rules: none");
     expect(edit).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Apply v2 choice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply reviewed v3 plan" }));
     expect(edit).toHaveBeenCalledOnce();
     const next = edit.mock.calls[0]?.[0](config);
-    expect(next.testingSystem).toMatchObject({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy: {
-      scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
-      nestedAnalysis: { matlasCheckMaxWorkers: 1 },
-    }, requirements: config.testingSystem?.requirements });
+    expect(next.testingSystem).toMatchObject({ apiVersion: "monoatlas.testing-system/v3", vitestPolicy: null,
+      suites: [{ id: "client-unit", executionPolicy: null }], requirements: config.testingSystem?.requirements });
     expect(next.testingSystem?.owners).toEqual(config.testingSystem?.owners);
-    expect(next.testingSystem?.suites).toEqual(config.testingSystem?.suites);
+    expect(validateTestingSystemConfig(next.testingSystem!, next)).toEqual([]);
   });
 
-  it("shows an explicit null choice for v2 and lets the user preview selecting the profile", () => {
-    const config = makeConfig({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy: null });
-    const edit = editor(config);
-    render(<TestingPolicies config={config} onEdit={edit} />);
-
-    expect(screen.getByText("The v2 declaration explicitly has no Vitest profile.")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Keep v2 with no Vitest profile" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "Apply the Vitest profile" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview change" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Apply to all managed Vitest suites");
-    fireEvent.click(screen.getByRole("button", { name: "Apply v2 choice" }));
-
-    const next = edit.mock.calls[0]?.[0](config);
-    expect(next.testingSystem?.apiVersion).toBe("monoatlas.testing-system/v2");
-    expect(next.testingSystem?.vitestPolicy).toMatchObject({ scope: "all-managed-vitest" });
-  });
-
-  it("can explicitly migrate v1 to v2 with no Vitest profile", () => {
+  it("makes the recommended v3 profile an explicit reviewed choice", () => {
     const config = makeConfig();
     const edit = editor(config);
     render(<TestingPolicies config={config} onEdit={edit} />);
 
-    fireEvent.click(screen.getByRole("radio", { name: "Keep v2 with no Vitest profile" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview change" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Explicitly no Vitest profile");
-    fireEvent.click(screen.getByRole("button", { name: "Apply v2 choice" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Review recommended profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview v3 migration" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Recommended profile");
+    expect(screen.getByRole("dialog")).toHaveTextContent("one worker");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Execution policy suites: client-unit");
+    fireEvent.click(screen.getByRole("button", { name: "Apply reviewed v3 plan" }));
 
     const next = edit.mock.calls[0]?.[0](config);
-    expect(next.testingSystem?.apiVersion).toBe("monoatlas.testing-system/v2");
-    expect(next.testingSystem).toHaveProperty("vitestPolicy", null);
-  });
-
-  it("inspects the selected v2 profile and its managed Vitest suite count", () => {
-    const config = makeConfig({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy: {
-      scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
-      nestedAnalysis: { matlasCheckMaxWorkers: 1 },
-    } });
-    render(<TestingPolicies config={config} onEdit={editor(config)} />);
-
-    expect(screen.getByText("Active for 1 managed Vitest suite.")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Apply the Vitest profile" })).toBeChecked();
-    expect(screen.queryByRole("button", { name: "Preview change" })).not.toBeInTheDocument();
-  });
-
-  it("edits a non-default v2 worker limit, validates it and preserves unrelated declarations", () => {
-    const requirement = { id: "CLIENT-002", owner: owner.owner, description: "Keeps existing coverage", critical: false,
-      variants: ["default"], review: { required: false, reviewer: null, reviewedAt: null, scope: null } };
-    const config = makeConfig({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy: {
-      scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
-      nestedAnalysis: { matlasCheckMaxWorkers: 4 },
-    }, requirements: [requirement] });
-    const edit = editor(config);
-    render(<TestingPolicies config={config} onEdit={edit} />);
-
-    const workers = screen.getByRole("spinbutton", { name: "Nested matlas check worker limit" });
-    expect(workers).toHaveValue(4);
-    fireEvent.change(workers, { target: { value: "3" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preview change" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Nested matlas check limit: 3 workers.");
-    fireEvent.click(screen.getByRole("button", { name: "Apply v2 choice" }));
-
-    const next = edit.mock.calls[0]?.[0](config);
-    expect(next.testingSystem?.vitestPolicy?.nestedAnalysis.matlasCheckMaxWorkers).toBe(3);
-    expect(next.testingSystem?.requirements).toEqual([requirement]);
-    expect(next.testingSystem?.suites).toEqual(config.testingSystem?.suites);
+    expect(next.testingSystem).toMatchObject({ apiVersion: "monoatlas.testing-system/v3",
+      vitestPolicy: { scope: "all-managed-vitest", nestedAnalysis: { matlasCheckMaxWorkers: 1 } },
+      suites: [{ id: "client-unit", executionPolicy: { environmentProof: "project", maxWorkers: 1, maxConcurrency: null, budget: null } }] });
     expect(validateTestingSystemConfig(next.testingSystem!, next)).toEqual([]);
   });
 
-  it("blocks preview when the nested worker limit is not a positive integer", () => {
-    const config = makeConfig({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy: null });
+  it("preserves an existing v2 profile when migrating with the preserve choice", () => {
+    const vitestPolicy = { scope: "all-managed-vitest" as const,
+      execution: { pool: "forks" as const, isolate: true, fileParallelism: true, sequenceConcurrent: false },
+      nestedAnalysis: { matlasCheckMaxWorkers: 3 } } as const;
+    const config = makeConfig({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy });
     const edit = editor(config);
     render(<TestingPolicies config={config} onEdit={edit} />);
 
-    fireEvent.click(screen.getByRole("radio", { name: "Apply the Vitest profile" }));
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Nested matlas check worker limit" }), { target: { value: "0" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("positive whole number");
-    expect(screen.getByRole("button", { name: "Preview change" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Preview v3 migration" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("monoatlas.testing-system/v2 → monoatlas.testing-system/v3");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("testingSystem.vitestPolicy");
+    fireEvent.click(screen.getByRole("button", { name: "Apply reviewed v3 plan" }));
+
+    const next = edit.mock.calls[0]?.[0](config);
+    expect(next.testingSystem?.apiVersion).toBe("monoatlas.testing-system/v3");
+    expect(next.testingSystem?.vitestPolicy).toEqual(vitestPolicy);
+    expect(next.testingSystem?.suites[0]).toHaveProperty("executionPolicy", null);
+  });
+
+  it("shows v3 worker and budget declarations without offering a migration", () => {
+    const config = makeConfig({ apiVersion: "monoatlas.testing-system/v3", vitestPolicy: null,
+      suites: [{ ...suite, executionPolicy: { environmentProof: "project", maxWorkers: 1, maxConcurrency: null, budget: null } }] });
+    const edit = editor(config);
+    render(<TestingPolicies config={config} onEdit={edit} />);
+
+    expect(screen.getByText(/Each suite has an explicit execution policy/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Vitest suite execution policies" })).toHaveTextContent("client-unit · 1 workers · budget not calibrated");
+    expect(screen.queryByRole("button", { name: "Preview v3 migration" })).not.toBeInTheDocument();
     expect(edit).not.toHaveBeenCalled();
   });
 });

@@ -40,6 +40,21 @@
   min-width: 760px;
 }
 
+.plan { padding: 12px; border: 1px solid var(--gray-6); border-radius: 8px; background: var(--gray-2); }
+.plan + .plan { margin-top: 12px; }
+.plan h4 { margin-top: 0; }
+.plan h5 { margin: 10px 0 4px; font-size: 12px; }
+.planGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.plan pre { max-width: 100%; margin: 4px 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.plan small { color: var(--gray-11); }
+.findingList { display: grid; gap: 12px; padding: 0 !important; list-style: none; }
+.findingList > li { padding: 12px; border: 1px solid var(--gray-6); border-radius: 8px; }
+.findingList p { margin: 6px 0 0; }
+.findingList dl { display: grid; grid-template-columns: minmax(80px, 120px) 1fr; gap: 4px 10px; margin: 10px 0 0; font-size: 12px; }
+.findingList dt { color: var(--gray-11); font-weight: 600; }
+.findingList dd { margin: 0; overflow-wrap: anywhere; }
+.findingList code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .operationLink {
   display: inline-flex;
   margin-top: 8px;

@@ -23,6 +23,7 @@ import { argsPreview, makeOperationItems, toArgs, visibleMutation, visibleOption
 import type { OperationItem } from "@web/features/operations/ui/model/operation-form.types.js";
 import { operationQuery, readOperationQuery } from "@web/features/operations/ui/model/operation-query.js";
 import { browserOperationCatalog } from "@web/features/operations/ui/operation-catalog.js";
+import { normalizeTestingReport, TestingReportDetails } from "@web/features/test-system/index.js";
 
 import type { BrowserOperationArgument, BrowserOperationTopic } from "@monoatlas/cli/operations";
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
@@ -67,6 +68,13 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const routeInspection = run?.state === "completed" && run.args?.[0] === "routes" && !run.args.includes("--adopt")
     ? readFastifyRouteReview(fullStdout ?? run.stdout)
     : null;
+  const testingInspection = (() => {
+    if (selection.command !== "tests" || testTopic !== "inspect" || run?.state !== "completed" || !run.stdout) return null;
+    try {
+      const report = normalizeTestingReport(JSON.parse(fullStdout ?? run.stdout));
+      return report.kind === "inspection" ? report : null;
+    } catch { return null; }
+  })();
   const analysisFinal = run?.analysis?.final;
   const reportCommandMatches = analysisFinal?.kind !== "committed" || run?.args?.[0] === analysisFinal.command;
   const traceEligible = analysisTraceCommands.has(run?.args?.[0] ?? "");
@@ -393,6 +401,11 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
             expectedFingerprint: run.analysis.final.evidenceFingerprint,
             expectedCommand: run.analysis.final.command,
           } : {})} />}
+        {testingInspection && <section className={styles.runSummary} aria-label="Testing inspection details">
+          <h3>Suite selection, evidence and budget</h3>
+          <p>Inspection describes configured checks and recorded facts. It does not execute tests or prove that a new budget recommendation is safe.</p>
+          <TestingReportDetails report={testingInspection} />
+        </section>}
         {run.state === "completed" && traceEligible && analysisFinal?.kind === "committed" && !canInspectReport
           && <p role="status">Full report inspection is unavailable because its command or evidence fingerprint is missing or does not match the retained result.</p>}
         {run.state === "completed" && traceEligible && run.analysis && !analysisFinal && run.stdout

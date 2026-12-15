@@ -1,4 +1,4 @@
-import { createVitestPolicy, managedVitestSuiteIds, proposeTestingSystemV2, resolveVitestPolicy, testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@monoatlas/analyzer/architecture";
+import { managedVitestSuiteIds, proposeTestingSystemMigration, resolveVitestPolicy, testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@monoatlas/analyzer/architecture";
 import { AlertDialog, Button, Dialog } from "@radix-ui/themes";
 import { ArrowLeft, ClipboardCheck, FileClock, ListChecks, PauseCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
@@ -274,80 +274,79 @@ function rowDescription(area: PolicyKey, item: Policy): string {
 
 function VitestProfileChoice({ config, onEdit }: { config: RepositoryModelConfig; onEdit: EditRepository }): ReactElement | null {
   const system = config.testingSystem;
-  const [choice, setChoice] = useState<"profile" | "none" | null>(null);
-  const [preview, setPreview] = useState<"profile" | "none" | null>(null);
+  const [choice, setChoice] = useState<"preserve" | "recommended">("preserve");
+  const [preview, setPreview] = useState<ReturnType<typeof proposeTestingSystemMigration> | null>(null);
   const [issue, setIssue] = useState<string | null>(null);
-  const [workerLimit, setWorkerLimit] = useState(String(resolveVitestPolicy(system)?.nestedAnalysis.matlasCheckMaxWorkers ?? 1));
   if (!system) return null;
 
-  const currentPolicy = resolveVitestPolicy(system);
-  const existingChoice = system.apiVersion === "monoatlas.testing-system/v2" ? currentPolicy ? "profile" : "none" : null;
-  const desiredChoice = choice ?? existingChoice;
-  const parsedWorkerLimit = Number(workerLimit);
-  const validWorkerLimit = /^\d+$/.test(workerLimit) && Number.isSafeInteger(parsedWorkerLimit) && parsedWorkerLimit > 0;
-  const workerLimitError = validWorkerLimit ? null : "Enter a positive whole number of workers.";
   const suiteIds = managedVitestSuiteIds(system);
-  const nextPolicy = preview === "profile" && validWorkerLimit ? createVitestPolicy(parsedWorkerLimit) : null;
-  const proposed = preview && (preview === "none" || validWorkerLimit) ? proposeTestingSystemV2(system, nextPolicy) : null;
-  const profileChanged = desiredChoice !== null && (desiredChoice !== existingChoice ||
-    desiredChoice === "profile" && parsedWorkerLimit !== (currentPolicy?.nestedAnalysis.matlasCheckMaxWorkers ?? 1));
+  const currentPolicy = resolveVitestPolicy(system);
+  const isCurrent = system.apiVersion === "monoatlas.testing-system/v3";
+  const createPreview = (): void => {
+    try { setPreview(proposeTestingSystemMigration(system, choice)); setIssue(null); }
+    catch (error) { setIssue(error instanceof Error ? error.message : "Could not prepare the testing-system migration."); }
+  };
 
   const apply = (): void => {
-    if (!preview || preview === "profile" && !validWorkerLimit) return;
+    if (!preview) return;
+    let stale = false;
     const problem = onEdit((current) => {
       const currentSystem = current.testingSystem;
       if (!currentSystem) return current;
-      return { ...current, testingSystem: proposeTestingSystemV2(currentSystem, preview === "profile" ? createVitestPolicy(parsedWorkerLimit) : null) };
+      if (JSON.stringify(currentSystem) !== JSON.stringify(system)) { stale = true; return current; }
+      return { ...current, testingSystem: preview.target };
     });
-    setIssue(problem);
-    if (!problem) {
-      setChoice(null);
+    setIssue(problem ?? (stale ? "The testing declaration changed while this plan was open. Rebuild the migration preview." : null));
+    if (!problem && !stale) {
       setPreview(null);
-      setWorkerLimit(String(preview === "profile" ? parsedWorkerLimit : 1));
     }
   };
 
   return <section className={styles.profile} aria-labelledby="vitest-profile-title">
-    <header><div><h4 id="vitest-profile-title">Vitest execution profile</h4><p>Choose whether managed Vitest suites use the shared execution requirements.</p></div>
-      <span className={styles.profileVersion}>{system.apiVersion.endsWith("/v2") ? "v2" : "v1"}</span></header>
-    <div className={styles.profileChoices} role="group" aria-label="Vitest profile choice">
-      <label><input type="radio" name="vitest-profile" value="profile" checked={desiredChoice === "profile"}
-        onChange={() => { setChoice("profile"); setIssue(null); }} />Apply the Vitest profile</label>
-      <label><input type="radio" name="vitest-profile" value="none" checked={desiredChoice === "none"}
-        onChange={() => { setChoice("none"); setIssue(null); }} />Keep v2 with no Vitest profile</label>
-    </div>
-    {desiredChoice === "profile" && <label className={styles.policyField}>
-      <span>Nested matlas check worker limit</span>
-      <input aria-label="Nested matlas check worker limit" type="number" min="1" step="1" value={workerLimit}
-        aria-invalid={Boolean(workerLimitError)} onChange={(event) => { setWorkerLimit(event.currentTarget.value); setIssue(null); }} />
-      <small>This limit applies to nested analysis launched by tests. It does not change the outer Vitest worker limit.</small>
-      {workerLimitError && <small role="alert">{workerLimitError}</small>}
-    </label>}
-    {system.apiVersion === "monoatlas.testing-system/v1" && <p className={styles.policyFootnote}>The current v1 declaration is unchanged until you preview and apply one of these explicit v2 choices.</p>}
-    {system.apiVersion === "monoatlas.testing-system/v2" && <p className={styles.policyFootnote}>
-      {currentPolicy ? `Active for ${suiteIds.length} managed Vitest ${suiteIds.length === 1 ? "suite" : "suites"}.` : "The v2 declaration explicitly has no Vitest profile."}
-    </p>}
-    {currentPolicy && suiteIds.length > 0 && <ul className={styles.profileSuiteList} aria-label="Managed Vitest suites">{suiteIds.map((id) => <li key={id}><code>{id}</code></li>)}</ul>}
-    {profileChanged && desiredChoice && <button className={styles.policySecondary} type="button" disabled={desiredChoice === "profile" && !validWorkerLimit}
-      onClick={() => setPreview(desiredChoice)}>Preview change</button>}
+    <header><div><h4 id="vitest-profile-title">Testing-system migration</h4><p>Preview how a v1 or v2 declaration will change before applying v3.</p></div>
+      <span className={styles.profileVersion}>{system.apiVersion.endsWith("/v3") ? "v3" : system.apiVersion.endsWith("/v2") ? "v2" : "v1"}</span></header>
+    {isCurrent ? <>
+      <p className={styles.policyFootnote}>This declaration already uses v3. Each suite has an explicit execution policy. New Vitest projects start with one worker, no calibrated budget, and a calibration recommendation.</p>
+      <ul className={styles.profileSuiteList} aria-label="Vitest suite execution policies">{system.suites.filter(({ runner }) => runner === "vitest").map((suite) => <li key={suite.id}>
+        <code>{suite.id}</code> · {suite.executionPolicy?.maxWorkers ?? "no worker cap"} workers · {suite.executionPolicy?.budget ? "calibrated budget declared" : "budget not calibrated"}
+      </li>)}</ul>
+    </> : <>
+      <p className={styles.policyFootnote}>Choose whether to preserve current activation or explicitly adopt the recommended execution profile. Both plans show their changes and newly activated rules before the configuration changes.</p>
+      <div className={styles.profileChoices} role="group" aria-label="Testing-system v3 migration choice">
+        <label><input type="radio" name="testing-migration-choice" value="preserve" checked={choice === "preserve"}
+          onChange={() => { setChoice("preserve"); setIssue(null); }} />Preserve current behavior</label>
+        <label><input type="radio" name="testing-migration-choice" value="recommended" checked={choice === "recommended"}
+          onChange={() => { setChoice("recommended"); setIssue(null); }} />Review recommended profile</label>
+      </div>
+      <p className={styles.policyFootnote}>{currentPolicy ? "A Vitest profile is currently active and will be retained unless the reviewed proposal says otherwise." : "The current declaration has no active Vitest profile."}
+        {suiteIds.length > 0 && ` Managed Vitest suites: ${suiteIds.join(", ")}.`}</p>
+      <button className={styles.policySecondary} type="button" onClick={createPreview}>Preview v3 migration</button>
+    </>}
     {issue && <p className={styles.policyError} role="alert">{issue}</p>}
     <Dialog.Root open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
-      <Dialog.Content maxWidth="500px" className={styles.policyDialog}>
-        {preview && proposed && <>
-          <header className={styles.policyDialogHeader}><div><Dialog.Title>Review Vitest profile change</Dialog.Title>
-            <Dialog.Description>The proposal preserves existing owners, suites, gates, requirements, quarantines and deviations.</Dialog.Description></div>
-            <button type="button" className={styles.policyIconButton} aria-label="Close profile preview" onClick={() => setPreview(null)}><X size={16} /></button>
+      <Dialog.Content maxWidth="680px" className={styles.policyDialog}>
+        {preview && <>
+          <header className={styles.policyDialogHeader}><div><Dialog.Title>Review testing-system v3 migration</Dialog.Title>
+            <Dialog.Description>Only apply this proposal after reviewing each declaration and activation change.</Dialog.Description></div>
+            <button type="button" className={styles.policyIconButton} aria-label="Close migration preview" onClick={() => setPreview(null)}><X size={16} /></button>
           </header>
           <div className={styles.profilePreview}>
-            <p><strong>Schema:</strong> {system.apiVersion} → {proposed.apiVersion}</p>
-            <p><strong>Profile choice:</strong> {preview === "profile" ? "Apply to all managed Vitest suites" : "Explicitly no Vitest profile"}</p>
-            {preview === "profile" && <ul><li>Pool: forks; isolation and file parallelism enabled.</li><li>Global <code>sequence.concurrent</code> is disabled; per-file concurrency remains a separate rule.</li><li>Nested <code>matlas check</code> limit: {parsedWorkerLimit} workers.</li></ul>}
-            <p><strong>Managed Vitest suites:</strong> {suiteIds.length ? suiteIds.join(", ") : "none currently declared"}</p>
-            <p>{preview === "profile" ? "The profile applies to all currently declared and future managed Vitest suites." : "The v2 declaration will explicitly leave managed Vitest suites without this profile."}</p>
-            <p>Playwright and other runners are unaffected.</p>
+            <p><strong>Schema:</strong> {preview.sourceApiVersion} → {preview.target.apiVersion}</p>
+            <p><strong>Choice:</strong> {preview.choice === "preserve" ? "Preserve current behavior" : "Recommended profile"} · {preview.status}</p>
+            <h4>Declaration changes ({preview.changes.length})</h4>
+            {preview.changes.length ? <ul>{preview.changes.map((change, index) => <li key={`${change.path}:${index}`}>
+              <strong><code>{change.path}</code></strong>: <code>{JSON.stringify(change.before)}</code> → <code>{JSON.stringify(change.after)}</code><p>{change.reason}</p>
+            </li>)}</ul> : <p>No declaration changes are required.</p>}
+            <h4>Activation impact</h4>
+            <p>Vitest suites: {preview.activation.vitestSuites.length ? preview.activation.vitestSuites.join(", ") : "none"}</p>
+            <p>Execution policy suites: {preview.activation.executionPolicySuites.length ? preview.activation.executionPolicySuites.join(", ") : "none"}</p>
+            <p>Newly activated rules: {preview.activation.newlyActivatedRuleIds.length ? preview.activation.newlyActivatedRuleIds.join(", ") : "none"}</p>
+            {preview.activation.vitestSuites.length > 0 && preview.activation.newlyActivatedRuleIds.length > 0 &&
+              <p>These v3 quality rules apply to the listed Vitest suites because their existing profile remains active.</p>}
+            {preview.choice === "recommended" && <p>Fresh suites start at one worker with no saved resource budget. Run calibration and inspect the measured budget before raising the limit.</p>}
           </div>
           <footer className={styles.policyDialogFooter}><button className={styles.policySecondary} type="button" onClick={() => setPreview(null)}>Cancel</button>
-            <button className={styles.policyPrimary} type="button" onClick={apply}>Apply v2 choice</button></footer>
+            <button className={styles.policyPrimary} type="button" onClick={apply}>Apply reviewed v3 plan</button></footer>
         </>}
       </Dialog.Content>
     </Dialog.Root>

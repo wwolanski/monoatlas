@@ -51,7 +51,53 @@ function SuiteTable({ suites }: { suites: TestingReportView["suites"] }): ReactE
   </Table.Root></div>;
 }
 
-function ReportDetails({ report }: { report: TestingReportView }): ReactElement {
+function renderDetail(value: unknown): string {
+  if (typeof value === "string") return value;
+  try { return JSON.stringify(value, null, 2) ?? "Not reported"; } catch { return "Not reported"; }
+}
+
+function SuitePlans({ plans }: { plans: TestingReportView["suitePlans"] }): ReactElement | null {
+  if (!plans.length) return null;
+  return <section aria-labelledby="testing-suite-plans"><h3 id="testing-suite-plans">Execution plan and budget</h3>
+    {plans.map((plan, index) => <article className={styles.plan} key={`${plan.suiteId}:${plan.owner}:${index}`}>
+      <h4>{plan.suiteId} · {plan.owner}</h4>
+      <p>{plan.runner} {plan.runnerVersion !== "unspecified" ? plan.runnerVersion : ""} · Environment proof: <code>{plan.environment}</code></p>
+      {(plan.matchedPatterns.length > 0 || plan.excludedPatterns.length > 0) && <p>File selection: {plan.matchedPatterns.length ? plan.matchedPatterns.map((pattern) => <code key={pattern}>{pattern} </code>) : "no matching patterns"}
+        {plan.excludedPatterns.length > 0 && <> · Excluded: {plan.excludedPatterns.map((pattern) => <code key={pattern}>{pattern} </code>)}</>}</p>}
+      <div className={styles.planGrid}>
+        <div><h5>Execution policy</h5><pre>{renderDetail(plan.executionPolicy)}</pre></div>
+        <div><h5>Budget preview</h5><pre>{plan.executionPolicy === null ? "Execution policy is explicitly disabled for this suite." : plan.budgetPreview === null
+          ? "No current host estimate is available. The saved policy is shown separately." : renderDetail(plan.budgetPreview)}</pre>
+          <small>A preview is a current host estimate, not recorded execution evidence.</small></div>
+      </div>
+      {plan.recordedBudgets.length > 0 && <div><h5>Recorded execution budgets</h5><pre>{renderDetail(plan.recordedBudgets)}</pre></div>}
+      {plan.variants.length > 0 && <div><h5>Variants</h5><pre>{renderDetail(plan.variants)}</pre></div>}
+      {plan.gates.length > 0 && <div><h5>Gates</h5><pre>{renderDetail(plan.gates)}</pre></div>}
+      {plan.prerequisites.length > 0 && <div><h5>Prerequisites</h5><ul>{plan.prerequisites.map((entry, itemIndex) => <li key={itemIndex}>{renderDetail(entry)}</li>)}</ul></div>}
+      {plan.missingEvidence.length > 0 && <div role="status"><h5>Missing evidence</h5><ul>{plan.missingEvidence.map((entry, itemIndex) => <li key={itemIndex}>{renderDetail(entry)}</li>)}</ul></div>}
+      {plan.slowestModules.length > 0 && <div><h5>Slowest modules</h5><ul>{plan.slowestModules.map((entry, itemIndex) => <li key={itemIndex}>{renderDetail(entry)}</li>)}</ul></div>}
+      {plan.repairCommands.length > 0 && <div><h5>Repair commands</h5><ul>{plan.repairCommands.map((command) => <li key={command}><code>{command}</code></li>)}</ul></div>}
+    </article>)}
+  </section>;
+}
+
+function FindingDetails({ findings }: { findings: TestingReportView["findings"] }): ReactElement | null {
+  if (!findings.length) return null;
+  return <section aria-labelledby="testing-report-findings"><h3 id="testing-report-findings">Findings and repairs</h3>
+    <ul className={styles.findingList}>{findings.map((item, index) => <li key={`${item.ruleId}:${index}`}>
+      <div><RuleBadge code={item.ruleId} /> <strong>{item.status}</strong>{item.message && <p>{item.message}</p>}</div>
+      <dl>{item.location && <><dt>Location</dt><dd><code>{item.location}</code></dd></>}
+        {item.scope && <><dt>Scope</dt><dd>{item.scope}</dd></>}
+        {item.expected && <><dt>Expected</dt><dd>{item.expected}</dd></>}
+        {item.observed && <><dt>Observed</dt><dd>{item.observed}</dd></>}
+        {item.cause && <><dt>Cause</dt><dd>{item.cause}</dd></>}
+        {item.repair && <><dt>Repair</dt><dd>{item.repair}</dd></>}
+        {item.verification && <><dt>Verify</dt><dd>{item.verification}</dd></>}</dl>
+    </li>)}</ul>
+  </section>;
+}
+
+export function TestingReportDetails({ report }: { report: TestingReportView }): ReactElement {
   return <div className={styles.testingReport}>
     <section aria-labelledby="testing-report-status"><h3 id="testing-report-status">Evidence status</h3>
       <p><strong>{report.kind === "inspection" ? "Configuration inspected; tests were not run"
@@ -79,6 +125,7 @@ function ReportDetails({ report }: { report: TestingReportView }): ReactElement 
         </li>))}
       </ul>}
     </section>
+    <SuitePlans plans={report.suitePlans} />
     {report.capabilities.length > 0 && <section aria-labelledby="testing-report-capabilities"><h3 id="testing-report-capabilities">Capabilities</h3>
       <ul>{report.capabilities.map((entry) => <li key={entry.name}>{entry.name}: {entry.status}</li>)}</ul>
     </section>}
@@ -92,9 +139,7 @@ function ReportDetails({ report }: { report: TestingReportView }): ReactElement 
     {report.requirements.length > 0 && <section aria-labelledby="testing-report-requirements"><h3 id="testing-report-requirements">Behavior requirements</h3>
       <ul>{report.requirements.map((item) => <li key={item.id}>{item.id}: {item.status}; {item.linkedTests ?? "unknown"} linked, {item.activeTests ?? "unknown"} active, {item.reviewed ? "reviewed" : "review pending"}</li>)}</ul>
     </section>}
-    {report.findings.length > 0 && <section aria-labelledby="testing-report-findings"><h3 id="testing-report-findings">Findings</h3>
-      <ul>{report.findings.map((item, index) => <li key={`${item.ruleId}:${index}`}><RuleBadge code={item.ruleId} /> {item.status}{item.message && ` — ${item.message}`}</li>)}</ul>
-    </section>}
+    <FindingDetails findings={report.findings} />
     {report.limitations.length > 0 && <section aria-labelledby="testing-report-limitations"><h3 id="testing-report-limitations">Limitations</h3>
       <ul>{report.limitations.map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul>
     </section>}
@@ -143,7 +188,7 @@ export function TestingEvidencePanel(): ReactElement {
           hint="Drop an inspection, discovery, import, operation or gate report · JSON up to 5 MiB" onFile={(file) => { void loadReport(file); }} />
         {filename && <p className={styles.filename} role="status">{reading ? "Reading" : "File:"} {filename}</p>}
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
-        {report && <ReportDetails report={report} />}
+        {report && <TestingReportDetails report={report} />}
       </div>
       <footer className={styles.dialogFoot}><span>Imported evidence remains unverified.</span>
         <a className={styles.operationLink} href={operationsHref()}>Open testing commands <ArrowRightIcon /></a></footer>
