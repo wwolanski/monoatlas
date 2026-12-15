@@ -9,8 +9,8 @@ import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
-import { createScaffoldKnipConfig, ensureCodeGraphGitignore, installFrontendCheckScript, SCAFFOLD_FILES, writeScaffoldFiles } from "#src/features/seed/infrastructure/workspace/scaffold.js";
 import { parseScaffoldFile } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
+import { createScaffoldKnipConfig, ensureCodeGraphGitignore, installFrontendCheckScript, SCAFFOLD_FILES, writeScaffoldFiles } from "#src/features/seed/infrastructure/workspace/scaffold.js";
 
 export const CUSTOM_RULES_DIR = ".monoatlas";
 

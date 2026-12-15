@@ -155,7 +155,7 @@ export const featureEntries = {
     environment: "browser",
     consumers: [
       "application/changes", "composition/analysis", "composition/architecture", "composition/changes",
-      "composition/inspection", "composition/repository", "composition/testing",
+      "composition/inspection", "composition/repository", "composition/seed", "composition/testing",
       "infrastructure/analysis/checks", "infrastructure/analysis/eslint", "infrastructure/analysis/knip",
       "infrastructure/changes/workspace", "infrastructure/repository", "infrastructure/seed/workspace",
       "public/config",
@@ -164,7 +164,7 @@ export const featureEntries = {
   "configuration/node": {
     environment: "node",
     consumers: [
-      "composition/analysis", "composition/changes", "composition/testing",
+      "composition/analysis", "composition/changes", "composition/seed", "composition/testing",
       "infrastructure/analysis/extensions", "infrastructure/changes/workspace", "infrastructure/inspection",
       "infrastructure/seed/workspace", "public/config",
     ],
