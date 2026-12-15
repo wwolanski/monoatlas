@@ -6,8 +6,8 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/wwolanski/monoatlas/actions/workflows/verify.yml"><img alt="CI/CD" src="https://img.shields.io/github/actions/workflow/status/wwolanski/monoatlas/verify.yml?branch=master&amp;label=CI%2FCD&amp;logo=githubactions&amp;logoColor=white&amp;labelColor=343449"></a>
-  <a href="https://github.com/wwolanski/monoatlas/actions/workflows/verify.yml?query=branch%3Amaster"><img alt="Analyzer coverage" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwwolanski%2Fmonoatlas%2Fcoverage-badge%2Fcoverage.json&amp;labelColor=343449"></a>
+  <a href="https://github.com/wwolanski/monoatlas/actions/workflows/continuous-integration.yml"><img alt="CI/CD" src="https://img.shields.io/github/actions/workflow/status/wwolanski/monoatlas/continuous-integration.yml?branch=master&amp;label=CI%2FCD&amp;logo=githubactions&amp;logoColor=white&amp;labelColor=343449"></a>
+  <a href="https://github.com/wwolanski/monoatlas/actions/workflows/continuous-integration.yml?query=branch%3Amaster"><img alt="Analyzer coverage" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwwolanski%2Fmonoatlas%2Fcoverage-badge%2Fcoverage.json&amp;labelColor=343449"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-6256ce?labelColor=343449"></a>
   <a href="https://github.com/wwolanski/monoatlas/releases/latest"><img alt="MonoAtlas version" src="https://img.shields.io/github/v/release/wwolanski/monoatlas?color=6256ce&amp;labelColor=343449"></a>
 </p>

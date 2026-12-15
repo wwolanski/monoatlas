@@ -23,7 +23,7 @@ Run commands from the repository root with a Node.js version supported by [packa
 Use `npm run test:acceptance -- --list` to list the installed-consumer suites.
 Run one with `npm run test:acceptance -- lifecycle` or run them all in sequence with `npm run test:acceptance`. The first failure stops the run. Arguments after a suite name go to that suite.
 
-Some suites use an offline package cache by default. Set `MONOATLAS_ACCEPTANCE_OFFLINE=0` for a fresh environment. Browser tests need Playwright Chromium. The full suite also uses Corepack, Python, the .NET SDK and PostgreSQL. See the [full CI workflow](../.github/workflows/ci.yml) for the tested environment.
+Some suites use an offline package cache by default. Set `MONOATLAS_ACCEPTANCE_OFFLINE=0` for a fresh environment. Browser tests need Playwright Chromium. The full suite also uses Corepack, Python, the .NET SDK and PostgreSQL. See the [full CI workflow](../.github/workflows/release-verification.yml) for the tested environment.
 
 ## Maintenance
 
