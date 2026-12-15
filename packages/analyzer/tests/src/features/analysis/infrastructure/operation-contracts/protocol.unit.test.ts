@@ -12,6 +12,7 @@ function inspect(ruleId: string, entry: Parameters<typeof collectProtocolFacts>[
   const contents = new Map(Object.entries(files).map(([file, text]) => [path.resolve(root, file), text]));
   const options = {
     allowJs: true,
+    types: [],
     noEmit: true,
     strict: true,
     target: ts.ScriptTarget.ESNext,

@@ -1,6 +1,11 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
+import web from "./apps/web/vitest.config.js";
+import { localTestWorkers } from "./scripts/test-resources.mjs";
+
+const maxWorkers = process.env.GITHUB_ACTIONS === "true" ? 6 : localTestWorkers();
+
 export default defineConfig({
   resolve: { alias: {
     "#src/features/analysis/domain/run-validators.js": fileURLToPath(new URL("./packages/analyzer/dist/features/analysis/domain/run-validators.js", import.meta.url)),
@@ -16,8 +21,10 @@ export default defineConfig({
       reporters: ["default", "json"],
       outputFile: { json: process.env.MONOATLAS_VITEST_JSON_REPORT },
     } : {}),
-    // Leave CPU and memory for analyzers and TypeScript workers started by CLI fixtures.
-    maxWorkers: 6,
+    maxWorkers,
+    pool: "forks",
+    isolate: true,
+    fileParallelism: true,
     // Keep package imports on Node's conditions and aliases, including in child processes.
     server: { deps: { external: [/\/packages\/(?:analyzer|cli)\/dist\//] } },
     projects: [
@@ -28,7 +35,7 @@ export default defineConfig({
         include: ["packages/workspace-routes/tests/**/*.unit.test.ts"] } },
       { extends: true, test: { name: "server", environment: "node",
         include: ["apps/server/tests/**/*.integration.test.ts"] } },
-      "apps/web/vitest.config.js",
+      { ...web, test: { ...web.test, maxWorkers } },
     ],
     coverage: { provider: "v8", include: ["apps/web/src/**/*.{ts,tsx}"],
       exclude: ["**/*.d.ts"], reporter: ["text", "html", "lcov"], reportsDirectory: "coverage/web" },

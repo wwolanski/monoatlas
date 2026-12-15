@@ -16,6 +16,8 @@ import { analyzeTypeLocality, observeProjectConsumers } from "#src/features/repo
 import { discoverPublicApiFiles, formatTypeLocalityDiagnostic, formatTypeLocalityReport, shouldUseColor } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 
 const temporaryRoots: string[] = [];
+// These fixtures analyze local type references and use no DOM or ambient packages.
+const localTypes = { lib: ["ES2022"], types: [] };
 type LocalityOptions = Omit<Parameters<typeof analyzeTypeLocality>[0], "root">;
 
 afterEach(() => {
@@ -29,6 +31,7 @@ function project(files: Record<string, string>, options: LocalityOptions = {}) {
   const sources = {
     "tsconfig.json": JSON.stringify({
       compilerOptions: {
+        ...localTypes,
         module: "ESNext",
         moduleResolution: "Bundler",
         strict: true,
@@ -51,7 +54,7 @@ describe("type locality project checker", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "locality-index-"));
     temporaryRoots.push(root);
     const files = ["types.ts", "consumer.ts", "other.ts"];
-    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ files }));
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: localTypes, files }));
     fs.writeFileSync(path.join(root, files[0]), "export interface Tree { next: Tree }");
     fs.writeFileSync(path.join(root, files[1]), "import type { Tree as Branch } from './types'; export const visit = (x: Branch) => x;");
     fs.writeFileSync(path.join(root, files[2]), "import type { Tree } from './types'; export const other = (x: Tree) => x;");
@@ -71,7 +74,7 @@ describe("type locality project checker", () => {
     temporaryRoots.push(root);
     for (const owner of ["first", "second"]) {
       fs.writeFileSync(path.join(root, owner + ".ts"), "export interface Shared { text: string }");
-      fs.writeFileSync(path.join(root, owner + ".json"), JSON.stringify({ files: [owner + ".ts"] }));
+      fs.writeFileSync(path.join(root, owner + ".json"), JSON.stringify({ compilerOptions: localTypes, files: [owner + ".ts"] }));
     }
     const files = ["a.ts", "b.ts"];
     for (const file of files) {
@@ -81,7 +84,7 @@ describe("type locality project checker", () => {
         "export const both = (a: A, b: B) => [a, b];",
       ].join("\n"));
     }
-    fs.writeFileSync(path.join(root, "consumer.json"), JSON.stringify({ files }));
+    fs.writeFileSync(path.join(root, "consumer.json"), JSON.stringify({ compilerOptions: localTypes, files }));
     const ownerFiles = new Set(["first.ts", "second.ts"].map((file) => path.join(root, file)));
     const consumerIndex = { ownerFiles, projects: new Map<string, Map<string, Set<string>>>() };
     function inspect(owner: string, selected: string[]) {

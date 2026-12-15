@@ -592,7 +592,7 @@ describe("monoatlas CLI", () => {
     expect(output.join("\n")).toContain(root);
   });
 
-  it("can run the generated extension from a monorepo root with a React client", async () => {
+  it("can run the generated extension from a monorepo root with a React client", { timeout: 30_000 }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-monorepo-"));
     roots.push(root);
     await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
@@ -611,7 +611,7 @@ describe("monoatlas CLI", () => {
     expect(object(loadConfig(root), "tooling", "paths").source).toBe("client/src");
   });
 
-  it("runs repository checks with typecheck disabled", async () => {
+  it("runs repository checks with typecheck disabled", { timeout: 30_000 }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-js-repo-"));
     roots.push(root);
     await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
@@ -635,7 +635,7 @@ describe("monoatlas CLI", () => {
     expect(fs.existsSync(path.join(root, "client/tsconfig.json"))).toBe(true);
   });
 
-  it("runs the configurable STRUCTURE-001 source-directory check", async () => {
+  it("runs the configurable STRUCTURE-001 source-directory check", { timeout: 30_000 }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-structure-"));
     roots.push(root);
     await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });

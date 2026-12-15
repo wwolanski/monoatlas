@@ -278,7 +278,7 @@ describe("architecture commands", () => {
     ["--feature", "orders", "--preset", "backend-integration=simple@1", "--preset", "backend-integration=advanced@1"],
   ])("rejects invalid preset flags before writing: %j", async (...args) => {
     const root = temporaryRoot();
-    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
+    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow(/preset|extension/i);
     expect(fs.readdirSync(root)).toEqual([]);
   });
   it("does not implicitly enable a preset's required extension", async () => {
@@ -288,10 +288,10 @@ describe("architecture commands", () => {
   });
   it.each([["--layer", "unknown=value"], ["--layer", "ui=domain"], ["--feature", "../escape"], ["--api-style", "dto"], ["--ui-style", "split"], ["--http-client", "shared"], ["--architecture-version", "2"], ["--unknown"]].map((args) => [args]))("rejects invalid seed options before writing: %j", async (args) => {
     const root = temporaryRoot();
-    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
+    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow(/invalid|unknown|must|unsupported|expected|fixed/i);
     expect(fs.readdirSync(root)).toEqual([]);
   });
-  it("rejects a new unclassified source directory through the public repo command", async () => {
+  it("rejects a new unclassified source directory through the public repo command", { timeout: 30_000 }, async () => {
     const root = temporaryRoot();
     await runMonoAtlas({ root, argv: ["seed"], write() {} });
     fs.mkdirSync(path.join(root, "client/src/misc"));

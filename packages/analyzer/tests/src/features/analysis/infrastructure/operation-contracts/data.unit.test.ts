@@ -12,7 +12,7 @@ type OperationEntry = Parameters<typeof collectDataFacts>[1];
 function context(file: string, text: string): OperationSourceContext {
   const root = path.resolve("/virtual-data-contracts");
   const absolute = path.join(root, file);
-  const options = { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, strict: true, skipLibCheck: true };
+  const options = { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, strict: true, types: [], skipLibCheck: true };
   const host = ts.createCompilerHost(options);
   const getSourceFile = host.getSourceFile.bind(host);
   const fileExists = host.fileExists.bind(host);

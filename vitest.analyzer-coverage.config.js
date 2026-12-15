@@ -6,7 +6,8 @@ export default defineConfig({
   ...config,
   test: {
     ...config.test,
-    maxWorkers: 2,
+    maxWorkers: process.env.GITHUB_ACTIONS === "true" ? 2 : config.test.maxWorkers,
+    testTimeout: 60_000,
     coverage: {
       provider: "v8",
       include: ["packages/analyzer/src/**/*.{ts,mts}"],

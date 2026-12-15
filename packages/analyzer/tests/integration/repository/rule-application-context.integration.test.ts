@@ -61,7 +61,7 @@ describe("rule application owner discovery", () => {
     expect(() => ruleApplicationReferences(model)).toThrow("architecture.version must be 2");
   });
 
-  it.each(["2-orders", "invalid.name", "repository"])("reports owner %s created by an extension after preflight as a structure finding", async (name) => {
+  it.each(["2-orders", "invalid.name", "repository"])("reports owner %s created by an extension after preflight as a structure finding", { timeout: 30_000 }, async (name) => {
     const root = fixture();
     const relative = `client/src/features/${name}`;
     fs.writeFileSync(path.join(root, ".monoatlas/index.js"), [

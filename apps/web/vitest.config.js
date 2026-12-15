@@ -18,7 +18,7 @@ export default defineProject({
     environment: "jsdom",
     include: ["tests/**/*.{unit,integration}.test.{ts,tsx}"],
     exclude: ["tests/e2e/**"],
-    setupFiles: ["tests/setup.ts"],
+    setupFiles: [fileURLToPath(new URL("./tests/setup.ts", import.meta.url))],
     clearMocks: true,
     restoreMocks: true,
     unstubGlobals: true,

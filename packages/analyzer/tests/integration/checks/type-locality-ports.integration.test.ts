@@ -32,7 +32,8 @@ function project(files: Record<string, string>, options: LocalityOptions = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-port-locality-"));
   roots.push(root);
   for (const [file, contents] of Object.entries({
-    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, module: "ESNext", moduleResolution: "Bundler" }, include: ["src/**/*.ts"] }),
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, module: "ESNext", moduleResolution: "Bundler",
+      lib: ["ES2022"], types: [] }, include: ["src/**/*.ts"] }),
     ...files,
   })) {
     const target = path.join(root, file);

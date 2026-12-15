@@ -158,7 +158,7 @@ describe("public analyzeRepository API", () => {
     }
   });
 
-  it("retains reviewed dynamic loads as unknown coverage while unreviewed loads fail the check", async () => {
+  it("retains reviewed dynamic loads as unknown coverage while unreviewed loads fail the check", { timeout: 30_000 }, async () => {
     const root = createRoot();
     linkConsumerTypeScript(root);
     const config = explicitFixtureConfig({
@@ -321,7 +321,7 @@ rules:
     expect(target).toMatchObject({ missing: [], assessment: { verdict: observed.verdict } });
     expect(target!.evidence.map(item => item.eventId)).toEqual(events.filter(row =>
       row.type === "EVIDENCE_COMMITTED" && row.evidenceIds?.some(id => evidenceIds.includes(id))).map(row => row.eventId));
-    expect(() => explainAnalysisRun(records[0], { runId: "foreign" })).toThrow();
+    expect(() => explainAnalysisRun(records[0], { runId: "foreign" })).toThrow(RangeError);
     const foreign = events.map(row => row.seq === observed.seq ? { ...row, evidenceIds: ["E999999999"] } : row);
     expect(parseRunTrace(trace(foreign)).ok).toBe(false);
     expect(finals).toMatchObject([{ outcome: "completed", status: "error", seq: events.length,
