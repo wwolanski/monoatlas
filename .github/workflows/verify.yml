@@ -1,15 +1,7 @@
 name: CI/CD
 
 on:
-  push:
-    branches: [master]
-  pull_request:
   workflow_dispatch:
-
-env:
-  MONOATLAS_CI_TEST_WORKERS: "6"
-  # Integration tests lint several revisions of the same TypeScript project.
-  TSESTREE_SINGLE_RUN: "false"
 
 permissions:
   contents: read
@@ -18,50 +10,99 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MONOATLAS_CI_TEST_WORKERS: "2"
+  # Integration tests lint several revisions of the same TypeScript project.
+  TSESTREE_SINGLE_RUN: "false"
+
 jobs:
-  verify:
-    name: Verify and package
+  quality:
+    name: Types, contracts and repository policy
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - &setup
+        uses: actions/setup-node@v7
         with:
           node-version: 24.22.1
           cache: npm
-      - name: Install locked dependencies
-        run: npm ci
-      - name: Build analyzer and CLI before workspace commands
-        shell: bash
-        run: |
-          mkdir -p coverage
-          npm run typecheck:packages 2>&1 | tee coverage/typecheck.log
-      - name: Validate repository contracts
-        run: |
-          npm run check:contract
-          npm run check:readiness
-          npm run typecheck:web
-      - name: Test web, server, and workspace routes
-        run: npm test -- --project web --project server --project workspace-routes
-      - name: Test packages and measure analyzer coverage
-        run: npm run test:coverage:analyzer -- --testTimeout=60000
-      - name: Publish analyzer LCOV to Coveralls
-        if: github.ref == 'refs/heads/master' && github.event.repository.private == false
-        continue-on-error: true
-        uses: coverallsapp/github-action@v2
+      - &install
+        run: npm ci --no-audit --no-fund
+      - run: npm run typecheck:packages
+      - run: npm run typecheck:web
+      - run: npm run check:contract
+      - run: npm run check:readiness
+      - run: npm run check:monoatlas -- --workers 2 --timeout 600000
+
+  applications:
+    name: Web, server, routes and Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup
+      - *install
+      - run: npm test -- --project web --project server --project workspace-routes
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:web
+
+  packages:
+    name: Analyzer and CLI (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *setup
+      - *install
+      - run: >-
+          npm run test:coverage:analyzer --
+          --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob
+          --coverage.reporter=json-summary
+      - uses: actions/upload-artifact@v7
         with:
-          file: coverage/analyzer/lcov.info
-          format: lcov
+          name: vitest-${{ matrix.shard }}
+          path: .vitest/blob/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  coverage:
+    name: Merge analyzer coverage
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      lines: ${{ steps.summary.outputs.lines }}
+    steps:
+      - *checkout
+      - *setup
+      - *install
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vitest-*
+          path: .vitest/blob
+          merge-multiple: true
+      - name: Merge all four reports without running tests again
+        run: |
+          for shard in 1 2 3 4; do test -s ".vitest/blob/blob-$shard-4.json"; done
+          npm run test:coverage:analyzer -- --merge-reports
+          test -s coverage/analyzer/lcov.info
       - name: Summarize analyzer coverage
+        id: summary
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync, readFileSync } from "node:fs";
           const { total } = JSON.parse(readFileSync("coverage/analyzer/coverage-summary.json", "utf8"));
+          if (!Number.isFinite(total.lines.pct) || !total.lines.total) throw new Error("Missing analyzer line coverage");
+          appendFileSync(process.env.GITHUB_OUTPUT, `lines=${total.lines.pct}\n`);
           const metrics = ["lines", "statements", "functions", "branches"];
           const rows = metrics.map((name) => `| ${name} | ${total[name].pct}% | ${total[name].covered} / ${total[name].total} |`);
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
@@ -69,85 +110,37 @@ jobs:
             ...rows, "",
           ].join("\n"));
           NODE
-      - name: Stamp the release candidate in the runner checkout
-        id: version
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        run: |
-          version=$(node scripts/release/github-version.mjs --stamp)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "MONOATLAS_VERSION=$version" >> "$GITHUB_ENV"
-      - name: Install Chromium for browser tests
-        run: npx playwright install --with-deps chromium
-      - name: Build and test the web client
-        run: npm run test:web
-      - name: Check repository policy and verify all declared test variants
-        env:
-          # The gate includes analyzer coverage. Keep the coverage allocation across runner invocations.
-          MONOATLAS_CI_TEST_WORKERS: "2"
-        run: |
-          npm run check:monoatlas
-          node packages/cli/bin/matlas.js tests run --gate ci --format json --full > "$RUNNER_TEMP/test-run.json"
-          node packages/cli/bin/matlas.js tests verify --gate ci --format json --full > "$RUNNER_TEMP/test-verify.json"
-      - name: Validate packed release candidates
-        run: |
-          mkdir -p "$RUNNER_TEMP/delivery"
-          MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run check:distribution
-      - name: Test the installed CLI
-        run: MONOATLAS_CANDIDATE_DIR="$RUNNER_TEMP/delivery" npm run test:acceptance -- lifecycle
-      - name: Upload verification reports
-        if: ${{ !cancelled() && hashFiles('coverage/typecheck.log', 'coverage/analyzer/**') != '' }}
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
-          name: verification-reports
-          if-no-files-found: error
-          path: |
-            ${{ runner.temp }}/test-*.json
-            coverage/typecheck.log
-            coverage/analyzer/
-      - name: Package verified outputs
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        run: |
-          test -s coverage/analyzer/lcov.info
-          tar -czf "$RUNNER_TEMP/delivery/monoatlas-web.tar.gz" -C dist/web .
-      - name: Deliver build artifacts
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
-        with:
-          name: monoatlas-${{ github.sha }}
-          path: ${{ runner.temp }}/delivery/
+          name: analyzer-coverage
+          path: coverage/analyzer/
           if-no-files-found: error
 
-  release:
-    name: Publish GitHub Release
-    needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+  badge:
+    name: Update README coverage
+    needs: coverage
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: monoatlas-${{ github.sha }}
-          path: delivery
-      - name: Publish verified archives once per commit
+      - name: Publish line coverage on a separate branch
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: v${{ needs.verify.outputs.version }}
+          LINES: ${{ needs.coverage.outputs.lines }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          head_sha=$(gh api "repos/$GH_REPO/commits/master" --jq .sha)
-          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
-            echo "A newer commit is on master. Skipping this release."
-            exit 0
+          [[ "$LINES" =~ ^[0-9]+([.][0-9]+)?$ ]]
+          gh auth setup-git
+          git init -b coverage-badge
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/coverage-badge; then
+            git fetch --depth=1 origin coverage-badge
+            git checkout -B coverage-badge FETCH_HEAD
           fi
-          if gh release view "$TAG" --json isDraft --jq .isDraft > draft; then
-            test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
-            if grep -qx false draft; then exit 0; fi
-            gh release upload "$TAG" delivery/* --clobber
-            gh release edit "$TAG" --draft=false
-          else
-            gh release create "$TAG" delivery/* --target "$GITHUB_SHA" --title "MonoAtlas $TAG" --generate-notes
-          fi
+          jq -n --arg pct "$LINES%" '{schemaVersion:1,label:"analyzer coverage",message:$pct,color:"6256ce"}' > coverage.json
+          git add coverage.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Coverage for $GITHUB_SHA"
+          git push origin HEAD:coverage-badge

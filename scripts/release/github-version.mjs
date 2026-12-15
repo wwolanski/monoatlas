@@ -3,18 +3,21 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const stableTag = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-export function releaseVersion(tags, currentTags) {
+export function releaseVersion(tags, currentTags, bump = "patch") {
+  if (!["patch", "minor", "major"].includes(bump)) throw new Error("Invalid release increment");
   const current = currentTags.find(tag => stableTag.test(tag));
   if (current) return current.slice(1);
   const latest = tags.find(tag => stableTag.test(tag));
   if (!latest) return "0.2.0";
   const [, major, minor, patch] = stableTag.exec(latest);
+  if (bump === "major") return `${BigInt(major) + 1n}.0.0`;
+  if (bump === "minor") return `${major}.${BigInt(minor) + 1n}.0`;
   return `${major}.${minor}.${BigInt(patch) + 1n}`;
 }
 
 if (import.meta.main) {
   const tags = (...args) => execFileSync("git", ["tag", "--sort=-version:refname", ...args], { encoding: "utf8" }).split("\n");
-  const version = releaseVersion(tags(), tags("--points-at", "HEAD"));
+  const version = releaseVersion(tags(), tags("--points-at", "HEAD"), process.env.RELEASE_BUMP);
   if (process.argv.includes("--stamp")) {
     if (process.env.GITHUB_ACTIONS !== "true") throw new Error("Stamp only in an Actions checkout");
     for (const file of [

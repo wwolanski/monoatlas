@@ -1,8 +1,6 @@
 name: GitHub Pages
 
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -33,8 +30,7 @@ jobs:
         env:
           MONOATLAS_PAGES_BASE: /${{ github.event.repository.name }}/
         run: |
-          version=$(node scripts/release/github-version.mjs --stamp)
-          MONOATLAS_VERSION="$version" npm run build:web
+          npm run build:web
           test -s dist/web/index.html
           test -s dist/web/operations.html
           test -s dist/web/structure.html

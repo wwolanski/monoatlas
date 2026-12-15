@@ -10,3 +10,12 @@ it("increments the latest stable patch and reuses a release on retries", () => {
   expect(releaseVersion(tags, [])).toBe("1.2.11");
   expect(releaseVersion(tags, ["v0.2.0"])).toBe("0.2.0");
 });
+
+it("resets lower components and keeps retries on the existing tag", () => {
+  const tags = ["v1.2.10"];
+  expect(releaseVersion(tags, [], "minor")).toBe("1.3.0");
+  expect(releaseVersion(tags, [], "major")).toBe("2.0.0");
+  expect(releaseVersion(tags, tags, "major")).toBe("1.2.10");
+  expect(releaseVersion([], [], "major")).toBe("0.2.0");
+  expect(() => releaseVersion(tags, [], "beta")).toThrow("Invalid release increment");
+});
