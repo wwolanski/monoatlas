@@ -5,6 +5,7 @@
  * @flow Analyzer runtime sources and owner inputs → command and prerequisite paths → stable evidence fingerprint.
  * @expect Runtime changes, bridge helpers, and dirty inputs in any declared owner make prior evidence stale.
  */
+import { execFileSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, rm, stat, symlink, utimes, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -144,6 +145,55 @@ describe("testing input fingerprints", () => {
     await writeFile(path.join(root, "other/src/owner.js"), "export const owner = 'other-v2';\n");
     const changedOtherOwner = await fingerprint();
     expect(changedOtherOwner.value).not.toBe(changedBridge.value);
+  });
+
+  it("ignores the analyzer SQLite cache across repository and command scans while retaining adjacent inputs", async () => {
+    const root = await temporaryDirectory();
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    const cache = path.join(root, ".monoatlas/.cache");
+    await mkdir(cache, { recursive: true });
+    const config = path.join(root, ".monoatlas/config.yaml");
+    const adjacent = path.join(cache, "analysis.sqlite.fixture");
+    await writeFile(config, "version: 1");
+    await writeFile(adjacent, "fixture");
+    const fingerprint = () => fingerprintTestInputs({ root, suite: { command: { executable: "node", args: ["."] } } });
+    const before = await fingerprint();
+    for (const name of ["analysis.sqlite", "analysis.sqlite-wal", "analysis.sqlite-shm", "analysis.sqlite-journal", ".gitignore"]) {
+      await writeFile(path.join(cache, name), "runtime");
+    }
+    expect(await fingerprint()).toEqual(before);
+    await writeFile(config, "version: 2");
+    await writeFile(adjacent, "changed");
+    expect(diffTestingInputs(before, await fingerprint())).toMatchObject({
+      added: [], removed: [], modified: [".monoatlas/.cache/analysis.sqlite.fixture", ".monoatlas/config.yaml"],
+    });
+  });
+
+  it("keeps ignored build products out of owner and prerequisite scans without hiding execution inputs", async () => {
+    const root = await temporaryDirectory();
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    const write = async (file: string, value = "original") => {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), value);
+    };
+    await write("service/.gitignore", "/release/\n/.cache/\n**/bin/\n**/obj/\n*.local\n");
+    await write("service/Core/Core.csproj", "<Project />");
+    const inputs = ["service/Core/Code.cs", "service/Core/data.local", "service/scripts/release/package.js",
+      "service/release/tracked.txt", "service/release/config.json", "service/Core/obj/explicit.json", "service/tools/bin/run.js"];
+    for (const file of inputs) await write(file);
+    execFileSync("git", ["add", "-f", "service/release/tracked.txt"], { cwd: root });
+    const system = { owners: [{ root: "service", sourceRoots: ["service/Core"], testRoot: "service/tests" }] };
+    const suite = { config: "service/release/config.json", command: { executable: "node", args: ["service/Core/obj/explicit.json"] },
+      prerequisites: [{ cwd: ".", argv: ["npm", "run", "build", "--prefix", "service"] }] };
+    const checkpoint = () => fingerprintTestInputsCheckpoint({ root, system, requests: [{ suite }] });
+    const before = await checkpoint();
+    for (const file of ["service/release/.build-123/package.json", "service/release/runtime/app.dll",
+      "service/.cache/fixture/take.json", "service/.cache/wire.json", "service/release/archive.tar.gz", "service/Core/obj/project.assets.json", "service/Core/bin/Debug/app.dll"]) await write(file);
+    expect(await checkpoint()).toEqual(before);
+    for (const file of inputs) await write(file, "changed");
+    expect(diffTestingInputs(before.generationFingerprint, (await checkpoint()).generationFingerprint)).toMatchObject({
+      added: [], removed: [], modified: [...inputs].sort(),
+    });
   });
 
   it("shares one content base and runtime collection across 49 verify overlays with identical results", async () => {

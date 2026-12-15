@@ -70,6 +70,8 @@ interface FingerprintSession {
 const execFileAsync = promisify(execFile);
 const sha256 = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const IGNORED_TOOL_OUTPUT = /(^|\/)(?:\.git|\.codegraph|node_modules|coverage|dist|test-results|playwright-report)(\/|$)/;
+const ANALYSIS_CACHE_OUTPUT = /^\.monoatlas\/\.cache\/(?:\.gitignore|analysis\.sqlite(?:-wal|-shm|-journal)?)$/;
+const isRepositoryInput = (file: string) => !IGNORED_TOOL_OUTPUT.test(file) && !ANALYSIS_CACHE_OUTPUT.test(file);
 const TOOL_FILES = new Set(["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb"]);
 const SKIP_DIRECTORIES = new Set([".git", ".codegraph", "node_modules", "coverage", "dist", "test-results", "playwright-report"]);
 const STREAM_DIGEST_THRESHOLD = 1024 * 1024;
@@ -80,10 +82,19 @@ const inside = (root: string, target: string) => {
   return relative === "" || relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 };
 
-async function gitFiles(root: string) {
+async function scanDirectory(root: string, directory: string) {
+  try { return await readdir(directory, { withFileTypes: true }); }
+  catch (error) {
+    // A concurrent build can remove a temporary subtree between listing and descent.
+    if (directory !== root && (error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+async function gitFiles(root: string, system: SessionOptions["system"]) {
   const diskFiles: string[] = [];
   const visit = async (directory: string, prefix = "") => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
+    for (const entry of await scanDirectory(root, directory)) {
       if (entry.isDirectory() && SKIP_DIRECTORIES.has(entry.name)) continue;
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) await visit(path.join(directory, entry.name), relative);
@@ -91,14 +102,32 @@ async function gitFiles(root: string) {
     }
   };
   await visit(root);
-  const disk = new Set(diskFiles.filter((file) => !IGNORED_TOOL_OUTPUT.test(file)));
+  const disk = new Set(diskFiles.filter(isRepositoryInput));
   try {
-    const { stdout } = await execFileAsync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, maxBuffer: 32 * 1024 * 1024 });
-    const tracked = stdout.split("\0").filter(Boolean).filter((file) => !IGNORED_TOOL_OUTPUT.test(file));
-    return [...new Set([...disk, ...tracked])].sort();
+    const { stdout } = await execFileAsync("git", ["ls-files", "--cached", "--others", "--exclude-per-directory=.gitignore", "-z"], { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+    const visible = new Set(stdout.split("\0").filter(Boolean).filter(isRepositoryInput));
+    // Ignore only repository-ignored build products. A blanket Git exclusion would
+    // also hide local source, configuration, and test fixtures used by runners.
+    const buildRoots = new Set<string>();
+    for (const owner of system?.owners ?? []) {
+      if (owner?.root === undefined) continue;
+      for (const directory of ["build", "release", "releases", ".cache"]) buildRoots.add(path.posix.join(owner.root, directory));
+    }
+    for (const file of disk) {
+      if (!/\.(?:cs|fs|vb)proj$/i.test(file)) continue;
+      for (const directory of ["bin", "obj"]) buildRoots.add(path.posix.join(path.posix.dirname(file), directory));
+    }
+    const isIgnoredOutput = (file: string) => {
+      if (visible.has(file)) return false;
+      for (let parent = path.posix.dirname(file); parent !== "."; parent = path.posix.dirname(parent)) {
+        if (buildRoots.has(parent)) return true;
+      }
+      return false;
+    };
+    return { files: [...new Set([...disk, ...visible])].sort(), isIgnoredOutput };
   } catch (error) {
     if ((error as { code?: string | number })?.code !== 128) throw error;
-    return [...disk].sort();
+    return { files: [...disk].sort(), isIgnoredOutput: () => false };
   }
 }
 
@@ -149,18 +178,21 @@ function repositoryRelative(root: string, filename: string) {
   return path.relative(root, filename).split(path.sep).join("/");
 }
 
-async function collectCommandPathInputs(root: string, suite: FingerprintSuite) {
+async function collectCommandPathInputs(root: string, suite: FingerprintSuite, isIgnoredOutput: (file: string) => boolean) {
   const files = new Set<string>();
   const addFile = (filename: string) => files.add(repositoryRelative(root, filename));
   const readDirectory = async (directory: string, { recursive = false, skipRootDocs = false } = {}) => {
     const visit = async (current: string, relative = "") => {
-      const entries = (await readdir(current, { withFileTypes: true })).sort((left, right) => compareText(left.name, right.name));
+      const entries = (await scanDirectory(root, current)).sort((left, right) => compareText(left.name, right.name));
       for (const entry of entries) {
         if (entry.isSymbolicLink()) continue;
         if (!relative && skipRootDocs && new Set(["docs", "backlog"]).has(entry.name)) continue;
         if (entry.isDirectory()) {
           if (recursive && !SKIP_DIRECTORIES.has(entry.name)) await visit(path.join(current, entry.name), relative ? `${relative}/${entry.name}` : entry.name);
-        } else if (entry.isFile()) addFile(path.join(current, entry.name));
+        } else if (entry.isFile()) {
+          const file = repositoryRelative(root, path.join(current, entry.name));
+          if (!ANALYSIS_CACHE_OUTPUT.test(file) && !isIgnoredOutput(file)) files.add(file);
+        }
       }
     };
     await visit(directory);
@@ -296,13 +328,13 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         else contents.set(file, contentDigest(absoluteRoot, file, statistics));
         return contents.get(file)!;
       };
-      const files = await gitFiles(absoluteRoot);
+      const { files, isIgnoredOutput } = await gitFiles(absoluteRoot, currentSystem);
       const scopeRoots = (currentSystem?.owners ?? []).flatMap((entry) => entry ? [...(entry.sourceRoots ?? []), entry.testRoot] : [])
         .filter((entry) => typeof entry === "string" && entry).map((entry) => path.posix.normalize(entry));
-      const commonFiles = files.filter((file) => scopeRoots.some((scope) =>
+      const commonFiles = files.filter((file) => !isIgnoredOutput(file) && (scopeRoots.some((scope) =>
         scope === "." || file === scope || file.startsWith(`${scope}/`)) ||
         file === ".monoatlas" || file.startsWith(".monoatlas/") || TOOL_FILES.has(path.posix.basename(file)) ||
-        /(^|\/)(?:vitest|playwright|node-test)[^/]*\.config\.[cm]?[jt]sx?$/.test(file) || path.posix.basename(file) === "package.json");
+        /(^|\/)(?:vitest|playwright|node-test)[^/]*\.config\.[cm]?[jt]sx?$/.test(file) || path.posix.basename(file) === "package.json"));
       await mapInputs(commonFiles, digest);
       const runtimeInputs = await testingRuntimeInputs();
       statistics.runtimeInputFiles = runtimeInputs.length;
@@ -332,7 +364,7 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         const commandKey = JSON.stringify([suite?.cwd, suite?.command, suite?.prerequisites]);
         if (!commands.has(commandKey)) {
           statistics.commandCollections += 1;
-          commands.set(commandKey, collectCommandPathInputs(absoluteRoot, suite));
+          commands.set(commandKey, collectCommandPathInputs(absoluteRoot, suite, isIgnoredOutput));
         }
         const commandFiles = await commands.get(commandKey)!;
         const extraFiles = [...new Set([...suitePathInputs(suite).filter((file) => fileSet.has(file)), ...commandFiles])];
