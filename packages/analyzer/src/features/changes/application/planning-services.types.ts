@@ -63,7 +63,7 @@ export interface PlanningServices extends ComparisonServices {
   readText(root: string, file: string): string;
   listDirectory(root: string, directory: string): { name: string; isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean }[];
   loadConfigurationFiles(root: string): FileInventory;
-  patchConfigurationFiles(configuration: FileInventory, target: RepositoryModelConfig): { path: string; expected: string }[];
+  patchConfigurationFiles(configuration: FileInventory, target: RepositoryModelConfig, scope?: "testingSystem"): { path: string; expected: string }[];
   observeChangePath(root: string, relative: string): PathState;
   observeMonorepoChange(root: string, config: RepositoryModelConfig, request: { scope: object; change: object }): Observation & { consumers: string[] };
   observeArchitectureChange(root: string, config: object, comparison: object, proposed: object): Draft<ArchitectureChangeObservation>;

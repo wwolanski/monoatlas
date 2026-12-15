@@ -14,8 +14,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
+import { executeRepositoryChangePlan } from "#src/features/changes/composition/change-execution.js";
 import { makeSteps } from "#src/features/changes/infrastructure/workspace/change-execution.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -67,6 +69,51 @@ await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSO
 }
 
 describe("testing system migration plan", () => {
+  it.each([false, true])("keeps authored v2 architecture intact during migration and guide refresh (split=%s)", async (split) => {
+    const root = fixture();
+    const filename = ".monoatlas/config.yaml";
+    const packagesFile = ".monoatlas/config/packages.yaml";
+    const testsFile = ".monoatlas/config/testing.yaml";
+    const guide = ".monoatlas/AGENTS.md";
+    const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
+    const { packages, ...contract } = authorRepositoryConfiguration(repositoryModelConfig({ apps: [], servers: [], unmanaged: [] }));
+    const legacy = stringify(packages).replaceAll("source-lint: true", "type-locality: false # preserve owner choice");
+    expect(legacy).toContain("type-locality: false");
+    const testingSystem = { ...declaration, owners: [...declaration.owners, ...Object.keys(packages).map((id) => ({
+      owner: `package:${id}`, sourceRoots: ["src"], testRoot: "tests", management: "unmanaged", reason: "No suites declared.",
+    }))] };
+    const header = stringify({ ...contract, architectureVersion: 2 });
+    if (split) {
+      write(root, filename, header + "packages: !include config/packages.yaml\ntestingSystem: !include config/testing.yaml\n");
+      write(root, packagesFile, legacy);
+      write(root, testsFile, stringify(testingSystem));
+    } else {
+      write(root, filename, header + "packages:\n" + legacy.replace(/^./gm, "  $&") + stringify({ testingSystem }));
+    }
+    const before = read(filename);
+    const planner = await import("#src/features/changes/composition/change-planning.js");
+    const request = { root, change: { kind: "migrate-testing-system", migrationChoice: "recommended" } } as const;
+    const plan = planner.planRepositoryChange(request);
+    expect(new Set(plan.monorepoChange?.configurationPaths.map(([key]) => key))).toEqual(new Set(["testingSystem"]));
+    expect(plan.operations[0].configurationFiles?.map(({ path }) => path)).toEqual(split ? [testsFile] : undefined);
+    const verify = () => Promise.resolve({ ok: true, diagnostics: [], errors: [] });
+    expect(await executeRepositoryChangePlan({ root, plan, verify })).toMatchObject({ ok: true });
+    const preserved = () => split ? [read(filename), read(packagesFile)] : [read(filename).split("testingSystem:")[0]];
+    const expected = split ? [before, legacy] : [before.split("testingSystem:")[0]];
+    expect(preserved()).toEqual(expected);
+    const migrated = read(split ? testsFile : filename);
+    expect(migrated).toContain("monoatlas.testing-system/v3");
+    write(root, guide, "# User guide\n");
+    const refresh = planner.planRepositoryChange(request);
+    expect(refresh.monorepoChange?.configurationPaths).toEqual([]);
+    expect(refresh.operations.map(({ path }) => path)).toEqual([guide]);
+    expect(await executeRepositoryChangePlan({ root, plan: refresh, verify })).toMatchObject({ ok: true });
+    expect(read(guide)).toContain("monoatlas:generated-testing-guide:start");
+    expect(read(split ? testsFile : filename)).toBe(migrated);
+    expect(preserved()).toEqual(expected);
+    expect(planner.planRepositoryChange(request).operations).toEqual([]);
+  });
+
   it("moves an explicitly classified candidate, updates the declaration, and supports dry-run/apply/recovery", async () => {
     const root = fixture();
     const plan = planRepositoryChange({ root, change });

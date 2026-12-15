@@ -217,6 +217,10 @@ function assertFastifyRouteInputs(root: string, plan: ChangePlan) {
   }
 }
 
+function reviewedConfigurationWrites(baseline: ReturnType<typeof assertConfigurationBaseline>, plan: ChangePlan) {
+  return patchConfigurationFiles(baseline, plan.targetContract, plan.change.kind === "migrate-testing-system" ? "testingSystem" : undefined);
+}
+
 export function makeSteps(root: string, plan: ChangePlan): JournalStep[] {
   assertFastifyRouteInputs(root, plan);
   const baselines = new Map<string, ReturnType<typeof baselineFile>>();
@@ -231,7 +235,7 @@ export function makeSteps(root: string, plan: ChangePlan): JournalStep[] {
   const splitOperation = plan.operations.find((operation) =>
     operation.kind === "update-config" && Array.isArray(operation.configurationFiles));
   const splitWrites = splitOperation
-    ? patchConfigurationFiles(assertConfigurationBaseline(root, plan, new Map()), plan.targetContract)
+    ? reviewedConfigurationWrites(assertConfigurationBaseline(root, plan, new Map()), plan)
     : [];
   const splitWritesByPath = new Map(splitWrites.map((write) => [write.path, write]));
   const splitFiles = new Map((splitOperation?.configurationFiles ?? [])
@@ -282,7 +286,7 @@ export function assertJournal(root: string, plan: ChangePlan, state: JournalStat
     const replacements = new Map(state.journal.steps.filter((step) => step.kind === "update-config")
       .map((step) => [step.path, step.before]));
     const baseline = assertConfigurationBaseline(root, plan, replacements);
-    expectedConfigurationWrites = new Map(patchConfigurationFiles(baseline, plan.targetContract)
+    expectedConfigurationWrites = new Map(reviewedConfigurationWrites(baseline, plan)
       .map(({ path: file, contents, expected }) => [file, { contents, expected }]));
   } else if (plan.preconditions?.some(({ path: file }) => isConfigFragmentPath(file))) {
     const replacements = new Map(state.journal.steps.filter((step) => step.kind === "update-config")
@@ -358,14 +362,16 @@ export function unchangedInheritedConfiguration(root: string, state: JournalStat
   const hasSplitConfiguration = state.journal.plan.operations.some((operation) =>
     operation.kind === "update-config" && Array.isArray(operation.configurationFiles)) ||
     state.journal.plan.preconditions?.some(({ path: file }) => isConfigFragmentPath(file));
-  if (hasSplitConfiguration) {
+  // Guide-only migrations inherit the projected model fingerprint even with a single authored file.
+  if (hasSplitConfiguration || state.journal.plan.change.kind === "migrate-testing-system" &&
+      !state.journal.steps.some((step) => step.kind === "update-config")) {
     try {
       const replacements = new Map(state.journal.steps.filter((step) => step.kind === "update-config")
         .map((step) => [step.path, step.before]));
       assertConfigurationBaseline(root, state.journal.plan, replacements);
       return [];
     } catch (error) {
-      return [{ code: "configuration-changed", path: `${CONFIG_DIRECTORY}/`, message: `A configuration fragment changed after planning. Preserve it and recompute the plan. ${(error instanceof Error ? error.message : String(error))}` }];
+      return [{ code: "configuration-changed", path: hasSplitConfiguration ? `${CONFIG_DIRECTORY}/` : CONFIG_FILE_NAME, message: `Configuration changed after planning. Preserve it and recompute the plan. ${(error instanceof Error ? error.message : String(error))}` }];
     }
   }
   if (state.journal.steps.some((step) => step.kind === "update-config")) return [];

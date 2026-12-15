@@ -147,7 +147,11 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
   }
   try { resolveRepositoryConfig(target, root); }
   catch (error) { context.block("target-contract-invalid", ".monoatlas/config.yaml", (error instanceof Error ? error.message : String(error))); }
-  const targetContract = canonicalOrigin ? authorRepositoryConfiguration(target) : target;
+  // Legacy architecture is projected for validation, but migrating tests must preserve its authored form.
+  const testingMigration = change.kind === "migrate-testing-system";
+  const targetContract = testingMigration && hasAuthoredArchitecture(configuration.authored)
+    ? { ...configuration.authored, testingSystem: target.testingSystem }
+    : canonicalOrigin ? authorRepositoryConfiguration(target) : target;
   const review = canonicalOrigin && architectureReview ? authoredApplicationReview(architectureReview, scope.application!) : architectureReview;
   const configurationPaths = canonicalOrigin
     ? configurationChanges(configuration.authored, targetContract)
@@ -155,7 +159,7 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
   if (configurationPaths.length) {
     const operation: ChangeOperation = { kind: "update-config", path: ".monoatlas/config.yaml",
       automatic: configurationAutomatic, reason: { code: "monorepo-contract" } };
-    if (patchConfigurationFiles) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target).map(({ path, expected }) => ({
+    if (patchConfigurationFiles) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target, testingMigration ? "testingSystem" : undefined).map(({ path, expected }) => ({
       path,
       sourceFingerprint: adapter.contentFingerprint(expected),
     }));

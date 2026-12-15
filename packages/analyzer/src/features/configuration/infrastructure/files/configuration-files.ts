@@ -296,11 +296,13 @@ function normalizeOpenApiProjectionOrder(configuration: unknown) {
 }
 
 /** Route reviewed values to their physical files and prove the resulting contract. */
-export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof readConfigurationFiles, configuration: ConfigurationFiles, target: unknown): { path: string; contents: string; expected: string }[] {
+export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof readConfigurationFiles, configuration: ConfigurationFiles, target: unknown, scope?: "testingSystem"): { path: string; contents: string; expected: string }[] {
   const canonical = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed);
   const targetIsAuthored = hasAuthoredArchitecture(target);
   let targetForWrites = stripOpenApiProjection(target);
-  if (canonical) targetForWrites = authorRepositoryConfiguration(targetIsAuthored ? target : targetForWrites as RepositoryModelConfig);
+  if (scope === "testingSystem" && hasAuthoredArchitecture(configuration.authored) && record(target)) {
+    targetForWrites = { ...configuration.authored, testingSystem: target.testingSystem };
+  } else if (canonical) targetForWrites = authorRepositoryConfiguration(targetIsAuthored ? target : targetForWrites as RepositoryModelConfig);
   const expected = targetIsAuthored ? readRepositoryConfiguration(target) : target;
   const hasResolvedOpenApi = hasOpenApiProjection(expected, true);
   if (configuration.root && !hasResolvedOpenApi) resolveOpenApiContracts(expected, configuration.root);
