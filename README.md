@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/wwolanski/monoatlas/actions/workflows/verify.yml"><img alt="CI/CD" src="https://img.shields.io/github/actions/workflow/status/wwolanski/monoatlas/verify.yml?branch=master&amp;label=CI%2FCD&amp;logo=githubactions&amp;logoColor=white&amp;labelColor=343449"></a>
-  <a href="https://coveralls.io/github/wwolanski/monoatlas?branch=master"><img alt="Analyzer coverage" src="https://img.shields.io/coverallsCoverage/github/wwolanski/monoatlas?branch=master&amp;label=analyzer%20coverage&amp;labelColor=343449"></a>
+  <a href="https://github.com/wwolanski/monoatlas/actions/workflows/verify.yml?query=branch%3Amaster"><img alt="Analyzer coverage" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwwolanski%2Fmonoatlas%2Fcoverage-badge%2Fcoverage.json&amp;labelColor=343449"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-6256ce?labelColor=343449"></a>
   <a href="https://github.com/wwolanski/monoatlas/releases/latest"><img alt="MonoAtlas version" src="https://img.shields.io/github/v/release/wwolanski/monoatlas?color=6256ce&amp;labelColor=343449"></a>
 </p>
@@ -405,11 +405,3 @@ Start the web app from the repository root with
 npm ci
 npm run dev
 ```
-
-## Continuous delivery
-
-[GitHub Pages](https://wwolanski.github.io/monoatlas/) builds the static desktop UI independently on pushes to `master`. Keep the Pages source set to **GitHub Actions**. Running commands against a repository requires the local workspace server.
-
-CI verifies pull requests and pushes. A successful push at the tip of `master` publishes [GitHub Releases](https://github.com/wwolanski/monoatlas/releases) with the analyzer, CLI, web archive and distribution reports. The first release is `v0.2.0`. Each subsequent release increments the patch of the highest stable `vX.Y.Z` tag. Retrying a published commit reuses its tag. Manual verification never publishes a release.
-
-The root manifest has no product version. The npm packages use `0.0.0-local` for local linking and packing. Actions substitutes the candidate version in its temporary checkout. No version commit or npm registry publication is needed.
