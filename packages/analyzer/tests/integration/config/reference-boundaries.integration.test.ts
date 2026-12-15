@@ -11,22 +11,25 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-boundaries-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "reference-boundaries-fixture", type: "module" }));
 const source = "client/src";
 const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" };
 const files = ["app/main.js", "shared/http/client.js", "shared/ui/button.js", "shared/domain/value.js", "shared/lib/value.js", "features/cart/index.js",
   ...Object.values(layers).map((layer) => `features/cart/${layer}/value.js`)];
-for (const file of [...files, ...files.map((file) => file.replace(/\.js$/, ".ts"))]) {
-  fs.mkdirSync(path.dirname(path.join(root, source, file)), { recursive: true });
-  fs.writeFileSync(path.join(root, source, file), "export const value = 1;\n");
-}
-fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } }, include: [`${source}/**/*`] }));
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-boundaries-"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "reference-boundaries-fixture", type: "module" }));
+  for (const file of [...files, ...files.map((file) => file.replace(/\.js$/, ".ts"))]) {
+    fs.mkdirSync(path.dirname(path.join(root, source, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, source, file), "export const value = 1;\n");
+  }
+  fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } }, include: [`${source}/**/*`] }));
+});
 
 async function lint(from: string, to: string, rules = {}, statement = "import", version = 2) {
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {

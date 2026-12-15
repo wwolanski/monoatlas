@@ -45,7 +45,8 @@ const ruleTesterOptions = {
   },
 };
 
-new RuleTester(ruleTesterOptions).run(
+const ruleTester = new RuleTester(ruleTesterOptions);
+ruleTester.run(
   "type-file-requires-export",
   eslintRule(typeFileRequiresExport),
   {

@@ -58,7 +58,7 @@ const invalidAt = (config: object, fieldPart: string) => {
   const issues = validateRepositoryModelConfig(config);
   expect(issues.length).toBeGreaterThan(0);
   expect(issues.some(({ field }) => field.includes(fieldPart)), JSON.stringify(issues)).toBe(true);
-  expect(() => resolveRepositoryModel(config)).toThrow();
+  expect(() => resolveRepositoryModel(config)).toThrow("Invalid repository model:");
 };
 
 describe("Fastify architecture configuration", () => {
@@ -239,7 +239,7 @@ describe("Fastify architecture configuration", () => {
     expect(validateRepositoryModelConfig(missing)).toContainEqual(expect.objectContaining({
       field: "applications.api.architecture.fastify.entry", code: "required",
     }));
-    expect(() => resolveRepositoryModel(missing)).toThrow();
+    expect(() => resolveRepositoryModel(missing)).toThrow("Invalid repository model:");
 
     const invalid = configWithServer({ architecture: {
       ...serverConfig({ units: ["orders"] }),
@@ -262,7 +262,7 @@ describe("Fastify architecture configuration", () => {
     expect(validateRepositoryModelConfig(badSuccess)).toContainEqual(expect.objectContaining({
       field: "applications.api.architecture.fastify.routes.0.success.0.status", code: "maximum",
     }));
-    expect(() => resolveRepositoryModel(badSuccess)).toThrow();
+    expect(() => resolveRepositoryModel(badSuccess)).toThrow("Invalid repository model:");
 
     const badError = configWithServer({ architecture: {
       ...serverConfig({ units: ["orders"] }),
@@ -271,7 +271,7 @@ describe("Fastify architecture configuration", () => {
     expect(validateRepositoryModelConfig(badError)).toContainEqual(expect.objectContaining({
       field: "applications.api.architecture.fastify.routes.0.errors.0.status", code: "minimum",
     }));
-    expect(() => resolveRepositoryModel(badError)).toThrow();
+    expect(() => resolveRepositoryModel(badError)).toThrow("Invalid repository model:");
   });
 
   it("keeps explicit registration and autoload declarations mutually complete", () => {

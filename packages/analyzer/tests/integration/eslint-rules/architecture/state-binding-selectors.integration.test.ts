@@ -12,13 +12,13 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 
 import { eslintPlugin } from "../eslint-compat.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-binding-selectors-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 function file(name: string, code: string) {
   const target = path.join(root, name);
@@ -26,14 +26,17 @@ function file(name: string, code: string) {
   fs.writeFileSync(target, code);
   return target;
 }
-for (const feature of ["orders", "billing"]) {
-  for (const layer of ["application", "ui"]) {
-    file(`src/features/${feature}/${layer}/state/store/model.ts`, "export const store = {}; export const selectValue = (state) => state.value; export type Snapshot = { value: number };");
-    file(`src/features/${feature}/${layer}/state/selectors/value.ts`, "export const selectValue = (state) => state.value;");
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-binding-selectors-"));
+  for (const feature of ["orders", "billing"]) {
+    for (const layer of ["application", "ui"]) {
+      file(`src/features/${feature}/${layer}/state/store/model.ts`, "export const store = {}; export const selectValue = (state) => state.value; export type Snapshot = { value: number };");
+      file(`src/features/${feature}/${layer}/state/selectors/value.ts`, "export const selectValue = (state) => state.value;");
+    }
   }
-}
-file("src/shared/selectors.ts", 'export { selectValue } from "../features/orders/application/state/selectors/value";');
-file("src/shared/foreign-selectors.ts", 'export { selectValue } from "../features/billing/application/state/selectors/value";');
+  file("src/shared/selectors.ts", 'export { selectValue } from "../features/orders/application/state/selectors/value";');
+  file("src/shared/foreign-selectors.ts", 'export { selectValue } from "../features/billing/application/state/selectors/value";');
+});
 
 function lint(code: string, { owner = "application-state", layout = "directory", engine = "zustand" } = {}) {
   const filename = file(`src/features/orders/ui/hooks/${owner}/use-value.ts`, code);

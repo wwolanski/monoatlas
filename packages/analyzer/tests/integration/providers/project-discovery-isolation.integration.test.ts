@@ -86,7 +86,7 @@ describe("project discovery isolation", () => {
     const found = discoverWorkspaceProjects({ root, config, inventory });
     expect(found.projects.map(({ workspaceId }) => workspaceId)).toEqual(["independent"]);
     expect(found.errors.map((error) => "workspaceId" in error ? error.workspaceId : undefined).sort()).toEqual(["broken", "good"]);
-    expect(() => buildWorkspaceProjectGraph(root, inventory, config.tooling.typescript.projects)).toThrow();
+    expect(() => buildWorkspaceProjectGraph(root, inventory, config.tooling.typescript.projects)).toThrow("'{' expected.");
   });
 
   it("retains known project membership beside a failed project of the same owner", () => {

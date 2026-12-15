@@ -11,54 +11,55 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { eslintConfigForFile } from "#tests/support/eslint-config.js";
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-extensions-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-
-fs.writeFileSync(
-  path.join(root, "package.json"),
-  JSON.stringify({ name: "module-extension-fixture", type: "module" }),
-);
-fs.writeFileSync(
-  path.join(root, "tsconfig.json"),
-  JSON.stringify({
-    compilerOptions: { strict: true, noEmit: true, target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext" },
-    include: ["src/**/*"],
-  }),
-);
-
-for (const extension of ["cjs", "mjs", "cts", "mts"]) {
-  const file = path.join(root, "src", `module.${extension}`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, "export {};\n");
-}
-
-const eslint = new ESLint({
-  cwd: root,
-  overrideConfigFile: true,
-  overrideConfig: createFixtureConfig({
-    config: {
-      root,
-      paths: {
-        source: "src",
-        features: null,
-        packages: null,
-        tests: null,
-        tsconfig: "tsconfig.json",
+let eslint!: ESLint;
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-extensions-"));
+  fs.writeFileSync(
+    path.join(root, "package.json"),
+    JSON.stringify({ name: "module-extension-fixture", type: "module" }),
+  );
+  fs.writeFileSync(
+    path.join(root, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: { strict: true, noEmit: true, target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext" },
+      include: ["src/**/*"],
+    }),
+  );
+  for (const extension of ["cjs", "mjs", "cts", "mts"]) {
+    const file = path.join(root, "src", `module.${extension}`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "export {};\n");
+  }
+  eslint = new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: createFixtureConfig({
+      config: {
+        root,
+        paths: {
+          source: "src",
+          features: null,
+          packages: null,
+          tests: null,
+          tsconfig: "tsconfig.json",
+        },
+        typescript: {
+          manifest: ["src/**/*.mts", "src/**/*.cts"],
+          projects: ["tsconfig.json"],
+          lintProject: "tsconfig.json",
+          defaultProjectFiles: [],
+        },
       },
-      typescript: {
-        manifest: ["src/**/*.mts", "src/**/*.cts"],
-        projects: ["tsconfig.json"],
-        lintProject: "tsconfig.json",
-        defaultProjectFiles: [],
-      },
-    },
-  }),
+    }),
+  });
 });
 
 async function lint(extension: string, source: string) {

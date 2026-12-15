@@ -24,7 +24,7 @@ describe("operation contract registry", () => {
   it("rejects escaping paths and incomplete declarations", () => {
     for (const file of ["../x.ts", "/x.ts", "src/../x.ts", "src/*.ts", "src/x.css", undefined]) {
       const control = { enabled: true, severity: null, exceptions: [], options: { entries: [{ file, host: "node" }] } };
-      expect(() => validateRuleConfiguration(lintMessageRegistry, { "BOUNDARY-067": control })).toThrow();
+      expect(() => validateRuleConfiguration(lintMessageRegistry, { "BOUNDARY-067": control })).toThrow("rules.BOUNDARY-067");
     }
   });
 });

@@ -11,15 +11,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-aliases-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
-  name: "module-aliases-fixture", type: "module",
-}));
+let eslint!: ESLint;
 const files = [
   "src/features/orders/index.ts",
   "src/features/orders/domain/value.ts",
@@ -27,27 +25,32 @@ const files = [
   "src/features/billing/composition/consume.ts",
   "src/features/billing/domain/value.test.ts",
 ];
-for (const file of files) {
-  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-  fs.writeFileSync(path.join(root, file), "export const value = 1;\n");
-}
-fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
-  compilerOptions: {
-    baseUrl: ".",
-    paths: { "@/*": ["src/*"], "~orders/*": ["src/features/orders/*"] },
-  },
-  include: ["src/**/*.ts"],
-}));
-
-const eslint = new ESLint({
-  cwd: root,
-  overrideConfigFile: true,
-  overrideConfig: createFixtureConfig({ config: {
-    root,
-    architecture: { profile: "feature-layered", version: 2 },
-    paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: "tsconfig.json" },
-    typescript: { manifest: ["src/**/*.ts"] },
-  } }),
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-aliases-"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+    name: "module-aliases-fixture", type: "module",
+  }));
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), "export const value = 1;\n");
+  }
+  fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: {
+      baseUrl: ".",
+      paths: { "@/*": ["src/*"], "~orders/*": ["src/features/orders/*"] },
+    },
+    include: ["src/**/*.ts"],
+  }));
+  eslint = new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: createFixtureConfig({ config: {
+      root,
+      architecture: { profile: "feature-layered", version: 2 },
+      paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: "tsconfig.json" },
+      typescript: { manifest: ["src/**/*.ts"] },
+    } }),
+  });
 });
 
 async function diagnostics(from: string, target: string, statement: string = "import") {

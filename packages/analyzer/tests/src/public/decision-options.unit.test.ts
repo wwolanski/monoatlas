@@ -44,7 +44,7 @@ describe("getArchitectureOptions", () => {
     const ref = reference({ extensions: { "ui-state": true } });
     const selectorOptions = get(ref, "/features/orders").decisions.find(({ id }) => id === "ui-state-selectors")!.options;
     expect(selectorOptions.map(({ value }) => value)).toEqual(["colocated", "directory"]);
-    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
+    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow(TypeError);
   });
 
   it.each(["react", "zustand", "custom"])("keeps %s state binding independent of the fixed presentation hooks boundary", (engine) => {

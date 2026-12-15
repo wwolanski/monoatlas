@@ -108,7 +108,7 @@ describe("identified application boundaries", () => {
     expect(() => createSeedDesign({ applications, paths: { [key]: "elsewhere" } })).toThrow("unknown field");
     const design = createSeedDesign({ applications });
     expect(() => createSeedProject({ ...design, paths: { ...design.paths, [key]: "elsewhere" } })).toThrow("derived application projection");
-    expect(() => { createFixtureConfig({ config: oldShape }); }).toThrow();
+    expect(() => { createFixtureConfig({ config: oldShape }); }).toThrow(TypeError);
   });
 
   it("rejects duplicate testing ownership and resolves the deepest nested package owner", () => {
@@ -145,7 +145,7 @@ describe("identified application boundaries", () => {
   ])("rejects unsupported or ambiguous declarations: %j", (value) => {
     const malformed: Parameters<typeof normalizeApplications>[0] = {};
     Object.assign(malformed, value);
-    expect(() => normalizeApplications(malformed)).toThrow();
+    expect(() => normalizeApplications(malformed)).toThrow(TypeError);
   });
 
   it("keeps fixed choices and configurable choices represented in the same catalog and schema", () => {

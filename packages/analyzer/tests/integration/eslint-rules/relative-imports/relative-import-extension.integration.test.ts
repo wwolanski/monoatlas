@@ -238,7 +238,8 @@ ruleTester.run("relative-import-extension", eslintRule(relativeImportExtension),
   ],
 });
 
-tsExtensionRuleTester("tsconfig.allow-importing-ts-extensions.json").run(
+const importingExtensionsTester = tsExtensionRuleTester("tsconfig.allow-importing-ts-extensions.json");
+importingExtensionsTester.run(
   "relative-import-extension with allowImportingTsExtensions",
   eslintRule(relativeImportExtension),
   {
@@ -260,7 +261,8 @@ tsExtensionRuleTester("tsconfig.allow-importing-ts-extensions.json").run(
   },
 );
 
-tsExtensionRuleTester("tsconfig.emitted-import-extensions.json").run(
+const emittedExtensionsTester = tsExtensionRuleTester("tsconfig.emitted-import-extensions.json");
+emittedExtensionsTester.run(
   "relative-import-extension with emitted Node extensions",
   eslintRule(relativeImportExtension),
   {

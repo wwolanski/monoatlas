@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseRunTrace } from "@monoatlas/analyzer/run-events";
 import { RunTraceInspector } from "@web/features/operations/ui/components/run-trace-inspector.js";
 
-vi.mock("@monoatlas/analyzer/run-events", () => ({
+vi.mock(import("@monoatlas/analyzer/run-events"), () => ({
   runReasons: {},
-  parseRunTrace: vi.fn(() => ({
-    ok: true,
+  parseRunTrace: vi.fn<typeof parseRunTrace>(() => ({
+    ok: true as const,
     value: {
       events: [{ apiVersion: "monoatlas.run-event/v1", runId: "run-1", seq: 1, eventId: "e1", elapsedMs: 1,
         origin: "root", type: "BINDING_SELECTED", owner: "api", rule: "RULE-1", applicationId: "app", workId: "work-1", reason: "selected" }],

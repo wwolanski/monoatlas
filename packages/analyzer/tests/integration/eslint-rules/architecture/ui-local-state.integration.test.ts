@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
@@ -20,7 +20,7 @@ import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint
 
 import { eslintPlugin, type ArchitectureOverrides } from "../eslint-compat.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-local-state-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: null, tests: null };
 function file(name: string, code: string) {
@@ -29,10 +29,13 @@ function file(name: string, code: string) {
   fs.writeFileSync(filename, code);
   return filename;
 }
-file("client/shared/react.ts", 'export { useState as local, useReducer, useMemo } from "react";');
-file("client/modules/orders/ui/state/store/factory.ts", "export function createState() { return {}; }");
-file("client/modules/orders/application/state/store/factory.ts", "export function createState() { return {}; }");
-file("client/modules/billing/ui/state/store/factory.ts", "export function createState() { return {}; }");
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-local-state-"));
+  file("client/shared/react.ts", 'export { useState as local, useReducer, useMemo } from "react";');
+  file("client/modules/orders/ui/state/store/factory.ts", "export function createState() { return {}; }");
+  file("client/modules/orders/application/state/store/factory.ts", "export function createState() { return {}; }");
+  file("client/modules/billing/ui/state/store/factory.ts", "export function createState() { return {}; }");
+});
 
 function lint(code: string, location: string, changes: ArchitectureOverrides = {}) {
   const architecture = {

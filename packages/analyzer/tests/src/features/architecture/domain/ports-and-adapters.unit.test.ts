@@ -164,7 +164,7 @@ describe("ports and adapters capability", () => {
     ]));
     const config = explicitFixtureConfig();
     config.applications.client.architecture = architecture;
-    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow();
+    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
     expect(() => reference({ extensions: { "explicit-ports": true } })).toThrow(/replace it with ports-and-adapters/i);
     expect(() => reference({ features: { orders: { extensions: { "explicit-ports": true } } } }))
       .toThrow(/replace it with ports-and-adapters/i);
@@ -184,7 +184,7 @@ describe("ports and adapters capability", () => {
     ]));
     const config = explicitFixtureConfig();
     config.applications.client.architecture = architecture;
-    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow();
+    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
   });
 
   it.each([false, true])("does not require an adapter, port file or composition for a pure feature (%s)", (enabled) => {

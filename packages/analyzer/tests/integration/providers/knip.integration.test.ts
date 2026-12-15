@@ -219,10 +219,10 @@ describe("Knip provider", () => {
   });
 
   it.each([
-    ["nonzero exit", { status: 2, stdout: '{"issues":[]}', stderr: "Knip crashed" }],
-    ["signal termination", { status: null, signal: "SIGTERM", stdout: '{"issues":[]}', stderr: "" }],
-    ["missing exit status", { status: null, stdout: '{"issues":[]}', stderr: "" }],
-  ])("rejects valid JSON after a %s", (_description, processResult) => {
+    ["nonzero exit", { status: 2, stdout: '{"issues":[]}', stderr: "Knip crashed" }, /Knip crashed/],
+    ["signal termination", { status: null, signal: "SIGTERM", stdout: '{"issues":[]}', stderr: "" }, /^\{\"issues\":\[\]\}$/],
+    ["missing exit status", { status: null, stdout: '{"issues":[]}', stderr: "" }, /^\{\"issues\":\[\]\}$/],
+  ])("rejects valid JSON after a %s", (_description, processResult, expectedError) => {
     const root = createRoot("monoatlas-knip-process-failure-");
     fs.mkdirSync(path.join(root, ".monoatlas"));
     fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
@@ -231,7 +231,7 @@ describe("Knip provider", () => {
       root,
       config: ".monoatlas/knip.json",
       execute: () => processResult,
-    })).toThrow();
+    })).toThrow(expectedError);
   });
 
   it("filters report paths using the configured repository ignores", () => {

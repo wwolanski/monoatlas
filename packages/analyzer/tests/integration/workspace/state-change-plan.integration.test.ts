@@ -161,7 +161,7 @@ describe("controlled state configuration lifecycle", () => {
     { scope: { kind: "other" }, extensions: { "global-state": true } },
   ])("rejects invalid repository configure-state scope or choice: %j", (scope) => {
     const root = fixture();
-    expect(() => planRepositoryChange({ root, change: { kind: "configure-state", ...scope } })).toThrow();
+    expect(() => planRepositoryChange({ root, change: { kind: "configure-state", ...scope } })).toThrow(TypeError);
   });
 
   it.each(["configure-state", "configure-library"])("%s adds Zustand dependencies and retains explicit lifecycle work", async (kind) => {
@@ -324,7 +324,7 @@ describe("controlled state configuration lifecycle", () => {
     { extensions: { "ui-state": true }, decisions: { "ui-state-binding": "direct" } },
   ])("rejects out-of-scope or incompatible requests: %j", (patch) => {
     const root = fixture();
-    expect(() => planRepositoryChange({ root, change: { kind: "configure-state", scope: appScope, feature: "orders", ...patch } })).toThrow();
+    expect(() => planRepositoryChange({ root, change: { kind: "configure-state", scope: appScope, feature: "orders", ...patch } })).toThrow(TypeError);
   });
 
   it("rejects stale source observations and blocks absent features or path collisions", async () => {

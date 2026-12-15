@@ -68,7 +68,7 @@ describe("browser-safe change comparison", () => {
     { kind: "add-feature", feature: "orders", command: "touch marker" },
     { kind: "organize-api", feature: "orders", presets: { "backend-integration": { preset: "advanced", version: 99 } } },
   ])("rejects invalid scope, version or executable fields: %j", (change) => {
-    expect(() => compareArchitectureChange({ contract, change: change as ArchitectureContractChangeRequest })).toThrow();
+    expect(() => compareArchitectureChange({ contract, change: change as ArchitectureContractChangeRequest })).toThrow(TypeError);
   });
 
   it("distinguishes requested library selection from its accompanying extension changes", () => {

@@ -118,7 +118,7 @@ describe("architecture seed projection", () => {
       const node = architecture.nodes.find((entry) => entry.nodeId === nodeId && entry.owner === owner);
       expect(node, nodeId).toBeDefined();
       expect(getSeedExclusionReason(node!, architecture), nodeId).toMatch(/architecture|required|controlled|dependency|backend/i);
-      expect(() => getArchitectureSeedPlan(architecture, { selection: { excluded: [{ nodeId, owner }] } })).toThrow();
+      expect(() => getArchitectureSeedPlan(architecture, { selection: { excluded: [{ nodeId, owner }] } })).toThrow(TypeError);
     }
 
     const readWrite = createReferenceArchitecture({ featureName: "orders", architecture: { decisions: { "use-case-organization": "read-write" } } });
@@ -131,7 +131,7 @@ describe("architecture seed projection", () => {
     const sharedHttp = reference.nodes.find((node) => node.nodeId === "transport.shared-http");
     expect(sharedHttp).toBeDefined();
     expect(getSeedExclusionReason(sharedHttp!, reference)).not.toBeNull();
-    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow();
+    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow(TypeError);
   });
 
   it("omits packages and tests unless selected and emits markers for selected empty roots", () => {

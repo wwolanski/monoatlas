@@ -25,7 +25,7 @@ describe("versioned architecture reference", () => {
     expect(parentPresence).toEqual(parentPresence.map(() => true));
   });
   it.each([{ version: 1 }, { version: 3 }, { profile: "other" }, { layers: { ui: "../app" } }, { layers: { ui: "domain" } }, { layers: { wrong: "value" } }, { apiStyle: "flat" }, { uiStyle: "split" }, { httpClient: "shared" }, { strict: true }])("rejects unsupported or ambiguous contract %j", (value) => {
-    expect(() => normalizeArchitecture(value)).toThrow();
+    expect(() => normalizeArchitecture(value)).toThrow("architecture");
   });
   it("leaves existing repositories without an explicit profile", () => {
     expect(normalizeArchitecture()).toBeNull();

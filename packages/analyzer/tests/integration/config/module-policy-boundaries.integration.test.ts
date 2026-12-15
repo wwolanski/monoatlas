@@ -11,11 +11,11 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-policy-boundaries-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const source = "client/src";
@@ -27,12 +27,15 @@ const files = [
   "features/orders/composition/wiring.js",
   "features/orders/infrastructure/api/cache/invalidation.js",
 ];
-for (const file of files) {
-  const filename = path.join(root, source, file);
-  fs.mkdirSync(path.dirname(filename), { recursive: true });
-  fs.writeFileSync(filename, "export const value = 1;\n");
-}
-fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } }, include: [`${source}/**/*`] }));
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-policy-boundaries-"));
+  for (const file of files) {
+    const filename = path.join(root, source, file);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(filename, "export const value = 1;\n");
+  }
+  fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } }, include: [`${source}/**/*`] }));
+});
 
 async function lint(from: string, target: string, statement = "import") {
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {

@@ -331,7 +331,7 @@ describe("public repository path inspection", () => {
     Object.assign(config.applications.client, { architecture });
     fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
-    expect(() => inspectRepositoryPath({ root, target: "client/src/api" })).toThrow(/incomplete or invalid explicit configuration/);
+    expect(() => inspectRepositoryPath({ root, target: "client/src/api" })).toThrow(/incomplete or invalid explicit configuration|contains invalid YAML/);
     expect(snapshot(root)).toEqual(before);
   });
 
@@ -342,7 +342,7 @@ describe("public repository path inspection", () => {
     Object.assign(config.applications.client, { architecture });
     fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
-    expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow();
+    expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow(/incomplete or invalid explicit configuration|contains invalid YAML/);
     expect(snapshot(root)).toEqual(before);
   });
 
@@ -357,7 +357,7 @@ describe("public repository path inspection", () => {
       fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     }
     const before = snapshot(root);
-    expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow();
+    expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow(/incomplete or invalid explicit configuration|contains invalid YAML/);
     expect(snapshot(root)).toEqual(before);
   });
 

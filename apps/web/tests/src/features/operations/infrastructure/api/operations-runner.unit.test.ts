@@ -104,7 +104,7 @@ describe("OperationsRunner recovery", () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(workspace))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(new OperationsRunner().start(["check"])).rejects.toThrow();
+    await expect(new OperationsRunner().start(["check"])).rejects.toThrow("Request failed (403).");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -135,7 +135,7 @@ describe("OperationsRunner recovery", () => {
     const headers = new Headers(fetchMock.mock.calls[4][1]?.headers);
     expect(headers.get("X-MonoAtlas-Token")).toBe("new");
     expect(headers.has("if-none-match")).toBe(false);
-    await expect(runner.cancel(id)).rejects.toThrow();
+    await expect(runner.cancel(id)).rejects.toThrow("Request failed (403).");
     expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 

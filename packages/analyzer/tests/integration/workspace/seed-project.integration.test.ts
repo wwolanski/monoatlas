@@ -188,7 +188,7 @@ describe("portable seed projection", () => {
     const rootForInvalid = repository();
     for (const invalid of [null, { ...design, architecture: null }, { ...design, featureNames: null },
       { ...design, selection: { excluded: null, examples: [] } }]) {
-      expect(() => seedClientWorkspace(rootForInvalid, { design: invalid })).toThrow();
+      expect(() => seedClientWorkspace(rootForInvalid, { design: invalid })).toThrow(TypeError);
       expect(fs.readdirSync(rootForInvalid)).toEqual([]);
     }
     expect(() => createClientSeedDesign({ selection: { excluded: [{ nodeId: "unknown.role", owner: "repository" }] } })).toThrow("Unknown seed node");
@@ -242,8 +242,8 @@ describe("portable seed projection", () => {
     ];
     for (const [nodeId, owner] of forbidden) {
       const selection = { excluded: [{ nodeId, owner }] };
-      expect(() => normalizeSeedSelection(selection), nodeId).toThrow();
-      expect(() => createClientSeedDesign({ featureNames: ["orders"], architecture, selection }), nodeId).toThrow();
+      expect(() => normalizeSeedSelection(selection), nodeId).toThrow(TypeError);
+      expect(() => createClientSeedDesign({ featureNames: ["orders"], architecture, selection }), nodeId).toThrow(TypeError);
     }
 
     const optionalFile = { excluded: [{ nodeId: "feature.domain-model", owner: "orders" }] };

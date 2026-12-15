@@ -268,7 +268,7 @@ describe("React runtime seed", () => {
     { runtime: "react-vite", selection: { excluded: [{ nodeId: "feature.ui-components", owner: "orders" }] } },
   ])("rejects unsupported or contradictory runtime selections before writing: %j", (options) => {
     const root = repository();
-    expect(() => seedClientWorkspace(root, { featureName: "orders", ...options, paths: { source: "src", ...options.paths } })).toThrow();
+    expect(() => seedClientWorkspace(root, { featureName: "orders", ...options, paths: { source: "src", ...options.paths } })).toThrow(TypeError);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 

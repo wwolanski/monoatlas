@@ -120,6 +120,6 @@ describe("shared architecture API types", () => {
         // @ts-expect-error apiStyle is a removed v1 field.
         apiStyle: "dto",
       },
-    })).toThrow();
+    })).toThrow('architecture has unknown key "apiStyle"');
   });
 });

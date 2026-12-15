@@ -157,7 +157,7 @@ describe("decision architecture public commands", () => {
     ["--decision", "use-case-organization=flat", "--decision", "use-case-organization=read-write"],
   ])("rejects invalid or ambiguous selections before seed writes: %j", async (...args) => {
     const root = rootDirectory();
-    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
+    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow(/unknown|requires|duplicate|already|extension|must|architecture|mutually exclusive/i);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 });

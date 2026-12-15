@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import library from "#src/features/analysis/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
@@ -31,7 +31,7 @@ const selectors = {
   selectorInputMutation: selectorInputMutationRule,
 };
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 function file(name: string, code: string) {
   const target = path.join(root, name);
@@ -40,15 +40,18 @@ function file(name: string, code: string) {
   return target;
 }
 const paths = { source: "client", features: "client/features", packages: null, tests: null };
-file("client/app/state/store/model.ts", "export const store = {}; export type Snapshot = { value: number }; export const selectValue = (s) => s.value;");
-file("client/app/state/selectors/value.ts", "export const selectValue = (s) => s.value;");
-file("client/app/providers/global-state/context.ts", "export const context = {};");
-file("client/app/hooks/global-state/read.ts", "export const useGlobal = () => 1;");
-file("client/features/orders/ui/state/store/model.ts", "export const store = {};");
-file("client/features/orders/ui/state/selectors/value.ts", "export const selectValue = (s) => s.value;");
-file("client/features/orders/index.ts", "export const orders = {};");
-file("client/app/main.ts", "export const wiring = {};");
-file("client/shared/lib/value.ts", "export const value = 1;");
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-"));
+  file("client/app/state/store/model.ts", "export const store = {}; export type Snapshot = { value: number }; export const selectValue = (s) => s.value;");
+  file("client/app/state/selectors/value.ts", "export const selectValue = (s) => s.value;");
+  file("client/app/providers/global-state/context.ts", "export const context = {};");
+  file("client/app/hooks/global-state/read.ts", "export const useGlobal = () => 1;");
+  file("client/features/orders/ui/state/store/model.ts", "export const store = {};");
+  file("client/features/orders/ui/state/selectors/value.ts", "export const selectValue = (s) => s.value;");
+  file("client/features/orders/index.ts", "export const orders = {};");
+  file("client/app/main.ts", "export const wiring = {};");
+  file("client/shared/lib/value.ts", "export const value = 1;");
+});
 
 function lint(code: string, filename = "client/app/hooks/global-state/use-value.ts", decisions = {}, extensions = {}) {
   const architecture = { extensions: { "global-state": true, "ui-state": true, ...extensions }, decisions: {

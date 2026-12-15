@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runMonoAtlas } from "#cli/run-cli.js";
 
-vi.mock("@monoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
+vi.mock(import("@monoatlas/analyzer"), () => ({ analyzeRepository: vi.fn() }));
 
 let root: string;
 const analyze = vi.mocked(analyzeRepository);

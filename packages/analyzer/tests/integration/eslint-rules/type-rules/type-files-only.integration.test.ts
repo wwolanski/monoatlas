@@ -30,7 +30,8 @@ const ruleTesterOptions = {
   },
 };
 
-new RuleTester(ruleTesterOptions).run("type-files-only", eslintRule(typeFilesOnly), {
+const ruleTester = new RuleTester(ruleTesterOptions);
+ruleTester.run("type-files-only", eslintRule(typeFilesOnly), {
   valid: [
     {
       name: "allows type declarations and type-only imports/exports",

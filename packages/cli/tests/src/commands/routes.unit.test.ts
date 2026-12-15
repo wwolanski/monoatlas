@@ -6,8 +6,8 @@ const { inspectFastifyRoutes, planRepositoryChange, saveRepositoryChangePlan } =
   saveRepositoryChangePlan: vi.fn(),
 }));
 
-vi.mock("@monoatlas/analyzer/http", () => ({ inspectFastifyRoutes }));
-vi.mock("@monoatlas/analyzer/workspace", () => ({ planRepositoryChange, saveRepositoryChangePlan }));
+vi.mock(import("@monoatlas/analyzer/http"), () => ({ inspectFastifyRoutes }));
+vi.mock(import("@monoatlas/analyzer/workspace"), () => ({ planRepositoryChange, saveRepositoryChangePlan }));
 
 import { runRoutesCommand } from "#cli/commands/routes.js";
 

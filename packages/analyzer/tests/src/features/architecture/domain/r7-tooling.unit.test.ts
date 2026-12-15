@@ -43,7 +43,7 @@ describe("explicit Knip analysis mode", () => {
   ])("rejects incomplete or contradictory declarations: %j", (analysis) => {
     const config = declaration(analysis);
     expect(validate(config)).toBe(false);
-    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow();
+    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
   });
 
   it("names missing mode declarations before applying any proposals", () => {
@@ -56,7 +56,7 @@ describe("explicit Knip analysis mode", () => {
   it.each([1, 2])("rejects obsolete configVersion %i at the public reader", (configVersion) => {
     const config = authorRepositoryConfiguration(explicitFixtureConfig());
     Object.assign(config, { configVersion: configVersion });
-    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow();
+    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
   });
 });
 

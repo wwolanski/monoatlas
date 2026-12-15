@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: discovers deeply nested package manifests deterministically and excludes symlinked directories
  */
 
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +14,7 @@ import path from "node:path";
 import { RuleTester } from "eslint";
 import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import noInternalReexports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import noPassThroughPublicApi from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
@@ -34,29 +35,33 @@ import { eslintRule } from "../eslint-compat.js";
 RuleTester.describe = describe;
 RuleTester.it = it;
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-boundaries-"));
+const root = path.join(os.tmpdir(), `monoatlas-package-boundaries-${process.pid}-${randomUUID()}`);
 const directory = (name: string) => path.join(root, "packages", name);
-for (const [name, dependencies] of [["alpha", {}], ["beta", {}]] as const) {
-  fs.mkdirSync(path.join(directory(name), "src", "domain"), { recursive: true });
-  fs.mkdirSync(path.join(directory(name), "src", "infrastructure"), { recursive: true });
-  fs.writeFileSync(path.join(directory(name), "package.json"), JSON.stringify({
-    name: `@example/${name}`,
-    imports: { "#src/*": "./src/*" },
-    exports: { ".": "./src/index.ts", "./public": "./src/public.ts" },
-    dependencies,
-  }));
+function setupPackageSkeleton() {
+  fs.mkdirSync(root, { recursive: true });
+  for (const [name, dependencies] of [["alpha", {}], ["beta", {}]] as const) {
+    fs.mkdirSync(path.join(directory(name), "src", "domain"), { recursive: true });
+    fs.mkdirSync(path.join(directory(name), "src", "infrastructure"), { recursive: true });
+    fs.writeFileSync(path.join(directory(name), "package.json"), JSON.stringify({
+      name: `@example/${name}`,
+      imports: { "#src/*": "./src/*" },
+      exports: { ".": "./src/index.ts", "./public": "./src/public.ts" },
+      dependencies,
+    }));
+  }
+  fs.writeFileSync(path.join(directory("beta"), "src", "internal.ts"), "export const secret = 1;\n");
+  fs.writeFileSync(path.join(directory("beta"), "src", "index.ts"), "export const publicValue = 1;\n");
+  fs.writeFileSync(path.join(directory("beta"), "src", "public.ts"), "export const publicSubpath = 1;\n");
+  fs.writeFileSync(path.join(directory("alpha"), "src", "infrastructure", "db.ts"), "export const db = 1;\n");
+  fs.writeFileSync(path.join(directory("alpha"), "src", "domain", "model.ts"), "export const model = 1;\n");
+  const linkedPackageDirectory = path.join(root, "node_modules", "@example");
+  fs.mkdirSync(linkedPackageDirectory, { recursive: true });
+  fs.symlinkSync(directory("beta"), path.join(linkedPackageDirectory, "beta"), "dir");
+  fs.mkdirSync(path.join(root, "client", "src"), { recursive: true });
 }
-fs.writeFileSync(path.join(directory("beta"), "src", "internal.ts"), "export const secret = 1;\n");
-fs.writeFileSync(path.join(directory("beta"), "src", "index.ts"), "export const publicValue = 1;\n");
-fs.writeFileSync(path.join(directory("beta"), "src", "public.ts"), "export const publicSubpath = 1;\n");
-fs.writeFileSync(path.join(directory("alpha"), "src", "infrastructure", "db.ts"), "export const db = 1;\n");
-fs.writeFileSync(path.join(directory("alpha"), "src", "domain", "model.ts"), "export const model = 1;\n");
-const linkedPackageDirectory = path.join(root, "node_modules", "@example");
-fs.mkdirSync(linkedPackageDirectory, { recursive: true });
-fs.symlinkSync(directory("beta"), path.join(linkedPackageDirectory, "beta"), "dir");
-fs.mkdirSync(path.join(root, "client", "src"), { recursive: true });
 const tsconfigPath = path.join(root, "tsconfig.json");
-fs.writeFileSync(tsconfigPath, JSON.stringify({
+function setupPackageTsconfig() {
+  fs.writeFileSync(tsconfigPath, JSON.stringify({
   compilerOptions: {
     baseUrl: ".",
     paths: {
@@ -64,7 +69,8 @@ fs.writeFileSync(tsconfigPath, JSON.stringify({
       "@beta/*": ["packages/beta/src/*"],
     },
   },
-}));
+  }));
+}
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -128,7 +134,7 @@ const disabledBetaSettings = {
     },
   },
 };
-const tester = new RuleTester({ languageOptions: { parser: tseslint.parser } });
+const ruleTester = new RuleTester({ languageOptions: { parser: tseslint.parser } });
 
 it("discovers deeply nested package manifests deterministically and excludes symlinked directories", () => {
   const nested = directory("deep/a/b/c/d/e/f");
@@ -184,7 +190,7 @@ it("resolves package-name imports through workspace symlinks", () => {
   }
 });
 
-tester.run("no-private-package-imports", eslintRule(noPrivatePackageImports), {
+ruleTester.run("no-private-package-imports", eslintRule(noPrivatePackageImports), {
   valid: [
     { code: 'import { value } from "@example/beta/public";', filename: clientFile, settings },
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
@@ -248,7 +254,7 @@ tester.run("no-private-package-imports", eslintRule(noPrivatePackageImports), {
   ],
 });
 
-tester.run("allowed-package-dependencies", eslintRule(allowedPackageDependencies), {
+ruleTester.run("allowed-package-dependencies", eslintRule(allowedPackageDependencies), {
   valid: [
     { code: 'import { db } from "../infrastructure/db.js";', filename: alphaFile, settings },
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
@@ -274,7 +280,7 @@ tester.run("allowed-package-dependencies", eslintRule(allowedPackageDependencies
   }],
 });
 
-tester.run("BOUNDARY-002 package-layer-boundary", eslintRule(packageLayerBoundaryRules["boundary-002"]), {
+ruleTester.run("BOUNDARY-002 package-layer-boundary", eslintRule(packageLayerBoundaryRules["boundary-002"]), {
   valid: [
     { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
     { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
@@ -355,8 +361,10 @@ const packageScopedFeatureSettings = {
     } }],
   },
 };
-fs.writeFileSync(path.join(directory("alpha"), "src/index.ts"), 'export * from "./units/orders/index.js";\n');
-fs.writeFileSync(path.join(directory("alpha"), "src/public.ts"), 'export { value as publicValue } from "./units/orders/index.js";\n');
+function setupPackageFacadeFiles() {
+  fs.writeFileSync(path.join(directory("alpha"), "src/index.ts"), 'export * from "./units/orders/index.js";\n');
+  fs.writeFileSync(path.join(directory("alpha"), "src/public.ts"), 'export { value as publicValue } from "./units/orders/index.js";\n');
+}
 const facadeSettings = {
   monoatlas: {
     ...featureSettings.monoatlas,
@@ -378,14 +386,16 @@ it("classifies a package-scoped additional feature entry as a module entry", () 
   expect(moduleRootForPublicApi(featureFile("extra.ts"), packageScopedFeatureSettings.monoatlas))
     .toBe(path.join(directory("alpha"), "src/units/orders"));
 });
-for (const name of ["wire/build.ts", "domain/model.ts", "use/run.ts", "infra/db.ts", "ui/render.ts"]) {
-  fs.mkdirSync(path.dirname(featureFile(name)), { recursive: true });
-  fs.writeFileSync(featureFile(name), "export const value = 1;\n");
+function setupPackageFeatureFiles() {
+  for (const name of ["wire/build.ts", "domain/model.ts", "use/run.ts", "infra/db.ts", "ui/render.ts"]) {
+    fs.mkdirSync(path.dirname(featureFile(name)), { recursive: true });
+    fs.writeFileSync(featureFile(name), "export const value = 1;\n");
+  }
+  fs.mkdirSync(path.join(directory("alpha"), "src/composition"), { recursive: true });
+  fs.writeFileSync(path.join(directory("alpha"), "src/composition/build.ts"), "export const build = 1;\n");
 }
-fs.mkdirSync(path.join(directory("alpha"), "src/composition"), { recursive: true });
-fs.writeFileSync(path.join(directory("alpha"), "src/composition/build.ts"), "export const build = 1;\n");
 
-tester.run("BOUNDARY-013 package composition", eslintRule(packageLayerBoundaryRules["boundary-013"]), {
+ruleTester.run("BOUNDARY-013 package composition", eslintRule(packageLayerBoundaryRules["boundary-013"]), {
   valid: [
     { code: 'import "../composition/build.js";', filename: alphaFile, settings: flatSettings },
     { code: 'import "../use/run.js";', filename: featureFile("wire/build.ts"), settings: featureSettings },
@@ -402,7 +412,7 @@ tester.run("BOUNDARY-013 package composition", eslintRule(packageLayerBoundaryRu
 const featureEntries = ["index.ts", "types.ts"].map((name) => ({ filename: featureFile(name), settings: featureSettings }));
 const privateFile = { filename: featureFile("internal.ts"), settings: featureSettings };
 const forwarding = 'export { value } from "./domain/model.js";';
-tester.run("package feature named re-exports", eslintRule(noInternalReexports), {
+ruleTester.run("package feature named re-exports", eslintRule(noInternalReexports), {
   valid: featureEntries.map((entry) => ({ ...entry, code: forwarding })),
   invalid: [{ ...privateFile, code: forwarding, errors: [{ messageId: "internalReExport" }] }],
 });
@@ -411,30 +421,32 @@ for (const [messageId, rule, code] of [
   ["exportAlias", noPublicApiExportAlias, 'export { value as alias } from "./domain/model.js";'],
   ["wildcardExport", noPublicApiWildcardExport, 'export * from "./domain/model.js";'],
 ] as const) {
-  tester.run(`package feature public API ${messageId}`, eslintRule(rule), {
+  ruleTester.run(`package feature public API ${messageId}`, eslintRule(rule), {
     valid: [{ ...privateFile, code }, ...featureEntries.map((entry) => ({ ...entry, code: forwarding }))],
     invalid: featureEntries.map((entry) => ({ ...entry, code, errors: [{ messageId }] })),
   });
 }
 
-fs.writeFileSync(featureFile("forward.ts"), forwarding);
-tester.run("package feature public API forwarding", eslintRule(noPassThroughPublicApi), {
+function setupPackageForwardingFile() {
+  fs.writeFileSync(featureFile("forward.ts"), forwarding);
+}
+ruleTester.run("package feature public API forwarding", eslintRule(noPassThroughPublicApi), {
   valid: featureEntries.map((entry) => ({ ...entry, code: forwarding })),
   invalid: featureEntries.map((entry) => ({
     ...entry, code: 'export { value } from "./forward.js";', errors: [{ messageId: "passThrough" }],
   })),
 });
-tester.run("package-scoped feature entries include additional declared public entries", eslintRule(noPublicApiWildcardExport), {
+ruleTester.run("package-scoped feature entries include additional declared public entries", eslintRule(noPublicApiWildcardExport), {
   valid: [],
   invalid: [{ filename: featureFile("extra.ts"), code: 'export * from "./domain/model.js";', settings: packageScopedFeatureSettings, errors: [{ messageId: "wildcardExport" }] }],
 });
 
-tester.run("declared package distribution facade exports", eslintRule(noPublicApiWildcardExport), {
+ruleTester.run("declared package distribution facade exports", eslintRule(noPublicApiWildcardExport), {
   valid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./units/orders/index.js";', settings: featureSettings }],
   invalid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export * from "./units/orders/index.js";', settings: facadeSettings, errors: [{ messageId: "wildcardExport" }] }],
 });
 
-tester.run("declared package distribution facade names", eslintRule(noPublicApiExportAlias), {
+ruleTester.run("declared package distribution facade names", eslintRule(noPublicApiExportAlias), {
   valid: [{ filename: path.join(directory("alpha"), "src/public.ts"), code: 'export { value } from "./units/orders/index.js";', settings: facadeSettings }],
   invalid: [{ filename: path.join(directory("alpha"), "src/public.ts"), code: 'export { value as publicValue } from "./units/orders/index.js";', settings: facadeSettings, errors: [{ messageId: "exportAlias" }] }],
 });
@@ -450,9 +462,11 @@ const layeredSettings = {
     },
   },
 };
-fs.writeFileSync(path.join(directory("alpha"), "src/application.ts"), 'export { value } from "./domain/model.js";\n');
-fs.writeFileSync(path.join(directory("alpha"), "src/domain", "model.ts"), "export const value = 1;\n");
-tester.run("layered package declared module entries", eslintRule(noPassThroughPublicApi), {
+function setupLayeredPackageFiles() {
+  fs.writeFileSync(path.join(directory("alpha"), "src/application.ts"), 'export { value } from "./domain/model.js";\n');
+  fs.writeFileSync(path.join(directory("alpha"), "src/domain", "model.ts"), "export const value = 1;\n");
+}
+ruleTester.run("layered package declared module entries", eslintRule(noPassThroughPublicApi), {
   valid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./application.js";', settings: flatSettings }],
   invalid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./application.js";', settings: layeredSettings, errors: [{ messageId: "passThrough" }] }],
 });
@@ -464,16 +478,17 @@ const sdkSettings = { monoatlas: { ...layeredSettings.monoatlas, resolverCacheKe
   } } },
 } };
 const sdkAlias = { filename: path.join(directory("alpha"), "src/index.ts"), code: 'export type { Value as PublicValue } from "./model.js";' };
-tester.run("layered SDK facade permits its chosen external names", eslintRule(noPublicApiExportAlias), {
+ruleTester.run("layered SDK facade permits its chosen external names", eslintRule(noPublicApiExportAlias), {
   valid: [{ ...sdkAlias, settings: sdkSettings }],
   invalid: [{ ...sdkAlias, settings: layeredSettings, errors: [{ messageId: "exportAlias" }] }],
 });
-tester.run("layered SDK facade still requires explicit exports", eslintRule(noPublicApiWildcardExport), {
+ruleTester.run("layered SDK facade still requires explicit exports", eslintRule(noPublicApiWildcardExport), {
   valid: [{ ...sdkAlias, settings: sdkSettings }],
   invalid: [{ filename: sdkAlias.filename, code: 'export * from "./model.js";', settings: sdkSettings, errors: [{ messageId: "wildcardExport" }] }],
 });
 
 const unresolvedAutoRoot = directory("gamma");
+function setupAutoPackageFiles() {
 fs.mkdirSync(path.join(unresolvedAutoRoot, "src/domain"), { recursive: true });
 fs.writeFileSync(path.join(unresolvedAutoRoot, "package.json"), JSON.stringify({
   name: "@example/gamma", exports: { ".": "./src/index.ts" },
@@ -481,6 +496,7 @@ fs.writeFileSync(path.join(unresolvedAutoRoot, "package.json"), JSON.stringify({
 fs.writeFileSync(path.join(unresolvedAutoRoot, "src/index.ts"), 'export { value } from "./application.js";\n');
 fs.writeFileSync(path.join(unresolvedAutoRoot, "src/application.ts"), 'export { value } from "./domain/model.js";\n');
 fs.writeFileSync(path.join(unresolvedAutoRoot, "src/domain/model.ts"), "export const value = 1;\n");
+}
 const autoSettings = {
   monoatlas: {
     ...settings.monoatlas,
@@ -493,7 +509,7 @@ const autoSettings = {
     },
   },
 };
-tester.run("auto package module entry selection", eslintRule(noPassThroughPublicApi), {
+ruleTester.run("auto package module entry selection", eslintRule(noPassThroughPublicApi), {
   valid: [{ filename: path.join(unresolvedAutoRoot, "src/index.ts"), code: 'export { value } from "./application.js";', settings: autoSettings }],
   invalid: [{ filename: path.join(directory("alpha"), "src/index.ts"), code: 'export { value } from "./application.js";', settings: autoSettings, errors: [{ messageId: "passThrough" }] }],
 });
@@ -506,8 +522,21 @@ const contractEntrySettings = {
   },
 };
 const contractEntryFile = path.join(directory("alpha"), "src/contract-entry.ts");
-fs.writeFileSync(contractEntryFile, "export const contract = 1;\n");
-tester.run("package contract entry declarations", eslintRule(noInternalReexports), {
+function setupContractEntryFile() {
+  fs.writeFileSync(contractEntryFile, "export const contract = 1;\n");
+}
+ruleTester.run("package contract entry declarations", eslintRule(noInternalReexports), {
   valid: [{ filename: contractEntryFile, code: 'export { value } from "./units/orders/domain/model.js";', settings: contractEntrySettings }],
   invalid: [{ filename: path.join(directory("alpha"), "src/secret.ts"), code: 'export { value } from "./units/orders/domain/model.js";', settings: contractEntrySettings, errors: [{ messageId: "internalReExport" }] }],
+});
+
+beforeAll(() => {
+  setupPackageSkeleton();
+  setupPackageTsconfig();
+  setupPackageFacadeFiles();
+  setupPackageFeatureFiles();
+  setupPackageForwardingFile();
+  setupLayeredPackageFiles();
+  setupAutoPackageFiles();
+  setupContractEntryFile();
 });

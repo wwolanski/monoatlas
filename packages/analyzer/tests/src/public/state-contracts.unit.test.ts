@@ -206,7 +206,7 @@ describe("state responsibility contracts", () => {
     const invalid = mutableFixture(config);
     invalid!.features.orders.decisions["ui-state-selectors"] = "file";
     expect(validate(invalid)).toBe(false);
-    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
+    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow(TypeError);
     const result = reference(draft);
     expect(pathsOf(result).has("src/features/orders/application/state/selectors")).toBe(true);
     expect(pathsOf(result).has("src/features/orders/ui/state/selectors")).toBe(true);

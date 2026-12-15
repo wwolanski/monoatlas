@@ -11,15 +11,14 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-atomic-"));
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-atomic-fixture", private: true, type: "module" }));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const consumer = "src/features/orders/ui/components/panel.js";
 const sources = {
@@ -28,11 +27,15 @@ const sources = {
   "src/features/orders/ui/hooks/application-state/use-value.js": 'import { useStore } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; export const useValue = () => useStore(store, state => state.value);',
   [consumer]: 'import { store as orders } from "@/features/orders/application/state/store/model.js"; import { store as billing } from "@/features/billing/application/state/store/model.js"; orders.setState({ value: 1 }); billing.setState({ value: 2 });',
 };
-for (const [file, source] of Object.entries(sources)) {
-  const target = path.join(root, file);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, source);
-}
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-atomic-"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-atomic-fixture", private: true, type: "module" }));
+  for (const [file, source] of Object.entries(sources)) {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, source);
+  }
+});
 
 async function lint({ rules = {}, file = consumer, selectors = "directory", ordersAccess = "actions" } = {}) {
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {

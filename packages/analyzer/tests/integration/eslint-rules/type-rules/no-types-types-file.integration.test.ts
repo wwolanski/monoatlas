@@ -30,7 +30,8 @@ const ruleTesterOptions = {
   },
 };
 
-new RuleTester(ruleTesterOptions).run("no-types-types-file", eslintRule(noTypesTypesFile), {
+const ruleTester = new RuleTester(ruleTesterOptions);
+ruleTester.run("no-types-types-file", eslintRule(noTypesTypesFile), {
   valid: [
     {
       name: "allows semantic names inside types",

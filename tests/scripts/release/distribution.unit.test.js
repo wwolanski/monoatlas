@@ -63,7 +63,7 @@ describe("packed distribution", () => {
     expect(entries.get("./dist/registry.d.ts")).toHaveLength(2);
     expect(entries.get("./dist/browser.d.ts")).toEqual([{ specifier: "@monoatlas/analyzer/registry", environment: "browser" }]);
     registry.browser.types = "./dist/registry.d.ts";
-    expect(() => declarationEntries(manifest)).toThrow();
+    expect(() => declarationEntries(manifest)).toThrow("@monoatlas/analyzer/registry");
   });
 
   it.each(["dist/run-cli.js", "dist/run-cli.d.ts", "dist/run-cli.js.map", "dist/run-cli.d.ts.map"])(

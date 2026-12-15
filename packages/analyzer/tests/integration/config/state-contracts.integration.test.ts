@@ -11,15 +11,14 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-config-"));
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-config-fixture", private: true, type: "module" }));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const sources = {
   // The selected Zustand engine rejects React's state-definition API.
@@ -39,10 +38,14 @@ const sources = {
   "src/features/orders/ui/components/runtime-helper.js": "export const format = (value) => value;",
   "src/features/orders/ui/providers/ui-state/provider.js": 'import * as dependencies from "../../components/runtime-dependencies.js"; export const value = dependencies.format(dependencies.store);',
 };
-for (const [file, source] of Object.entries(sources)) {
-  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-  fs.writeFileSync(path.join(root, file), source);
-}
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-config-"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-config-fixture", private: true, type: "module" }));
+  for (const [file, source] of Object.entries(sources)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), source);
+  }
+});
 async function diagnostics(rules = {}) {
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createFixtureConfig({ config: {
     root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },

@@ -127,7 +127,7 @@ describe("full system seed", () => {
     const importDesign = (input: unknown) => createSystemSeedDesign(input as Parameters<typeof createSystemSeedDesign>[0]);
     const incomplete = { ...design, applications: { ...design.applications,
       api: { architecture: { fastify: { options: null } } } } };
-    expect(() => importProject(incomplete)).toThrow();
+    expect(() => importProject(incomplete)).toThrow(TypeError);
     expect(() => importProject({ ...design, apiVersion: "monoatlas.system-seed-design/v1" })).toThrow(/Expected/);
     expect(() => importDesign({ applications: null })).toThrow(/plain object/);
     expect(() => importDesign({ command: "install" })).toThrow(/Unknown/);

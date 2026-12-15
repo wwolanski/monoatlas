@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createImportBoundaryPolicies } from "#src/features/analysis/infrastructure/eslint/import-boundary-policies.js";
 import {
@@ -24,7 +24,7 @@ import { lintMessageRegistry } from "#src/features/rules/domain/registry/message
 
 import { createFixtureConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-boundaries-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const source = "client/src";
@@ -51,30 +51,35 @@ function writeFixture(relativePath: string) {
   fs.writeFileSync(filename, "export const value = 1;\n");
 }
 
-for (const type of Object.keys(paths)) {
-  if (type === "test-only") continue;
-  for (const owner of ["orders", "billing"]) writeFixture(paths[type](owner));
-}
-for (const owner of ["orders", "billing"]) writeFixture(`features/${owner}/index.js`);
-const testFixture = path.join(root, paths["test-only"]("repository"));
-fs.mkdirSync(path.dirname(testFixture), { recursive: true });
-fs.writeFileSync(testFixture, "export const value = 1;\n");
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "import-boundary-fixture", type: "module" }));
-fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
-  compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } },
-  include: [`${source}/**/*`],
-}));
+let baseConfig!: Record<string, unknown> & { rules: Record<string, unknown> };
+let configuredEslint!: ESLint;
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-boundaries-"));
+  for (const type of Object.keys(paths)) {
+    if (type === "test-only") continue;
+    for (const owner of ["orders", "billing"]) writeFixture(paths[type](owner));
+  }
+  for (const owner of ["orders", "billing"]) writeFixture(`features/${owner}/index.js`);
+  const testFixture = path.join(root, paths["test-only"]("repository"));
+  fs.mkdirSync(path.dirname(testFixture), { recursive: true });
+  fs.writeFileSync(testFixture, "export const value = 1;\n");
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "import-boundary-fixture", type: "module" }));
+  fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } },
+    include: [`${source}/**/*`],
+  }));
+  baseConfig = {
+    root,
+    featureNames: ["orders", "billing"],
+    architecture: { profile: "feature-layered", version: 2, layers },
+    paths: { source, features: `${source}/features`, packages: null, tests: "tests", tsconfig: "tsconfig.json" },
+    typescript: { manifest: [] },
+    rules: { "BOUNDARY-007": { options: { entrypoints: ["index.js"] } } },
+  };
+  configuredEslint = eslintFor();
+});
 
 const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" };
-const baseConfig = {
-  root,
-  featureNames: ["orders", "billing"],
-  architecture: { profile: "feature-layered", version: 2, layers },
-  paths: { source, features: `${source}/features`, packages: null, tests: "tests", tsconfig: "tsconfig.json" },
-  typescript: { manifest: [] },
-  rules: { "BOUNDARY-007": { options: { entrypoints: ["index.js"] } } },
-};
-
 function eslintFor(config: Record<string, unknown> = baseConfig) {
   return new ESLint({
     cwd: root,
@@ -105,24 +110,24 @@ function caseFor(policy: typeof importBoundaryPolicyCatalog.policies[number], fr
   };
 }
 
-const policyCases = importBoundaryPolicyCatalog.policies.flatMap((policy) =>
+const genericRolePolicy = importBoundaryPolicyCatalog.policies.find((policy) =>
+  policy.ruleId === "BOUNDARY-001" && policy.dependencyKind === undefined,
+)!;
+const policyCases = [
+  ...importBoundaryPolicyCatalog.policies.flatMap((policy) =>
   policy.from.flatMap((fromType) =>
     policy.to.flatMap((toType) => {
       if (fromType === "*") return [caseFor(policy, "feature-domain", toType)];
       return [caseFor(policy, fromType, toType)];
     }),
   ),
-);
-const genericRolePolicy = importBoundaryPolicyCatalog.policies.find((policy) =>
-  policy.ruleId === "BOUNDARY-001" && policy.dependencyKind === undefined,
-)!;
-policyCases.push({
-  ...caseFor(genericRolePolicy, genericRolePolicy.from[0], genericRolePolicy.to[0]),
-  dependencyKind: "export",
-  name: `${genericRolePolicy.id}: re-export`,
-});
-const configuredEslint = eslintFor();
-
+  ),
+  {
+    ...caseFor(genericRolePolicy, genericRolePolicy.from[0], genericRolePolicy.to[0]),
+    dependencyKind: "export",
+    name: `${genericRolePolicy.id}: re-export`,
+  },
+];
 async function lintCase(eslint: ESLint, entry: ReturnType<typeof caseFor>) {
   const sourceFilename = path.join(root, source, entry.from);
   const targetSpecifier = entry.toType === "test-only"

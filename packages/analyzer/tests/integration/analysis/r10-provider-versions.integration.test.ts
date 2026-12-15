@@ -14,7 +14,7 @@ import path from "node:path";
 import { afterEach, describe, it, vi } from "vitest";
 
 const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawnSync }));
+vi.mock(import("node:child_process"), () => ({ spawnSync }));
 
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 

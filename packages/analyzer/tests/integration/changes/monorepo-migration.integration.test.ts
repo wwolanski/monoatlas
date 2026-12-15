@@ -168,7 +168,7 @@ describe("bounded monorepo migration", () => {
     expect(await applyRepositoryChangePlan({ root, plan: dynamic })).toMatchObject({ ok: false });
     const caseOnly = planRepositoryChange({ root, change: { kind: "rename-owner", owner: { kind: "application", id: "shop" }, root: "apps/Shop" } });
     expect(caseOnly.blockers.some((entry) => entry.code === "case-only-rename")).toBe(true);
-    expect(() => planRepositoryChange({ root, change: { ...extraction, files: [{ from: "../other.ts", to: "src/money.ts" }] } })).toThrow();
+    expect(() => planRepositoryChange({ root, change: { ...extraction, files: [{ from: "../other.ts", to: "src/money.ts" }] } })).toThrow(TypeError);
     write(root, "packages/money/src/money.ts", "user content\n");
     const collision = planRepositoryChange({ root, change: extraction });
     expect(collision.status).toBe("blocked");

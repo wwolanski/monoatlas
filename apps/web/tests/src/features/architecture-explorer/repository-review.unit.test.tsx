@@ -8,7 +8,7 @@ const { compareAnalysisReports, compareRepositoryDesigns, getRepositoryDesignGra
   compareAnalysisReports: vi.fn(), compareRepositoryDesigns: vi.fn(), getRepositoryDesignGraphs: vi.fn(), readAnalysisReviewReport: vi.fn(), resolveRepositoryModel: vi.fn(),
 }));
 
-vi.mock("@monoatlas/analyzer/architecture", async (importOriginal) => ({
+vi.mock(import("@monoatlas/analyzer/architecture"), async (importOriginal) => ({
   ...await importOriginal(),
   compareAnalysisReports, compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel,
 }));

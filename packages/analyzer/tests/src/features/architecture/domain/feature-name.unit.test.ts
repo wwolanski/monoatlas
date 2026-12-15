@@ -17,13 +17,13 @@ describe("feature-name contract", () => {
     const featureMap = { [name]: {} };
     const validate = new Ajv({ allErrors: true }).compile(architectureConfigSchema);
 
-    expect(() => createReferenceArchitecture({ featureName: name })).toThrow();
-    expect(() => normalizeArchitecture({ version: 2, features: featureMap })).toThrow();
-    expect(() => createSeedDesign({ featureNames: [name] })).toThrow();
+    expect(() => createReferenceArchitecture({ featureName: name })).toThrow(/feature.?name/i);
+    expect(() => normalizeArchitecture({ version: 2, features: featureMap })).toThrow(/feature.?name/i);
+    expect(() => createSeedDesign({ featureNames: [name] })).toThrow(/feature.?name/i);
     expect(() => compareArchitectureChange({
       contract: { architecture: { version: 2 } },
       change: { kind: "add-feature", feature: name },
-    })).toThrow();
+    })).toThrow("change.feature must be a single feature directory name.");
     expect(validate({ version: 2, features: featureMap })).toBe(false);
   });
 

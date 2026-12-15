@@ -213,7 +213,7 @@ describe("configure-architecture repository transitions", () => {
       { ...stylesRequest(true, "split"), extensions: { "global-styles": true, "ports-and-adapters": true } },
       { ...stylesRequest(true, "split"), policy: { tools: { eslint: { enabled: false } } } },
     ];
-    for (const change of invalid) expect(() => planRepositoryChange({ root, change })).toThrow();
+    for (const change of invalid) expect(() => planRepositoryChange({ root, change })).toThrow(TypeError);
   });
 
   it("refuses replay after a managed configuration change and keeps user edits during interrupted recovery", async () => {

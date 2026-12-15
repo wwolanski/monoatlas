@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
 import { explicitPortDependencyRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
@@ -20,7 +20,7 @@ import { lintMessageRegistry } from "#src/features/rules/domain/registry/message
 
 import { eslintPlugin, type RawLintOptions } from "../eslint-compat.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-and-adapters-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: "packages", tests: "test" };
 
@@ -31,9 +31,12 @@ function file(name: string, code = "export const value = 1;\n") {
   return filename;
 }
 
-file("client/modules/orders/application/ports/order-port.ts", "export interface OrderPort { load(): Promise<void> }\n");
-file("client/modules/orders/application/use-cases/order.ts");
-file("client/modules/billing/application/use-cases/invoice.ts");
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-and-adapters-"));
+  file("client/modules/orders/application/ports/order-port.ts", "export interface OrderPort { load(): Promise<void> }\n");
+  file("client/modules/orders/application/use-cases/order.ts");
+  file("client/modules/billing/application/use-cases/invoice.ts");
+});
 
 type Control = boolean | { enabled: boolean; severity?: string; exceptions?: string[] };
 type Options = RawLintOptions & { control?: Control };

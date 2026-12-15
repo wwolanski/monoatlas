@@ -224,7 +224,7 @@ describe("repository change planning public API", () => {
   it("rejects reserved feature owners before producing a plan", () => {
     const root = rootWithOrders();
     for (const feature of ["__proto__", "constructor", "prototype", "repository", "feature-template"]) {
-      expect(() => planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature } }), feature).toThrow();
+      expect(() => planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature } }), feature).toThrow(TypeError);
     }
   });
 
@@ -288,7 +288,7 @@ describe("repository change planning public API", () => {
     const validation = validateRepositoryChangePlan({ root, plan });
     expect(validation.valid).toBe(false);
     expect(validation.issues).toContainEqual(expect.objectContaining({ code: "catalog-changed" }));
-    expect(() => saveRepositoryChangePlan({ root, plan, target: "stale-plan.json" })).toThrow();
+    expect(() => saveRepositoryChangePlan({ root, plan, target: "stale-plan.json" })).toThrow(/invalid or stale plan/);
     expect(fs.existsSync(path.join(root, "stale-plan.json"))).toBe(false);
   });
 
@@ -476,7 +476,7 @@ describe("repository change planning public API", () => {
       .toMatchObject({ path: ".monoatlas/plans/returns.json", id: plan.id });
     expect(readManifest(fs.readFileSync(path.join(root, ".monoatlas/plans/returns.json"), "utf8"))).toEqual(plan);
     expect(() => saveRepositoryChangePlan({ root, plan, target: ".monoatlas/plans/returns.json" })).toThrow(/already exists/);
-    expect(() => saveRepositoryChangePlan({ root, plan, target: "../outside.json" })).toThrow();
+    expect(() => saveRepositoryChangePlan({ root, plan, target: "../outside.json" })).toThrow(TypeError);
     expect(() => saveRepositoryChangePlan({ root, plan, target: "linked/plan.json" })).toThrow(/symbolic link/);
     expect(fs.existsSync(path.join(external, "plan.json"))).toBe(false);
   });

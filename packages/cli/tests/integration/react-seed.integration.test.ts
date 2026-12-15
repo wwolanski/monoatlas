@@ -58,6 +58,6 @@ it.each([
   ["reference", "--runtime", "react-vite"],
 ])("rejects removed runtime or conflicting design options without filesystem changes: %j", async (...argv) => {
   const directory = root();
-  await expect(runMonoAtlas({ root: directory, argv, write() {} })).rejects.toThrow();
+  await expect(runMonoAtlas({ root: directory, argv, write() {} })).rejects.toThrow(/runtime|design/i);
   expect(fs.readdirSync(directory)).toEqual([]);
 });

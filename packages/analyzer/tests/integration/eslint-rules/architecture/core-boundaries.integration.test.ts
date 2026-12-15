@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   drainRuleObservations,
@@ -24,7 +24,7 @@ import { packageRoleContexts } from "#src/features/repository/infrastructure/obs
 
 import { eslintPlugin } from "../eslint-compat.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-boundaries-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: "packages", tests: "test" };
 function file(name: string, code: string) {
@@ -33,18 +33,21 @@ function file(name: string, code: string) {
   fs.writeFileSync(filename, code);
   return filename;
 }
-file("client/shared/react-contract.ts", 'export type { ReactNode as View } from "react";');
-file("client/shared/http-contract.ts", 'import type { AxiosResponse } from "axios"; export type { AxiosResponse as Response };');
-file("client/shared/port.ts", "export interface Port { load(): Promise<string> }");
-file("client/modules/billing/domain/value.ts", "export const value = 1;");
-file("packages/core/package.json", JSON.stringify({ name: "@example/core", imports: { "#src/*": "./src/*" } }));
-for (const layer of ["domain", "application", "infrastructure"]) {
-  fs.mkdirSync(path.join(root, "packages/core/src", layer), { recursive: true });
-}
-for (const layer of ["model", "use-cases"]) {
-  fs.mkdirSync(path.join(root, "packages/core", layer), { recursive: true });
-}
-file("packages/core/src/domain/nested/package.json", JSON.stringify({ name: "@example/core-nested" }));
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-boundaries-"));
+  file("client/shared/react-contract.ts", 'export type { ReactNode as View } from "react";');
+  file("client/shared/http-contract.ts", 'import type { AxiosResponse } from "axios"; export type { AxiosResponse as Response };');
+  file("client/shared/port.ts", "export interface Port { load(): Promise<string> }");
+  file("client/modules/billing/domain/value.ts", "export const value = 1;");
+  file("packages/core/package.json", JSON.stringify({ name: "@example/core", imports: { "#src/*": "./src/*" } }));
+  for (const layer of ["domain", "application", "infrastructure"]) {
+    fs.mkdirSync(path.join(root, "packages/core/src", layer), { recursive: true });
+  }
+  for (const layer of ["model", "use-cases"]) {
+    fs.mkdirSync(path.join(root, "packages/core", layer), { recursive: true });
+  }
+  file("packages/core/src/domain/nested/package.json", JSON.stringify({ name: "@example/core-nested" }));
+});
 const ruleIds: Record<string, string> = {
   "package-domain-presentation-boundary": "BOUNDARY-011",
   "package-domain-infrastructure-boundary": "BOUNDARY-012",

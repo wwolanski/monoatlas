@@ -48,7 +48,7 @@ describe("repository configuration JSON schema", () => {
 
     for (const configVersion of [1, 2]) {
       expect(valid({ ...one, configVersion })).toBe(false);
-      expect(() => resolveRepositoryConfig({ ...one, configVersion }, "/repository")).toThrow();
+      expect(() => resolveRepositoryConfig({ ...one, configVersion }, "/repository")).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
     }
   });
 
@@ -61,7 +61,7 @@ describe("repository configuration JSON schema", () => {
       rules: {},
     };
     expect(valid(legacy)).toBe(false);
-    expect(() => resolveRepositoryConfig(legacy, "/repository")).toThrow();
+    expect(() => resolveRepositoryConfig(legacy, "/repository")).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
   });
 
   it("accepts configuration documents emitted by seed materialization", () => {
@@ -137,7 +137,7 @@ describe("repository configuration JSON schema", () => {
     for (const entry of invalidEntries) {
       const config = structuredClone(base);
       Object.assign(config.tooling, { reviewedDynamicLoads: [entry] });
-      expect(() => resolveRepositoryConfig(config, "/repository")).toThrow();
+      expect(() => resolveRepositoryConfig(config, "/repository")).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
     }
 
     const duplicate = structuredClone(base);

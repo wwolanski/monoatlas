@@ -20,7 +20,7 @@ function accepts(ruleId: string, value: Record<string, unknown>) {
 }
 
 function rejects(ruleId: string, value: Record<string, unknown>) {
-  expect(() => validateRuleData(definitionFor(ruleId), value)).toThrow();
+  expect(() => validateRuleData(definitionFor(ruleId), value)).toThrow(ruleId);
 }
 
 describe("builtin resolved parameter contracts", () => {

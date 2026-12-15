@@ -84,7 +84,7 @@ describe("explicit repository configuration", () => {
       const incomplete = { ...full };
       Reflect.deleteProperty(incomplete, field);
       expect(readerIssues(incomplete), field).not.toEqual([]);
-      expect(() => validateRuleConfiguration(lintMessageRegistry, { [ruleId]: incomplete }), field).toThrow();
+      expect(() => validateRuleConfiguration(lintMessageRegistry, { [ruleId]: incomplete }), field).toThrow(`rules.${ruleId}`);
     }
   });
 
@@ -99,7 +99,7 @@ describe("explicit repository configuration", () => {
 
     const legacy = { configVersion: 1, applications: null, paths: { source: "src" }, architecture: {}, rules: {} };
     expect(validateExplicitRepositoryConfig(legacy).some(({ field }) => field === "configVersion")).toBe(true);
-    expect(() => resolveRepositoryConfig(legacy, root())).toThrow();
+      expect(() => resolveRepositoryConfig(legacy, root())).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
   });
 
   it("preserves unknown canonical fields unless extracting an exact resolved reader result", () => {
@@ -107,7 +107,7 @@ describe("explicit repository configuration", () => {
     const malformed = { ...authored, root: "/repository", model: { applications: [] } };
     expect(explicitFixtureConfig(malformed)).toEqual(malformed);
     expect(validateExplicitRepositoryConfig(malformed).map(({ field }) => field)).toEqual(expect.arrayContaining(["root", "model"]));
-    expect(() => resolveRepositoryConfig(malformed, "/repository")).toThrow();
+    expect(() => resolveRepositoryConfig(malformed, "/repository")).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
 
     const resolved = resolveRepositoryConfig(authored, "/repository");
     expect(authoredFixtureConfig(resolved)).toEqual(authored);
@@ -118,8 +118,8 @@ describe("explicit repository configuration", () => {
   it("checks library values as strictly as persisted YAML", () => {
     const config = explicitFixtureConfig();
     Object.assign(config.tooling.tools.eslint, { enabled: "false" });
-    expect(() => resolve(config)).toThrow();
-    expect(() => createConfig({ config, applicationId: "client" })).toThrow();
+    expect(() => resolve(config)).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
+    expect(() => createConfig({ config, applicationId: "client" })).toThrow("tooling.tools.eslint.enabled");
   });
 
   it("reports a filesystem unit with no declared architecture instead of inheriting a template", () => {

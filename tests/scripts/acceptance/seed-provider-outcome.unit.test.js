@@ -29,7 +29,7 @@ describe("seed provider evidence limits", () => {
     ["a failed participant check", { ...record, status: "failed" }],
     ["a scenario outside the projection", { ...record, scope: { ...record.scope, paths: ["client/tests/e2e/other.e2e.test.ts"] } }],
   ])("rejects %s", (_description, entry) => {
-    expect(() => assertSeedProviderOutcome(report(entry), options)).toThrow();
+    expect(() => assertSeedProviderOutcome(report(entry), options)).toThrow(/only static participant inspection/);
   });
 
   it("allows an explicitly named, existing consumer-authored browser scenario", () => {
@@ -63,11 +63,11 @@ describe("seed provider evidence limits", () => {
   });
 
   it.each([
-    ["a path outside the consumer", "../outside.e2e.test.ts", "outside"],
-    ["a non-E2E source file", "client/tests/e2e/authored.test.ts", "test source"],
-    ["a missing E2E file", "client/tests/e2e/missing.e2e.test.ts", null],
-    ["an empty E2E file", "client/tests/e2e/empty.e2e.test.ts", ""],
-  ])("rejects %s as an additional participant", (_description, relativePath, contents) => {
+    ["a path outside the consumer", "../outside.e2e.test.ts", "outside", /stay inside its consumer/],
+    ["a non-E2E source file", "client/tests/e2e/authored.test.ts", "test source", /must be an E2E test/],
+    ["a missing E2E file", "client/tests/e2e/missing.e2e.test.ts", null, /ENOENT/],
+    ["an empty E2E file", "client/tests/e2e/empty.e2e.test.ts", "", /nonempty regular file/],
+  ])("rejects %s as an additional participant", (_description, relativePath, contents, expected) => {
     withTemporaryConsumer((root) => {
       if (contents !== null) {
         const absoluteFile = path.join(root, relativePath);
@@ -78,7 +78,7 @@ describe("seed provider evidence limits", () => {
         root,
         participantProjections: [],
         additionalParticipantFiles: [relativePath],
-      })).toThrow();
+      })).toThrow(expected);
     });
   });
 });

@@ -12,7 +12,7 @@ import path from "node:path";
 
 import boundaries from "eslint-plugin-boundaries";
 import { importX } from "eslint-plugin-import-x";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
 import { createMonoAtlasImportResolver } from "#src/features/analysis/infrastructure/eslint/oxlint-import-resolver.js";
@@ -21,7 +21,7 @@ import { lintMessageRegistry } from "#src/features/rules/domain/registry/message
 
 import type { ESLint } from "eslint";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-imports-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function write(name: string, contents: string) {
@@ -31,32 +31,36 @@ function write(name: string, contents: string) {
   return filename;
 }
 
-write("tsconfig.json", JSON.stringify({
-  compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"] }, allowJs: true },
-  include: ["src/**/*.js"],
-}));
-write("package.json", JSON.stringify({ name: "oxlint-import-fixture", private: true }));
-write("src/features/orders/infrastructure/database.js", "export const database = {};\n");
-write("src/features/orders/domain/model.js", "export const model = {};\n");
-write("src/features/orders/domain/valid.js", "export const valid = {};\n");
-
-const tsconfig = path.join(root, "tsconfig.json");
-const alias = { "@": [path.join(root, "src")] };
-const resolver = createMonoAtlasImportResolver({ project: tsconfig, alias });
 const paths = [
   "src/features/orders/domain/unresolved.js",
   "src/features/orders/domain/order.js",
 ];
-write(paths[0], 'import missing from "@/missing.js"; export default missing;\n');
-write(paths[1], [
-  'import { database } from "@/features/orders/infrastructure/database.js";',
-  'import { model } from "./model.js";',
-  'import fs from "node:fs";',
-  'export { database, model, fs };',
-].join("\n"));
-
+let tsconfig!: string;
+let alias!: { "@": string[] };
+let resolver!: ReturnType<typeof createMonoAtlasImportResolver>;
+let config!: ReturnType<typeof applyRuleControls>;
 const boundaryMessage = lintMessageRegistry.architecture.domainToInfrastructureFramework;
-const config = applyRuleControls([{
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-imports-"));
+  write("tsconfig.json", JSON.stringify({
+    compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"] }, allowJs: true },
+    include: ["src/**/*.js"],
+  }));
+  write("package.json", JSON.stringify({ name: "oxlint-import-fixture", private: true }));
+  write("src/features/orders/infrastructure/database.js", "export const database = {};\n");
+  write("src/features/orders/domain/model.js", "export const model = {};\n");
+  write("src/features/orders/domain/valid.js", "export const valid = {};\n");
+  tsconfig = path.join(root, "tsconfig.json");
+  alias = { "@": [path.join(root, "src")] };
+  resolver = createMonoAtlasImportResolver({ project: tsconfig, alias });
+  write(paths[0], 'import missing from "@/missing.js"; export default missing;\n');
+  write(paths[1], [
+    'import { database } from "@/features/orders/infrastructure/database.js";',
+    'import { model } from "./model.js";',
+    'import fs from "node:fs";',
+    'export { database, model, fs };',
+  ].join("\n"));
+  config = applyRuleControls([{
   files: ["src/**/*.js"],
   languageOptions: { ecmaVersion: "latest", sourceType: "module" },
   settings: {
@@ -93,6 +97,7 @@ const config = applyRuleControls([{
     }],
   },
 }], {}, lintMessageRegistry, root);
+});
 
 async function lint(eslintOnly: boolean) {
   const result = await lintOwnerFiles({

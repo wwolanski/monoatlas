@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import atomic from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
 import selected from "#src/features/analysis/infrastructure/eslint/rules/architecture/zustand-selected.js";
@@ -20,14 +20,17 @@ import stable from "#src/features/analysis/infrastructure/eslint/rules/architect
 
 import { eslintPlugin, type ArchitectureOverrides } from "../eslint-compat.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-zustand-subscriptions-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-const boundHookFile = path.join(root, "src/features/orders/ui/hooks/application-state/store-hooks.ts");
-fs.mkdirSync(path.dirname(boundHookFile), { recursive: true });
-fs.writeFileSync(boundHookFile, 'import { create } from "zustand"; export const useOrdersStore = create(() => ({ count: 0 })); export function createApplicationState() { return {}; } export function selectOrdersCount(snapshot) { return snapshot.count; } export function useOrdersActions() { return {}; }');
-const storeFile = path.join(root, "src/features/orders/application/state/store/model.ts");
-fs.mkdirSync(path.dirname(storeFile), { recursive: true });
-fs.writeFileSync(storeFile, "export const store = {};");
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-zustand-subscriptions-"));
+  const boundHookFile = path.join(root, "src/features/orders/ui/hooks/application-state/store-hooks.ts");
+  fs.mkdirSync(path.dirname(boundHookFile), { recursive: true });
+  fs.writeFileSync(boundHookFile, 'import { create } from "zustand"; export const useOrdersStore = create(() => ({ count: 0 })); export function createApplicationState() { return {}; } export function selectOrdersCount(snapshot) { return snapshot.count; } export function useOrdersActions() { return {}; }');
+  const storeFile = path.join(root, "src/features/orders/application/state/store/model.ts");
+  fs.mkdirSync(path.dirname(storeFile), { recursive: true });
+  fs.writeFileSync(storeFile, "export const store = {};");
+});
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 const architecture = {
   version: 2 as const,

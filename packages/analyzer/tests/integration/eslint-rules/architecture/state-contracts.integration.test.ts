@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
@@ -29,7 +29,7 @@ const selectors = {
   selectorInputMutation: selectorInputMutationRule,
 };
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contracts-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 const architecture = {
@@ -43,23 +43,26 @@ function file(name: string, code: string) {
   fs.writeFileSync(target, code);
   return target;
 }
-file("src/features/orders/ui/state/store/model.ts", "export const store = {}; export function makeStore() { return store; }");
-file("src/features/orders/ui/state/store/types.ts", "export type Snapshot = { count: number };");
-file("src/features/orders/ui/state/selectors/count.ts", "export const selectCount = (state) => state.count;");
-file("src/features/orders/ui/hooks/ui-state/use-model.ts", "export const useModel = () => null;");
-file("src/features/orders/ui/providers/ui-state/provider.ts", "export const StateContext = {}; export const Provider = () => null;");
-file("src/features/invoices/ui/providers/ui-state/provider.ts", "export const InvoiceContext = {}; export const InvoiceProvider = () => null;");
-file("src/features/invoices/ui/state/store/model.ts", "export const invoiceStore = {}; export const invoiceReducer = () => null;");
-file("src/shared/react-api.ts", 'export { useState as local } from "react";');
-file("src/shared/react-chain.ts", 'export { local as value } from "./react-api.js";');
-file("src/shared/react-namespace.ts", 'export * from "react";');
-file("src/shared/react-import-export.ts", 'import { useReducer as reducer } from "react"; export { reducer };');
-file("src/shared/store-api.ts", 'export { store as model } from "../features/orders/ui/state/store/model.js";');
-file("src/shared/ui-state-runtime.ts", 'export { StateContext } from "../features/orders/ui/providers/ui-state/provider.js";');
-file("src/shared/cycle-a.ts", 'export * from "./cycle-b.js"; export { useState } from "react";');
-file("src/shared/cycle-b.ts", 'export * from "./cycle-a.js";');
-file("src/shared/mixed-exports.ts", 'export * from "react"; export const helper = (value) => value;');
-file("src/shared/react-default.ts", 'import { useState as local } from "react"; export default local;');
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contracts-"));
+  file("src/features/orders/ui/state/store/model.ts", "export const store = {}; export function makeStore() { return store; }");
+  file("src/features/orders/ui/state/store/types.ts", "export type Snapshot = { count: number };");
+  file("src/features/orders/ui/state/selectors/count.ts", "export const selectCount = (state) => state.count;");
+  file("src/features/orders/ui/hooks/ui-state/use-model.ts", "export const useModel = () => null;");
+  file("src/features/orders/ui/providers/ui-state/provider.ts", "export const StateContext = {}; export const Provider = () => null;");
+  file("src/features/invoices/ui/providers/ui-state/provider.ts", "export const InvoiceContext = {}; export const InvoiceProvider = () => null;");
+  file("src/features/invoices/ui/state/store/model.ts", "export const invoiceStore = {}; export const invoiceReducer = () => null;");
+  file("src/shared/react-api.ts", 'export { useState as local } from "react";');
+  file("src/shared/react-chain.ts", 'export { local as value } from "./react-api.js";');
+  file("src/shared/react-namespace.ts", 'export * from "react";');
+  file("src/shared/react-import-export.ts", 'import { useReducer as reducer } from "react"; export { reducer };');
+  file("src/shared/store-api.ts", 'export { store as model } from "../features/orders/ui/state/store/model.js";');
+  file("src/shared/ui-state-runtime.ts", 'export { StateContext } from "../features/orders/ui/providers/ui-state/provider.js";');
+  file("src/shared/cycle-a.ts", 'export * from "./cycle-b.js"; export { useState } from "react";');
+  file("src/shared/cycle-b.ts", 'export * from "./cycle-a.js";');
+  file("src/shared/mixed-exports.ts", 'export * from "react"; export const helper = (value) => value;');
+  file("src/shared/react-default.ts", 'import { useState as local } from "react"; export default local;');
+});
 
 function lint(code: string, location = "ui/state/store/test.ts", changes: ArchitectureOverrides = {}) {
   const config = { ...architecture, ...changes, decisions: { ...architecture.decisions, ...changes.decisions } };

@@ -121,6 +121,6 @@ describe("feature-first package layers", () => {
     policy.layout = layout;
     policy.layers.domain = directory;
     expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ code }));
-    expect(() => normalizePackagePolicy({ packages: { "packages/domain": policy } }, "packages")).toThrow();
+    expect(() => normalizePackagePolicy({ packages: { "packages/domain": policy } }, "packages")).toThrow(TypeError);
   });
 });

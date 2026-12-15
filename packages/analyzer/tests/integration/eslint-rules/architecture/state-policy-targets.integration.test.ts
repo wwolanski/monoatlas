@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-access.js";
 import {
@@ -30,7 +30,7 @@ const selectors = {
   selectorInputMutation: selectorInputMutationRule,
 };
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-policy-targets-"));
+let root!: string;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function file(name: string, code: string) {
@@ -40,13 +40,16 @@ function file(name: string, code: string) {
   return target;
 }
 
-file("client/app/state/store/model.ts", "export const store = {}; export const selectGlobal = (state) => state.value;");
-file("client/app/state/selectors/value.ts", "export const selectGlobal = (state) => state.value;");
-file("client/features/orders/application/state/store/model.ts", "export const store = {}; export const selectClient = (state) => state.value;");
-file("client/features/orders/application/state/selectors/value.ts", "export const selectClient = (state) => state.value;");
-file("client/features/orders/ui/state/store/model.ts", "export const store = {}; export const selectUi = (state) => state.value;");
-file("client/features/orders/ui/state/selectors/value.ts", "export const selectUi = (state) => state.value;");
-file("client/shared/store.ts", "export const store = {}; export const selectShared = (state) => state.value;");
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-policy-targets-"));
+  file("client/app/state/store/model.ts", "export const store = {}; export const selectGlobal = (state) => state.value;");
+  file("client/app/state/selectors/value.ts", "export const selectGlobal = (state) => state.value;");
+  file("client/features/orders/application/state/store/model.ts", "export const store = {}; export const selectClient = (state) => state.value;");
+  file("client/features/orders/application/state/selectors/value.ts", "export const selectClient = (state) => state.value;");
+  file("client/features/orders/ui/state/store/model.ts", "export const store = {}; export const selectUi = (state) => state.value;");
+  file("client/features/orders/ui/state/selectors/value.ts", "export const selectUi = (state) => state.value;");
+  file("client/shared/store.ts", "export const store = {}; export const selectShared = (state) => state.value;");
+});
 
 const paths = { source: "client", features: "client/features", packages: null, tests: null };
 const architecture = {

@@ -186,7 +186,7 @@ describe("MonoAtlas config rule controls", () => {
     const incomplete = packageFixture();
     incomplete.packages.phaser.policy.sourceEntrypoints = ["../outside.ts"];
     const invalid = writeConfig(incomplete);
-    expect(() => loadConfig(invalid)).toThrow();
+    expect(() => loadConfig(invalid)).toThrow(".monoatlas/config.yaml: incomplete or invalid explicit configuration:");
   });
 
   it("preserves explicit repository rule controls from .monoatlas/config.yaml", () => {

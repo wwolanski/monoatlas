@@ -26,10 +26,10 @@ describe("atomic React hook rules", () => {
   });
 
   it("retires the former multi-requirement IDs and only wraps the recommended upstream rules", () => {
-    expect(() => inspectRule(lintMessageRegistry, "REACT-001")).toThrow();
-    expect(() => inspectRule(lintMessageRegistry, "REACT-002")).toThrow();
-    expect(() => inspectRule(lintMessageRegistry, "REACT-004")).toThrow();
-    expect(() => inspectRule(lintMessageRegistry, "REACT-009")).toThrow();
+    expect(() => inspectRule(lintMessageRegistry, "REACT-001")).toThrow("Retired MonoAtlas rule ID");
+    expect(() => inspectRule(lintMessageRegistry, "REACT-002")).toThrow("Retired MonoAtlas rule ID");
+    expect(() => inspectRule(lintMessageRegistry, "REACT-004")).toThrow("Retired MonoAtlas rule ID");
+    expect(() => inspectRule(lintMessageRegistry, "REACT-009")).toThrow("Retired MonoAtlas rule ID");
     const wrapped = Object.keys(reactProviderMappings).map((name) => `react-hooks/${name}`).sort();
     const recommended = Object.keys(reactHooks.configs.flat.recommended.rules)
       .filter((name) => name.startsWith("react-hooks/"))

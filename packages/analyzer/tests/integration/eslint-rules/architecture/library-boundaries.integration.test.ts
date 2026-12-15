@@ -27,7 +27,7 @@ RuleTester.itOnly = it.only;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tanstack-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const tester = new RuleTester({
+const ruleTester = new RuleTester({
   languageOptions: {
     ecmaVersion: "latest",
     parser: tseslint.parser,
@@ -122,7 +122,7 @@ function sharedPackageSettings() {
   return config;
 }
 
-tester.run("BOUNDARY-024/025 library-boundaries", eslintRule(rule), {
+ruleTester.run("BOUNDARY-024/025 library-boundaries", eslintRule(rule), {
   valid: [
     {
       name: "does not demand an inactive alternative integration for a shared package",

@@ -66,7 +66,7 @@ describe("analysis CLI options", () => {
       ["check", "--owner", "client", "--since", "HEAD"],
       ["check", "--affected", "apps/client/a.ts", "--since", "HEAD"],
       ["check", "--since", "HEAD", "--since", "HEAD"],
-    ]) expect(() => parseArguments(argv)).toThrow();
+    ]) expect(() => parseArguments(argv)).toThrow(/requires|positive integer|may only be specified once|mutually exclusive/);
   });
 
   it("limits analysis controls to analysis commands and documents them in command help", async () => {

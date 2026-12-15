@@ -245,7 +245,7 @@ describe("application and package testing contracts", () => {
   ];
 
   it.each(invalidTestPaths)("rejects invalid client test roots: %s", (_label, testPaths) => {
-    expect(() => resolveClientTesting(testPaths)).toThrow();
+    expect(() => resolveClientTesting(testPaths)).toThrow(TypeError);
   });
 
   const invalidMutations: [string, (config: FixtureConfig) => void][] = [
@@ -276,6 +276,6 @@ describe("application and package testing contracts", () => {
       applications: { client: { kind: "react-client", root: "client", testing: {} } },
       testing: { packages: [{ path: "packages/money" }] } });
     mutate(config);
-    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow();
+    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow(/incomplete or invalid explicit configuration/);
   });
 });

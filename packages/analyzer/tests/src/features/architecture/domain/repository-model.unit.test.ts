@@ -31,7 +31,7 @@ type Client = Mutable<AuthoredClientArchitecture>;
 const invalid = (config: unknown, code: string, field: string) => {
   const issues = validateRepositoryModelConfig(config);
   expect(issues).toEqual(expect.arrayContaining([expect.objectContaining({ code, field })]));
-  expect(() => resolveRepositoryModel(config)).toThrow();
+  expect(() => resolveRepositoryModel(config)).toThrow("Invalid repository model");
 };
 const withPackageLintChoices = <T extends FixtureConfig<never, never>>(config: T): T => {
   const result = structuredClone(config);
@@ -600,9 +600,9 @@ describe("explicit repository ownership model", () => {
     const config = repositoryModelConfig();
     const design = createRepositoryDesign(config);
     expect(readRepositoryDesign(design)).toEqual(withPackageLintChoices(config));
-    expect(() => readRepositoryDesign({ ...design, catalogVersion: 99 })).toThrow();
-    expect(() => readRepositoryDesign({ ...design, fingerprint: "stale" })).toThrow();
-    expect(() => readRepositoryDesign({ ...design, extra: true })).toThrow();
+    expect(() => readRepositoryDesign({ ...design, catalogVersion: 99 })).toThrow("Expected monoatlas.repository-design/v2");
+    expect(() => readRepositoryDesign({ ...design, fingerprint: "stale" })).toThrow("Configuration fingerprint is invalid");
+    expect(() => readRepositoryDesign({ ...design, extra: true })).toThrow("Design fields or configuration fingerprint are invalid");
   });
 
   it("keeps analysis and execution evidence absent in model and path inspections", () => {
