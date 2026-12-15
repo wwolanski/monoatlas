@@ -87,6 +87,8 @@ export interface TestingOperationReport {
     // (undocumented)
     readonly errors?: readonly Readonly<Record<string, unknown>>[];
     // (undocumented)
+    readonly executionProfiles?: readonly VitestExecutionProfileEvidence[];
+    // (undocumented)
     readonly exitCode: 0 | 1 | 2 | 3;
     // (undocumented)
     readonly files?: readonly Readonly<Record<string, unknown>>[];
@@ -127,12 +129,127 @@ export interface TestingOperationReport {
         readonly status: string;
         readonly source?: string;
     };
+    // (undocumented)
+    readonly vitestExecutionPolicy?: VitestExecutionPolicyEvaluation;
 }
 
 // Warning: (ae-missing-release-tag) "publicVerifyTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const verifyTestingEvidence: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
+
+// @public (undocumented)
+export interface VitestExecutionPolicyEvaluation {
+    // (undocumented)
+    readonly findings: readonly VitestExecutionPolicyFinding[];
+    // (undocumented)
+    readonly limitations: readonly string[];
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly policy?: VitestPolicy | null;
+    // (undocumented)
+    readonly status: "not-applicable" | "passed" | "warning" | "failed" | "insufficient" | "stale" | "execution-error";
+}
+
+// @public (undocumented)
+export interface VitestExecutionPolicyFinding {
+    // (undocumented)
+    readonly controlPath?: string;
+    // (undocumented)
+    readonly enabled?: boolean;
+    // (undocumented)
+    readonly excepted?: boolean;
+    // (undocumented)
+    readonly expected: unknown;
+    // (undocumented)
+    readonly message?: string;
+    // (undocumented)
+    readonly observed?: unknown;
+    // (undocumented)
+    readonly owner?: string;
+    // (undocumented)
+    readonly passed: boolean | null;
+    // (undocumented)
+    readonly projectId: string | null;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly ruleId: VitestExecutionPolicyRuleId;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly severity?: string;
+    // (undocumented)
+    readonly shard: string;
+    // (undocumented)
+    readonly status: "observed" | "violation" | "unavailable" | "stale" | "execution-error";
+    // (undocumented)
+    readonly suiteId: string;
+    // (undocumented)
+    readonly variantId: string;
+}
+
+// @public (undocumented)
+export type VitestExecutionPolicyRuleId = "TEST-046" | "TEST-047" | "TEST-048" | "TEST-049";
+
+// @public
+export interface VitestExecutionProfileEvidence {
+    // (undocumented)
+    readonly adapterVersion: string | null;
+    // (undocumented)
+    readonly complete: boolean;
+    // (undocumented)
+    readonly coverageMode: string | null;
+    // (undocumented)
+    readonly identity: {
+        readonly runId: string;
+        readonly suiteId: string;
+        readonly variantId: string;
+        readonly shard: string;
+        readonly projectId: string | null;
+    };
+    // (undocumented)
+    readonly inputFingerprint: string | null;
+    // (undocumented)
+    readonly limitations?: readonly string[];
+    // (undocumented)
+    readonly modules?: readonly {
+        readonly moduleId: string;
+        readonly startedAtMs: number;
+        readonly endedAtMs: number;
+    }[];
+    // (undocumented)
+    readonly runnerVersion: string | null;
+    // (undocumented)
+    readonly schemaVersion: 1;
+    // (undocumented)
+    readonly settings: {
+        readonly pool: string | null;
+        readonly isolate: boolean | null;
+        readonly fileParallelism: boolean | null;
+        readonly sequenceConcurrent: boolean | null;
+        readonly maxWorkers: number | string | null;
+        readonly maxConcurrency: number | null;
+    };
+}
+
+// @public
+export interface VitestPolicy {
+    // (undocumented)
+    readonly execution: {
+        readonly pool: "forks";
+        readonly isolate: true;
+        readonly fileParallelism: true;
+        readonly sequenceConcurrent: false;
+    };
+    // (undocumented)
+    readonly nestedAnalysis: {
+        readonly matlasCheckMaxWorkers: number;
+    };
+    // (undocumented)
+    readonly scope: "all-managed-vitest";
+}
 
 // (No @packageDocumentation comment for this package)
 

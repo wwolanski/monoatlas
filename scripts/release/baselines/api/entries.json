@@ -21,7 +21,7 @@
         "environment": "browser"
       }
     ],
-    "sha256": "f7af20db0d49deafa9eda2cf3297fdb635f7fdb01ca5de5d74dccdb61aefaf11"
+    "sha256": "51eb530f77c313d3be53977b46ac3d4b0e6bf8313758ded938f7090b5e2405b4"
   },
   "analyzer-config.api.md": {
     "target": "./dist/public/config.d.ts",
@@ -41,7 +41,7 @@
         "environment": "node"
       }
     ],
-    "sha256": "2c8da2bd7623a795443da02ac4e636819eaefda9c4dab248659797b65918f273"
+    "sha256": "a1470656a70ac128a577f9878f7ce6b77d2b0b82ad63c3cc5c27be9b6abd62e6"
   },
   "analyzer-core.api.md": {
     "target": "./dist/public/core.d.ts",
