@@ -1,5 +1,5 @@
 import type { RepositoryModelConfig, TestingSystemDeclaration } from "#src/features/architecture/index.js";
-import { proposeTestingSystem } from "#src/features/architecture/index.js";
+import { proposeTestingSystem, proposeTestingSystemV2, resolveVitestPolicy } from "#src/features/architecture/index.js";
 
 const variant = { id: "default", required: true, project: null, platform: "any" as const, shards: [] };
 const commonCapabilities: TestingSystemDeclaration["suites"][number]["requiredCapabilities"][number][] = ["inventory", "imports", "quality", "discovery", "results"];
@@ -57,9 +57,11 @@ export function generatedTestingSystem(
   };
   const primary = suites.map((suite) => ({ suite: suite.id, variants: suite.variants.map(({ id }) => id) }));
   const scopeOwners = [...new Set(suites.map(({ owner }) => owner))];
-  return proposeTestingSystem(model, { sourceRootsByOwner, suites,
+  const proposal = proposeTestingSystem(model, { sourceRootsByOwner, suites,
     gates: primary.length ? [{ id: "generated-primary", requiredSuites: primary,
       scopeOwners, requiredCapabilities: commonCapabilities,
       policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }] : [],
     requirements, quarantine: [], deviations: [] });
+  return config.testingSystem?.apiVersion === "monoatlas.testing-system/v2"
+    ? proposeTestingSystemV2(proposal, resolveVitestPolicy(config.testingSystem)) : proposal;
 }

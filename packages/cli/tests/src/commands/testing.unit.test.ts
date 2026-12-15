@@ -71,16 +71,21 @@ describe("tests command", () => {
     expect(loadConfig).not.toHaveBeenCalled();
     expect(output.apiVersion).toBe("monoatlas.testing-example/v1");
     const profiles = object(output.profiles);
-    expect(Object.keys(profiles)).toEqual(["javascript-typescript", "technical-bridge"]);
+    expect(Object.keys(profiles)).toEqual(["javascript-typescript", "vitest-policy", "technical-bridge"]);
     for (const [name, expected] of Object.entries(testingExamples)) {
       const profile = profiles[name];
       const configuration = object(object(profile).configuration);
-      expect(configuration.testingSystem).toMatchObject({ apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1" });
+      expect(configuration.testingSystem).toMatchObject({ apiVersion: name === "vitest-policy"
+        ? "monoatlas.testing-system/v2" : "monoatlas.testing-system/v1", convention: "owner-mirror/v1" });
       expect(configuration.testingSystem).toEqual(expected.testingSystem);
       expect(validateTestingSystemConfig(expected.testingSystem)).toEqual([]);
       expect(object(configuration.tooling).testing).toMatchObject({ packages: null, roots: expect.any(Array), filePatterns: expect.any(Array), externalPatterns: expect.any(Array), supportPatterns: expect.any(Array) });
       expect(resolveRepositoryConfig(configuration, "/example").model.apiVersion).toBe("monoatlas.repository-model/v1");
     }
+    expect(object(profiles["vitest-policy"]).configuration).toMatchObject({
+      testingSystem: { vitestPolicy: { scope: "all-managed-vitest", execution: { isolate: true, pool: "forks" } },
+        suites: [{ runner: "vitest" }], gates: [{ id: "ci" }] },
+    });
     expect(object(profiles["technical-bridge"]).configuration).toMatchObject({
       technical: { python: { workspaceId: "python-tools", language: "python" } },
       workspaces: { "python-tools": { manifest: null } },
@@ -111,6 +116,17 @@ describe("tests command", () => {
     expect(inspect).toHaveBeenCalledWith({ root: "/repo", config: { testingSystem: { apiVersion: "monoatlas.testing-system/v1" } } });
     expect(result.exitCode).toBe(0);
     expect(outputFrom(write).status).toBe("ready");
+  });
+
+  it("reports the v2 requirements separately from the last execution evidence", async () => {
+    const inspect = vi.fn(() => Promise.resolve({ status: "observed", exitCode: 0, files: [],
+      system: testingExamples["vitest-policy"].testingSystem, vitestExecutionPolicy: { status: "insufficient" } }));
+    const write = vi.fn<(line: string) => void>();
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["inspect"], format: "text", write,
+      loadConfig: () => ({ parsed: {} }), api: { inspect } });
+    expect(write.mock.calls[0][0]).toContain("Vitest policy: all-managed-vitest (v2)");
+    expect(write.mock.calls[0][0]).toContain("Vitest execution evidence: insufficient");
+    expect(write.mock.calls[0][0]).toContain("Test execution: not-run");
   });
 
   it("includes every static limitation and suite in full text inspection", async () => {

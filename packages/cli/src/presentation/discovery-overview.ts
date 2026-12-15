@@ -169,6 +169,8 @@ function projectTestingInspectionOverview(value: Fields, full = false) {
       limitations: list(analysis.limitations).length,
     },
     execution: fields(analysis.execution).status ?? "not-run",
+    ...(Object.hasOwn(system, "vitestPolicy") ? { vitestPolicy: system.vitestPolicy,
+      vitestExecutionPolicy: value.vitestExecutionPolicy ?? null } : {}),
     suiteCount: suites.length,
     suites: sample(suites, ({ id, owner, runner, variants }) => ({
       id, owner, runner, variants: ids(variants, full ? Infinity : 8),

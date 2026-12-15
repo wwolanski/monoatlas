@@ -83,6 +83,32 @@ describe("testing system migration plan", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true });
   });
 
+  it("previews the managed Vitest scope before applying an explicit v2 profile and can opt out", async () => {
+    const root = fixture();
+    const filename = ".monoatlas/config.yaml";
+    const original = { ...declaration, suites: [{ ...declaration.suites[0], runner: "vitest", runnerVersion: "5.1.2" }] };
+    const source = fs.readFileSync(path.join(root, filename), "utf8") + stringify({ testingSystem: original });
+    write(root, filename, source);
+    const policy = { scope: "all-managed-vitest", nestedAnalysis: { matlasCheckMaxWorkers: 1 },
+      execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false } };
+    const target = { ...original, apiVersion: "monoatlas.testing-system/v2", vitestPolicy: policy };
+    const plan = planRepositoryChange({ root, change: { ...change, testingSystem: target, classifications: [] } });
+    expect(plan.tasks.map(({ code }) => code)).toContain("review-vitest-policy");
+    expect(plan.targetContract.testingSystem).toEqual(target);
+    expect(plan.monorepoChange).toMatchObject({ vitestPolicy: {
+      before: null, after: policy, previouslyCoveredSuites: [], coveredSuites: ["repository-unit"],
+    } });
+    expect(fs.readFileSync(path.join(root, filename), "utf8")).toBe(source);
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true });
+    const rollback = planRepositoryChange({ root, change: { ...change,
+      testingSystem: { ...target, vitestPolicy: null }, classifications: [] } });
+    expect(rollback.tasks.map(({ code }) => code)).toContain("review-vitest-policy");
+    expect(await applyRepositoryChangePlan({ root, plan: rollback })).toMatchObject({ ok: true });
+    expect(parse(fs.readFileSync(path.join(root, filename), "utf8"))).toMatchObject({
+      testingSystem: { ...original, apiVersion: "monoatlas.testing-system/v2", vitestPolicy: null },
+    });
+  });
+
   it("requires explicit classifications and refuses stale source fingerprints", async () => {
     const root = fixture();
     const unclassified = planRepositoryChange({ root, change: { ...change, classifications: [] } });

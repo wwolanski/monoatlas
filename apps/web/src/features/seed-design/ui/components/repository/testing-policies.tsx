@@ -1,4 +1,4 @@
-import { testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@monoatlas/analyzer/architecture";
+import { createVitestPolicy, managedVitestSuiteIds, proposeTestingSystemV2, resolveVitestPolicy, testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@monoatlas/analyzer/architecture";
 import { AlertDialog, Button, Dialog } from "@radix-ui/themes";
 import { ArrowLeft, ClipboardCheck, FileClock, ListChecks, PauseCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
@@ -272,6 +272,88 @@ function rowDescription(area: PolicyKey, item: Policy): string {
   return "";
 }
 
+function VitestProfileChoice({ config, onEdit }: { config: RepositoryModelConfig; onEdit: EditRepository }): ReactElement | null {
+  const system = config.testingSystem;
+  const [choice, setChoice] = useState<"profile" | "none" | null>(null);
+  const [preview, setPreview] = useState<"profile" | "none" | null>(null);
+  const [issue, setIssue] = useState<string | null>(null);
+  const [workerLimit, setWorkerLimit] = useState(String(resolveVitestPolicy(system)?.nestedAnalysis.matlasCheckMaxWorkers ?? 1));
+  if (!system) return null;
+
+  const currentPolicy = resolveVitestPolicy(system);
+  const existingChoice = system.apiVersion === "monoatlas.testing-system/v2" ? currentPolicy ? "profile" : "none" : null;
+  const desiredChoice = choice ?? existingChoice;
+  const parsedWorkerLimit = Number(workerLimit);
+  const validWorkerLimit = /^\d+$/.test(workerLimit) && Number.isSafeInteger(parsedWorkerLimit) && parsedWorkerLimit > 0;
+  const workerLimitError = validWorkerLimit ? null : "Enter a positive whole number of workers.";
+  const suiteIds = managedVitestSuiteIds(system);
+  const nextPolicy = preview === "profile" && validWorkerLimit ? createVitestPolicy(parsedWorkerLimit) : null;
+  const proposed = preview && (preview === "none" || validWorkerLimit) ? proposeTestingSystemV2(system, nextPolicy) : null;
+  const profileChanged = desiredChoice !== null && (desiredChoice !== existingChoice ||
+    desiredChoice === "profile" && parsedWorkerLimit !== (currentPolicy?.nestedAnalysis.matlasCheckMaxWorkers ?? 1));
+
+  const apply = (): void => {
+    if (!preview || preview === "profile" && !validWorkerLimit) return;
+    const problem = onEdit((current) => {
+      const currentSystem = current.testingSystem;
+      if (!currentSystem) return current;
+      return { ...current, testingSystem: proposeTestingSystemV2(currentSystem, preview === "profile" ? createVitestPolicy(parsedWorkerLimit) : null) };
+    });
+    setIssue(problem);
+    if (!problem) {
+      setChoice(null);
+      setPreview(null);
+      setWorkerLimit(String(preview === "profile" ? parsedWorkerLimit : 1));
+    }
+  };
+
+  return <section className={styles.profile} aria-labelledby="vitest-profile-title">
+    <header><div><h4 id="vitest-profile-title">Vitest execution profile</h4><p>Choose whether managed Vitest suites use the shared execution requirements.</p></div>
+      <span className={styles.profileVersion}>{system.apiVersion.endsWith("/v2") ? "v2" : "v1"}</span></header>
+    <div className={styles.profileChoices} role="group" aria-label="Vitest profile choice">
+      <label><input type="radio" name="vitest-profile" value="profile" checked={desiredChoice === "profile"}
+        onChange={() => { setChoice("profile"); setIssue(null); }} />Apply the Vitest profile</label>
+      <label><input type="radio" name="vitest-profile" value="none" checked={desiredChoice === "none"}
+        onChange={() => { setChoice("none"); setIssue(null); }} />Keep v2 with no Vitest profile</label>
+    </div>
+    {desiredChoice === "profile" && <label className={styles.policyField}>
+      <span>Nested matlas check worker limit</span>
+      <input aria-label="Nested matlas check worker limit" type="number" min="1" step="1" value={workerLimit}
+        aria-invalid={Boolean(workerLimitError)} onChange={(event) => { setWorkerLimit(event.currentTarget.value); setIssue(null); }} />
+      <small>This limit applies to nested analysis launched by tests. It does not change the outer Vitest worker limit.</small>
+      {workerLimitError && <small role="alert">{workerLimitError}</small>}
+    </label>}
+    {system.apiVersion === "monoatlas.testing-system/v1" && <p className={styles.policyFootnote}>The current v1 declaration is unchanged until you preview and apply one of these explicit v2 choices.</p>}
+    {system.apiVersion === "monoatlas.testing-system/v2" && <p className={styles.policyFootnote}>
+      {currentPolicy ? `Active for ${suiteIds.length} managed Vitest ${suiteIds.length === 1 ? "suite" : "suites"}.` : "The v2 declaration explicitly has no Vitest profile."}
+    </p>}
+    {currentPolicy && suiteIds.length > 0 && <ul className={styles.profileSuiteList} aria-label="Managed Vitest suites">{suiteIds.map((id) => <li key={id}><code>{id}</code></li>)}</ul>}
+    {profileChanged && desiredChoice && <button className={styles.policySecondary} type="button" disabled={desiredChoice === "profile" && !validWorkerLimit}
+      onClick={() => setPreview(desiredChoice)}>Preview change</button>}
+    {issue && <p className={styles.policyError} role="alert">{issue}</p>}
+    <Dialog.Root open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
+      <Dialog.Content maxWidth="500px" className={styles.policyDialog}>
+        {preview && proposed && <>
+          <header className={styles.policyDialogHeader}><div><Dialog.Title>Review Vitest profile change</Dialog.Title>
+            <Dialog.Description>The proposal preserves existing owners, suites, gates, requirements, quarantines and deviations.</Dialog.Description></div>
+            <button type="button" className={styles.policyIconButton} aria-label="Close profile preview" onClick={() => setPreview(null)}><X size={16} /></button>
+          </header>
+          <div className={styles.profilePreview}>
+            <p><strong>Schema:</strong> {system.apiVersion} → {proposed.apiVersion}</p>
+            <p><strong>Profile choice:</strong> {preview === "profile" ? "Apply to all managed Vitest suites" : "Explicitly no Vitest profile"}</p>
+            {preview === "profile" && <ul><li>Pool: forks; isolation and file parallelism enabled.</li><li>Global <code>sequence.concurrent</code> is disabled; per-file concurrency remains a separate rule.</li><li>Nested <code>matlas check</code> limit: {parsedWorkerLimit} workers.</li></ul>}
+            <p><strong>Managed Vitest suites:</strong> {suiteIds.length ? suiteIds.join(", ") : "none currently declared"}</p>
+            <p>{preview === "profile" ? "The profile applies to all currently declared and future managed Vitest suites." : "The v2 declaration will explicitly leave managed Vitest suites without this profile."}</p>
+            <p>Playwright and other runners are unaffected.</p>
+          </div>
+          <footer className={styles.policyDialogFooter}><button className={styles.policySecondary} type="button" onClick={() => setPreview(null)}>Cancel</button>
+            <button className={styles.policyPrimary} type="button" onClick={apply}>Apply v2 choice</button></footer>
+        </>}
+      </Dialog.Content>
+    </Dialog.Root>
+  </section>;
+}
+
 export function TestingPolicies({ config, onEdit }: { config: RepositoryModelConfig; onEdit: EditRepository }): ReactElement {
   const [active, setActive] = useState<PolicyKey | null>(null);
   const [removing, setRemoving] = useState<Policy | null>(null);
@@ -283,7 +365,10 @@ export function TestingPolicies({ config, onEdit }: { config: RepositoryModelCon
   const area = areas.find((entry) => entry.key === active);
   const list = active ? system[active] as readonly Policy[] : [];
   const remove = (key: PolicyKey, item: Policy): void => {
-    const issue = onEdit((current) => ({ ...current, testingSystem: { ...current.testingSystem!, [key]: current.testingSystem![key].filter((entry) => entry !== item) } }));
+    const issue = onEdit((current) => {
+      const currentSystem = current.testingSystem;
+      return currentSystem ? { ...current, testingSystem: { ...currentSystem, [key]: currentSystem[key].filter((entry) => entry !== item) as never } } : current;
+    });
     setActionError(issue);
   };
   const save = (value: Policy): string | null => {
@@ -291,7 +376,10 @@ export function TestingPolicies({ config, onEdit }: { config: RepositoryModelCon
     const initial = dialog!.value;
     const existing = system[key] as readonly Policy[];
     const nextList = existing.includes(initial) ? existing.map((item) => item === initial ? value : item) : [...existing, value];
-    const issue = onEdit((current) => ({ ...current, testingSystem: { ...current.testingSystem!, [key]: nextList as never } }));
+    const issue = onEdit((current) => {
+      const currentSystem = current.testingSystem;
+      return currentSystem ? { ...current, testingSystem: { ...currentSystem, [key]: nextList as never } } : current;
+    });
     setActionError(issue);
     if (issue) return issue;
     setDialog(null);
@@ -304,9 +392,9 @@ export function TestingPolicies({ config, onEdit }: { config: RepositoryModelCon
       setActive(null);
     }
   }}>
-    {active === null ? <nav className={styles.policyOverview} aria-label="Testing policy groups">{areas.map((entry) => { const Icon = icons[entry.key]; return <button key={entry.key} className={styles.policyTile} type="button" onClick={() => { setActive(entry.key); setActionError(null); }}>
+    {active === null ? <><VitestProfileChoice config={config} onEdit={onEdit} /><nav className={styles.policyOverview} aria-label="Testing policy groups">{areas.map((entry) => { const Icon = icons[entry.key]; return <button key={entry.key} className={styles.policyTile} type="button" onClick={() => { setActive(entry.key); setActionError(null); }}>
       <span className={styles.policyTileTitle}><Icon size={17} />{entry.title}</span><span className={styles.policyCount}>{counts[entry.key]}</span><p>{entry.description}</p>
-    </button>; })}</nav> : <>
+    </button>; })}</nav></> : <>
       <header className={styles.policyHeader}><button type="button" className={styles.policyBack} onClick={() => { setActive(null); setActionError(null); }}><ArrowLeft size={14} />Policies</button><div><h3>{area?.title}</h3><p>{area?.description}</p></div><button type="button" className={styles.policyAdd} disabled={!canAdd} onClick={() => setDialog({ area: active, value: createDraft(active, config) })}><Plus size={15} />Add</button></header>
       {actionError && <p className={styles.policyError} role="alert">{actionError}</p>}
       {list.length ? <div className={styles.policyList}>{list.map((item, index) => <article className={styles.policyRow} key={`${rowTitle(active, item)}-${index}`}>

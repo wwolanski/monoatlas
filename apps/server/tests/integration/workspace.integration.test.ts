@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "vitest";
 
+import { createRepositoryDesign, materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
 import { createWorkspaceServer } from "../../src/app/assembly/workspace.ts";
 
 type WorkspaceServerHandle = Awaited<ReturnType<typeof createWorkspaceServer>>;
@@ -125,6 +126,9 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
       process.stdout.write("reported result\\n");
       process.stderr.write("details\\n");
       process.exitCode = 7;
+    } else if (mode === "seed") {
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => process.stdout.write(chunk));
     } else {
       process.stdout.write(JSON.stringify(process.argv.slice(2)));
     }
@@ -512,6 +516,31 @@ test("rejects an authority whose port does not match the bound listener", async 
   const { origin, handle } = await startServer();
   const status = await requestWithHost(origin, `127.0.0.1:${handle.address().port + 1}`);
   assert.equal(status, 403);
+});
+
+test("passes an explicit v2 testing design through the authorized seed stdin unchanged", async () => {
+  const { origin, token } = await startServer();
+  const design = createRepositoryDesign(materializeRepositoryConfig({ testingSystem: {
+    apiVersion: "monoatlas.testing-system/v2",
+    convention: "owner-mirror/v1",
+    vitestPolicy: {
+      scope: "all-managed-vitest",
+      execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
+      nestedAnalysis: { matlasCheckMaxWorkers: 1 },
+    },
+    owners: [], suites: [], gates: [], requirements: [], quarantine: [], deviations: [],
+  } }));
+  const serializedDesign = JSON.stringify(design, null, 2);
+  const response = await fetch(origin + "/api/runs", {
+    method: "POST",
+    headers: { ...apiHeaders(origin, token), "content-type": "application/json" },
+    body: JSON.stringify({ args: ["seed", "--design", "-"], stdin: serializedDesign }),
+  });
+  assert.equal(response.status, 202);
+  const { id } = await response.json() as { id: string };
+  const run = await waitForRun(origin, token, id);
+  assert.equal(run.state, "completed");
+  assert.equal(run.stdout, serializedDesign);
 });
 
 test("validates direct run requests and all event cursors independently of the Operations catalog", async () => {

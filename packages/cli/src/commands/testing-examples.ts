@@ -1,4 +1,4 @@
-import type { TestingCoverage, TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
+import { createVitestPolicy, proposeTestingSystemV2, testingSystemCatalog, type TestingCoverage, type TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 
 const emptyCoverage: TestingCoverage = { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] };
 const ownerTesting: TestingSystemDeclaration = {
@@ -15,6 +15,17 @@ const ownerTesting: TestingSystemDeclaration = {
   }],
   gates: [], requirements: [], quarantine: [], deviations: [],
 };
+
+const vitestTesting = proposeTestingSystemV2({
+  ...ownerTesting,
+  suites: ownerTesting.suites.map((suite) => ({
+    ...suite, runner: "vitest", runnerVersion: testingSystemCatalog.runnerVersions.vitest[0],
+    config: "vitest.config.ts", files: { include: ["tests/**/*.unit.test.{js,ts,mjs,mts}"], exclude: ["**/fixtures/**"] },
+  })),
+  gates: [{ id: "ci", requiredSuites: [{ suite: "repository-unit", variants: ["default"] }],
+    scopeOwners: ["repository"], requiredCapabilities: ["discovery", "results"],
+    policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }],
+}, createVitestPolicy(1));
 
 const bridgeTesting: TestingSystemDeclaration = {
   apiVersion: "monoatlas.testing-system/v1",
@@ -46,6 +57,11 @@ export const testingExamples = Object.freeze({
     description: "Repository-owned JavaScript or TypeScript tests using the native Node test runner.",
     toolingTesting: toolingTesting("tests"),
     testingSystem: ownerTesting,
+  },
+  "vitest-policy": {
+    description: "Repository-owned Vitest suite with explicit v2 isolation, parallelism and nested analysis policy.",
+    toolingTesting: toolingTesting("tests"),
+    testingSystem: vitestTesting,
   },
   "technical-bridge": {
     description: "Standalone Python owner with a declared workspace and monoatlas.test-bridge/v1 adapter.",

@@ -167,9 +167,12 @@ export const planRequestTopics: Record<string, {
     summary: "Plan a testing system and classify existing test files.",
     examples: [{ testingSystem: testingExamples["javascript-typescript"].testingSystem,
       classifications: [{ id: "release-unit", path: "tests/scripts/release.unit.test.mjs", level: "unit",
-        targets: [{ owner: "repository" }] }] }],
+        targets: [{ owner: "repository" }] }] },
+      { testingSystem: testingExamples["vitest-policy"].testingSystem, classifications: [] }],
     notes: ["This example has only the repository owner. Declare application, package and technical owners when they exist.",
       "Replace the path, targets and owner roots with the repository's test inventory and owners.",
+      "For v2, preserve your current owners, suites, gates and requirements. Choose an explicit vitestPolicy or null and review the plan before applying.",
+      "See matlas tests example --profile vitest-policy for the isolated Vitest profile.",
       "See matlas tests example --profile javascript-typescript for a complete configuration."],
   },
 };

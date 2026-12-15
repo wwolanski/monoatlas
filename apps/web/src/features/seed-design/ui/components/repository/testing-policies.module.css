@@ -83,3 +83,18 @@
 .evidence .policyChoiceList { grid-template-columns: repeat(3,minmax(0,1fr)); max-height: unset; }
 .evidence legend { font-size: 12px; margin-block: 6px; }
 .confirm { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.profile { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--gray-5); border-radius: 9px; background: var(--color-surface); }
+.profile > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.profile h4 { margin: 0; font-size: 13px; }
+.profile header p { margin: 3px 0 0; color: var(--gray-11); font-size: 12.5px; }
+.profileVersion { padding: 2px 7px; border-radius: 99px; background: var(--violet-3); color: var(--violet-11); font-size: 11px; font-weight: 650; }
+.profileChoices { display: grid; gap: 7px; }
+.profileChoices label { display: flex; align-items: center; gap: 7px; color: var(--gray-12); cursor: pointer; }
+.profileChoices input { accent-color: var(--violet-9); }
+.profileSuiteList { display: grid; gap: 4px; margin: 0; padding-left: 19px; color: var(--gray-11); }
+.profileSuiteList code { color: var(--gray-12); }
+.profilePreview { display: grid; gap: 9px; padding: 16px 20px; overflow: auto; color: var(--gray-11); }
+.profilePreview p { margin: 0; }
+.profilePreview ul { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+.profilePreview strong { color: var(--gray-12); }
+@media (max-width: 520px) { .profilePreview { padding: 14px; } }

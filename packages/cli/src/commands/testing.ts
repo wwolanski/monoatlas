@@ -198,11 +198,20 @@ function inputChangeLines(result: TestReport) {
 }
 
 function formatTestingInspection(lines: string[], result: TestReport, full: boolean, append: Append) {
-  const { scope, inventory, staticAnalysis, execution, suites, gates, suiteCount, gateCount } = testingInspectionOverview({ ...result }, full);
+  const { scope, inventory, staticAnalysis, execution, suites, gates, suiteCount, gateCount, vitestPolicy, vitestExecutionPolicy } = testingInspectionOverview({ ...result }, full);
   lines.push(`Scope: ${displayValue(scope)}`,
     `Inventory: ${inventory.files} files, ${inventory.executable} executable tests, ${suiteCount} suites`,
     `Test execution: ${displayValue(execution)}`,
     `Static analysis: ${displayValue(staticAnalysis.status ?? "unavailable")}, ${staticAnalysis.diagnostics} diagnostics, ${staticAnalysis.unknown} unknown observations, ${staticAnalysis.limitations} limitations`);
+  if (vitestPolicy === null) lines.push("Vitest policy: explicitly disabled (v2)");
+  if (isRecord(vitestPolicy)) {
+    lines.push(`Vitest policy: ${displayValue(vitestPolicy.scope)} (v2)`,
+      `Required settings: ${displayValue(vitestPolicy.execution)}`,
+      `Nested analysis: ${displayValue(vitestPolicy.nestedAnalysis)}`);
+    const status = isRecord(vitestExecutionPolicy) ? vitestExecutionPolicy.status : undefined;
+    lines.push(`Vitest execution evidence: ${displayValue(status ?? "unavailable")}`);
+    if (full && vitestExecutionPolicy) lines.push(displayValue(vitestExecutionPolicy));
+  }
   for (const { id, owner, runner, variants } of suites) {
     lines.push(`Suite ${displayValue(id)}: ${displayValue(owner)}, ${displayValue(runner)}${variants.length ? ` (${variants.join(", ")})` : ""}`);
   }

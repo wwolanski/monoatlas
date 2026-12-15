@@ -1,5 +1,5 @@
 import {
-  type TestingSystemModel, type TestingScenarioTarget, inspectTestFile, resolveTestingFileOwner, resolveTestingSystem,
+  type TestingSystemModel, type TestingScenarioTarget, inspectTestFile, managedVitestSuiteIds, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy,
 } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import {
@@ -156,6 +156,19 @@ export function planTestingSystemChange(input: ChangeInput, operations: Planning
     for (const update of updates.values()) context.update(update.path, update.contents, "testing-system-import-rewrite");
   }
 
+  const previous = context.parsed.testingSystem;
+  const previousPolicy = resolveVitestPolicy(previous);
+  const nextPolicy = resolveVitestPolicy(system);
+  const policyChange = previousPolicy || nextPolicy ? {
+    before: previousPolicy, after: nextPolicy,
+    previouslyCoveredSuites: previous && previousPolicy ? managedVitestSuiteIds(previous) : [],
+    coveredSuites: nextPolicy ? managedVitestSuiteIds(system) : [],
+  } : null;
+  if (policyChange && (JSON.stringify(previousPolicy) !== JSON.stringify(nextPolicy) ||
+    JSON.stringify(policyChange.previouslyCoveredSuites) !== JSON.stringify(policyChange.coveredSuites))) {
+    context.task("review-vitest-policy", ".monoatlas/config.yaml",
+      "Review the managed Vitest suites affected by the changed execution policy. Run static analysis and collect fresh runner evidence for their required variants.");
+  }
   const changedConfig = JSON.stringify(context.target.testingSystem) !== JSON.stringify(context.parsed.testingSystem);
   if (changedConfig) context.target.testingSystem = structuredClone(change.testingSystem);
   context.task("review-testing-discovery", ".monoatlas/config.yaml", "Update runner selectors and configuration, then compare declared files with actual runner discovery before accepting this migration.");
@@ -164,7 +177,8 @@ export function planTestingSystemChange(input: ChangeInput, operations: Planning
 
   const scope = { kind: "repository", path: "." };
   return finishMonorepoPlan(context, { change, scope,
-    summary: { testingSystem: { before: context.parsed.testingSystem ?? null, after: change.testingSystem }, classifications, moves },
+    summary: { testingSystem: { before: context.parsed.testingSystem ?? null, after: change.testingSystem },
+      ...(policyChange ? { vitestPolicy: policyChange } : {}), classifications, moves },
     impact: { consumers: moves.flatMap(({ from, to }) => [from, to]) },
     limitations: [], verification: { commands: [] } });
 }
