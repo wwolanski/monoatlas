@@ -13,6 +13,8 @@ Run commands from the repository root with a Node.js version supported by [packa
 | Verify the release evidence registry | `npm run check:readiness` |
 | Require completed release evidence | `npm run check:readiness -- --require-release` |
 | Verify the package archives in an isolated consumer | `npm run check:distribution` |
+| Calibrate the installed testing workflow | `npm run benchmark:testing -- --output /tmp/testing.json` |
+| Compare the planning and recovery tests | `npm run benchmark:change-plan -- --workers 1,2 --samples 5 --coverage both --output /tmp/plans.json` |
 | Measure analyzer coverage and write LCOV | `npm run test:coverage:analyzer` |
 | Measure web coverage | `npm test -- --project web --coverage` |
 
