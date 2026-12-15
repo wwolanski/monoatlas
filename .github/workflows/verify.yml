@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_OPTIONS: --max-old-space-size=8192
+  MONOATLAS_CI_TEST_WORKERS: "6"
   # Integration tests lint several revisions of the same TypeScript project.
   TSESTREE_SINGLE_RUN: "false"
 
@@ -80,6 +80,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build and test the web client
         run: npm run test:web
+      - name: Check repository policy and verify all declared test variants
+        env:
+          # The gate includes analyzer coverage. Keep the coverage allocation across runner invocations.
+          MONOATLAS_CI_TEST_WORKERS: "2"
+        run: |
+          npm run check:monoatlas
+          node packages/cli/bin/matlas.js tests run --gate ci --format json --full > "$RUNNER_TEMP/test-run.json"
+          node packages/cli/bin/matlas.js tests verify --gate ci --format json --full > "$RUNNER_TEMP/test-verify.json"
       - name: Validate packed release candidates
         run: |
           mkdir -p "$RUNNER_TEMP/delivery"
@@ -93,6 +101,7 @@ jobs:
           name: verification-reports
           if-no-files-found: error
           path: |
+            ${{ runner.temp }}/test-*.json
             coverage/typecheck.log
             coverage/analyzer/
       - name: Package verified outputs

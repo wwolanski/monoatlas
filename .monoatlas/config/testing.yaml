@@ -1,4 +1,4 @@
-apiVersion: monoatlas.testing-system/v2
+apiVersion: monoatlas.testing-system/v3
 vitestPolicy:
   scope: all-managed-vitest
   execution:
@@ -45,8 +45,14 @@ suites:
     owner: application:web
     kind: unit
     runner: vitest
+    executionPolicy: &vitest-execution
+      environmentProof: project
+      maxWorkers: 8
+      maxConcurrency: 2
+      budget: { reserveCpu: 1, reserveMiB: 2048, workerMiB: 1536 }
     environmentVariables: &vitest-environment
       MONOATLAS_TEST_WORKERS: { classification: public, required: false }
+      MONOATLAS_CI_TEST_WORKERS: { classification: public, required: false }
       GITHUB_ACTIONS: { classification: public, required: false }
     runnerVersion: 5.1.2
     cwd: apps/web
@@ -79,6 +85,7 @@ suites:
     owner: application:server
     kind: integration
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -110,6 +117,7 @@ suites:
     owner: package:analyzer
     kind: unit
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -142,6 +150,8 @@ suites:
     owner: application:web
     kind: e2e
     runner: playwright
+    executionPolicy: { environmentProof: none, maxWorkers: 1, maxConcurrency: null, budget: null }
+    environmentVariables: *vitest-environment
     runnerVersion: 1.64.1
     cwd: .
     config: apps/web/playwright.config.ts
@@ -172,6 +182,7 @@ suites:
     owner: package:analyzer
     kind: integration
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -193,6 +204,7 @@ suites:
     owner: package:cli
     kind: unit
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -219,6 +231,7 @@ suites:
     owner: package:cli
     kind: integration
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -243,6 +256,7 @@ suites:
     owner: package:cli
     kind: integration
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -271,6 +285,7 @@ suites:
     owner: repository
     kind: unit
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -297,6 +312,7 @@ suites:
     owner: package:workspace-routes
     kind: unit
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -328,6 +344,7 @@ suites:
     owner: repository
     kind: integration
     runner: vitest
+    executionPolicy: *vitest-execution
     environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
@@ -350,6 +367,8 @@ suites:
     kind: e2e
     crossOwnerPlacement: suite-owner
     runner: playwright
+    executionPolicy: { environmentProof: none, maxWorkers: 1, maxConcurrency: null, budget: null }
+    environmentVariables: *vitest-environment
     runnerVersion: 1.64.1
     cwd: apps/web
     config: apps/web/playwright.config.ts

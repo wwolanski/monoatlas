@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "@monoatlas/analyzer/config";
-import { runTestingSystem } from "@monoatlas/analyzer/testing";
+import { inspectTestingSystem, runTestingSystem, verifyTestingEvidence } from "@monoatlas/analyzer/testing";
 import { assertIsolatedTemporaryRoot } from "./acceptance/isolated-scratch.mjs";
 import { inputEvidence } from "./release/input-evidence.mjs";
 
@@ -45,8 +45,26 @@ try {
   report.performance = verified.performance;
   fs.writeFileSync(path.join(path.dirname(destination), "gate.json"), JSON.stringify(verified) + "\n");
   report.gate = { status: verified.status, exitCode: verified.exitCode, artifact: "gate.json" };
+  const expected = gate.requiredSuites.flatMap(({ suite, variants }) => variants.map((variant) => [suite, variant]));
+  const matchesGate = (results) => results?.length === expected.length && expected.every(([suite, variant]) =>
+    results.filter((result) => result.suiteId === suite && result.variantId === variant).length === 1);
+  report.completeFreshRun = matchesGate(verified.results) && verified.results.every(({ reused }) => reused === false);
+  if (verified.exitCode === 0 && report.completeFreshRun) {
+    for (const [phase, operation] of [["verify", verifyTestingEvidence], ["inspect", inspectTestingSystem], ["reuse", runTestingSystem]]) {
+      report.phase = phase;
+      save();
+      const result = await operation(phase === "inspect" ? { root } : { root, gate: gate.id });
+      const artifact = phase + ".json";
+      fs.writeFileSync(path.join(path.dirname(destination), artifact), JSON.stringify(result) + "\n");
+      report[phase] = { status: result.status, exitCode: result.exitCode, artifact };
+      if (result.exitCode !== 0) throw new Error(`${phase} failed with status ${result.status}`);
+      if (phase === "reuse" && (!matchesGate(result.results) || result.results.some(({ reused }) => reused !== true))) {
+        throw new Error("Unchanged inputs did not reuse the complete set of gate variants.");
+      }
+    }
+  }
   report.inputsUnchanged = inputEvidence(root).inputFingerprint === inputs.inputFingerprint;
-  report.status = report.inputsUnchanged && report.suites.every(({ exitCode }) => exitCode === 0) && verified.exitCode === 0 ? "passed" : "failed";
+  report.status = report.completeFreshRun && report.inputsUnchanged && report.suites.every(({ exitCode }) => exitCode === 0) && verified.exitCode === 0 ? "passed" : "failed";
 } catch (error) {
   report.status = "failed";
   report.error = { message: error.message, stack: error.stack };

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_OPTIONS: --max-old-space-size=8192
+  MONOATLAS_CI_TEST_WORKERS: "6"
   # Integration tests lint several revisions of the same TypeScript project.
   TSESTREE_SINGLE_RUN: "false"
 
@@ -49,11 +49,23 @@ jobs:
           MONOATLAS_VITEST_JSON_REPORT: ${{ runner.temp }}/testing-system-vitest.json
           MONOATLAS_PLAYWRIGHT_JSON_REPORT: ${{ runner.temp }}/testing-system-playwright.json
         run: node scripts/release/run-lane.mjs --output "${{ runner.temp }}/r11-linux-node24.json"
+      - name: Share verified Linux archives for installed testing scenarios
+        uses: actions/upload-artifact@v7
+        with:
+          name: testing-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/linux-node24-candidate/
+          if-no-files-found: error
+          retention-days: 7
       - name: Measure generated v2 scale corpora
         run: set -o pipefail; node scripts/performance/benchmark.mjs --verify-repeat --output "$RUNNER_TEMP/r10-performance.json" 2>&1 | tee "$RUNNER_TEMP/performance.log"
       - name: Measure testing sessions with installed packages
+        env:
+          MONOATLAS_CANDIDATE_DIR: ${{ runner.temp }}/linux-node24-candidate
         run: node scripts/performance/testing-benchmark.mjs --output "${{ runner.temp }}/testing-session-benchmark.json"
       - name: Verify MonoAtlas's declared test gate through runner adapters
+        env:
+          # The gate includes analyzer coverage. Keep the coverage allocation across runner invocations.
+          MONOATLAS_CI_TEST_WORKERS: "2"
         run: node scripts/testing-system-self-check.mjs --output "${{ runner.temp }}/testing-system-self/receipt.json"
       - name: Upload CI evidence
         if: always()
@@ -73,6 +85,7 @@ jobs:
           retention-days: 90
 
   compatibility-smoke:
+    needs: full-linux
     name: Compatibility smoke (${{ matrix.lane }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -113,8 +126,13 @@ jobs:
         env:
           MONOATLAS_ACCEPTANCE_OFFLINE: '0'
         run: node scripts/release/run-lane.mjs --output "${{ runner.temp }}/r11-compatibility.json"
+      - uses: actions/download-artifact@v8
+        with:
+          name: testing-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/testing-candidate
       - name: Verify testing-system runner and process contracts
         env:
+          MONOATLAS_CANDIDATE_DIR: ${{ runner.temp }}/testing-candidate
           MONOATLAS_ACCEPTANCE_OFFLINE: '0'
           MONOATLAS_TESTING_SYSTEM_RECEIPT: ${{ runner.temp }}/testing-system-compatibility.json
         run: npm run test:acceptance -- testing-system

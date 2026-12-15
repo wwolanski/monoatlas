@@ -48,3 +48,25 @@ Use `codegraph_explore 'retry failed export'` to find the entry point and the se
 ### 3. Changing a shared IPC message
 
 Start with CodeGraph using the channel name or the symbols for the sender and receiver. Trace both ends of the communication and any downstream consumers. If either end is missing from the graph, search for the literal channel name with `rg -n -F`. Running `matlas context PATH` on the contract declaration helps you identify its owner and public entry point. Choose tests that cover message validation and handling on both sides of the process boundary.
+
+<!-- repository-specific guidance -->
+
+## Choosing and checking a test
+
+After building the packages, run `node packages/cli/bin/matlas.js tests inspect --file PATH --format json --select /suitePlans`.
+Choose the smallest level that exposes the regression. Mirror the source under
+the owner's test root for unit tests. Use the owner's integration or e2e root
+for collaboration tests. Check all matching patterns, owners, variants and gates.
+Keep fixtures private and use the owner's test support helpers. Assert the
+public effect, show failure before the fix and success afterwards, and include
+a boundary or negative case when it changes the behavior.
+
+Run the selected suite and variant, then `npm run check:monoatlas`,
+`node packages/cli/bin/matlas.js tests run --gate ci` and
+`node packages/cli/bin/matlas.js tests verify --gate ci`. Use `--force`
+on the gate run for benchmarks. Reduce `MONOATLAS_TEST_WORKERS` when sharing
+the machine. Allocate a distinct budget to each parallel job before starting.
+Use private temporary paths, port 0 and per-attempt service data. Register
+cleanup immediately and await shutdown. Keep global state out of concurrent
+cases. Record the seed and compare one worker with the target budget when
+reproducing a race. Never add retries or skips just to obtain a pass.

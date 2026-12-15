@@ -28,3 +28,6 @@ r.txt
 /.monoatlas/.cache/
 
 /packages/*/.build-*/
+
+# Vitest JSON reports from local runs
+.vitest/
