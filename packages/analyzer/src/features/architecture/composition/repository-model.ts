@@ -34,7 +34,7 @@ import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configurat
 import { getControlCoverage, inspectPackageContext } from "#src/features/inspection/index.js";
 import { projectWorkspaceRuleInspection } from "#src/features/inspection/rules.js";
 import {
-  composeServerRuleApplications, composeSystemRuleApplications, resolveRuleApplications,
+  composeServerRuleApplications, composeSystemRuleApplications, matchesVitestPolicyPath, resolveRuleApplications, resolveVitestPolicyRuleApplications,
 } from "#src/features/rules/applications.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 import type { RuleApplication } from "#src/features/rules/index.js";
@@ -463,6 +463,8 @@ function ownerChoicesFor(projection: OwnerArchitectureChoiceProjection | undefin
 // They do not apply recursively to files beneath a matching directory.
 function inputApplications(reference: RepositoryModelReference, path: string, location: ReturnType<typeof resolveRepositoryOwner>, app?: ResolvedRepositoryApplication) {
   const sources: Source[] = [];
+  const rules = { ...reference.tooling.rules as Rules, ...(app?.rules as Rules ?? {}) };
+  const policies: RuleApplication[] = [];
   if (path === CONFIG_FILE_NAME || isConfigFragmentPath(path)) {
     const fragment = path !== CONFIG_FILE_NAME;
     sources.push({
@@ -475,7 +477,12 @@ function inputApplications(reference: RepositoryModelReference, path: string, lo
     });
   }
   if (reference.testingSystem) {
-    const { owners, suites } = resolveTestingSystem(reference, reference.testingSystem);
+    const system = resolveTestingSystem(reference, reference.testingSystem);
+    const { owners, suites } = system;
+    if (owners.some(({ testRoot }) => path.startsWith(testRoot + "/"))) {
+      policies.push(...resolveVitestPolicyRuleApplications({ system, rules }).applications
+        .filter((application) => matchesVitestPolicyPath(application, path)));
+    }
     for (const owner of owners) {
       if (owner.management !== "managed" || !owner.sourceRoots.includes(path) || !suites.some((suite: { owner: string }) => suite.owner === owner.owner)) continue;
       sources.push({ ruleId: "TEST-037", scope: "repository", owner: "repository", applicability: "applicable",
@@ -483,9 +490,8 @@ function inputApplications(reference: RepositoryModelReference, path: string, lo
         origins: [{ kind: "testing-system", owner: owner.owner, path: "testingSystem.owners[].sourceRoots" }] });
     }
   }
-  if (!sources.length) return [];
-  return composeRuleApplications({ definitions: definitions(), sources,
-    rules: { ...reference.tooling.rules as Rules, ...(app?.rules as Rules ?? {}) } }).applications.map((application) => ({
+  if (sources.length) policies.push(...composeRuleApplications({ definitions: definitions(), sources, rules }).applications);
+  return policies.map((application) => ({
     ...application, repositoryOwner: location.owner ?? { kind: "repository" as const }, repositoryScope: location.scope,
   }));
 }

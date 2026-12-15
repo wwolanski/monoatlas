@@ -36,10 +36,19 @@ describe("testsMessages", () => {
       "testOnlyPublicExport",
       "testOwnerResolved",
       "testParticipantsConsistent",
+      "testServerPortIsDynamic",
       "testSkipsJustified",
       "testSubjectLocation",
+      "testWritesUsePrivateDirectory",
       "testingSourceRootExists",
       "testsOutsideSource",
-    ]);
+      "vitestExecutionAllowsFileParallelism",
+      "vitestExecutionDisablesGlobalConcurrentCases",
+      "vitestExecutionIsolatesFiles",
+      "vitestExecutionUsesDeclaredPool",
+      "concurrentTestsDoNotMutateProcessEnvironment",
+      "nestedMatlasCheckWorkerLimit",
+      "testsDoNotWriteToSourceRoots",
+    ].sort());
   });
 });

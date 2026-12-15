@@ -11,20 +11,22 @@ describe("stable rule contract", () => {
     expect(definition).toMatchObject({ kind: "rule", family: "PURITY", subject: "input-write", templateDataSchema: { required: ["name"], additionalProperties: false } });
     expect(validateRuleData(definition, { name: "snapshot" }, "templateDataSchema")).toEqual({ name: "snapshot" });
     expect(() => validateRuleData(definition, {}, "templateDataSchema")).toThrow(/required/);
-    expect(() => validateRuleData(definition, { name: undefined }, "templateDataSchema")).toThrow();
+    expect(() => validateRuleData(definition, { name: undefined }, "templateDataSchema")).toThrow("required property 'name'");
     expect(() => rule({ templateDataSchema: { type: "object", properties: {} } })).toThrow(/placeholder/);
   });
   it("validates kinds, families, subjects and schemas without an atomic marker", () => {
     expect(RULE_ENTRY_KINDS).toEqual(["rule", "project-validation"]);
     expect(RULE_SUBJECTS).toContain("responsibility-location");
     for (const extra of [{ kind: "batch" }, { family: "misc rules" }, { subject: "anything" }, { parametersSchema: [] }, { templateDataSchema: [] }]) expect(() => rule(extra)).toThrow(TypeError);
-    expect(() => validateRuleRegistry({ purity: { invalid: { ...rule(), parametersSchema: { type: "object", unknownKeyword: true } } } })).toThrow();
+    const invalidSchema = completeRule();
+    Object.assign(invalidSchema, { parametersSchema: { type: "object", unknownKeyword: true } });
+    expect(() => validateRuleRegistry({ purity: { invalid: invalidSchema } })).toThrow("Unsupported context schema keyword unknownKeyword");
     expect(() => rule({ parametersSchema: { type: "object", properties: { values: { type: "array", items: false } } } })).toThrow(/Context schemas must be objects/);
   });
   it("validates context independently of rule-control options", () => {
     const definition = rule({ parametersSchema: { type: "object", properties: { owner: { type: "string" }, limit: { type: "integer", minimum: 1 } }, required: ["owner"], additionalProperties: false } });
     expect(assertRuleContext(definition.parametersSchema, { owner: "orders", limit: 3 })).toEqual({ owner: "orders", limit: 3 });
-    for (const data of [{}, { owner: 3 }, { owner: "orders", mode: "switch" }, { owner: "orders", limit: 0 }]) expect(() => assertRuleContext(definition.parametersSchema, data)).toThrow();
+    for (const data of [{}, { owner: 3 }, { owner: "orders", mode: "switch" }, { owner: "orders", limit: 0 }]) expect(() => assertRuleContext(definition.parametersSchema, data)).toThrow("context");
     expect(definition.configuration.optionsSchema.properties).toEqual({});
   });
   it.each([
@@ -122,7 +124,7 @@ describe("stable rule contract", () => {
   it("rejects invalid schemas and stale template mappings at registration", () => {
     const definition = completeRule();
     Object.assign(definition, { parametersSchema: { type: "object", properties: { limit: { type: "not-a-type" } } } });
-    expect(() => register(definition)).toThrow();
+    expect(() => register(definition)).toThrow("schema is invalid");
     const missingData = completeRule();
     Object.assign(missingData, { templateDataSchema: { type: "object", properties: {}, additionalProperties: false } });
     expect(() => register(missingData)).toThrow(/placeholder name/);
@@ -142,7 +144,7 @@ describe("stable rule contract", () => {
     expect(() => validateRuleData(definition, { name: "a" }, field)).toThrow(/characters/);
     expect(validateRuleData(definition, { name: "abc" }, field)).toEqual({ name: "abc" });
     schema.properties.name.type = "not-a-type";
-    expect(() => register(definition)).toThrow();
+    expect(() => register(definition)).toThrow("schema is invalid");
   });
 
   it("validates examples against the current options schema after a prior registration", () => {

@@ -98,6 +98,13 @@ export function getRuleGuide(): RuleGuideEntry[] {
   });
 }
 
+/** Return the registered severity without materializing the handbook or inspection. */
+export function getRuleDefaultSeverity(code: string): RuleDefinition["defaultSeverity"] {
+  const match = entries.get(code);
+  if (!match) throw new RangeError("Unknown built-in rule " + code);
+  return match.definition.defaultSeverity;
+}
+
 export function getRuleInspection(code: string): RuleInspection {
   const match = entries.get(code);
   if (!match) throw new RangeError("Unknown built-in rule " + code);

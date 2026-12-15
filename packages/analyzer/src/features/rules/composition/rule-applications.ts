@@ -1,7 +1,7 @@
 import type { ArchitecturePolicyModel, DecisionReferenceArchitecture } from "#src/features/architecture/index.js";
 import {
   evaluatePolicyEffect, featurePublicEntryPaths, getCorePolicyEffectTargetRootIds,
-  getPolicyEffectProjection, importBoundaryPolicyCatalog, isBackendPolicyEffect,
+  getPolicyEffectProjection, importBoundaryPolicyCatalog, isBackendPolicyEffect, vitestPolicyRuleIds,
   packageCoreBoundaryRuleIds, packageFeatureRuleIds, portAdapterOperationBoundaries,
 } from "#src/features/architecture/index.js";
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/features/architecture/policies.js";
@@ -24,6 +24,8 @@ interface RuleResolution {
   rules?: Readonly<Record<string, unknown>>;
   registry?: RuleRegistry;
 }
+
+const vitestPolicyRuleIdSet = new Set<string>(vitestPolicyRuleIds);
 
 function ruleParameters(parametersSchema: RuleSchema, parameters: Readonly<Record<string, unknown>>) {
   if (parametersSchema.additionalProperties !== false) return parameters;
@@ -128,6 +130,10 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
   }
   for (const definition of definitions) {
     if (mapped.has(definition.code)) continue;
+    // Testing policy rules are activated only by a resolved v2 all-managed-
+    // Vitest profile. A repository registry fallback must not make them appear
+    // active or unknown for a v1 declaration.
+    if (vitestPolicyRuleIdSet.has(definition.code)) continue;
     // Concrete operation declarations, package manifests and YAML documents have
     // file-specific targets. The registry alone never applies them to a client.
     if (packageFeatureRuleIds.includes(definition.code) || ["API-015", "TEST-037", "BOUNDARY-073"].includes(definition.code) || definition.executors.some(({ rule }) =>

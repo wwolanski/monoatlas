@@ -1,12 +1,45 @@
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleExecutor } from "#src/features/rules/domain/registry/model.types.js";
+import type { RuleExecutor, RuleSchema } from "#src/features/rules/domain/registry/model.types.js";
 
 const vitestInputs = [
   { path: "testing.client.runner", role: "runner-selection", description: "Selects Vitest as the client test runner whose ESLint rules are enabled." },
   { path: "testing.roots", role: "test-scope", description: "Configured test roots used to classify files analyzed by Vitest rules." },
   { path: "paths.tests", role: "test-root", description: "Repository test root used when deriving the client test plan." },
 ];
+
+const vitestPolicyInputs = [
+  { path: "testingSystem.vitestPolicy", role: "test-execution-policy", description: "The v2 all-managed-Vitest profile activates native Oxlint rules for managed Vitest suites." },
+  { path: "testingSystem.suites[].runner", role: "runner-selection", description: "Selects only managed Vitest suites for these rules." },
+  { path: "testingSystem.suites[].files", role: "test-scope", description: "The owning suite's include and exclude selectors identify files analyzed by Oxlint." },
+  { path: "recognized Vitest declarations and syntax", role: "checker-facts", description: "Oxlint reports bounded AST findings; unresolved helpers and unsupported syntax remain outside recognition." },
+];
+
+const nativeOxlintRuleNames: Readonly<Record<string, string>> = {
+  "VITEST-016": "require-awaited-expect-poll",
+  "VITEST-019": "warn-todo",
+  "VITEST-032": "no-conditional-tests",
+  "VITEST-033": "max-nested-describe",
+  "VITEST-034": "no-duplicate-hooks",
+  "VITEST-035": "require-to-throw-message",
+  "VITEST-036": "require-hook",
+  "VITEST-037": "prefer-import-in-mock",
+  "VITEST-038": "no-large-snapshots",
+  "VITEST-039": "prefer-snapshot-hint",
+};
+const nativeOnlyRuleIds = new Set(["VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039"]);
+const nativeRuleDetails: Readonly<Record<string, string>> = {
+  "VITEST-016": "The native Oxlint executor adds recognition for unobserved expect.poll assertions. The existing JavaScript executor continues to cover other supported asynchronous assertion flows; helper behavior outside the configured analysis remains unresolved.",
+  "VITEST-019": "The native Oxlint executor adds Vitest .todo detection. The existing JavaScript executor continues to cover other recognized disabled and pending declarations and non-Vitest runners.",
+  "VITEST-032": "Checks conditionally registered Vitest cases when the condition and declaration are visible in the selected file. Runtime-generated or imported declarations may be unresolved.",
+  "VITEST-033": "Counts nested describe blocks in the selected source. The initial maximum depth is three and can be changed through this rule's max option.",
+  "VITEST-034": "Checks duplicate hooks of the same kind within a suite scope. It does not infer resource ownership or prove that moving work to a hook is safe under concurrent cases.",
+  "VITEST-035": "Checks positive toThrow assertions that omit an expected error argument. Negative .not.toThrow assertions are outside this requirement.",
+  "VITEST-036": "Checks recognized side-effecting calls during test collection. The allowedFunctionCalls option is initially empty; this rule does not prove that every possible side effect is recognized.",
+  "VITEST-037": "The policy matcher selects TypeScript test files only. Static module aliases must resolve for the import expression to receive type checking; dynamic paths remain outside recognition.",
+  "VITEST-038": "Counts inline snapshot lines using the configured inlineMaxSize, initially 50. External .snap files are outside the selected check.",
+  "VITEST-039": "Checks for a descriptive hint when one test contains multiple snapshot assertions. Review generated snapshot diffs after adding or changing hints.",
+};
 
 type VitestRule = [
   source: string | { rule: string; messageIds: string[] }[],
@@ -41,6 +74,14 @@ const definitions: VitestRule[] = [
   ["valid-title", "error", "VITEST-029", "Remove accidental whitespace at the start or end of titles.", "Leading or trailing spaces make test names harder to scan and compare.", "Trim the title while preserving intentional spaces inside it.", ["accidentalSpace"]],
   ["valid-title", "error", "VITEST-030", "Avoid configured disallowed words in suite and test titles.", "Configured words can make titles misleading or unsuitable for the project's test reports.", "Replace the disallowed word with a precise description of the test behavior.", ["disallowedWord"]],
   ["valid-title", "error", "VITEST-031", "Use suite and test titles that satisfy the configured title pattern.", "Configured title patterns keep reports consistent with the repository's naming requirements.", "Adjust the title to satisfy the configured pattern or update the owning native Vitest rule configuration.", ["mustMatch", "mustNotMatch", "mustMatchCustom", "mustNotMatchCustom"]],
+  ["no-conditional-tests", "warning", "VITEST-032", "Register required test cases unconditionally.", "A conditional declaration can silently omit a case when the condition changes across machines or runs.", "Register the case explicitly and express the required platform or environment through the suite variant."],
+  ["max-nested-describe", "warning", "VITEST-033", "Keep Vitest suite nesting within the configured maximum depth.", "Deeply nested describe blocks make inherited setup and scenario context harder to follow.", "Flatten the suite hierarchy or split a distinct scenario family into its own file."],
+  ["no-duplicate-hooks", "warning", "VITEST-034", "Use at most one hook of each kind in a suite scope.", "Duplicate hooks of one kind can obscure setup and cleanup order and make failure cleanup harder to review.", "Combine related work into one hook with named steps, or document a narrow exception for independent resources."],
+  ["require-to-throw-message", "warning", "VITEST-035", "Positive throw assertions must identify the expected error.", "An empty toThrow assertion also accepts an unrelated setup error and can pass for the wrong reason.", "Pass the expected error class or a stable message pattern; a negative toThrow assertion does not need an argument."],
+  ["require-hook", "warning", "VITEST-036", "Keep side effects out of Vitest test collection.", "A write performed while a test file is collected can happen even when its test case does not run.", "Move resource setup and cleanup into the appropriate test or suite lifecycle hook, while keeping test registration in collection."],
+  ["prefer-import-in-mock", "warning", "VITEST-037", "Use an import expression for typed module mocks.", "A string module path does not let TypeScript associate the mock factory with the imported module type.", "Use vi.mock(import(\"./module\"), factory) when the path is statically resolvable; keep vi.doMock when installation timing matters."],
+  ["no-large-snapshots", "warning", "VITEST-038", "Keep inline snapshots within the configured line limit.", "A large inline snapshot makes meaningful output changes harder to notice during review.", "Assert the stable contract directly or split independent outputs while preserving the full intended verification."],
+  ["prefer-snapshot-hint", "warning", "VITEST-039", "Name snapshots when one test contains multiple snapshot assertions.", "Without a hint, snapshot identity depends on call order and makes updates harder to review.", "Pass a descriptive hint for each snapshot assertion and review the resulting snapshot changes."],
 ];
 
 const runnerNeutralRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"]);
@@ -52,13 +93,20 @@ const runnerQualityInputs = [
 export const vitestMessages = Object.fromEntries(definitions.map((
   [ruleOrRules, defaultSeverity, code, summary, reason, fix, messageIds],
 ) => {
-  const vitestExecutors: RuleExecutor[] = (Array.isArray(ruleOrRules) ? ruleOrRules : [{ rule: ruleOrRules, messageIds }]).map(({ rule, messageIds: ids }) => ({
+  const vitestExecutors: RuleExecutor[] = nativeOnlyRuleIds.has(code) ? [] : (Array.isArray(ruleOrRules) ? ruleOrRules : [{ rule: ruleOrRules, messageIds }]).map(({ rule, messageIds: ids }) => ({
     provider: "@vitest/eslint-plugin",
     integration: "eslint-plugin",
     rule: `vitest/${rule}`,
     file: "src/features/analysis/infrastructure/eslint/vitest-eslint-config.js",
     ...(ids ? { messageIds: ids.map((messageId) => `${code}::${messageId}`) } : {}),
   }));
+  const nativeRuleName = nativeOxlintRuleNames[code];
+  const nativeExecutor: RuleExecutor[] = nativeRuleName ? [{
+    provider: "oxlint",
+    integration: "native",
+    rule: `vitest/${nativeRuleName}`,
+    file: "src/features/analysis/infrastructure/eslint/oxlint-vitest-runner.js",
+  }] : [];
   const commonExecutors: RuleExecutor[] = runnerNeutralRules.has(code) ? ["node-test", "playwright"].map((runner) => ({
     provider: "monoatlas",
     integration: "native",
@@ -66,6 +114,17 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     file: "src/features/testing/infrastructure/repository/testing-quality.js",
   })) : [];
   const runnerNeutral = runnerNeutralRules.has(code);
+  const optionsSchema: RuleSchema = code === "VITEST-033" ? {
+    type: "object", properties: { max: { type: "integer", minimum: 1, default: 3 } }, additionalProperties: false,
+  } : code === "VITEST-036" ? {
+    type: "object", properties: { allowedFunctionCalls: { type: "array", items: { type: "string", minLength: 1 }, default: [] } }, additionalProperties: false,
+  } : code === "VITEST-038" ? {
+    type: "object", properties: { inlineMaxSize: { type: "integer", minimum: 0, default: 50 } }, additionalProperties: false,
+  } : { type: "object", properties: {}, additionalProperties: false };
+  const configurationInputs = [
+    ...(runnerNeutral ? runnerQualityInputs : vitestInputs),
+    ...(nativeRuleName ? vitestPolicyInputs : []),
+  ];
   return [code, withProjectionLimitation(defineMessage({
     code,
     summary,
@@ -77,20 +136,23 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     ...(code === "VITEST-003" ? { details: [
       "The Playwright recognizer can evaluate a guard separately for each test registered directly in a const for-of loop over an inline literal array. It follows primitive bindings and preceding local constants. Runtime values and unsupported control flow remain subject to the conditional assertion check.",
     ] } : {}),
-    ...(code === "VITEST-019" ? { details: [
+    ...(nativeRuleDetails[code] ? { details: [...(code === "VITEST-019" ? [
       "Disabled or pending declarations violate this requirement. Conditional Node skip options defer the skip decision to runtime. Playwright supports conditional runtime annotations with an explicit reason. Actual skips and required variants remain subject to TEST-031 and test-gate evidence.",
-    ] } : {}),
+    ] : []), nativeRuleDetails[code]] } : {}),
     capability: runnerNeutral ? `tests.quality.${code.toLowerCase()}` : `tests.vitest.${Array.isArray(ruleOrRules) ? "valid-expect" : ruleOrRules}`,
     certainty: "static-approximation",
-    ...(runnerNeutral ? {} : { provider: "@vitest/eslint-plugin" }),
+    ...(nativeOnlyRuleIds.has(code) ? { provider: "oxlint" } : runnerNeutral ? {} : { provider: "@vitest/eslint-plugin" }),
     tags: runnerNeutral ? ["tests", "quality"] : ["tests", "vitest", "quality"],
     defaultSeverity,
-    configuration: runnerNeutral ? {
-      inputs: runnerQualityInputs,
-      optionsSchema: { type: "object", properties: {}, additionalProperties: false },
+    configuration: nativeRuleName ? {
+      inputs: configurationInputs,
+      optionsSchema,
+    } : runnerNeutral ? {
+      inputs: configurationInputs,
+      optionsSchema,
     } : undefined,
-    executors: [...vitestExecutors, ...commonExecutors],
+    executors: [...vitestExecutors, ...nativeExecutor, ...commonExecutors],
   }), runnerNeutral
     ? "This rule evaluates one runner-independent test quality requirement for explicitly managed suites. Its AST adapter recognizes bounded official APIs; custom wrappers and dynamic generation remain partial."
-    : "This rule validates Vitest test declarations in files selected by the configured Vitest suites. It is test-code quality analysis, not a spatial architecture effect, so the rule remains explicitly unmapped.", runnerNeutral ? runnerQualityInputs : vitestInputs)];
+    : "This rule validates Vitest test declarations in files selected by the configured Vitest suites. It is test-code quality analysis, not a spatial architecture effect, so the rule remains explicitly unmapped.", configurationInputs)];
 }));

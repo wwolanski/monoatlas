@@ -41,6 +41,43 @@ const testingSourceRootContextSchema: RuleSchema = {
 // changes file ownership, rule activation, or the meaning of a static requirement.
 type TestRequirement = [code: string, name: string, subject: string, summary: string, reason: string, fix: string];
 
+const vitestPolicyContextSchema: RuleSchema = {
+  type: "object",
+  properties: {
+    ...contextProperties,
+    nestedAnalysis: {
+      type: "object",
+      properties: { matlasCheckMaxWorkers: { type: "integer", minimum: 1 } },
+      required: ["matlasCheckMaxWorkers"],
+      additionalProperties: false,
+    },
+  },
+  required: [...Object.keys(contextProperties), "nestedAnalysis"],
+  additionalProperties: false,
+};
+
+const vitestPolicyInputs = [
+  { path: "testingSystem.vitestPolicy", role: "test-execution-policy", description: "The v2 all-managed-Vitest profile activates static resource requirements and required execution settings." },
+  { path: "testingSystem.suites[].runner", role: "runner-selection", description: "Only managed suites resolved to Vitest are in this policy scope." },
+  { path: "testingSystem.suites[].files", role: "test-scope", description: "Suite include and exclude selectors identify the files inspected by the bounded static checks." },
+  { path: "recognized test AST, owner source roots and resolved execution evidence", role: "checker-facts", description: "Adapters report only recognized operations or effective runner settings; incomplete facts remain unknown." },
+];
+
+const vitestPolicyStaticRules = new Set(["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044"]);
+const vitestPolicyEvidenceRules = new Set(["TEST-046", "TEST-047", "TEST-048", "TEST-049"]);
+const vitestPolicyDetails: Readonly<Record<string, string>> = {
+  "TEST-038": "Recognizes direct Node net/http server listen calls with a fixed positive numeric TCP port, including a port in a supported options object. Clients, file sockets, unrelated listen methods, and unresolved wrappers are outside the check.",
+  "TEST-039": "Recognizes bounded Node filesystem write APIs with a statically resolved target in a shared working or temporary directory. Dynamic targets and unresolved wrappers remain unknown; common reads are allowed.",
+  "TEST-040": "Recognizes direct process.env writes/deletes and vi.stubEnv in a Vitest case marked concurrent, including an inherited concurrent suite. It does not infer races through arbitrary helpers or computed calls.",
+  "TEST-041": "Compares recognized write targets with resolved owner source roots, including supported symlink and nearest-existing-parent resolution. A source-root target is reported only as TEST-041, not again as TEST-039.",
+  "TEST-044": "Recognizes direct Node spawn or execFile calls whose complete argument array invokes matlas check. Dynamic executables, incomplete arguments, shell commands, and actual CPU usage are not inferred.",
+  "TEST-046": "Evaluates only effective isolate values captured for the selected project after CLI overrides. Declared-only settings and incomplete run evidence cannot confirm this requirement.",
+  "TEST-047": "Evaluates only effective fileParallelism values captured for the selected project after CLI overrides. A worker limit of one remains compatible when file parallelism is enabled.",
+  "TEST-048": "Evaluates only the effective pool captured for the selected project after CLI overrides. Missing or declared-only values remain unconfirmed rather than becoming a violation.",
+  "TEST-049": "Evaluates only the effective sequence.concurrent value captured for the selected project after CLI overrides. Local concurrent cases are not prohibited by this global setting check.",
+};
+const vitestPolicyWarnings = new Set(["TEST-044", "TEST-047"]);
+
 const requirements: TestRequirement[] = [
   ["TEST-008", "mirroredTestDirectories", "directory-layout", "Local mirrored tests must follow their responsibility's path relative to its owner.", "The owner-relative mirror identifies the production responsibility without erasing source roots.", "Move the test to the reported owner-relative mirror; keep cross-responsibility scenarios in integration or e2e."],
   ["TEST-009", "testFileNames", "source-code", "Executable test names must follow their language's explicit level profile.", "An explicit level makes test selection and reports unambiguous.", "Rename the test with its declared unit, integration, or e2e level and update runner selectors and references."],
@@ -70,18 +107,32 @@ const requirements: TestRequirement[] = [
   ["TEST-033", "coverageThresholdMet", "source-code", "Every enforced coverage metric must meet its declared threshold.", "Each owner controls its required coverage independently for each metric.", "Add behavior tests for the reported uncovered scope until the declared metric threshold is met."],
   ["TEST-034", "behaviorRequirementLinked", "source-code", "Every declared behavior requirement must have an active test link.", "A declared requirement without an active test lacks an executable verification path.", "Link an active scenario to the requirement and provide current required-variant evidence and review."],
   ["TEST-037", "testingSourceRootExists", "file-presence", "Each active source root declared by a test owner must resolve to an entry of the expected kind.", "A stale source root leaves the test model without a reliable production subject for ownership and coverage.", "Correct {{path}} in the owner’s sourceRoots, restore the required source entry or remove the obsolete declaration for {{variant}}."],
+  ["TEST-038", "testServerPortIsDynamic", "api-call", "A test server must request an available port instead of binding a fixed TCP port.", "A fixed port can already be occupied by another process or parallel test run.", "Listen on port 0 and read the address assigned by the operating system after the server starts."],
+  ["TEST-039", "testWritesUsePrivateDirectory", "external-effect", "A test must not write results to a fixed shared path outside production source roots.", "Concurrent attempts can overwrite one another when they share a temporary or working-directory destination.", "Create a private directory with mkdtemp for each attempt, write inside it, and remove only that directory during cleanup."],
+  ["TEST-040", "concurrentTestsDoNotMutateProcessEnvironment", "external-effect", "A concurrent test must not mutate process-wide environment variables.", "Another concurrent case can observe a temporary value before the first case restores the process environment.", "Inject the needed value into the unit under test or make the cases sequential and restore state after each case."],
+  ["TEST-041", "testsDoNotWriteToSourceRoots", "external-effect", "A test must not write into a resolved production source root.", "A source-tree write changes inputs used by analysis and can affect other tests or later checks.", "Write to a private fixture or temporary copy and leave the owner's source roots unchanged."],
+  ["TEST-044", "nestedMatlasCheckWorkerLimit", "project", "A nested matlas check must declare an analysis worker limit within the testing budget.", "Nested full analysis pools can multiply resource use across test workers.", "Pass --workers with an integer no greater than the Vitest policy's nestedAnalysis.matlasCheckMaxWorkers value."],
+  ["TEST-046", "vitestExecutionIsolatesFiles", "project", "A required Vitest run must isolate test files as declared by its execution policy.", "Without file isolation, module state can leak from one file into another and change results with execution order.", "Restore the effective isolate setting required by the Vitest policy; a declared setting alone is not evidence of the effective run."],
+  ["TEST-047", "vitestExecutionAllowsFileParallelism", "project", "A required Vitest run must allow file parallelism as declared by its execution policy.", "Disabling file parallelism can serialize an entire suite and hide an unintended runner setting.", "Enable effective file parallelism. A one-worker limit remains compatible with this requirement."],
+  ["TEST-048", "vitestExecutionUsesDeclaredPool", "project", "A required Vitest run must use the pool declared by its execution policy.", "A different pool changes process isolation and may not meet the selected execution profile.", "Use the effective pool required by the Vitest policy and provide complete run evidence."],
+  ["TEST-049", "vitestExecutionDisablesGlobalConcurrentCases", "project", "A required Vitest run must not enable concurrency for every test case.", "Global case concurrency can overlap mutations within a file and invalidate otherwise isolated tests.", "Set sequence.concurrent to false and use local concurrent declarations only after reviewing their independence."],
 ];
 
-const usesRunnerEvidence = (code: string) => code !== "TEST-037" && Number(code.slice(-3)) >= 28;
+const usesRunnerEvidence = (code: string) => code !== "TEST-037" &&
+  (Number(code.slice(-3)) >= 28 && Number(code.slice(-3)) <= 36 || vitestPolicyEvidenceRules.has(code));
 
 export const testingSystemMessages = Object.fromEntries(requirements.map(([code, name, subject, summary, reason, fix]) => [name,
   defineMessage({ code, family: "TEST", subject, summary, reason, fix,
+    ...(vitestPolicyDetails[code] ? { details: [vitestPolicyDetails[code]] } : {}),
     ...(code === "TEST-037" ? {
       diagnosticSummary: "{{owner}} expects {{path}} to resolve to {{expectedKind}} in {{variant}}. Found {{actualKind}}.",
     } : {}),
-    parametersSchema: code === "TEST-037" ? testingSourceRootContextSchema : testingContextSchema,
+    parametersSchema: code === "TEST-037" ? testingSourceRootContextSchema
+      : code === "TEST-044" ? vitestPolicyContextSchema : testingContextSchema,
     capability: usesRunnerEvidence(code) ? "tests.evidence" : "tests.structure",
-    certainty: "deterministic", tags: ["tests", "testing-system"],
+    certainty: vitestPolicyStaticRules.has(code) ? "static-approximation" : "deterministic", tags: ["tests", "testing-system"],
+    ...(vitestPolicyStaticRules.has(code) || vitestPolicyEvidenceRules.has(code)
+      ? { defaultSeverity: vitestPolicyWarnings.has(code) ? "warning" as const : "error" as const } : {}),
     configuration: {
       inputs: [
         { path: "testingSystem", role: "test-contract", description: code === "TEST-037"
@@ -89,11 +140,15 @@ export const testingSystemMessages = Object.fromEntries(requirements.map(([code,
           : "Explicit owner scopes, language profiles, suites, requirements, and required evidence." },
         { path: "workspaces", role: "ownership-scope", description: "Declared repository boundaries; test declarations never create new owner identities." },
         { path: "test-inventory", role: "checker-facts", description: "Observed file roles, metadata, source responsibilities, actual discovery, and current run evidence where applicable." },
+        ...(vitestPolicyStaticRules.has(code) || vitestPolicyEvidenceRules.has(code) ? vitestPolicyInputs : []),
+        ...(code === "TEST-044" ? [{ path: "testingSystem.vitestPolicy.nestedAnalysis.matlasCheckMaxWorkers", role: "execution-budget", description: "The v2 policy is the sole source of the maximum worker count allowed for nested matlas check commands." }] : []),
       ],
       architecture: { status: "unmapped", effects: [], reason: "Applications use the shared testing-system ownership, target, and evidence projection. The spatial client architecture catalog does not render testing-system contracts." },
     },
     executors: [{ provider: "monoatlas", integration: "native",
-      rule: usesRunnerEvidence(code) ? "test-evidence" : "testing-system",
-      file: usesRunnerEvidence(code) ? "src/features/testing/composition/testing-system.js" : "src/features/testing/infrastructure/repository/testing-system.js" },
+      rule: vitestPolicyStaticRules.has(code) ? "testing-static-policy"
+        : usesRunnerEvidence(code) ? "test-evidence" : "testing-system",
+      file: vitestPolicyStaticRules.has(code) ? "src/features/testing/infrastructure/repository/test-execution-policy.js"
+        : usesRunnerEvidence(code) ? "src/features/testing/composition/testing-system.js" : "src/features/testing/infrastructure/repository/testing-system.js" },
       ...(code === "TEST-008" ? [{ provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/features/analysis/infrastructure/checks/client-testing.js" }] : [])],
   })]));

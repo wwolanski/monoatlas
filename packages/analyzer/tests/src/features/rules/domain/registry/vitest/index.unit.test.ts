@@ -7,21 +7,24 @@ import { lintMessageRegistry } from "#src/features/rules/domain/registry/message
 
 describe("Vitest rule registry", () => {
   it("publishes actionable MonoAtlas requirements for every recommended plugin rule", () => {
-    const definitions = Object.values(lintMessageRegistry.vitest);
+    const definitions = Object.values(lintMessageRegistry.vitest).flatMap((definition) => {
+      const executor = definition.executors.find(({ provider }) => provider === "@vitest/eslint-plugin");
+      return executor ? [{ definition, executor }] : [];
+    });
     const registered = [...new Set(definitions
-      .map((definition) => definition.executors[0].rule)
+      .map(({ executor }) => executor.rule)
       .sort())];
     const recommended = Object.keys(vitest.configs.recommended.rules).sort();
 
     expect(registered).toEqual(recommended);
-    for (const definition of definitions) {
+    for (const { definition, executor } of definitions) {
       const inspection = inspectRule(lintMessageRegistry, definition.code);
       expect(inspection.rule.summary).toMatch(/\S/);
       expect(inspection.rule.reason).toMatch(/\S/);
       expect(inspection.rule.fix).toMatch(/\S/);
-      expect(hasBuiltinEslintExecutor(definition.executors[0])).toBe(true);
+      expect(hasBuiltinEslintExecutor(executor)).toBe(true);
       const upstreamSeverity = Object.entries(vitest.configs.recommended.rules)
-        .find(([name]) => name === definition.executors[0].rule)?.[1];
+        .find(([name]) => name === executor.rule)?.[1];
       expect(inspection.configuration.defaults).toMatchObject({
         enabled: true,
         severity: upstreamSeverity === "warn" ? "warning" : upstreamSeverity,

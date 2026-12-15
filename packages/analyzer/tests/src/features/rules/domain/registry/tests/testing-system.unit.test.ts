@@ -37,13 +37,13 @@ describe("testing system registry requirements", () => {
   it("requires a complete resolved context while keeping an unresolved declaration explicit", () => {
     const schema = testingSystemMessages.scenarioFlowDeclared.parametersSchema;
     expect(() => assertRuleContext(schema, {})).not.toThrow();
-    expect(() => assertRuleContext(schema, { owner: "application:client" })).toThrow();
+    expect(() => assertRuleContext(schema, { owner: "application:client" })).toThrow("context does not match any allowed context type");
     expect(() => assertRuleContext(schema, { owner: "application:client", sourceRoots: ["apps/client/src"],
       testRoot: "apps/client/tests", suiteIds: ["orders"], requirementIds: [] })).not.toThrow();
 
     const sourceRootSchema = testingSystemMessages.testingSourceRootExists.parametersSchema;
     expect(() => assertRuleContext(sourceRootSchema, {})).not.toThrow();
-    expect(() => assertRuleContext(sourceRootSchema, { owner: "application:client", path: "apps/client/src" })).toThrow();
+    expect(() => assertRuleContext(sourceRootSchema, { owner: "application:client", path: "apps/client/src" })).toThrow("context does not match any allowed context type");
     expect(() => assertRuleContext(sourceRootSchema, { owner: "application:client", path: "apps/client/src",
       expectedKind: "directory", variant: "linux", actualKind: "missing" })).not.toThrow();
     expect(testingSystemMessages.testingSourceRootExists).toMatchObject({

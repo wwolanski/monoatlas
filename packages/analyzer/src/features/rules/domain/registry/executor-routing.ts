@@ -21,6 +21,7 @@ export function inspectedElement(code: string, executor: Executor): Architecture
   }
   if (integration === "cli" && (provider === "typescript" || provider === "knip")) return "project";
   if (integration === "repository-check") return rule === "type-locality" ? "workspace" : "source";
+  if (provider === "oxlint" && integration === "native" && rule.startsWith("vitest/")) return "testSuite";
   if (provider !== "monoatlas" || integration !== "native") return;
   if (clientChecks.has(rule)) {
     switch (rule) {
@@ -42,6 +43,7 @@ export function inspectedElement(code: string, executor: Executor): Architecture
     case "package-ports-and-adapters": return "packageFeature";
     case "system-contract": return systemRuleElement(code);
     case "server-architecture": return "serverModule";
+    case "testing-static-policy": return "testSuite";
     case "testing-system": case "testing-quality/node-test": case "testing-quality/playwright":
     case "test-evidence": case "test-async-assertions": case "playwright-async-operations": return "testSuite";
   }
@@ -54,13 +56,14 @@ export function executorProducer(code: string, executor: Executor, profile: stri
   const { provider, integration, rule } = executor;
   if (provider === "typescript") return "typecheck-project";
   if (provider === "knip") return "tools";
+  if (provider === "oxlint" && integration === "native") return testing ? "testing-static" : undefined;
   if (provider === "@vitest/eslint-plugin" && testing) return "testing-static";
   if (lintToolForRuleExecutor(executor)) return profile === workspaceProfiles.client ? "clients" : "tools";
   if (integration === "repository-check" && rule !== "type-locality") return "extensions";
   if (rule === "system-contract") return "system";
   if (rule === "file-lines" || rule === "test-only-public-export" || clientStageExecutors["client-testing"].some((item) => item.rule === rule)) return "repository";
   if (clientChecks.has(rule)) return profile === workspaceProfiles.client ? "clients" : "repository";
-  if (element === "testSuite") return "testing-static";
+  if (element === "testSuite") return testing ? "testing-static" : undefined;
   if (element === "serverModule") return "servers";
   if (element === "clientModule") return "clients";
   if (rule === "type-locality") {
