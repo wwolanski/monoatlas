@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   package:
-    name: Verify release archives
+    name: Build and verify release ZIP
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -53,23 +53,13 @@ jobs:
           version=$(node scripts/release/github-version.mjs --stamp)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "MONOATLAS_VERSION=$version" >> "$GITHUB_ENV"
-      - name: Validate distribution and installed CLI
-        env:
-          MONOATLAS_ACCEPTANCE_OFFLINE: "0"
-          MONOATLAS_CANDIDATE_DIR: ${{ runner.temp }}/delivery
-        run: |
-          mkdir -p "$MONOATLAS_CANDIDATE_DIR"
-          npm run check:distribution
-          npm run test:acceptance -- lifecycle
-      - name: Build the versioned web archive
-        run: |
-          npm run build:web
-          test -s dist/web/index.html
-          tar -czf "$RUNNER_TEMP/delivery/monoatlas-web.tar.gz" -C dist/web .
+      - run: npm run build:web
+      - name: Package and test the ZIP
+        run: bash scripts/release/bundle.sh
       - uses: actions/upload-artifact@v7
         with:
           name: monoatlas-${{ github.sha }}
-          path: ${{ runner.temp }}/delivery/
+          path: dist/releases/monoatlas-${{ steps.version.outputs.version }}.zip
           if-no-files-found: error
 
   release:
@@ -84,7 +74,7 @@ jobs:
         with:
           name: monoatlas-${{ github.sha }}
           path: delivery
-      - name: Publish verified archives once per commit
+      - name: Publish verified ZIP once per commit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -92,6 +82,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          archive="delivery/monoatlas-${TAG#v}.zip"
+          test -s "$archive"
           head_sha=$(gh api "repos/$GH_REPO/commits/master" --jq .sha)
           if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
             echo "A newer commit is on master. Skipping this release."
@@ -100,8 +92,8 @@ jobs:
           if gh release view "$TAG" --json isDraft --jq .isDraft > draft; then
             test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
             if grep -qx false draft; then exit 0; fi
-            gh release upload "$TAG" delivery/* --clobber
-            gh release edit "$TAG" --draft=false
+            gh release upload "$TAG" "$archive" --clobber
+            gh release edit "$TAG" --title "$TAG" --draft=false
           else
-            gh release create "$TAG" delivery/* --target "$GITHUB_SHA" --title "MonoAtlas $TAG" --generate-notes
+            gh release create "$TAG" "$archive" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
           fi

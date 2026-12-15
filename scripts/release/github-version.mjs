@@ -27,7 +27,6 @@ if (import.meta.main) {
       "packages/analyzer/src/features/seed/infrastructure/generation/system-runtime.ts",
       "packages/analyzer/src/features/analysis/composition/operations/eslint-plugin.ts",
       "packages/analyzer/src/features/analysis/infrastructure/eslint/xstate-eslint-config.ts",
-      "scripts/acceptance/lifecycle.mjs",
     ]) {
       const source = readFileSync(file, "utf8");
       const stamped = source.replaceAll('"0.0.0-local"', JSON.stringify(version));
