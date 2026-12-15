@@ -21,7 +21,6 @@ interface WorkerOptions extends Partial<ProviderLaunch> {
 const MAX_CAPTURE_BYTES = 32 * 1024;
 const MAX_ERROR_LENGTH = 4 * 1024;
 const PROCESS_GROUP_TERM_GRACE_MS = 100;
-const PROCESS_GROUP_KILL_GRACE_MS = 50;
 const WINDOWS_TASKKILL_TIMEOUT_MS = 5_000;
 const EVAL_PRINT_FLAGS = new Set(["--eval", "-e", "--print", "-p", "-pe", "-ep"]);
 const CONTEXT_KEYS_TO_OMIT = new Set(["signal", "write", "writeOutput", "resolverContext"]);
@@ -417,7 +416,8 @@ async function terminateProcessTree(child: ChildProcess, deadline: number) {
   sendGroupSignal(child.pid, "SIGTERM");
   if (await waitForProcessGroupExit(child.pid, Math.min(remaining(), PROCESS_GROUP_TERM_GRACE_MS))) return;
   sendGroupSignal(child.pid, "SIGKILL");
-  if (!await waitForProcessGroupExit(child.pid, Math.min(remaining(), PROCESS_GROUP_KILL_GRACE_MS))) {
+  // The host may take time to reap the group after SIGKILL. Use the existing cleanup deadline.
+  if (!await waitForProcessGroupExit(child.pid, remaining())) {
     throw new Error("Process group remained after SIGKILL.");
   }
 }

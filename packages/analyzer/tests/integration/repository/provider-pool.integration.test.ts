@@ -14,7 +14,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, it, vi } from "vitest";
 
 import { scheduleProviderWork } from "../../../src/features/analysis/composition/workflow-state/work-scheduler.js";
 import { admittedWorkerCount, executionSettings, workspaceProviderCapacity } from "../../../src/features/analysis/domain/provider-capacity.js";
@@ -429,6 +429,29 @@ describe("single leased provider", () => {
     assert.equal(outputOf((await handle.promise)).value, "system");
     await handle.cleanup;
     assert.throws(() => process.kill(-Number(handle.resourceId), 0), { code: "ESRCH" });
+  });
+
+  it.skipIf(process.platform === "win32")("waits for delayed group exit after SIGKILL within the cleanup budget", async () => {
+    const handle = launch({ behavior: "ignore" });
+    const group = -Number(handle.resourceId);
+    const kill = process.kill.bind(process);
+    let pendingProbes: number | undefined;
+    const signalSpy = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === group && signal === "SIGKILL") pendingProbes = 10;
+      if (pid === group && signal === 0 && pendingProbes !== undefined && pendingProbes > 0) {
+        pendingProbes--;
+        return true;
+      }
+      return kill(pid, signal);
+    });
+    try {
+      assert.equal(outputOf(await handle.promise).value, "system");
+      await handle.cleanup;
+      assert.equal(pendingProbes, 0);
+      assert.throws(() => kill(group, 0), { code: "ESRCH" });
+    } finally {
+      signalSpy.mockRestore();
+    }
   });
 
   it.skipIf(process.platform === "win32")("reports residual resources on cleanup expiry and withholds retirement", async () => {
