@@ -96,6 +96,26 @@ tools:
     format: text
 rulePolicy: registry
 rules:
+  # RuleTester registers Vitest cases during collection.
+  VITEST-036:
+    enabled: true
+    severity: warning
+    options:
+      allowedFunctionCalls: [ ruleTester.run, importingExtensionsTester.run, emittedExtensionsTester.run ]
+    exceptions: []
+  # These factories intentionally replace only a narrow subset of overloaded
+  # process, server or analysis APIs. Typed imports require their full contracts.
+  VITEST-037:
+    enabled: true
+    severity: warning
+    options: {}
+    exceptions:
+      - packages/analyzer/tests/integration/providers/reference-structure.integration.test.ts
+      - packages/analyzer/tests/integration/providers/workspace-typecheck-cache.integration.test.ts
+      - packages/analyzer/tests/integration/workspace/required-seed-files.integration.test.ts
+      - packages/analyzer/tests/integration/workspace/server-analysis.integration.test.ts
+      - packages/analyzer/tests/integration/workspace/workspace-client-lint-session.integration.test.ts
+      - packages/cli/tests/integration/check-execution-list.integration.test.ts
   # The analyzer publishes narrower, explicitly typed contracts on these entries.
   # Their implementations retain function identity. API-001 still checks privacy.
   API-002:

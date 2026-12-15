@@ -1,4 +1,13 @@
-apiVersion: monoatlas.testing-system/v1
+apiVersion: monoatlas.testing-system/v2
+vitestPolicy:
+  scope: all-managed-vitest
+  execution:
+    pool: forks
+    isolate: true
+    fileParallelism: true
+    sequenceConcurrent: false
+  nestedAnalysis:
+    matlasCheckMaxWorkers: 1
 convention: owner-mirror/v1
 owners:
   - owner: application:web
@@ -36,8 +45,11 @@ suites:
     owner: application:web
     kind: unit
     runner: vitest
+    environmentVariables: &vitest-environment
+      MONOATLAS_TEST_WORKERS: { classification: public, required: false }
+      GITHUB_ACTIONS: { classification: public, required: false }
     runnerVersion: 5.1.2
-    cwd: .
+    cwd: apps/web
     config: vitest.config.js
     bridgeVersion: null
     command: null
@@ -61,12 +73,13 @@ suites:
       metrics: &coverage-metrics [ lines, branches, functions, statements ]
       thresholds: {}
       include: [ "apps/web/src/**/*.{ts,tsx}" ]
-      exclude: &exclude-declarations
-        - { path: "**/*.d.ts", reason: Type declarations have no runtime. }
+      exclude:
+        - { path: "apps/web/**/*.d.ts", reason: Type declarations have no runtime. }
   - id: server-integration
     owner: application:server
     kind: integration
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
@@ -97,9 +110,10 @@ suites:
     owner: package:analyzer
     kind: unit
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
-    config: vitest.config.js
+    config: vitest.analyzer-coverage.config.js
     bridgeVersion: null
     command: null
     retryPolicy: { retries: 0 }
@@ -122,7 +136,8 @@ suites:
       metrics: *coverage-metrics
       thresholds: {}
       include: [ "packages/analyzer/src/**/*.{ts,mts}" ]
-      exclude: *exclude-declarations
+      exclude: &exclude-declarations
+        - { path: "**/*.d.ts", reason: Type declarations have no runtime. }
   - id: web-e2e
     owner: application:web
     kind: e2e
@@ -157,9 +172,10 @@ suites:
     owner: package:analyzer
     kind: integration
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
-    config: vitest.config.js
+    config: vitest.analyzer-coverage.config.js
     bridgeVersion: null
     command: null
     retryPolicy: { retries: 0 }
@@ -177,6 +193,7 @@ suites:
     owner: package:cli
     kind: unit
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
@@ -202,6 +219,7 @@ suites:
     owner: package:cli
     kind: integration
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
@@ -225,6 +243,7 @@ suites:
     owner: package:cli
     kind: integration
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
@@ -252,6 +271,7 @@ suites:
     owner: repository
     kind: unit
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
@@ -277,6 +297,7 @@ suites:
     owner: package:workspace-routes
     kind: unit
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
@@ -307,6 +328,7 @@ suites:
     owner: repository
     kind: integration
     runner: vitest
+    environmentVariables: *vitest-environment
     runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
