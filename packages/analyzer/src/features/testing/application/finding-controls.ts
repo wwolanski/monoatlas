@@ -10,7 +10,7 @@ interface ProjectionInput<T extends EvidenceFinding> {
 }
 
 const evidenceRuleIds = new Set(testingOperations.flatMap(({ ruleIds }) => ruleIds));
-const vitestExecutionPolicyRuleIds = new Set(["TEST-046", "TEST-047", "TEST-048", "TEST-049"]);
+const vitestExecutionPolicyRuleIds = new Set(["TEST-046", "TEST-047", "TEST-048", "TEST-049", "TEST-053", "TEST-054", "TEST-055"]);
 
 /** Controls govern diagnostics; they never manufacture the proof required by a gate. */
 export function projectTestingEvidenceFindings<T extends EvidenceFinding = EvidenceFinding>({ findings = [], system, rules = {}, applications = [] }: ProjectionInput<T>): {findings: (T & EvidenceFinding)[]; diagnostics: (T & EvidenceFinding)[]} {

@@ -5,6 +5,7 @@ import type { Reporter } from "vitest/node";
 
 interface ProfileConfig {
   name?: unknown;
+  environment?: unknown;
   pool?: unknown;
   isolate?: unknown;
   fileParallelism?: unknown;
@@ -41,6 +42,7 @@ interface VitestCase {
 }
 
 interface ProfileContext {
+  schemaVersion: 1 | 2;
   runId: string;
   suiteId: string;
   variantId: string;
@@ -49,12 +51,15 @@ interface ProfileContext {
   inputFingerprint: string | null;
   runnerVersion: string | null;
   adapterVersion: string | null;
+  declaredEnvironment?: string | null;
 }
 
 interface ResolvedProject {
   name: string | null;
   config: ProfileConfig;
-  modules: Map<string, { startedAtMs: number; endedAtMs: number }>;
+  modules: Map<string, { startedAtMs: number; endedAtMs: number; environment: string | null }>;
+  projectEnvironment: { value: string | null; source: string | null };
+  unavailableModules: Set<string>;
   identityCollision?: boolean;
 }
 
@@ -62,16 +67,65 @@ function parseProfileContext(value: string | undefined): ProfileContext | null {
   if (!value) return null;
   try {
     const parsed = JSON.parse(value) as Partial<ProfileContext>;
+    const schemaVersion = parsed.schemaVersion ?? 1;
     if (typeof parsed.runId !== "string" || typeof parsed.suiteId !== "string" ||
       typeof parsed.variantId !== "string" || typeof parsed.shard !== "string" ||
+      (schemaVersion !== 1 && schemaVersion !== 2) ||
       typeof parsed.root !== "string" || !path.isAbsolute(parsed.root) ||
       !(typeof parsed.inputFingerprint === "string" || parsed.inputFingerprint === null) ||
       !(typeof parsed.runnerVersion === "string" || parsed.runnerVersion === null) ||
-      !(typeof parsed.adapterVersion === "string" || parsed.adapterVersion === null)) return null;
-    return parsed as ProfileContext;
+      !(typeof parsed.adapterVersion === "string" || parsed.adapterVersion === null) ||
+      (schemaVersion === 2 && !(typeof parsed.declaredEnvironment === "string" || parsed.declaredEnvironment === null))) return null;
+    return { ...parsed, schemaVersion } as ProfileContext;
   } catch {
     return null;
   }
+}
+
+function projectEnvironment(config: ProfileConfig): { value: string | null; source: string | null } {
+  if (typeof config.environment === "string" && config.environment.length > 0) {
+    return { value: config.environment, source: "project" };
+  }
+  return { value: "node", source: "default" };
+}
+
+function relativeModuleId(root: string, moduleId: string): { absolute: string; relative: string } | null {
+  const filename = moduleId.split("?", 1)[0];
+  if (!filename || filename.startsWith("\0") || filename.startsWith("file:")) return null;
+  const absolute = path.resolve(filename);
+  const relative = path.relative(root, absolute).split(path.sep).join("/");
+  if (!relative || relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) return null;
+  return { absolute, relative };
+}
+
+interface WorkerEnvironmentObservations {
+  byProjectAndModule: Map<string, Set<string>>;
+  byModule: Map<string, Set<string>>;
+}
+
+function addEnvironment(map: Map<string, Set<string>>, key: string, environment: string): void {
+  const values = map.get(key) ?? new Set<string>();
+  values.add(environment);
+  map.set(key, values);
+}
+
+function workerModuleEnvironments(root: string): WorkerEnvironmentObservations {
+  const file = process.env.MONOATLAS_VITEST_ENVIRONMENT_OBSERVATION;
+  const observations: WorkerEnvironmentObservations = { byProjectAndModule: new Map(), byModule: new Map() };
+  if (!file) return observations;
+  try {
+    for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean)) {
+      const observation = JSON.parse(line) as { moduleId?: unknown; environment?: unknown; projectId?: unknown };
+      if (typeof observation.moduleId !== "string" || typeof observation.environment !== "string" || !observation.environment) continue;
+      const resolved = relativeModuleId(root, observation.moduleId);
+      if (!resolved) continue;
+      addEnvironment(observations.byModule, resolved.absolute, observation.environment);
+      if (typeof observation.projectId === "string" && observation.projectId.length > 0) {
+        addEnvironment(observations.byProjectAndModule, `${observation.projectId}\0${resolved.absolute}`, observation.environment);
+      }
+    }
+  } catch { /* Missing worker receipts are reported as unavailable module observations. */ }
+  return observations;
 }
 
 function projectName(project: { config?: { name?: unknown }; name?: unknown } | undefined): string | null {
@@ -116,11 +170,11 @@ export default class VitestAttemptReporter implements Reporter {
       if (this.projects.has(key)) {
         this.projects.get(key)!.identityCollision = true;
         this.limitations.push(`Vitest has multiple selected projects without unique names for project identity "${key}".`);
-      } else this.projects.set(key, { name, config, modules: new Map() });
+      } else this.projects.set(key, { name, config, modules: new Map(), projectEnvironment: projectEnvironment(config), unavailableModules: new Set() });
     }
     if (this.projects.size === 0) {
       const config = vitest.config;
-      this.projects.set("<default>", { name: null, config, modules: new Map() });
+      this.projects.set("<default>", { name: null, config, modules: new Map(), projectEnvironment: projectEnvironment(config), unavailableModules: new Set() });
     }
   }
 
@@ -129,7 +183,13 @@ export default class VitestAttemptReporter implements Reporter {
     const project = this.projectFor(testModule);
     if (!project) return;
     this.activeProjectKeys.add(project.name ?? "<default>");
-    project.modules.set(testModule.moduleId, { startedAtMs: Date.now(), endedAtMs: 0 });
+    const resolved = relativeModuleId(this.profileContext.root, testModule.moduleId);
+    if (!resolved) {
+      project.unavailableModules.add(testModule.moduleId);
+      this.limitations.push("Vitest module environment was unavailable because the test module path was virtual or outside the repository root.");
+      return;
+    }
+    project.modules.set(testModule.moduleId, { startedAtMs: Date.now(), endedAtMs: 0, environment: null });
   }
 
   onTestModuleEnd(testModule: ProfileTestModule): void {
@@ -143,9 +203,28 @@ export default class VitestAttemptReporter implements Reporter {
 
   onTestRunEnd(_testModules: readonly ProfileTestModule[], _unhandledErrors: readonly unknown[], reason: string): void {
     if (!this.profileContext || !process.env.MONOATLAS_VITEST_PROFILE_REPORT) return;
+    const observedEnvironments = this.profileContext.schemaVersion === 2
+      ? workerModuleEnvironments(this.profileContext.root) : { byProjectAndModule: new Map<string, Set<string>>(), byModule: new Map<string, Set<string>>() };
     for (const testModule of _testModules) {
       const project = this.projectFor(testModule);
-      if (project) this.activeProjectKeys.add(project.name ?? "<default>");
+      if (!project) continue;
+      this.activeProjectKeys.add(project.name ?? "<default>");
+      const resolved = relativeModuleId(this.profileContext.root, testModule.moduleId);
+      if (!resolved) {
+        project.unavailableModules.add(testModule.moduleId);
+        this.limitations.push("Vitest module environment was unavailable because the test module path was virtual or outside the repository root.");
+        continue;
+      }
+      const projectId = project.name;
+      const values = (projectId ? observedEnvironments.byProjectAndModule.get(`${projectId}\0${resolved.absolute}`) : undefined)
+        ?? observedEnvironments.byModule.get(resolved.absolute);
+      const environment = values?.size === 1 ? [...values][0] : null;
+      const module = project.modules.get(testModule.moduleId) ?? { startedAtMs: 0, endedAtMs: 0, environment: null };
+      module.environment = environment;
+      project.modules.set(testModule.moduleId, module);
+      if (this.profileContext.schemaVersion === 2 && environment === null) {
+        this.limitations.push(values?.size ? `Vitest reported conflicting runtime environments for ${resolved.relative}.` : `Vitest worker did not report the runtime environment for ${resolved.relative}.`);
+      }
     }
     const profileComplete = reason !== "interrupted";
     const selectedProjects = [...this.projects].filter(([key]) => this.activeProjectKeys.has(key));
@@ -156,16 +235,23 @@ export default class VitestAttemptReporter implements Reporter {
         pool: null, isolate: null, fileParallelism: null, sequenceConcurrent: null, maxWorkers: null, maxConcurrency: null,
       } : settings;
       const modules = [...project.modules].flatMap(([moduleId, timing]) => {
-        if (timing.endedAtMs < timing.startedAtMs) return [];
-        const relative = path.relative(this.profileContext!.root, path.resolve(moduleId)).split(path.sep).join("/");
-        if (!relative || relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) {
-          this.limitations.push(`Vitest module timing was omitted because its path is outside the repository root.`);
+        if (timing.startedAtMs === 0 || timing.endedAtMs < timing.startedAtMs) return [];
+        const resolved = relativeModuleId(this.profileContext!.root, moduleId);
+        if (!resolved) {
+          this.limitations.push("Vitest module timing was omitted because its path is outside the repository root.");
           return [];
         }
-        return [{ moduleId: relative, ...timing }];
+        return [{ moduleId: resolved.relative, startedAtMs: timing.startedAtMs, endedAtMs: timing.endedAtMs }];
       });
+      const moduleEnvironments = [...project.modules].flatMap(([moduleId, timing]) => {
+        const resolved = relativeModuleId(this.profileContext!.root, moduleId);
+        return resolved ? [{ moduleId: resolved.relative, environment: timing.environment }] : [];
+      });
+      const knownEnvironments = moduleEnvironments.filter(({ environment }) => environment !== null).length;
+      const observation = knownEnvironments === 0 ? "unavailable"
+        : knownEnvironments < moduleEnvironments.length || project.unavailableModules.size > 0 ? "partial" : "complete";
       return {
-        schemaVersion: 1,
+        schemaVersion: this.profileContext!.schemaVersion,
         identity: {
           runId: this.profileContext!.runId,
           suiteId: this.profileContext!.suiteId,
@@ -180,10 +266,16 @@ export default class VitestAttemptReporter implements Reporter {
         coverageMode,
         complete: profileComplete && !project.identityCollision,
         modules,
+        ...(this.profileContext!.schemaVersion === 2 ? { environment: {
+          declared: this.profileContext!.declaredEnvironment ?? null,
+          project: project.identityCollision ? { value: null, source: null } : project.projectEnvironment,
+          observation,
+          modules: moduleEnvironments,
+        } } : {}),
         ...(this.limitations.length ? { limitations: [...new Set(this.limitations)] } : {}),
       };
     });
-    fs.writeFileSync(process.env.MONOATLAS_VITEST_PROFILE_REPORT, `${JSON.stringify({ schemaVersion: 1, records })}\n`);
+    fs.writeFileSync(process.env.MONOATLAS_VITEST_PROFILE_REPORT, `${JSON.stringify({ schemaVersion: this.profileContext.schemaVersion, records })}\n`);
   }
 
   private projectFor(testModule: ProfileTestModule): ResolvedProject | undefined {

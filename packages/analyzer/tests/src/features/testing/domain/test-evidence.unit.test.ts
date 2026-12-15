@@ -76,7 +76,9 @@ describe("test execution evidence", () => {
         policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }], requirements: [], quarantine: [], deviations: [] };
     const result = evaluateTestingGate({ system, gateId: "ci", runs: [run], expectedFingerprint: fingerprint });
     expect(result.passed).toBe(false);
+    expect(result.status).toBe("execution-error");
     expect(result.suites[0].errors).toContainEqual(expect.objectContaining({ code: "TEST_CASE_RESULT_MISSING" }));
+    expect(evaluateTestingGate({ system, gateId: "ci", runs: [{ ...run, attempts: [] }], expectedFingerprint: fingerprint }).status).toBe("execution-error");
   });
 
   it("requires every shard from one current run group and does not let an earlier pass hide a later failure", () => {
@@ -289,6 +291,10 @@ describe("coverage and behavior requirement evidence", () => {
     expect(mergeTestCoverageReports([withoutSourceMap(0), withoutSourceMap(1)]).files[0].lines).toEqual({ covered: 1, total: 2 });
     expect(mergeTestCoverageReports([report(0), { ...report(1), files: [{ ...report(1).files[0], sourceHash: "different" }] }]).status).toBe("unavailable");
     expect(mergeTestCoverageReports([report(0), withoutSourceMap(1)]).status).toBe("unavailable");
+    expect(mergeTestCoverageReports([report(0), { ...report(1), files: [report(1).files[0], report(1).files[0]] }])
+      .reason).toBe("duplicate-source-identity");
+    expect(mergeTestCoverageReports([{ ...report(0), files: [report(0).files[0], report(0).files[0]] }])
+      .reason).toBe("duplicate-source-identity");
   });
 
   it("does not report an empty behavior register as full coverage and requires fresh active links", () => {

@@ -8,7 +8,9 @@ const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex
 
 /** One runtime identity for both runner observations and persisted evidence freshness. */
 export async function testingRuntimeInputs(): Promise<{ path: string; sha256: string; }[]> {
-  const runtimeRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+  const moduleDirectory = typeof import.meta.dirname === "string"
+    ? import.meta.dirname : path.dirname(fileURLToPath(import.meta.url));
+  const runtimeRoot = path.resolve(moduleDirectory, "../../../../");
   const inputs: { path: string; sha256: string }[] = [];
   const visit = async (directory: string, relative = "") => {
     const entries = (await readdir(directory, { withFileTypes: true })).sort((left, right) => compareText(left.name, right.name));

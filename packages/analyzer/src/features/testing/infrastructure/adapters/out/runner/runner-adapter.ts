@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { RunnerOptions, RunnerFingerprint, RunnerSuite, RunnerVariant, TestRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
+import type { TestBudgetDecision } from "#src/features/testing/domain/test-budget.types.js";
 import type { VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 import {
@@ -14,11 +15,14 @@ import {
 import type { RunnerAttempt, RunnerCase, RunnerCoverage, RunnerError, RunnerIdentity, RunReport, RunReportInput } from "#src/features/testing/infrastructure/runner/contract.types.js";
 import { normalizeIstanbulCoverage, normalizeV8Coverage } from "#src/features/testing/infrastructure/runner/coverage.js";
 import type { IstanbulFile } from "#src/features/testing/infrastructure/runner/coverage.types.js";
+import { controlledWorkerLimit, executionBudgetContext, executionBudgetReceipt, executionSummary, markExecutionLimitsApplied, nodeTestOptions, vitestLimitArgs } from "#src/features/testing/infrastructure/runner/execution-budget.js";
 import { startSuiteLifecycle, stopSuiteLifecycle } from "#src/features/testing/infrastructure/runner/lifecycle.js";
 import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/features/testing/infrastructure/runner/process.js";
 import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.types.js";
+import { analyzerAdapterVersion, processError, readJson, selectors, validateDeclaredVersion, vitestReporterAttempts, writeJson } from "#src/features/testing/infrastructure/runner/runner-adapter-utils.js";
 import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 import { validateVitestExecutionProfileSidecar } from "#src/features/testing/infrastructure/runner/vitest-execution-profile.js";
+import { prepareVitestRuntimeObservation } from "#src/features/testing/infrastructure/runner/vitest-runtime-observation.js";
 
 type Mode = "discover" | "run";
 type Runner = { version: string | null; id?: string; manifest?: string };
@@ -26,6 +30,11 @@ type RunProcess = RunReportInput["processResult"] & Partial<ProcessResult>;
 interface Context extends RunnerOptions {
   cwd: string;
   variant: RunnerVariant;
+  executionPolicy: RunnerOptions["executionPolicy"] | null;
+  v3ExecutionPolicy: boolean;
+  budgetDecision: TestBudgetDecision;
+  executionLimitations: string[];
+  appliedExecutionLimits?: { maxWorkers: number | null; maxConcurrency: number | null };
   selectedFiles?: string[];
   fingerprint?: RunnerFingerprint;
   observedFingerprint?: RunnerFingerprint;
@@ -86,42 +95,6 @@ interface BridgeReport {
 }
 
 
-const processError = (run: RunProcess, phase: string): RunnerError[] => run.error ? [{ code: "TEST_RUNNER_PROCESS", message: run.error, phase }]
-  : run.exitCode !== null && run.exitCode !== 0 ? [{ code: "TEST_RUNNER_EXIT", message: `Runner exited with status ${run.exitCode}.`, phase,
-    details: { stderr: run.stderr?.slice(-12000) ?? "", stdout: run.stdout?.slice(-12000) ?? "" } }] : [];
-
-function selectors(suite: RunnerSuite, root: string, cwd: string) {
-  const cwdFromRoot = path.relative(root, cwd).split(path.sep).join("/");
-  const convert = (pattern: string) => cwdFromRoot && (pattern === cwdFromRoot || pattern.startsWith(`${cwdFromRoot}/`))
-    ? pattern.slice(cwdFromRoot.length).replace(/^\//, "")
-    : cwdFromRoot ? path.posix.join("..", ...cwdFromRoot.split("/"), pattern) : pattern;
-  if (suite.runner === "node-test") return suite.files?.include?.length ? suite.files.include.map(convert) : [];
-  if (suite.runner === "playwright") return suite.files?.include?.length ? suite.files.include.map(convert) : [];
-  return [];
-}
-
-async function writeJson(directory: string, name: string, value: unknown) {
-  const file = path.join(directory, name);
-  await fs.writeFile(file, `${JSON.stringify(value)}\n`, { flag: "wx" });
-  return file;
-}
-
-async function readJson<T>(file: string): Promise<T> {
-  return JSON.parse(await fs.readFile(file, "utf8")) as T;
-}
-
-async function analyzerAdapterVersion(): Promise<string | null> {
-  let directory = path.dirname(fileURLToPath(import.meta.url));
-  while (path.dirname(directory) !== directory) {
-    try {
-      const manifest = await readJson<{ name?: string; version?: string }>(path.join(directory, "package.json"));
-      if (manifest.name === "@monoatlas/analyzer") return typeof manifest.version === "string" ? manifest.version : null;
-    } catch { /* Continue to the package root containing the adapter. */ }
-    directory = path.dirname(directory);
-  }
-  return null;
-}
-
 async function fingerprintSuite(context: Context, runner: Runner, selectedFiles: readonly string[] = []) {
   const inputs = [...(context.suite.fingerprintInputs ?? []),
     ...(runner?.manifest ? [path.relative(context.root, runner.manifest)] : []),
@@ -141,14 +114,6 @@ async function fingerprintSuite(context: Context, runner: Runner, selectedFiles:
   return observed;
 }
 
-function validateDeclaredVersion(suite: RunnerSuite, actual: string | null) {
-  if (suite.runnerVersion && suite.runnerVersion !== actual) throw new Error(`Suite requires ${suite.runner} ${suite.runnerVersion}; installed version is ${actual}.`);
-}
-
-function vitestReporterAttempts(rawAttempts: RunnerAttempt[]) {
-  return rawAttempts.map((attempt) => ({ ...attempt, status: attempt.status }));
-}
-
 async function invokeVitest(context: Context, mode: Mode) {
   const packageInfo = packageBinary(context.cwd, "vitest", "vitest");
   validateDeclaredVersion(context.suite, packageInfo.version);
@@ -158,17 +123,24 @@ async function invokeVitest(context: Context, mode: Mode) {
     await fs.mkdir(coverageDirectory, { recursive: true });
     const output = path.join(directory, "report.json");
     const attemptsOutput = path.join(directory, "attempts.jsonl");
-    const executionProfileActive = mode === "run" && context.vitestPolicy !== null && context.vitestPolicy !== undefined;
+    const executionProfileActive = mode === "run" && ((context.vitestPolicy !== null && context.vitestPolicy !== undefined) || context.executionPolicy !== null);
+    const profileSchemaVersion = context.v3ExecutionPolicy ? 2 : 1;
     const executionProfileOutput = path.join(directory, "execution-profile.json");
     const profileRunId = executionProfileActive ? crypto.randomUUID() : undefined;
     const adapterVersion = executionProfileActive ? await analyzerAdapterVersion() : null;
+    const runtimeObservation = executionProfileActive && profileSchemaVersion === 2 && context.executionPolicy?.environmentProof === "module"
+      ? await prepareVitestRuntimeObservation(directory, context.cwd,
+        context.suite.config ? path.resolve(context.root, context.suite.config) : undefined)
+      : null;
     const args = [...packageInfo.args, "run", "--reporter=json", "--outputFile", output];
     const attemptReporter = createRequire(import.meta.url).resolve("#src/features/testing/infrastructure/runner/vitest-attempt-reporter.js");
     if (mode === "run") args.push(`--reporter=${attemptReporter}`);
-    if (context.suite.config) args.push("--config", path.resolve(context.root, context.suite.config));
+    if (runtimeObservation) args.push("--config", runtimeObservation.configPath);
+    else if (context.suite.config) args.push("--config", path.resolve(context.root, context.suite.config));
     if (context.variant.project) args.push("--project", context.variant.project);
     const shard = shardString(context.variant);
     if (shard && shard !== "default") args.push("--shard", shard);
+    args.push(...vitestLimitArgs(context));
     if (mode === "run") args.push(`--retry=${context.suite.retryPolicy?.retries ?? 0}`);
     if (mode === "run" && context.suite.coverage?.mode !== "none") {
       args.push("--coverage.enabled", "--coverage.reporter=json", `--coverage.reportsDirectory=${coverageDirectory}`);
@@ -181,6 +153,7 @@ async function invokeVitest(context: Context, mode: Mode) {
     // Bind the profile to the full receipt. The adapter separately compares the
     // selected runner inputs before and after the invocation.
     const profileContext = executionProfileActive ? {
+      schemaVersion: profileSchemaVersion,
       runId: profileRunId!,
       suiteId: context.suite.id,
       variantId: context.variant.id ?? "default",
@@ -189,12 +162,15 @@ async function invokeVitest(context: Context, mode: Mode) {
       inputFingerprint: context.fingerprint?.value ?? null,
       runnerVersion: packageInfo.version ?? null,
       adapterVersion,
+      ...(profileSchemaVersion === 2 ? { declaredEnvironment: context.suite.environment ?? null } : {}),
     } : undefined;
     // A Vitest worker can itself start another suite. Never inherit its parent's report destinations.
     const environment = { ...process.env };
     delete environment.MONOATLAS_VITEST_PROFILE_REPORT;
     delete environment.MONOATLAS_VITEST_PROFILE_CONTEXT;
     delete environment.MONOATLAS_VITEST_ATTEMPT_REPORT;
+    delete environment.MONOATLAS_VITEST_ENVIRONMENT_OBSERVATION;
+    markExecutionLimitsApplied(context);
     const result = await runProcess({ executable: packageInfo.executable, cwd: context.cwd,
       args, signal: context.signal,
       timeoutMs: context.suite.timeoutMs,
@@ -204,6 +180,7 @@ async function invokeVitest(context: Context, mode: Mode) {
         ...(profileContext ? {
           MONOATLAS_VITEST_PROFILE_REPORT: executionProfileOutput,
           MONOATLAS_VITEST_PROFILE_CONTEXT: JSON.stringify(profileContext),
+          ...(runtimeObservation ? { MONOATLAS_VITEST_ENVIRONMENT_OBSERVATION: runtimeObservation.observationPath } : {}),
         } : {}) },
     });
     const raw = await readJson<VitestReport>(output).catch(() => null);
@@ -216,6 +193,7 @@ async function invokeVitest(context: Context, mode: Mode) {
       try {
         const sidecar = await readJson<unknown>(executionProfileOutput);
         const adapterProfiles = validateVitestExecutionProfileSidecar(sidecar, {
+          schemaVersion: profileSchemaVersion,
           identity: {
             runId: profileRunId!, suiteId: context.suite.id, variantId: context.variant.id ?? "default",
             shard, projectId: typeof context.variant.project === "string" ? context.variant.project : null,
@@ -300,10 +278,30 @@ async function invokeVitest(context: Context, mode: Mode) {
     if (mode === "run" && context.suite.coverage?.mode !== "none") {
       try { coverage = await readJson<Record<string, IstanbulFile>>(path.join(coverageDirectory, "coverage-final.json")); } catch { /* explicit missing report */ }
     }
+    const startedAtMs = Date.parse(result.startedAt);
+    const finishedAtMs = Date.parse(result.finishedAt);
+    const durationMs = Number.isFinite(startedAtMs) && Number.isFinite(finishedAtMs) && finishedAtMs >= startedAtMs
+      ? finishedAtMs - startedAtMs : null;
+    const enrichProfile = (profile: VitestExecutionProfileEvidence): VitestExecutionProfileEvidence => {
+      if (profile.schemaVersion !== 2) return profile;
+      const projectCases = cases.filter(({ project }) => (project ?? null) === profile.identity.projectId);
+      const projectAttempts = attempts.filter(({ project }) => (project ?? null) === profile.identity.projectId);
+      return { ...profile, execution: {
+        exitCode: result.exitCode,
+        durationMs,
+        discoveredTests: projectCases.length,
+        executedTests: new Set(projectAttempts.filter(({ status }) => ["passed", "failed", "expected-failure"].includes(status))
+          .map(({ caseId }) => caseId)).size,
+      } };
+    };
+    const enrichedProfiles = executionProfiles?.map(enrichProfile);
+    const enrichedProfile = enrichedProfiles
+      ? enrichedProfiles.length === 1 ? enrichedProfiles[0] : null
+      : executionProfile ? enrichProfile(executionProfile) : executionProfile;
     const report = { selectedFiles: [...new Set(selectedFiles)], cases, attempts, errors: reportErrors,
       focused: null, retryPolicy: { declared: context.suite.retryPolicy?.retries ?? 0,
         observed: attempts.reduce((maximum, attempt) => Math.max(maximum, attempt.attempt - 1), 0) },
-      ...(executionProfileActive ? { executionProfile, executionProfiles } : {}), coverage };
+      ...(executionProfileActive ? { executionProfile: enrichedProfile, executionProfiles: enrichedProfiles } : {}), coverage };
     return { packageInfo, directory, result, report };
   } catch (error) {
     await fs.rm(directory, { recursive: true, force: true });
@@ -324,6 +322,8 @@ async function invokeVitestList(context: Context, mode: Mode) {
   if (context.variant.project) args.push("--project", context.variant.project);
   const shard = shardString(context.variant);
   if (shard && shard !== "default") args.push("--shard", shard);
+  args.push(...vitestLimitArgs(context));
+  markExecutionLimitsApplied(context);
   const result = await runProcess({ executable: pkg.executable, args, cwd: context.cwd, signal: context.signal,
     timeoutMs: context.suite.timeoutMs, env: { ...process.env, CI: process.env.CI ?? "1" } });
   let report = null;
@@ -386,7 +386,7 @@ async function invokeNode(context: Context, mode: Mode) {
   if (mode === "discover") args.push("--test-name-pattern=^(?!)$");
   const shard = shardString(context.variant);
   if (shard && shard !== "default") args.push(`--test-shard=${shard}`);
-  args.push(...(context.suite.nodeOptions ?? []), ...(context.selectedFiles ?? selectors(context.suite, context.root, context.cwd)));
+  args.push(...nodeTestOptions(context), ...(context.selectedFiles ?? selectors(context.suite, context.root, context.cwd)));
 
   const directory = await temporaryDirectory("monoatlas-node-test-");
   const v8Directory = path.join(directory, "v8-coverage");
@@ -428,6 +428,7 @@ async function invokeNode(context: Context, mode: Mode) {
 
       const suiteAttempt = runCount + 1;
       const reportPath = path.join(directory, `events-${suiteAttempt}.json`);
+      markExecutionLimitsApplied(context);
       const result = await runProcess({ executable: process.execPath, args, cwd: context.cwd, signal: context.signal,
         timeoutMs, env: { ...process.env, MONOATLAS_NODE_REPORT: reportPath,
           ...(collectCoverage ? { NODE_V8_COVERAGE: v8Directory } : {}) } });
@@ -596,6 +597,9 @@ async function invokePlaywright(context: Context, mode: Mode) {
   if (context.variant.project) args.push("--project", context.variant.project);
   const shard = shardString(context.variant);
   if (shard && shard !== "default") args.push("--shard", shard);
+  const maxWorkers = controlledWorkerLimit(context);
+  if (maxWorkers !== null) args.push(`--workers=${maxWorkers}`);
+  markExecutionLimitsApplied(context);
   const result = await runProcess({ executable: pkg.executable, args, cwd: context.cwd, signal: context.signal,
     timeoutMs: context.suite.timeoutMs, env: { ...process.env, CI: process.env.CI ?? "1" } });
   let report: PlaywrightReport | null;
@@ -727,6 +731,7 @@ async function invokeExternal(context: Context, mode: Mode, fingerprint: RunnerF
     retryPolicy: context.suite.retryPolicy, runnerVersion: context.suite.runnerVersion };
   const inputPath = await writeJson(directory, "request.json", request);
   const outputPath = path.join(directory, "report.json");
+  markExecutionLimitsApplied(context);
   const result = await runProcess({ executable: context.suite.command.executable, args: context.suite.command.args,
     cwd: context.cwd, signal: context.signal, timeoutMs: context.suite.timeoutMs,
     env: { ...process.env, MONOATLAS_TEST_BRIDGE_INPUT: inputPath, MONOATLAS_TEST_BRIDGE_OUTPUT: outputPath,
@@ -743,18 +748,30 @@ async function invokeExternal(context: Context, mode: Mode, fingerprint: RunnerF
   return { result, report, runId, scope, directory };
 }
 
-async function execute({ root, suite, variant = {}, signal, expectedFingerprint, vitestPolicy,
+async function execute({ root, suite, variant = {}, signal, expectedFingerprint, vitestPolicy, executionPolicy,
   measure = async (_phase, operation) => operation() }: RunnerOptions, mode: Mode) {
   let context: Context;
   try {
-    context = { ...await prepareInvocation({ root, suite, variant }), signal, measure, vitestPolicy, environmentLimitations: [] };
+    const policy = executionBudgetContext(suite, executionPolicy);
+    context = { ...await prepareInvocation({ root, suite, variant }), signal, measure, vitestPolicy,
+      executionPolicy: policy.executionPolicy, v3ExecutionPolicy: policy.v3ExecutionPolicy, budgetDecision: policy.budgetDecision,
+      executionLimitations: policy.executionLimitations, environmentLimitations: [] };
   }
-  catch (error) { return failedPreflight({ suite, variant, error }); }
+  catch (error) {
+    return failedPreflight({ suite, variant, error });
+  }
   context.signal = signal;
   context.measure = (phase, operation) => measure(phase, operation, { suiteId: suite.id, variantId: variant.id, shard: variant.shard });
   context.environmentLimitations = Object.entries(suite.environmentVariables ?? {})
     .filter(([name, declaration]) => declaration.classification === "secret" && Object.hasOwn(process.env, name))
     .map(([name]) => `Changes to secret environment variable ${name} cannot be detected without storing a secret digest.`);
+  if (context.budgetDecision.status === "over-budget") {
+    const error = Object.assign(new Error(context.budgetDecision.warnings[0] ?? "The resolved test budget cannot fit one worker tree."),
+      { code: "TEST_BUDGET_OVER_BUDGET" });
+    const failed = failedPreflight({ suite, variant, error });
+    const executionBudget = executionBudgetReceipt(context, failed.runId);
+    return executionBudget ? { ...failed, executionBudget } : failed;
+  }
   let invocation: { directory?: string; coverage?: RunnerCoverage; report?: { errors?: RunnerError[] } | null; limitations?: string[] } | undefined;
   let reportData: ReportData | null;
   let runner: Runner | undefined;
@@ -942,8 +959,11 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
       attempts: reportData.attempts ?? [], errors: reportData.errors ?? [], processResult,
       executionProfile: reportData.executionProfile,
       executionProfiles: reportData.executionProfiles,
+      executionBudget: executionBudgetReceipt(context, processResult.runId),
+      executionSummary: context.v3ExecutionPolicy ? executionSummary(processResult, reportData.discovery, reportData.attempts ?? []) : undefined,
       coverage: reportData.coverage ?? invocation?.coverage ?? { status: "unavailable", reason: "Runner did not support coverage." },
-      limitations: [...(reportData.limitations ?? []), ...(reportData.coverage?.limitations ?? []), ...context.environmentLimitations],
+      limitations: [...(reportData.limitations ?? []), ...(reportData.coverage?.limitations ?? []),
+        ...context.environmentLimitations, ...context.executionLimitations],
       capabilities,
       focused: reportData.focused ?? null,
       retryPolicy: reportData.retryPolicy,
@@ -955,7 +975,9 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
   } catch (error) {
     if (lifecycle) await stopSuiteLifecycle(lifecycle, context);
     if (invocation?.directory) await fs.rm(invocation.directory, { recursive: true, force: true });
-    return failedPreflight({ suite, variant, runner: runner ? { id: suite.runner, version: runner.version } : undefined, error });
+    const failed = failedPreflight({ suite, variant, runner: runner ? { id: suite.runner, version: runner.version } : undefined, error });
+    const executionBudget = executionBudgetReceipt(context, failed.runId);
+    return executionBudget ? { ...failed, executionBudget } : failed;
   } finally {
     if (lifecycle) await stopSuiteLifecycle(lifecycle, context);
     if (invocation?.directory) await fs.rm(invocation.directory, { recursive: true, force: true });

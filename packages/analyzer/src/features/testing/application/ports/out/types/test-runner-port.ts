@@ -1,5 +1,5 @@
-import type { TestingSuiteDeclaration, TestingVariant, VitestPolicy } from "#src/features/architecture/index.js";
-import type { TestEvidenceFingerprint, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
+import type { TestingExecutionPolicy, TestingSuiteDeclaration, TestingVariant, VitestPolicy } from "#src/features/architecture/index.js";
+import type { TestEvidenceFingerprint, TestExecutionBudgetEvidence, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 
 export interface RunnerSuite extends TestingSuiteDeclaration {
   expectedFiles?: readonly string[];
@@ -22,6 +22,8 @@ export interface RunnerOptions {
   root: string;
   suite: RunnerSuite;
   variant?: RunnerVariant;
+  /** Resolved v3 policy; when omitted, the declaration on `suite` is used. */
+  executionPolicy?: TestingExecutionPolicy | null;
   /** Enabled only for a v2 declaration with an explicit Vitest policy. */
   vitestPolicy?: VitestPolicy | null;
   signal?: AbortSignal;
@@ -34,8 +36,10 @@ export type TestRunnerPort = (options: RunnerOptions) => Promise<{
   runId: string;
   scope: { suiteId: string; variantId: string; shard: string };
   discovery: { selectedFiles: readonly string[]; cases: readonly { id: string; file: string }[] };
-  execution: { status: string; result: string };
+  execution: { status: string; result: string; exitCode?: number | null; durationMs?: number | null;
+    discoveredTests?: number | null; executedTests?: number | null };
   executionProfile?: VitestExecutionProfileEvidence | null;
   executionProfiles?: readonly VitestExecutionProfileEvidence[];
+  executionBudget?: TestExecutionBudgetEvidence;
   errors: readonly { phase: string; message: string }[];
 }>;

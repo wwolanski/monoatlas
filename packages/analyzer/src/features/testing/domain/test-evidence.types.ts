@@ -1,4 +1,5 @@
-import type { VitestPolicy } from "#src/features/architecture/index.js";
+import type { TestingBudget, VitestPolicy } from "#src/features/architecture/index.js";
+import type { TestBudgetDecision } from "#src/features/testing/domain/test-budget.types.js";
 
 export type TestEvidenceTrustStatus = "local" | "verified-ci" | "untrusted" | "unknown";
 
@@ -12,7 +13,7 @@ export interface TestEvidenceFingerprint {
 /** Runtime profile emitted by the Vitest adapter for one suite/variant/shard/project execution.
  * @public
  */
-export interface VitestExecutionProfileEvidence {
+interface VitestExecutionProfileEvidenceV1 {
   readonly schemaVersion: 1;
   readonly identity: {
     readonly runId: string;
@@ -42,8 +43,51 @@ export interface VitestExecutionProfileEvidence {
   readonly limitations?: readonly string[];
 }
 
+/** Version 2 binds resolved settings and module observations to the run identity above. */
+interface VitestExecutionProfileEvidenceV2 extends Omit<VitestExecutionProfileEvidenceV1, "schemaVersion" | "modules"> {
+  readonly schemaVersion: 2;
+  readonly modules?: readonly {
+    readonly moduleId: string;
+    readonly startedAtMs: number;
+    readonly endedAtMs: number;
+  }[];
+  readonly environment: {
+    readonly declared: string | null;
+    readonly project: { readonly value: string | null; readonly source: string | null };
+    readonly observation: "complete" | "partial" | "unavailable";
+    readonly modules: readonly { readonly moduleId: string; readonly environment: string | null }[];
+  };
+  readonly execution?: {
+    readonly exitCode: number | null;
+    readonly durationMs: number | null;
+    readonly discoveredTests: number | null;
+    readonly executedTests: number | null;
+  };
+}
+
+export type VitestExecutionProfileEvidence = VitestExecutionProfileEvidenceV1 | VitestExecutionProfileEvidenceV2;
+
+/** Per-shard receipt for the selected budget decision and the arguments actually applied. */
+export interface TestExecutionBudgetEvidence {
+  readonly schemaVersion: 1;
+  readonly identity: {
+    readonly runId: string;
+    readonly suiteId: string;
+    readonly variantId: string;
+    readonly shard: string;
+    readonly projectId: string | null;
+  };
+  /** Sizing inputs from the declared suite policy, kept beside the resolved decision. */
+  readonly budget: TestingBudget | null;
+  readonly decision: TestBudgetDecision;
+  readonly applied: { readonly maxWorkers: number | null; readonly maxConcurrency: number | null };
+  /** Measurements are telemetry only; a configured limit is not an active process count. */
+  readonly measurements?: { readonly activeWorkers: number | null; readonly activeConcurrency: number | null };
+  readonly limitations?: readonly string[];
+}
+
 /** @public */
-export type VitestExecutionPolicyRuleId = "TEST-046" | "TEST-047" | "TEST-048" | "TEST-049";
+export type VitestExecutionPolicyRuleId = "TEST-046" | "TEST-047" | "TEST-048" | "TEST-049" | "TEST-053" | "TEST-054" | "TEST-055";
 
 /** @public */
 export interface VitestExecutionPolicyFinding {
@@ -105,6 +149,8 @@ export interface TestExecutionEvidence {
   readonly fingerprint: TestEvidenceFingerprint;
   readonly executionProfile?: VitestExecutionProfileEvidence | null;
   readonly executionProfiles?: readonly VitestExecutionProfileEvidence[];
+  readonly executionBudget?: TestExecutionBudgetEvidence | null;
+  readonly executionBudgets?: readonly TestExecutionBudgetEvidence[];
   readonly observedFingerprint?: TestEvidenceFingerprint;
   readonly observedFingerprints?: readonly TestEvidenceFingerprint[];
   readonly inputsUnchanged?: boolean;
@@ -186,10 +232,13 @@ export type RuntimeEvidence = {
   readonly finishedAt?: unknown;
   readonly result?: unknown;
   readonly scope?: { readonly suiteId?: unknown; readonly variantId?: unknown; readonly shard?: unknown };
-  readonly execution?: { readonly status?: unknown; readonly startedAt?: unknown; readonly finishedAt?: unknown; readonly result?: unknown } | null;
+  readonly execution?: { readonly status?: unknown; readonly startedAt?: unknown; readonly finishedAt?: unknown; readonly result?: unknown;
+    readonly exitCode?: unknown; readonly durationMs?: unknown; readonly discoveredTests?: unknown; readonly executedTests?: unknown } | null;
   readonly runner?: { readonly id?: unknown; readonly version?: unknown } | null;
   readonly executionProfile?: VitestExecutionProfileEvidence | null;
   readonly executionProfiles?: readonly VitestExecutionProfileEvidence[];
+  readonly executionBudget?: TestExecutionBudgetEvidence | null;
+  readonly executionBudgets?: readonly TestExecutionBudgetEvidence[];
   readonly fingerprint?: RuntimeFingerprint | null;
   readonly observedFingerprint?: RuntimeFingerprint | null;
   readonly observedFingerprints?: readonly RuntimeFingerprint[];

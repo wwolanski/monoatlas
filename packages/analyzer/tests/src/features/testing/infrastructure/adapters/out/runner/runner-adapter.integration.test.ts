@@ -121,6 +121,36 @@ test("Node keeps an empty selected file visible without inventing an active case
   } finally { await sample.cleanup(); }
 });
 
+test("worker policy caps reach each native runner invocation", async () => {
+  const previousLimit = process.env.MONOATLAS_TEST_WORKERS;
+  process.env.MONOATLAS_TEST_WORKERS = "1";
+  try {
+    for (const runner of ["node-test", "vitest", "playwright"] as const) {
+      const sample = await fixture(runner);
+      try {
+        const source = runner === "node-test"
+          ? `import { test } from "node:test"; import assert from "node:assert/strict"; test("worker cap", () => assert.ok(process.execArgv.includes("--test-concurrency=1")));\n`
+          : runner === "playwright"
+            ? `import { test, expect } from "@playwright/test"; test("worker cap", async ({}, testInfo) => expect(testInfo.config.workers).toBe(1));\n`
+            : `import { test, expect } from "vitest"; test("worker cap", () => expect(1).toBe(1));\n`;
+        await fs.writeFile(path.join(sample.directory, "sample.unit.test.js"), source);
+        const suite = { ...sample.value, executionPolicy: {
+          environmentProof: "none" as const, maxWorkers: 2, maxConcurrency: runner === "vitest" ? 1 : null, budget: null,
+        } };
+        const result = await runTestSuite({ root, suite, variant: suite.variants[0] });
+        assert.equal(result.execution.result, "passed", `${runner}: ${JSON.stringify(result.errors)}`);
+        assert.equal(result.executionBudget?.decision.limits.user, 1);
+        assert.equal(result.executionBudget?.applied.maxWorkers, 1);
+        assert.equal(result.executionBudget?.applied.maxConcurrency, runner === "vitest" ? 1 : null);
+        if (runner === "vitest") assert.equal(result.executionProfiles?.[0]?.settings.maxWorkers, 1);
+      } finally { await sample.cleanup(); }
+    }
+  } finally {
+    if (previousLimit === undefined) delete process.env.MONOATLAS_TEST_WORKERS;
+    else process.env.MONOATLAS_TEST_WORKERS = previousLimit;
+  }
+});
+
 test("Node preserves collection failure stderr for a missing imported module", async () => {
   const sample = await fixture("node-test");
   try {

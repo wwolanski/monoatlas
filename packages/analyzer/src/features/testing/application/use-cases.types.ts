@@ -20,7 +20,8 @@ export interface TestInvocation {
   system: TestingSystemModel;
   suite: TestingSuiteDeclaration;
   variant: TestingVariant & {shard: string};
-  /** Present only for a v2 declaration with an active policy. */
+  /** The profile and suite policy are independent choices. */
+  executionPolicy?: TestingSuiteDeclaration["executionPolicy"];
   vitestPolicy?: VitestPolicy | null;
   signal?: AbortSignal;
   expectedFingerprint: Snapshot;

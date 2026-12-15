@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TestingSystemModel } from "#src/features/architecture/index.js";
-import { evaluateVitestExecutionPolicy } from "#src/features/testing/domain/test-evidence.js";
+import { evaluateVitestExecutionPolicy } from "#src/features/testing/domain/test-evidence-policy.js";
 import type { RuntimeEvidence, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 import { testingOwner, testingSuite } from "#tests/support/testing-system.js";
 
@@ -26,8 +26,9 @@ const compliantSettings = { pool: "forks", isolate: true, fileParallelism: true,
 function profile({ runId, shard, projectId = "client", inputFingerprint = fingerprint, settings = compliantSettings,
   complete = true, overrides = {} }: {
   runId: string; shard: string; projectId?: string | null; inputFingerprint?: string | null;
-  settings?: VitestExecutionProfileEvidence["settings"]; complete?: boolean; overrides?: Partial<VitestExecutionProfileEvidence>;
-}): VitestExecutionProfileEvidence {
+  settings?: VitestExecutionProfileEvidence["settings"]; complete?: boolean;
+  overrides?: Partial<Extract<VitestExecutionProfileEvidence, { schemaVersion: 1 }>>;
+}): Extract<VitestExecutionProfileEvidence, { schemaVersion: 1 }> {
   return { schemaVersion: 1, identity: { runId, suiteId: suite.id, variantId: variant.id, shard, projectId }, inputFingerprint,
     runnerVersion: suite.runnerVersion, adapterVersion: "1.0.0", settings, coverageMode: "none", complete, ...overrides };
 }
@@ -35,7 +36,8 @@ function profile({ runId, shard, projectId = "client", inputFingerprint = finger
 function run({ shard, runId = `run-${shard}`, group = "current", projectId = "client", settings = compliantSettings,
   includeProfile = true, inputFingerprint = fingerprint, runFingerprint = fingerprint, complete = true, overrides = {} }: {
   shard: string; runId?: string; group?: string; projectId?: string | null; settings?: VitestExecutionProfileEvidence["settings"];
-  includeProfile?: boolean; inputFingerprint?: string | null; runFingerprint?: string; complete?: boolean; overrides?: Partial<VitestExecutionProfileEvidence>;
+  includeProfile?: boolean; inputFingerprint?: string | null; runFingerprint?: string; complete?: boolean;
+  overrides?: Partial<Extract<VitestExecutionProfileEvidence, { schemaVersion: 1 }>>;
 }): RuntimeEvidence {
   const executionProfile = includeProfile ? profile({ runId, shard, projectId, settings, inputFingerprint, complete, overrides }) : undefined;
   return { apiVersion: "monoatlas.test-run/v1", runId, runGroupId: group, suiteId: suite.id, variantId: variant.id,

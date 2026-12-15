@@ -75,6 +75,11 @@ describe("testing input fingerprints", () => {
       files: { include: ["tests/**/*.test.js"], exclude: [] }, timeoutMs: 1000, environment: "node" };
     const fingerprint = async () => (await copied.fingerprintTestInputs({ root: repository, system, suite })).value;
     const originalFingerprint = await fingerprint();
+    const policy = { environmentProof: "none" as const, maxWorkers: 2, maxConcurrency: null, budget: null };
+    const limited = await copied.fingerprintTestInputs({ root: repository, system, suite: { ...suite, executionPolicy: policy } });
+    const lowered = await copied.fingerprintTestInputs({ root: repository, system, suite: { ...suite, executionPolicy: { ...policy, maxWorkers: 1 } } });
+    expect(limited.value).not.toBe(originalFingerprint);
+    expect(lowered.value).not.toBe(limited.value);
     const withNodeOptions = await copied.fingerprintTestInputs({ root: repository, system, suite, environment: { NODE_OPTIONS: "--conditions=production" } });
     expect(withNodeOptions.value).not.toBe(originalFingerprint);
     const analyzerManifest = path.join(analyzerRoot, "package.json");

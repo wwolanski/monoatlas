@@ -1,4 +1,5 @@
 import type { RepositoryModelConfig, TestingSystemModel } from "#src/features/architecture/index.js";
+import type { describeTestSuites } from "#src/features/testing/application/suite-inspection.js";
 import type { VitestExecutionPolicyEvaluation, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 
 export interface TestingOperationOptions {
@@ -42,6 +43,8 @@ export interface TestingOperationReport {
   /** Files and metadata changed across the repository checkpoints that invalidated the session. */
   readonly inputChanges?: TestingInputChanges;
   readonly trust?: { readonly status: string; readonly source?: string };
+  readonly selectedPath?: string;
+  readonly suitePlans?: ReturnType<typeof describeTestSuites>;
   readonly files?: readonly Readonly<Record<string, unknown>>[];
   readonly suites?: readonly Readonly<Record<string, unknown>>[];
   readonly runs?: readonly Readonly<Record<string, unknown>>[];

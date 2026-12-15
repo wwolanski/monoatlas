@@ -21,6 +21,7 @@ import { discoverTestSuite, runTestSuite } from "#src/features/testing/infrastru
 import { fingerprintTestInputs, fingerprintTestInputsCheckpoint } from "#src/features/testing/infrastructure/evidence/fingerprint.js";
 import { createTestingMeasurement } from "#src/features/testing/infrastructure/evidence/measurement.js";
 import { createFileTestEvidenceStore } from "#src/features/testing/infrastructure/evidence/store.js";
+import { readHostTestBudgetInputs } from "#src/features/testing/infrastructure/runner/host-test-budget-inputs.js";
 
 
 type Measurement = ReturnType<typeof createTestingMeasurement>;
@@ -104,6 +105,7 @@ async function compose(options: Options, measurement: Measurement) {
   }, metadata);
   const cases = createTestingUseCases({
     createRunGroupId: randomUUID,
+    readBudgetInputs: readHostTestBudgetInputs,
     verifyImported: options.verifyImported,
     resolveSystem: () => ({ testingSystem: system, config, root }),
     repository: {

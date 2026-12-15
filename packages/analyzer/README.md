@@ -130,3 +130,27 @@ generatedSourceRoots: [generated/contracts]
 ```
 
 A missing ordinary root triggers TEST-037. Static inspection cannot establish whether a generator has run. It records an absent generated root as `unknown`. Once the path exists, the regular kind check applies. Neither step runs the generator.
+
+## Test resources
+
+Read the selected suite policy from the resolved testing system. The following
+Node example applies a measured host budget before starting a runner.
+
+```js
+import { readTestBudgetInputs, resolveTestBudget } from "@monoatlas/analyzer/testing";
+
+const decision = resolveTestBudget({
+  maxWorkers: 4, maxConcurrency: 2,
+  budget: { reserveCpu: 1, reserveMiB: 2048, workerMiB: 1536 },
+}, readTestBudgetInputs());
+for (const warning of decision.warnings) console.warn(warning);
+if (decision.status === "over-budget") throw new Error("Insufficient memory for one worker");
+console.log(decision.maxWorkers, decision.sources);
+```
+
+The example values require calibration for each workload. Use
+`validateTestBudgetAllocations` before parallel commands sharing the same host.
+Inspect the actual run with `inspectTestingSystem({ root, filename })`. Each
+matching suite has its own variants, gates, budget estimate and recorded
+observations. The versioned architecture schema and migration proposal are
+available through `@monoatlas/analyzer/architecture`.

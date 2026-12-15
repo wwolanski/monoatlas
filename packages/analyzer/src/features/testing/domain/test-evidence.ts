@@ -1,7 +1,6 @@
-import { managedVitestSuiteIds, resolveVitestPolicy } from "#src/features/architecture/index.js";
 import type { TestingRequirement, TestingSuiteDeclaration, TestingSystemModel, TestingVariant } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
-import type { CoverageFile, EvidenceError, RuntimeEvidence, RuntimeFingerprint, RuntimeTestAttempt, RuntimeTestCase, TestCoverageEvaluation, TestCoverageReport, TestCoverageSource, TestEvidenceFingerprint, TestExecutionEvaluation, TestExecutionEvidence, VitestExecutionPolicyEvaluation, VitestExecutionPolicyFinding, VitestExecutionPolicyRuleId, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
+import type { CoverageFile, EvidenceError, RuntimeEvidence, RuntimeFingerprint, RuntimeTestAttempt, RuntimeTestCase, TestCoverageEvaluation, TestCoverageReport, TestCoverageSource, TestEvidenceFingerprint, TestExecutionBudgetEvidence, TestExecutionEvaluation, TestExecutionEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 type QuarantineRecord = {
   readonly suiteId?: string; readonly suite?: string; readonly variantId?: string; readonly variant?: string;
   readonly caseId?: string | null; readonly expiresAt?: string; readonly reason?: string; readonly maintainer?: string; readonly issue?: string;
@@ -142,7 +141,10 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
     if (!passing(testCase.status)) reasons.push(`${testCase.status}-case:${testCase.id}`);
   }
   const collectionFailure = errors.some((error) => error?.code === "TEST_COLLECTION_ERROR" && error?.phase === "collection");
-  const status = reasons.length ? collectionFailure ? "execution-error" : reasons.some((reason) => /failed-case|skipped-case|todo-case|expected-failure-case|flaky-case|focused-tests|retry-limit|no-active-cases/.test(reason))
+  // A runner that claims completion but drops a discovered result broke the protocol.
+  // An absent receipt is insufficient, while a genuine empty discovery violates the suite.
+  const droppedResult = reasons.some((reason) => reason.startsWith("missing-discovered-case-result:"));
+  const status = reasons.length ? collectionFailure || droppedResult ? "execution-error" : reasons.some((reason) => /failed-case|skipped-case|todo-case|expected-failure-case|flaky-case|focused-tests|retry-limit|no-active-cases/.test(reason))
     ? "failed" : reasons.some((reason) => /execution-failed|run-incomplete|runner-errors|timed-out|cancelled|interrupted|scope-mismatch|runner-mismatch|runner-version-mismatch|missing-project-identity|project-mismatch|unexpected-shard|duplicate-shard/.test(reason)) ? "execution-error" : "insufficient" : "passed";
   return { status, passed: status === "passed", reasons: [...new Set(reasons)], limitations: [...new Set(limitations)], errors,
     observedCases: seenCases.size, fingerprint: runHash ?? null };
@@ -225,6 +227,9 @@ export function mergeTestCoverageReports<Fingerprint extends RuntimeFingerprint 
   reports: readonly TestCoverageReport<Fingerprint>[],
 ): TestCoverageReport<Fingerprint> & { readonly status?: string; readonly reason?: string } {
   if (!isList(reports) || reports.length === 0) return { status: "missing", files: [] };
+  if (reports.some((report) => new Set((report.files ?? []).map(({ path }) => path)).size !== report.files.length)) {
+    return { status: "unavailable", files: [], reason: "duplicate-source-identity" };
+  }
   if (reports.length === 1) return reports[0];
   const first = reports[0];
   const key = (report: TestCoverageReport<Fingerprint>) => JSON.stringify([report.fingerprint?.sha256 ?? report.fingerprint?.value, report.tool, report.format]);
@@ -391,21 +396,28 @@ export function evaluateTestingGate({ system, gateId, runs, expectedFingerprint,
 
 /** Select all shards from the newest run group matching this suite's current fingerprint. */
 export function latestTestRunGroup<T extends RuntimeEvidence>(runs: readonly T[], suiteId: string, variantId: string, expectedFingerprint?: RuntimeFingerprint): T[] {
-  const inScope = (runs ?? []).filter((entry) => (entry.suiteId ?? entry.scope?.suiteId) === suiteId && (entry.variantId ?? entry.scope?.variantId) === variantId);
+  const inScope = (runs ?? []).filter((entry) => (entry.suiteId === suiteId || entry.scope?.suiteId === suiteId) &&
+    (entry.variantId === variantId || entry.scope?.variantId === variantId));
   const targetHash = expectedFingerprint?.sha256 ?? expectedFingerprint?.value;
-  const fresh = inScope.filter((entry) => (entry.fingerprint?.sha256 ?? entry.fingerprint?.value) === targetHash);
-  const candidates = fresh.length ? fresh : inScope;
   const groups = new Map<unknown, { finishedAt: string; runs: T[] }>();
-  for (const entry of candidates) {
-    const id = entry.runGroupId ?? entry.runId;
+  for (const entry of inScope) {
+    // Shards group only through an explicit nonempty group ID or run ID. Unidentified
+    // receipts stay separate so they cannot combine into a synthetic complete run.
+    const id = text(entry.runGroupId) ? `group:${entry.runGroupId}`
+      : text(entry.runId) ? `run:${entry.runId}` : Symbol("missing-run-identity");
     const group = groups.get(id);
-    const finishedAt = typeof entry.execution?.finishedAt === "string" ? entry.execution.finishedAt : "";
+    const finished = entry.execution?.finishedAt ?? entry.finishedAt;
+    const finishedAt = typeof finished === "string" ? finished : "";
     if (group) {
       group.runs.push(entry);
       if (finishedAt > group.finishedAt) group.finishedAt = finishedAt;
     } else groups.set(id, { finishedAt, runs: [entry] });
   }
-  return [...groups.values()].sort((left, right) => left.finishedAt.localeCompare(right.finishedAt)).at(-1)?.runs ?? [];
+  const allGroups = [...groups.values()];
+  const freshGroups = targetHash === undefined ? allGroups : allGroups.filter(({ runs: groupRuns }) =>
+    groupRuns.every((entry) => (entry.fingerprint?.sha256 ?? entry.fingerprint?.value) === targetHash));
+  const candidates = freshGroups.length ? freshGroups : allGroups;
+  return candidates.sort((left, right) => left.finishedAt.localeCompare(right.finishedAt)).at(-1)?.runs ?? [];
 }
 
 /** Aggregate per-shard factual adapter reports without dropping attempts or runner errors. */
@@ -414,13 +426,37 @@ export function aggregateTestRuns(runs: readonly TestExecutionEvidence[], suiteI
   return aggregateRuntimeRuns(runs, suiteId, variantId);
 }
 
+function testRunGroupId(run: RuntimeEvidence): string | null {
+  if (text(run.runGroupId)) return `group:${run.runGroupId}`;
+  return text(run.runId) ? `run:${run.runId}` : null;
+}
+
 /** Runner receipts can be incomplete until the gate evaluates them. */
 export function aggregateRuntimeRuns(runs: readonly RuntimeEvidence[], suiteId: string, variantId: string): RuntimeEvidence | null {
   if (!isList(runs) || runs.length === 0) return null;
+  const identityMatches = (direct: unknown, scoped: unknown, expected: string): boolean => {
+    const hasDirect = direct !== undefined && direct !== null;
+    const hasScoped = scoped !== undefined && scoped !== null;
+    if (hasDirect && hasScoped && direct !== scoped) return false;
+    const observed = hasDirect ? direct : scoped;
+    return typeof observed === "string" && observed === expected;
+  };
+  if (runs.some((run) => run.runGroupId !== undefined && !text(run.runGroupId))) return null;
+  const groupIds = runs.map(testRunGroupId);
+  if (groupIds.some((id) => id === null) || new Set(groupIds).size !== 1) return null;
+  const shardIds = runs.map((run) => run.scope?.shard ?? run.shard ?? "default").filter(text);
+  if (shardIds.length !== runs.length || new Set(shardIds).size !== runs.length) return null;
+  if (runs.length > 1 && runs.some((run) => !text(run.runGroupId))) return null;
+  const runIds = runs.map((run) => run.runId);
+  if (runs.some((run) => !text(run.runId) ||
+      !identityMatches(run.suiteId, run.scope?.suiteId, suiteId) ||
+      !identityMatches(run.variantId, run.scope?.variantId, variantId)) || new Set(runIds).size !== runIds.length) return null;
+  const hashes = new Set(runs.map((run) => run.fingerprint?.sha256 ?? run.fingerprint?.value));
+  const fingerprintHash = [...hashes][0];
+  if (hashes.size !== 1 || typeof fingerprintHash !== "string" || !/^[a-f0-9]{64}$/i.test(fingerprintHash)) return null;
+  if (runs.some((run) => run.apiVersion !== "monoatlas.test-run/v1")) return null;
   const first = runs[0];
-  const identity = (run: RuntimeEvidence) => run.fingerprint?.value ?? run.fingerprint?.sha256;
-  const hashes = new Set(runs.map(identity));
-  const shards = runs.map((run) => ({ id: typeof run.scope?.shard === "string" ? run.scope.shard : "default", status: run.execution?.status === "completed" ? "completed" : run.execution?.status }));
+  const shards = runs.map((run, index) => ({ id: shardIds[index], status: run.execution?.status ?? run.status }));
   const attempts = runs.flatMap((run) => run.attempts ?? []);
   const casesById = new Map<string | undefined, {id?: string; file?: string | null; project?: string | null; status: string; attempts: RuntimeTestAttempt[]}>();
   for (const attempt of attempts) {
@@ -435,9 +471,12 @@ export function aggregateRuntimeRuns(runs: readonly RuntimeEvidence[], suiteId: 
   const trustStatus = trustStatuses.size !== 1 ? "untrusted" : [...trustStatuses][0];
   const runners = new Set(runs.map((run) => JSON.stringify(run.runner)));
   const executionProfiles = runs.flatMap((run) => run.executionProfiles ?? (run.executionProfile ? [run.executionProfile] : []));
-  return { apiVersion: "monoatlas.test-run/v1", suiteId, variantId, runId: runs.map((run) => run.runId).join(","), runner: runners.size === 1 ? first.runner : null,
+  const executionBudgets: TestExecutionBudgetEvidence[] = runs.flatMap((run) => run.executionBudgets ?? (run.executionBudget ? [run.executionBudget] : []));
+  const runIdentityValid = runIds.every(text);
+  return { apiVersion: "monoatlas.test-run/v1",
+    suiteId, variantId, runId: runIdentityValid ? runIds.join(",") : "", ...(text(first.runGroupId) ? { runGroupId: first.runGroupId } : {}), runner: runners.size === 1 ? first.runner : null,
     status: runs.every((run) => run.execution?.status === "completed") ? "completed" : "incomplete",
-    fingerprint: { sha256: hashes.size === 1 ? identity(first) : "mismatch" },
+    fingerprint: { sha256: fingerprintHash },
     observedFingerprint: runs[0].observedFingerprint ?? null,
     observedFingerprints: runs.flatMap((run) => run.observedFingerprints ?? (run.observedFingerprint ? [run.observedFingerprint] : [])),
     inputsUnchanged: runs.every((run) => run.inputsUnchanged === true),
@@ -448,178 +487,11 @@ export function aggregateRuntimeRuns(runs: readonly RuntimeEvidence[], suiteId: 
       selectedFiles: [...new Set(runs.flatMap((run) => run.discovery?.selectedFiles ?? []))],
       cases: runs.flatMap((run) => run.discovery?.cases ?? []) },
     ...(executionProfiles.length ? { executionProfiles, ...(executionProfiles.length === 1 ? { executionProfile: executionProfiles[0] } : {}) } : {}),
+    ...(executionBudgets.length ? { executionBudgets, ...(executionBudgets.length === 1 ? { executionBudget: executionBudgets[0] } : {}) } : {}),
     capabilities: runs.flatMap((run) => run.capabilities ?? []), cases: [...casesById.values()],
     errors: runs.flatMap((run) => [...(run.errors ?? []), ...discoveryResultIssues(run).map((issue) => ({
       code: issue.startsWith("missing-discovered-case-result:") ? "TEST_CASE_RESULT_MISSING" : "TEST_DISCOVERY_INVALID", phase: "protocol", message: `Run ${text(run.runId) ? run.runId : "unknown"}: ${issue}.`,
     }))]) };
-}
-
-const VITEST_POLICY_CHECKS = Object.freeze([
-  { ruleId: "TEST-046", field: "isolate" },
-  { ruleId: "TEST-047", field: "fileParallelism" },
-  { ruleId: "TEST-048", field: "pool" },
-  { ruleId: "TEST-049", field: "sequenceConcurrent" },
-] as const);
-
-type EnabledVitestPolicyRules = readonly VitestExecutionPolicyRuleId[] | Readonly<Record<string, readonly VitestExecutionPolicyRuleId[]>>;
-function isVitestPolicyRuleArray(value: EnabledVitestPolicyRules): value is readonly VitestExecutionPolicyRuleId[] {
-  return Array.isArray(value) && value.every((entry: unknown) => VITEST_POLICY_CHECKS.some(({ ruleId }) => ruleId === entry));
-}
-
-function runProfiles(run: RuntimeEvidence): unknown[] {
-  if (Array.isArray(run.executionProfiles)) return Array.from(run.executionProfiles);
-  return run.executionProfile == null ? [] : [run.executionProfile];
-}
-
-function profileIdentity(value: unknown): Record<string, unknown> | null {
-  if (!isObject(value) || !isObject(value.identity)) return null;
-  return value.identity;
-}
-
-function profileDiagnosticMessage({ suiteId, variantId, shard, projectId, field, expected, observed, reason }: {
-  suiteId: string; variantId: string; shard: string; projectId: string | null;
-  field: string; expected: unknown; observed: unknown; reason?: string;
-}) {
-  const subject = `Vitest suite ${suiteId}, variant ${variantId}, shard ${shard}, project ${projectId ?? "<default>"}`;
-  const actual = observed == null ? "not reported" : JSON.stringify(observed);
-  const observation = `${subject} reported ${field} was ${actual}.`;
-  if (!reason) return observation;
-  if (reason.startsWith("setting-mismatch:")) {
-    const option = field === "sequenceConcurrent" ? "sequence.concurrent" : field;
-    return `${observation} Set ${option} to ${JSON.stringify(expected)} in the selected Vitest project and remove conflicting CLI overrides.`;
-  }
-  const context = reason === "missing-execution-profile" ? "No execution profile was recorded."
-    : reason === "stale-execution-profile" || reason === "profile-fingerprint-mismatch" ? "The profile does not match current repository inputs."
-      : reason === "untrusted-execution-profile" ? "The profile came from an untrusted evidence source."
-        : `The profile could not be verified (${reason}).`;
-  return `${subject} requires ${field} to be ${JSON.stringify(expected)}. ${context} Run this variant again with the matching Vitest adapter.`;
-}
-
-/** Evaluate only runtime facts attached to current, trusted run receipts. */
-export function evaluateVitestExecutionPolicy({ system, runs, expectedFingerprints = {}, enabledRuleIds, suiteIds, targets }: {
-  readonly system: TestingSystemModel;
-  readonly runs: readonly RuntimeEvidence[];
-  readonly expectedFingerprints?: Readonly<Record<string, RuntimeFingerprint>>;
-  /** Omit to enable all rules. A suite keyed record supports owner-specific controls. */
-  readonly enabledRuleIds?: EnabledVitestPolicyRules;
-  /** Restrict an interactive run to the suite being executed; verification defaults to the full declared scope. */
-  readonly suiteIds?: readonly string[];
-  /** Restrict a gate or single run to its selected variants. */
-  readonly targets?: readonly { readonly suiteId: string; readonly variantId: string }[];
-}): VitestExecutionPolicyEvaluation {
-  const policy = resolveVitestPolicy(system);
-  if (!policy) return { status: "not-applicable", passed: true, policy: null, findings: [], limitations: [] };
-  const selectedSuites = suiteIds ? new Set(suiteIds) : null;
-  const managedIds = new Set(managedVitestSuiteIds(system));
-  const managedSuites = system.suites.filter(({ id }) => managedIds.has(id) && (!selectedSuites || selectedSuites.has(id)));
-  const selectedTargets = targets ? new Set(targets.map(({ suiteId, variantId }) => `${suiteId}:${variantId}`)) : null;
-  const activeRuleIds = (suiteId: string): readonly VitestExecutionPolicyRuleId[] => {
-    if (enabledRuleIds === undefined) return VITEST_POLICY_CHECKS.map(({ ruleId }) => ruleId);
-    const enabled = isVitestPolicyRuleArray(enabledRuleIds) ? enabledRuleIds : enabledRuleIds[suiteId] ?? [];
-    return VITEST_POLICY_CHECKS.map(({ ruleId }) => ruleId).filter((ruleId) => enabled.includes(ruleId));
-  };
-  const anyActive = managedSuites.some((suite) => suite.variants.some((variant) =>
-    (!selectedTargets || selectedTargets.has(`${suite.id}:${variant.id}`)) && activeRuleIds(suite.id).length > 0));
-  if (!managedSuites.length || !anyActive) return { status: "not-applicable", passed: true, policy, findings: [], limitations: [] };
-
-  const findings: VitestExecutionPolicyFinding[] = [];
-  for (const suite of managedSuites) for (const variant of suite.variants) {
-    if (selectedTargets && !selectedTargets.has(`${suite.id}:${variant.id}`)) continue;
-    const enabledForSuite = activeRuleIds(suite.id);
-    if (!enabledForSuite.length) continue;
-    const expectedFingerprint = expectedFingerprints[`${suite.id}:${variant.id}`];
-    const currentGroup = latestTestRunGroup(runs, suite.id, variant.id, expectedFingerprint);
-    const scopedRuns = currentGroup.filter((run) => (run.scope?.suiteId ?? run.suiteId) === suite.id &&
-      (run.scope?.variantId ?? run.variantId) === variant.id);
-    const declaredShards = variant.shards?.length ? variant.shards : [...new Set(scopedRuns.map((run) =>
-      typeof run.scope?.shard === "string" ? run.scope.shard : typeof run.shard === "string" ? run.shard : "default"))];
-    for (const shard of declaredShards.length ? declaredShards : ["default"]) {
-      const expectedProjectIds: (string | null)[] = variant.project !== null ? [variant.project] : (() => {
-        const ids = new Set<string | null>();
-        for (const run of scopedRuns) {
-          if ((run.scope?.shard ?? run.shard ?? "default") !== shard) continue;
-          for (const testCase of [...(run.cases ?? []), ...(run.attempts ?? []), ...(run.discovery?.cases ?? [])]) {
-            if (testCase.project !== undefined) ids.add(testCase.project ?? null);
-          }
-          for (const profile of runProfiles(run)) {
-            const identity = profileIdentity(profile);
-            if (typeof identity?.projectId === "string" || identity?.projectId === null) ids.add(identity.projectId);
-          }
-        }
-        return ids.size ? [...ids] : [null];
-      })();
-      const profiles = scopedRuns.filter((run) => (run.scope?.shard ?? run.shard ?? "default") === shard)
-        .flatMap((run) => runProfiles(run).map((value) => ({ run, value, identity: profileIdentity(value) })));
-      for (const projectId of expectedProjectIds) {
-        const base = { suiteId: suite.id, variantId: variant.id, shard, projectId, owner: suite.owner };
-        const profileCandidates = profiles.filter(({ identity }) => identity && identity.suiteId === suite.id &&
-          identity.variantId === variant.id && identity.shard === shard && identity.projectId === projectId);
-        const failAll = (status: "unavailable" | "stale" | "execution-error", reason: string, runId?: string) => {
-          for (const check of VITEST_POLICY_CHECKS) if (enabledForSuite.includes(check.ruleId)) {
-            findings.push({ ...base, ruleId: check.ruleId, status, passed: null, expected: policy.execution[check.field],
-              reason, ...(runId ? { runId } : {}), message: profileDiagnosticMessage({ ...base, field: check.field,
-                expected: policy.execution[check.field], observed: undefined, reason }) });
-          }
-        };
-        if (profileCandidates.length > 1) { failAll("execution-error", "duplicate-execution-profile"); continue; }
-        if (!profileCandidates.length) {
-          const anyProfile = profiles.length > 0;
-          failAll(anyProfile ? "execution-error" : "unavailable", anyProfile ? "profile-identity-mismatch" : "missing-execution-profile");
-          continue;
-        }
-        const candidate = profileCandidates[0];
-        if (!candidate?.identity) { failAll("execution-error", "profile-identity-mismatch"); continue; }
-        const identity = candidate.identity;
-        const profileEvidence = candidate.value as Partial<VitestExecutionProfileEvidence>;
-        const runId = identity.runId;
-        if (typeof runId !== "string" || !runId || candidate.run.runId !== runId) {
-          failAll("execution-error", "run-identity-mismatch", typeof runId === "string" ? runId : undefined);
-          continue;
-        }
-        if (profileEvidence.schemaVersion !== 1) { failAll("execution-error", "unsupported-profile-version", runId); continue; }
-        if (identity.projectId !== projectId) { failAll("execution-error", "project-identity-mismatch", runId); continue; }
-        if (profileEvidence.runnerVersion !== suite.runnerVersion) { failAll("execution-error", "runner-version-mismatch", runId); continue; }
-        const runHash = candidate.run.fingerprint?.value ?? candidate.run.fingerprint?.sha256;
-        const actualFingerprint = profileEvidence.inputFingerprint;
-        const expectedHash = expectedFingerprint?.value ?? expectedFingerprint?.sha256;
-        if (expectedHash && (actualFingerprint !== expectedHash || runHash !== expectedHash)) {
-          failAll("stale", "stale-execution-profile", runId);
-          continue;
-        }
-        if (typeof actualFingerprint !== "string" || !/^[a-f0-9]{64}$/i.test(actualFingerprint) || actualFingerprint !== runHash) {
-          failAll("stale", "profile-fingerprint-mismatch", runId);
-          continue;
-        }
-        const trusted = new Set(["local", "verified-ci"]).has(String(candidate.run.trust?.status));
-        if (!trusted || profileEvidence.complete !== true || !text(profileEvidence.adapterVersion)) {
-          const reason = !trusted ? "untrusted-execution-profile" : !text(profileEvidence.adapterVersion)
-            ? "missing-adapter-version" : "incomplete-execution-profile";
-          failAll("unavailable", reason, runId);
-          continue;
-        }
-        for (const check of VITEST_POLICY_CHECKS) {
-          if (!enabledForSuite.includes(check.ruleId)) continue;
-          const expected = policy.execution[check.field];
-          const observed = profileEvidence.settings?.[check.field];
-          const missing = observed === null || observed === undefined;
-          const validType = check.field === "pool" ? typeof observed === "string" : typeof observed === "boolean";
-          const status = missing ? "unavailable" : !validType ? "execution-error" : observed === expected ? "observed" : "violation";
-          const reason = missing ? `missing-setting:${check.field}` : !validType ? `invalid-setting-type:${check.field}`
-            : observed === expected ? undefined : `setting-mismatch:${check.field}`;
-          findings.push({ ...base, ruleId: check.ruleId, expected, observed, status,
-            passed: status === "observed" ? true : status === "violation" ? false : null,
-            ...(reason ? { reason } : {}), runId,
-            message: profileDiagnosticMessage({ ...base, field: check.field, expected, observed, reason }) });
-        }
-      }
-    }
-  }
-  const statuses = new Set(findings.map(({ status }) => status));
-  const hasErrorViolation = findings.some(({ ruleId, status }) => status === "violation" && ruleId !== "TEST-047");
-  const status = statuses.has("execution-error") ? "execution-error" : hasErrorViolation ? "failed" : statuses.has("stale") ? "stale"
-    : statuses.has("unavailable") ? "insufficient" : statuses.has("violation") ? "warning" : "passed";
-  return { status, passed: status === "passed" || status === "warning", policy, findings,
-    limitations: status === "warning" ? ["vitest-file-parallelism-disabled"] : [] };
 }
 
 /** Discovery and execution are separate observations and retain separate public rule IDs. */

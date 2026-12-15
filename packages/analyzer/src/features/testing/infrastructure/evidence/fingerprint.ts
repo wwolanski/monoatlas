@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import type { TestingSuiteDeclaration } from "#src/features/architecture/index.js";
 import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 
-interface FingerprintSuite extends Partial<Pick<TestingSuiteDeclaration, "id" | "runnerVersion" | "cwd" | "config" | "command" | "timeoutMs" | "retryPolicy">> {
+interface FingerprintSuite extends Partial<Pick<TestingSuiteDeclaration, "id" | "runnerVersion" | "cwd" | "config" | "command" | "timeoutMs" | "retryPolicy" | "executionPolicy">> {
   runner?: string;
   owner?: string;
   files?: { include?: readonly string[]; exclude?: readonly string[] };
@@ -36,7 +36,7 @@ interface SessionOptions {
 interface BatchOptions extends SessionOptions { requests: readonly FingerprintRequest[] }
 type ExecutionInputs = {
   suite: (Pick<FingerprintSuite, "id" | "runner" | "runnerVersion" | "cwd" | "config" | "files" | "coverage" | "retryPolicy" |
-    "requiredCapabilities" | "timeoutMs" | "environment"> & {
+    "requiredCapabilities" | "timeoutMs" | "environment" | "executionPolicy"> & {
     variant: string | null;
     project: string | null;
     platform: string | null;
@@ -242,8 +242,11 @@ function suitePathInputs(suite: FingerprintSuite) {
 
 async function selectedEnvironmentInputs(suite: FingerprintSuite, environment: NodeJS.ProcessEnv, root: string, fingerprintSecretValue?: SessionOptions["fingerprintSecretValue"]) {
   const selected: Record<string, { classification: string | null; present?: boolean; fingerprint?: string; sha256?: string }> = {};
-  for (const key of Object.keys(suite?.environmentVariables ?? {}).sort()) {
-    const declaration = suite.environmentVariables?.[key];
+  const declarations: NonNullable<FingerprintSuite["environmentVariables"]> = { ...(suite?.executionPolicy ? {
+    MONOATLAS_TEST_WORKERS: { classification: "public" }, MONOATLAS_CI_TEST_WORKERS: { classification: "public" },
+  } : {}), ...suite?.environmentVariables };
+  for (const key of Object.keys(declarations).sort()) {
+    const declaration = declarations[key];
     const classification = typeof declaration === "object" && declaration ? declaration.classification : undefined;
     const value = environment[key];
     if (value === undefined) {
@@ -344,7 +347,7 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         const execution = {
           suite: suite ? { id: suite.id, runner: suite.runner, runnerVersion: suite.runnerVersion, cwd: suite.cwd, config: suite.config,
             files: suite.files, coverage: suite.coverage, retryPolicy: suite.retryPolicy, requiredCapabilities: suite.requiredCapabilities,
-            timeoutMs: suite.timeoutMs, environment: suite.environment, variant: variant?.id ?? null,
+            timeoutMs: suite.timeoutMs, environment: suite.environment, executionPolicy: suite.executionPolicy, variant: variant?.id ?? null,
             project: variant?.project ?? null, platform: variant?.platform ?? null, shards: variant?.shards ?? [], commandSha256: suite.command ? sha256(JSON.stringify(suite.command)) : null,
             participantsSha256: sha256(JSON.stringify(suite.participants ?? [])),
             prerequisites: suite.prerequisites?.map((step) => ({ argvSha256: sha256(JSON.stringify(step.argv)), cwd: step.cwd, timeoutMs: step.timeoutMs })) ?? [] } : null,

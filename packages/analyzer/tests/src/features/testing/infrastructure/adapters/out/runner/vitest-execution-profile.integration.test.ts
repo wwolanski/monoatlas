@@ -90,6 +90,58 @@ test("active v2 Vitest execution records effective settings, identity, and relat
   assert.equal(path.isAbsolute(active.executionProfile?.modules?.[0].moduleId ?? ""), false);
 });
 
+test("v3 module proof records the runtime environment selected by a module directive", async ({ onTestFinished }) => {
+  const { root, suite: baseSuite, variant, relativeTest } = await profileFixture(onTestFinished);
+  await fs.writeFile(path.join(root, relativeTest), `/** @vitest-environment jsdom */
+import { test, expect } from "vitest";
+const directiveInText = "@vitest-environment node";
+test("uses the module environment", () => expect(typeof window).toBe("object"));
+`);
+  const suite: RunnerSuite = { ...baseSuite, executionPolicy: {
+    environmentProof: "module", maxWorkers: 1, maxConcurrency: 1, budget: null,
+  } };
+  const result = await runTestSuite({ root, suite, variant });
+  assert.equal(result.execution.result, "passed", JSON.stringify(result.errors));
+  assert.equal(result.executionBudget?.applied.maxWorkers, 1);
+  assert.equal(result.executionBudget?.applied.maxConcurrency, 1);
+  assert.equal(result.executionBudget?.decision.maxWorkers, 1);
+  assert.equal(result.executionBudget?.decision.maxConcurrency, 1);
+  assert.equal(result.executionBudget?.budget, null);
+  const profile = result.executionProfiles?.[0];
+  assert.equal(profile?.schemaVersion, 2);
+  if (profile?.schemaVersion !== 2) throw new Error("Expected a v2 Vitest profile.");
+  assert.deepEqual(profile.environment.modules, [{ moduleId: relativeTest, environment: "jsdom" }]);
+  assert.equal(profile.environment.observation, "complete");
+  assert.equal(result.execution.discoveredTests, 1);
+  assert.equal(result.execution.executedTests, 1);
+});
+
+test("v3 module proof keeps separate runtime environments for ephemeral Vitest projects", async ({ onTestFinished }) => {
+  const { root, suite: baseSuite, variant, configFile, relativeTest } = await profileFixture(onTestFinished);
+  await fs.writeFile(path.join(root, relativeTest), `import { test, expect } from "vitest";
+test("runs under the selected project environment", () => expect(["undefined", "object"]).toContain(typeof window));
+`);
+  await fs.writeFile(configFile, `export default { test: { projects: [
+    { test: { name: "node-project", include: [${JSON.stringify(relativeTest)}], environment: "node" } },
+    { test: { name: "dom-project", include: [${JSON.stringify(relativeTest)}], environment: "jsdom" } },
+  ] } };
+`);
+  const suite: RunnerSuite = { ...baseSuite, executionPolicy: {
+    environmentProof: "module", maxWorkers: 1, maxConcurrency: 1, budget: null,
+  } };
+  const result = await runTestSuite({ root, suite, variant });
+  assert.equal(result.execution.result, "passed", JSON.stringify(result.errors));
+  const profiles = new Map(result.executionProfiles?.map((item) => [item.identity.projectId, item]));
+  assert.equal(profiles.get("node-project")?.schemaVersion, 2);
+  assert.equal(profiles.get("dom-project")?.schemaVersion, 2);
+  for (const [projectId, environment] of [["node-project", "node"], ["dom-project", "jsdom"]] as const) {
+    const profile = profiles.get(projectId);
+    if (profile?.schemaVersion !== 2) throw new Error(`Missing v2 profile for ${projectId}.`);
+    assert.deepEqual(profile.environment.modules, [{ moduleId: relativeTest, environment }]);
+    assert.equal(profile.environment.observation, "complete");
+  }
+});
+
 test("keeps effective settings separate for inherited and standalone projects", async ({ onTestFinished }) => {
   const { root, suite, variant, configFile, relativeTest } = await profileFixture(onTestFinished);
   await fs.writeFile(configFile, `export default { test: {

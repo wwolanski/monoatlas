@@ -46,12 +46,12 @@ type SessionState = {
   onSave?: (receipt: Receipt) => void | Promise<void>;
 };
 
-function fixture({ fallback = false, optimized = true } = {}) {
+function fixture({ fallback = false, optimized = true, overlap = false } = {}) {
   const root = "/repository";
   const capabilities: TestingSystemModel["suites"][number]["requiredCapabilities"] = ["inventory", "imports", "quality", "discovery", "results"];
   const makeSuite = (id: string, variants: Variant[]) => testingSuite({
     id, runnerVersion: "24", requiredCapabilities: capabilities,
-    files: { include: [`tests/${id}/*.test.js`], exclude: [] },
+    files: { include: [`tests/${id}/*.test.js`, ...(overlap && id === "beta" ? ["tests/alpha/**/*.test.js"] : [])], exclude: [] },
     variants: variants.map((variant) => ({ project: null, platform: "any", ...variant })),
   });
   const system: TestingSystemModel = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
@@ -118,6 +118,33 @@ function fixture({ fallback = false, optimized = true } = {}) {
 }
 
 describe("testing sessions", () => {
+  it("distinguishes missing receipts from confirmed omissions in discovery", async () => {
+    const { api, input } = fixture();
+    const result = await api.verify(input);
+    expect(result).toMatchObject({ passed: false, exitCode: 3 });
+    expect(result.findings).not.toContainEqual(expect.objectContaining({ ruleId: "TEST-028", status: "violation" }));
+  });
+
+  it("lists every matching declaration with its own inclusion pattern", async () => {
+    const { api, input } = fixture({ overlap: true });
+    const result = await api.inspect({ ...input, filename: "tests/alpha/a.test.js" });
+    expect(result).toMatchObject({ matchCount: 2, suitePlans: [
+      { suiteId: "alpha", matchedPatterns: ["tests/alpha/*.test.js"] },
+      { suiteId: "beta", matchedPatterns: ["tests/alpha/**/*.test.js"] },
+    ] });
+  });
+
+  it("explains the variants and gate for a repository file without executing it", async () => {
+    const { api, input, state } = fixture();
+    const result = await api.inspect({ ...input, filename: "./tests/alpha/a.test.js" });
+    expect(result).toMatchObject({ matchCount: 1, selectedPath: "tests/alpha/a.test.js",
+      suitePlans: [{ suiteId: "alpha", matchedPatterns: ["tests/alpha/*.test.js"], gates: ["full"], budgetPreview: null,
+        repairCommands: ["matlas tests run --suite alpha --variant linux", "matlas tests run --suite alpha --variant windows",
+          "matlas tests run --gate full", "matlas tests verify --gate full"] }] });
+    expect(state.runnerCalls).toHaveLength(0);
+    await expect(api.inspect({ ...input, filename: "../outside" })).rejects.toThrow("inside the repository");
+  });
+
   it.each([{ fallback: false, optimized: true }, { fallback: false, optimized: false }, { fallback: true, optimized: false }])(
     "prepares a stable gate once across suites, variants and disjoint shards (fallback=$fallback, optimized=$optimized)", async (options) => {
     const { api, state, files, input } = fixture(options);
