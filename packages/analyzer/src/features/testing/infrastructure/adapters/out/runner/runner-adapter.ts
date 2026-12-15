@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { RunnerOptions, RunnerFingerprint, RunnerSuite, RunnerVariant, TestRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
+import type { VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 import {
   TEST_BRIDGE_API_VERSION, createRunReport, failedPreflight, fingerprintInputs,
@@ -17,6 +18,7 @@ import { startSuiteLifecycle, stopSuiteLifecycle } from "#src/features/testing/i
 import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/features/testing/infrastructure/runner/process.js";
 import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.types.js";
 import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
+import { validateVitestExecutionProfileSidecar } from "#src/features/testing/infrastructure/runner/vitest-execution-profile.js";
 
 type Mode = "discover" | "run";
 type Runner = { version: string | null; id?: string; manifest?: string };
@@ -36,6 +38,8 @@ interface NativeReport {
   selectedFiles: string[];
   errors: RunnerError[];
   coverage?: Record<string, IstanbulFile> | null;
+  executionProfile?: VitestExecutionProfileEvidence | null;
+  executionProfiles?: readonly VitestExecutionProfileEvidence[];
 }
 interface ReportData extends Omit<NativeReport, "coverage"> {
   coverage?: RunnerCoverage;
@@ -106,6 +110,18 @@ async function readJson<T>(file: string): Promise<T> {
   return JSON.parse(await fs.readFile(file, "utf8")) as T;
 }
 
+async function analyzerAdapterVersion(): Promise<string | null> {
+  let directory = path.dirname(fileURLToPath(import.meta.url));
+  while (path.dirname(directory) !== directory) {
+    try {
+      const manifest = await readJson<{ name?: string; version?: string }>(path.join(directory, "package.json"));
+      if (manifest.name === "@monoatlas/analyzer") return typeof manifest.version === "string" ? manifest.version : null;
+    } catch { /* Continue to the package root containing the adapter. */ }
+    directory = path.dirname(directory);
+  }
+  return null;
+}
+
 async function fingerprintSuite(context: Context, runner: Runner, selectedFiles: readonly string[] = []) {
   const inputs = [...(context.suite.fingerprintInputs ?? []),
     ...(runner?.manifest ? [path.relative(context.root, runner.manifest)] : []),
@@ -142,6 +158,10 @@ async function invokeVitest(context: Context, mode: Mode) {
     await fs.mkdir(coverageDirectory, { recursive: true });
     const output = path.join(directory, "report.json");
     const attemptsOutput = path.join(directory, "attempts.jsonl");
+    const executionProfileActive = mode === "run" && context.vitestPolicy !== null && context.vitestPolicy !== undefined;
+    const executionProfileOutput = path.join(directory, "execution-profile.json");
+    const profileRunId = executionProfileActive ? crypto.randomUUID() : undefined;
+    const adapterVersion = executionProfileActive ? await analyzerAdapterVersion() : null;
     const args = [...packageInfo.args, "run", "--reporter=json", "--outputFile", output];
     const attemptReporter = createRequire(import.meta.url).resolve("#src/features/testing/infrastructure/runner/vitest-attempt-reporter.js");
     if (mode === "run") args.push(`--reporter=${attemptReporter}`);
@@ -151,19 +171,70 @@ async function invokeVitest(context: Context, mode: Mode) {
     if (shard && shard !== "default") args.push("--shard", shard);
     if (mode === "run") args.push(`--retry=${context.suite.retryPolicy?.retries ?? 0}`);
     if (mode === "run" && context.suite.coverage?.mode !== "none") {
-      args.push("--coverage.enabled", "--coverage.all", "--coverage.reporter=json", `--coverage.reportsDirectory=${coverageDirectory}`);
-      if (context.suite.coverage?.include?.length) args.push(`--coverage.include=${context.suite.coverage.include.map((item) => path.resolve(context.root, item)).join(",")}`);
-      if (context.suite.coverage?.exclude?.length) args.push(`--coverage.exclude=${context.suite.coverage.exclude.map(({ path: file }) => path.resolve(context.root, file)).join(",")}`);
+      args.push("--coverage.enabled", "--coverage.reporter=json", `--coverage.reportsDirectory=${coverageDirectory}`);
+      // Vitest 5 matches coverage globs against the project root. Declare that root as the suite cwd.
+      const relativeGlob = (pattern: string) => path.relative(context.cwd, path.resolve(context.root, pattern)).split(path.sep).join("/");
+      for (const pattern of context.suite.coverage?.include ?? []) args.push(`--coverage.include=${relativeGlob(pattern)}`);
+      for (const item of context.suite.coverage?.exclude ?? []) args.push(`--coverage.exclude=${relativeGlob(item.path)}`);
     }
     args.push(...(context.selectedFiles ?? []));
+    // Bind the profile to the full receipt. The adapter separately compares the
+    // selected runner inputs before and after the invocation.
+    const profileContext = executionProfileActive ? {
+      runId: profileRunId!,
+      suiteId: context.suite.id,
+      variantId: context.variant.id ?? "default",
+      shard,
+      root: context.root,
+      inputFingerprint: context.fingerprint?.value ?? null,
+      runnerVersion: packageInfo.version ?? null,
+      adapterVersion,
+    } : undefined;
+    // A Vitest worker can itself start another suite. Never inherit its parent's report destinations.
+    const environment = { ...process.env };
+    delete environment.MONOATLAS_VITEST_PROFILE_REPORT;
+    delete environment.MONOATLAS_VITEST_PROFILE_CONTEXT;
+    delete environment.MONOATLAS_VITEST_ATTEMPT_REPORT;
     const result = await runProcess({ executable: packageInfo.executable, cwd: context.cwd,
       args, signal: context.signal,
       timeoutMs: context.suite.timeoutMs,
-      env: { ...process.env, CI: process.env.CI ?? "1", ...(mode === "run" ? { MONOATLAS_VITEST_ATTEMPT_REPORT: attemptsOutput } : {}) },
+      ...(profileRunId ? { runId: profileRunId } : {}),
+      env: { ...environment, CI: process.env.CI ?? "1",
+        ...(mode === "run" ? { MONOATLAS_VITEST_ATTEMPT_REPORT: attemptsOutput } : {}),
+        ...(profileContext ? {
+          MONOATLAS_VITEST_PROFILE_REPORT: executionProfileOutput,
+          MONOATLAS_VITEST_PROFILE_CONTEXT: JSON.stringify(profileContext),
+        } : {}) },
     });
     const raw = await readJson<VitestReport>(output).catch(() => null);
     const reportedCases: VitestAttempt[] = mode === "run" ? (await fs.readFile(attemptsOutput, "utf8").catch(() => ""))
       .split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line) as VitestAttempt) : [];
+    let executionProfile: VitestExecutionProfileEvidence | null = null;
+    let executionProfiles: readonly VitestExecutionProfileEvidence[] | undefined;
+    const profileErrors: RunnerError[] = [];
+    if (executionProfileActive) {
+      try {
+        const sidecar = await readJson<unknown>(executionProfileOutput);
+        const adapterProfiles = validateVitestExecutionProfileSidecar(sidecar, {
+          identity: {
+            runId: profileRunId!, suiteId: context.suite.id, variantId: context.variant.id ?? "default",
+            shard, projectId: typeof context.variant.project === "string" ? context.variant.project : null,
+          },
+          inputFingerprint: context.fingerprint?.value ?? null,
+          runnerVersion: packageInfo.version ?? null,
+          adapterVersion,
+          root: context.root,
+          ...(typeof context.variant.project === "string" ? { selectedProjectId: context.variant.project } : {}),
+          testFiles: raw?.testResults?.map(({ name }) => path.resolve(context.cwd, name)) ?? [],
+          reportedProjects: [...new Set(reportedCases.map(({ project }) => typeof project === "string" && project.length > 0 ? project : null))],
+        });
+        executionProfiles = adapterProfiles.records;
+        executionProfile = adapterProfiles.records.length === 1 ? adapterProfiles.records[0] : null;
+      } catch (error) {
+        profileErrors.push({ code: "TEST_VITEST_PROFILE_PROTOCOL", phase: "protocol",
+          message: `Vitest execution profile sidecar is missing or invalid: ${error instanceof Error ? error.message : String(error)}.` });
+      }
+    }
     const seen = new Map<string, number>();
     const cases: RunnerCase[] = [];
     const attempts: RunnerAttempt[] = [];
@@ -174,7 +245,8 @@ async function invokeVitest(context: Context, mode: Mode) {
         selectedFiles.push(filename);
         const title = reported.fullName ?? reported.name ?? "<unnamed test>";
         const id = crypto.createHash("sha256").update(`${reported.project ?? ""}\0${reported.id}`).digest("hex").slice(0, 24);
-        const item = { id, file: filename, title, project: reported.project ?? context.variant.project ?? null,
+        const reportedProject = typeof reported.project === "string" && reported.project.length > 0 ? reported.project : null;
+        const item = { id, file: filename, title, project: reportedProject ?? context.variant.project ?? null,
           expectedStatus: reported.expectedFailure ? "failed" : "passed" };
         cases.push(item);
         const retryCount = Math.max(0, Number(reported.diagnostic?.retryCount) || 0);
@@ -219,6 +291,7 @@ async function invokeVitest(context: Context, mode: Mode) {
       })
       : [{ phase: "collection", message: `Vitest JSON report contains no test files: ${JSON.stringify(raw)}; stdout: ${result.stdout.trim().slice(0, 800)}; stderr: ${result.stderr.trim().slice(0, 800)}` }])
       : [{ phase: "protocol", message: `Vitest did not write its JSON report. stdout: ${result.stdout.trim().slice(0, 1200)}; stderr: ${result.stderr.trim().slice(0, 1200)}` }];
+    reportErrors.push(...profileErrors);
     if (mode === "run" && raw?.testResults?.some((testFile) => (testFile.assertionResults?.length ?? 0) > 0) && !reportedCases.length) reportErrors.push({
       phase: "protocol", message: "Vitest did not emit its attempt reporter sidecar; retry and expected-failure metadata are unavailable.",
     });
@@ -229,7 +302,8 @@ async function invokeVitest(context: Context, mode: Mode) {
     }
     const report = { selectedFiles: [...new Set(selectedFiles)], cases, attempts, errors: reportErrors,
       focused: null, retryPolicy: { declared: context.suite.retryPolicy?.retries ?? 0,
-        observed: attempts.reduce((maximum, attempt) => Math.max(maximum, attempt.attempt - 1), 0) }, coverage };
+        observed: attempts.reduce((maximum, attempt) => Math.max(maximum, attempt.attempt - 1), 0) },
+      ...(executionProfileActive ? { executionProfile, executionProfiles } : {}), coverage };
     return { packageInfo, directory, result, report };
   } catch (error) {
     await fs.rm(directory, { recursive: true, force: true });
@@ -237,10 +311,15 @@ async function invokeVitest(context: Context, mode: Mode) {
   }
 }
 
-async function invokeVitestList(context: Context) {
+async function invokeVitestList(context: Context, mode: Mode) {
   const pkg = packageBinary(context.cwd, "vitest", "vitest");
   validateDeclaredVersion(context.suite, pkg.version);
   const args = [...pkg.args, "list", "--json"];
+  // Vitest 5's static parser cannot see dynamic registrations such as RuleTester.run.
+  // A run needs only the file list. Explicit discovery collects cases through Vitest.
+  const nativeList = pkg.version?.startsWith("5.") === true;
+  const filesOnly = nativeList && mode === "run";
+  if (nativeList) args.push(filesOnly ? "--filesOnly" : "--staticParse=false");
   if (context.suite.config) args.push("--config", path.resolve(context.root, context.suite.config));
   if (context.variant.project) args.push("--project", context.variant.project);
   const shard = shardString(context.variant);
@@ -252,8 +331,12 @@ async function invokeVitestList(context: Context) {
     const listed = JSON.parse(result.stdout) as { file: string; name: string }[];
     if (!Array.isArray(listed)) throw new TypeError("Vitest list JSON must be an array.");
     if (!listed.length) throw new Error(`No tests were listed for config ${context.suite.config ?? "<default>"}. argv: ${JSON.stringify(args)}; stderr: ${result.stderr}`);
+    if (listed.some((entry) => typeof entry?.file !== "string" || !entry.file || (!filesOnly && typeof entry.name !== "string"))) {
+      throw new TypeError("Vitest list returned an invalid file or case.");
+    }
+    const selectedFiles = [...new Set(listed.map(({ file }) => path.resolve(context.cwd, file)))];
     const seen = new Map<string, number>();
-    const cases = listed.map(({ file, name }) => {
+    const cases = filesOnly ? [] : listed.map(({ file, name }) => {
       const absolute = path.resolve(context.cwd, file);
       const relative = path.relative(context.root, absolute).split(path.sep).join("/");
       const key = `${relative}\0${name}`;
@@ -262,10 +345,10 @@ async function invokeVitestList(context: Context) {
       const id = crypto.createHash("sha256").update(`${key}\0${occurrence}`).digest("hex").slice(0, 24);
       return { id, file: absolute, title: name, project: context.variant.project ?? null, expectedStatus: "passed" };
     });
-    report = { selectedFiles: [...new Set(cases.map(({ file }) => file))], cases, attempts: [], errors: [], focused: null,
+    report = { selectedFiles, cases, attempts: [], errors: [], focused: null,
       retryPolicy: { declared: context.suite.retryPolicy?.retries ?? 0, observed: 0 } };
   } catch (error) {
-    report = { selectedFiles: [], cases: [], attempts: [], errors: [{ phase: "collection", message: `Vitest list did not return valid JSON: ${error instanceof Error ? error.message : String(error)}; output: ${result.stdout.trim().slice(0, 1200)}` }] };
+    report = { selectedFiles: [], cases: [], attempts: [], errors: [{ phase: "collection", message: `Vitest list did not return valid JSON: ${error instanceof Error ? error.message : String(error)}; output: ${(result.stderr.trim() || result.stdout.trim()).slice(0, 1200)}` }] };
   }
   return { packageInfo: pkg, result, report };
 }
@@ -283,6 +366,8 @@ async function normalizeVitestReport(report: NativeReport, context: Context, mod
   return { selectedFiles, cases, attempts, errors, focused: cases.some(({ focused }) => focused === true),
     retryPolicy: { declared: context.suite.retryPolicy?.retries ?? 0, observed: attempts.reduce((maximum, attempt) => Math.max(maximum, attempt.attempt - 1), 0) },
     discovery: { level: mode === "discover" ? "cases" : "dynamic", expectedFiles: context.suite.expectedFiles ?? [], selectedFiles, cases },
+    ...(report?.executionProfile === undefined ? {} : { executionProfile: report.executionProfile }),
+    ...(report?.executionProfiles === undefined ? {} : { executionProfiles: report.executionProfiles }),
     coverage: mode === "run" && context.suite.coverage?.mode !== "none"
       ? await normalizeIstanbulCoverage(report?.coverage, context.root, fingerprint)
       : { status: "unavailable", reason: mode === "discover" ? "Coverage is collected during execution." : "Coverage is disabled by suite declaration." },
@@ -658,10 +743,11 @@ async function invokeExternal(context: Context, mode: Mode, fingerprint: RunnerF
   return { result, report, runId, scope, directory };
 }
 
-async function execute({ root, suite, variant = {}, signal, expectedFingerprint, measure = async (_phase, operation) => operation() }: RunnerOptions, mode: Mode) {
+async function execute({ root, suite, variant = {}, signal, expectedFingerprint, vitestPolicy,
+  measure = async (_phase, operation) => operation() }: RunnerOptions, mode: Mode) {
   let context: Context;
   try {
-    context = { ...await prepareInvocation({ root, suite, variant }), signal, measure, environmentLimitations: [] };
+    context = { ...await prepareInvocation({ root, suite, variant }), signal, measure, vitestPolicy, environmentLimitations: [] };
   }
   catch (error) { return failedPreflight({ suite, variant, error }); }
   context.signal = signal;
@@ -701,7 +787,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
         coverage: { status: "unavailable", reason: "Participant setup failed before runner discovery." } };
     } else {
     if (suite.runner === "vitest") {
-      const discovered = await context.measure("runner-discovery", () => invokeVitestList(context));
+      const discovered = await context.measure("runner-discovery", () => invokeVitestList(context, mode));
       const normalized = await normalizeVitestReport(discovered.report, context, "discover", fingerprint);
       if (normalized.selectedFiles.length === 0) normalized.errors.push({ code: "TEST_DISCOVERY_EMPTY", phase: "collection",
         message: `Vitest list selected zero files. Raw files: ${JSON.stringify(discovered.report?.selectedFiles)}; raw cases: ${JSON.stringify(discovered.report?.cases)}; selectors: ${JSON.stringify(suite.files)}.` });
@@ -814,7 +900,15 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
     } else {
       const caseFailureObserved = (reportData.attempts ?? []).some(({ status }) => status === "failed" || status === "interrupted");
       reportData.errors = [...(reportData.errors ?? []), ...(caseFailureObserved ? [] : processError(processResult, mode === "discover" ? "collection" : "execution"))];
-      if (invocation?.report?.errors?.length) reportData.errors.push(...invocation.report.errors);
+      if (invocation?.report?.errors?.length) {
+        const reported = new Set(reportData.errors.map((error) => JSON.stringify([error.code, error.phase, error.message, error.file])));
+        reportData.errors.push(...invocation.report.errors.filter((error) => {
+          const key = JSON.stringify([error.code, error.phase, error.message, error.file]);
+          if (reported.has(key)) return false;
+          reported.add(key);
+          return true;
+        }));
+      }
       if (processResult.status === "completed" && reportData.errors.some(({ phase }) => ["setup", "teardown", "collection", "protocol"].includes(phase))) processResult.status = "error";
     }
     if (invocation?.limitations?.length) reportData.limitations = [...(reportData.limitations ?? []), ...invocation.limitations];
@@ -846,6 +940,8 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
     const runnerIdentity = runner?.id ? { ...runner, id: runner.id } : { id: suite.runner, version: runner?.version ?? null };
     return createRunReport({ suite, variant, runner: runnerIdentity, fingerprint, discovery: reportData.discovery,
       attempts: reportData.attempts ?? [], errors: reportData.errors ?? [], processResult,
+      executionProfile: reportData.executionProfile,
+      executionProfiles: reportData.executionProfiles,
       coverage: reportData.coverage ?? invocation?.coverage ?? { status: "unavailable", reason: "Runner did not support coverage." },
       limitations: [...(reportData.limitations ?? []), ...(reportData.coverage?.limitations ?? []), ...context.environmentLimitations],
       capabilities,

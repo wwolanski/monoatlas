@@ -125,7 +125,7 @@ export async function fingerprintInputs(root: string, suite: RunnerSuite, select
 export function createRunReport({ suite, variant, runner, fingerprint, discovery, attempts, processResult,
   coverage = { status: "unavailable", reason: "The selected runner adapter did not provide a supported coverage report." },
   errors = [], limitations = [], capabilities = [], focused = null, retryPolicy = null,
-  observedFingerprint = null, inputsUnchanged = null, runnerInputChanges, tool = runner }: RunReportInput): RunReport {
+  observedFingerprint = null, inputsUnchanged = null, runnerInputChanges, executionProfile, executionProfiles, tool = runner }: RunReportInput): RunReport {
   const actualCases = discovery.cases.length;
   const ranCases = attempts.filter(({ status }) => ["passed", "failed", "expected-failure"].includes(status)).length;
   const outcomes = new Map<string, string[]>();
@@ -148,6 +148,8 @@ export function createRunReport({ suite, variant, runner, fingerprint, discovery
     observedFingerprint,
     inputsUnchanged,
     ...(runnerInputChanges ? { runnerInputChanges } : {}),
+    ...(executionProfile === undefined ? {} : { executionProfile }),
+    ...(executionProfiles === undefined ? {} : { executionProfiles }),
     discovery,
     attempts,
     errors,

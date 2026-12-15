@@ -1,6 +1,6 @@
 import type { TestingParticipant } from "#src/features/architecture/index.js";
 import type { RunnerFingerprint, RunnerSuite, RunnerVariant } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
-import type { TestEvidenceAttempt } from "#src/features/testing/domain/test-evidence.types.js";
+import type { TestEvidenceAttempt, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 import type { TEST_RUN_API_VERSION } from "#src/features/testing/infrastructure/runner/contract.js";
 import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.types.js";
 
@@ -37,6 +37,8 @@ export interface RunReportInput {
   observedFingerprint?: RunnerFingerprint | null;
   inputsUnchanged?: boolean | null;
   runnerInputChanges?: object | null;
+  executionProfile?: VitestExecutionProfileEvidence | null;
+  executionProfiles?: readonly VitestExecutionProfileEvidence[];
   tool?: RunnerIdentity;
 }
 
@@ -48,7 +50,7 @@ export interface RunScope {
   participants: (Pick<TestingParticipant, "kind" | "owner" | "resource" | "deployment"> & { id?: string })[];
 }
 
-export type RunReport = Pick<RunReportInput, "runner" | "fingerprint" | "discovery" | "attempts"> & {
+export type RunReport = Pick<RunReportInput, "runner" | "fingerprint" | "discovery" | "attempts" | "executionProfile" | "executionProfiles"> & {
   apiVersion: typeof TEST_RUN_API_VERSION;
   runId: string;
   scope: RunScope;

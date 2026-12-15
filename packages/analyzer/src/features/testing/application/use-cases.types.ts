@@ -1,4 +1,4 @@
-import type { TestingSystemModel, TestingSuiteDeclaration, TestingVariant } from "#src/features/architecture/index.js";
+import type { TestingSystemModel, TestingSuiteDeclaration, TestingVariant, VitestPolicy } from "#src/features/architecture/index.js";
 import type { RuntimeFingerprint } from "#src/features/testing/domain/test-evidence.types.js";
 
 export type Snapshot = RuntimeFingerprint & { value: string; execution?: unknown };
@@ -20,6 +20,8 @@ export interface TestInvocation {
   system: TestingSystemModel;
   suite: TestingSuiteDeclaration;
   variant: TestingVariant & {shard: string};
+  /** Present only for a v2 declaration with an active policy. */
+  vitestPolicy?: VitestPolicy | null;
   signal?: AbortSignal;
   expectedFingerprint: Snapshot;
   inventory?: readonly InventoryFile[];

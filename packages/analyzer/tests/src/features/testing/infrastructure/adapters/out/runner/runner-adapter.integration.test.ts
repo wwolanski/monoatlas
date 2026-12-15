@@ -88,6 +88,24 @@ function counterSource(file: string) {
     `state[key] = (state[key] ?? 0) + 1; fs.writeFileSync(counterFile, JSON.stringify(state)); return state[key]; }\n`;
 }
 
+test("Vitest measures repository globs from a nested suite and includes unimported sources", async () => {
+  const sample = await fixture("vitest");
+  try {
+    const dir = path.relative(root, sample.directory).split(path.sep).join("/");
+    await fs.writeFile(path.join(sample.directory, "vitest.config.mjs"), "export default {};");
+    await fs.writeFile(path.join(sample.directory, "source.js"), "export const value = 42;");
+    await fs.writeFile(path.join(sample.directory, "unused.js"), "export const unused = 0;");
+    await fs.writeFile(path.join(sample.directory, "sample.unit.test.js"),
+      'import { test, expect } from "vitest"; import { value } from "./source.js"; test("value", () => expect(value).toBe(42));');
+    sample.value.cwd = dir;
+    sample.value.coverage = { mode: "report", metrics: ["lines"], thresholds: {},
+      include: [`${dir}/source.js`, `${dir}/unused.js`], exclude: [] };
+    const result = await runTestSuite({ root, suite: sample.value, variant: sample.value.variants[0] });
+    assert.equal(result.coverage.status, "observed", JSON.stringify({ errors: result.errors, coverage: result.coverage }));
+    assert.deepEqual(measuredFiles(result.coverage).map(file => file.path).sort(), [`${dir}/source.js`, `${dir}/unused.js`]);
+  } finally { await sample.cleanup(); }
+});
+
 test("Node keeps an empty selected file visible without inventing an active case", async () => {
   const sample = await fixture("node-test");
   try {

@@ -202,7 +202,7 @@ export type {
   TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy, TestingRuleControl, TestingRuleControls,
 } from "#src/features/architecture/index.js";
 export type { PortableArchitecture, PortableScope, PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/index.js";
-export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/index.js";
+export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, VitestExecutionProfileEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/index.js";
 export type {
   ArchitectureContractComparison, ArchitectureDecisionCandidate, ArchitectureDecisionPreview,
   DecisionConfigurationChange, DecisionPreviewConflict, DecisionPreviewInput,

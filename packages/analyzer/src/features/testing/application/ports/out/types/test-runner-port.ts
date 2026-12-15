@@ -1,5 +1,5 @@
-import type { TestingSuiteDeclaration, TestingVariant } from "#src/features/architecture/index.js";
-import type { TestEvidenceFingerprint } from "#src/features/testing/domain/test-evidence.types.js";
+import type { TestingSuiteDeclaration, TestingVariant, VitestPolicy } from "#src/features/architecture/index.js";
+import type { TestEvidenceFingerprint, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 
 export interface RunnerSuite extends TestingSuiteDeclaration {
   expectedFiles?: readonly string[];
@@ -22,6 +22,8 @@ export interface RunnerOptions {
   root: string;
   suite: RunnerSuite;
   variant?: RunnerVariant;
+  /** Enabled only for a v2 declaration with an explicit Vitest policy. */
+  vitestPolicy?: VitestPolicy | null;
   signal?: AbortSignal;
   expectedFingerprint?: string | RunnerFingerprint;
   measure?: Measure;
@@ -33,5 +35,7 @@ export type TestRunnerPort = (options: RunnerOptions) => Promise<{
   scope: { suiteId: string; variantId: string; shard: string };
   discovery: { selectedFiles: readonly string[]; cases: readonly { id: string; file: string }[] };
   execution: { status: string; result: string };
+  executionProfile?: VitestExecutionProfileEvidence | null;
+  executionProfiles?: readonly VitestExecutionProfileEvidence[];
   errors: readonly { phase: string; message: string }[];
 }>;

@@ -3,9 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { discoverWorkspaceProjects } from "#src/features/analysis/projects.js";
-import { resolveTestingSystem, getTestingSystemProjection } from "#src/features/architecture/index.js";
+import { resolveTestingSystem, getTestingSystemProjection, managedVitestSuiteIds, matchesTestingSuiteFile, resolveVitestPolicy } from "#src/features/architecture/index.js";
 import type { TestingSystemModel } from "#src/features/architecture/index.js";
-import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
@@ -46,14 +45,13 @@ async function compose(options: Options, measurement: Measurement) {
   const directory = options.evidenceDirectory ?? path.join(os.tmpdir(), "monoatlas-test-evidence",
     createHash("sha256").update(root).digest("hex"));
   const evidenceStore = createFileTestEvidenceStore({ directory });
+  const managedVitest = new Set(managedVitestSuiteIds(system));
   const withInventory = (args: TestInvocation) => {
     const files = args.inventory ?? collectTestingInventory({ root, owners: system.owners, suites: system.suites,
       ignorePatterns: config.tooling?.ignores ?? [] }).files;
-    const matches = (filename: string) => args.suite.files.include.some((pattern) => matchesPathGlob(filename, pattern)) &&
-      !args.suite.files.exclude.some((pattern) => matchesPathGlob(filename, pattern));
     const owner = system.owners.find((entry) => entry.owner === args.suite.owner);
-    return { ...args, suite: { ...args.suite,
-      expectedFiles: files.filter((file) => file.executable && matches(file.path)).map((file) => file.path),
+    return { ...args, vitestPolicy: managedVitest.has(args.suite.id) ? resolveVitestPolicy(system) : null, suite: { ...args.suite,
+      expectedFiles: files.filter((file) => file.executable && matchesTestingSuiteFile(args.suite, file.path)).map((file) => file.path),
       fingerprintRoots: owner ? [...owner.sourceRoots, owner.testRoot] : [],
     } };
   };
@@ -67,16 +65,20 @@ async function compose(options: Options, measurement: Measurement) {
     if (!observedInventory) throw new TypeError("Testing system inventory is unavailable.");
     const inventoryIssues = observedInventory.issues.map(({ code, path, source, role, message }) => ({ code, path, source, role, message }));
     const qualityRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-016", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"]);
+    const qualityFiles = new Set(checked.records.filter((record) =>
+      record.executor.provider !== "oxlint" && record.status === "completed" && qualityRules.has(record.ruleId ?? ""))
+      .flatMap((record) => record.scope?.paths ?? []));
+    // The Vitest adapter confirms an owner only after all selected JS and native batches have succeeded.
+    const observedVitest = new Set(checked.capabilities.vitestQuality?.owners
+      .filter(({ status }) => status === "observed").flatMap(({ files }) => files));
     const capabilitiesBySuite = Object.fromEntries(system.suites.map((suite) => {
-      const files = observedInventory.files.filter((file) => file.executable &&
-        suite.files.include.some((pattern) => matchesPathGlob(file.path, pattern)) &&
-        !suite.files.exclude.some((pattern) => matchesPathGlob(file.path, pattern)));
+      const files = observedInventory.files.filter((file) => file.executable && matchesTestingSuiteFile(suite, file.path));
       const js = files.length > 0 && files.every((file) => ["javascript", "typescript"].includes(file.language ?? ""));
       const graphComplete = js && inventory.issues.length === 0 && projects.errors.length === 0 &&
         graph.errors.length === 0 && files.every((file) => inventory.files.some((entry) => entry.path === file.path)) &&
         !(graph.unknown ?? []).some((entry) => files.some((file) => file.path === ("path" in entry ? entry.path : "from" in entry ? entry.from : undefined)));
-      const qualityComplete = js && files.every((file) => (checked.records ?? []).some((record) =>
-        qualityRules.has(record.ruleId ?? "") && record.status === "completed" && record.scope?.paths?.includes(file.path))) &&
+      const requireNative = managedVitest.has(suite.id) && resolveVitestPolicy(system) !== null;
+      const qualityComplete = js && files.every((file) => qualityFiles.has(file.path) && (!requireNative || observedVitest.has(file.path))) &&
         !(checked.unknown ?? []).some((entry) => files.some((file) => file.path === entry.path) && entry.ruleIds?.some((id) => qualityRules.has(id)));
       const state = (observed: boolean, source: string) => ({ status: observed ? "observed" : "unavailable", source });
       const inventoryReasons = files.length > 0 ? inventoryIssues : [...inventoryIssues, { code: "no-executable-suite-files" }];
@@ -137,9 +139,12 @@ type OperationResult = {
 function projection(result: OperationResult, system: TestingSystemModel, config: Config) {
   const controlled = projectTestingEvidenceFindings({ findings: result.findings, system,
     rules: config.tooling.rules, applications: config.model.applications });
+  const byOwner = Object.fromEntries(config.model.applications.map(({ id, rules }) => ["application:" + id, rules]));
+  const architecture = getTestingSystemProjection(system, config.tooling.rules as Parameters<typeof getTestingSystemProjection>[1],
+    byOwner as Parameters<typeof getTestingSystemProjection>[2]);
   return { ...result, findings: controlled.findings,
     diagnostics: [...(result.diagnostics ?? []), ...controlled.diagnostics],
-    system, architecture: getTestingSystemProjection(system, config.tooling.rules as Parameters<typeof getTestingSystemProjection>[1]), suites: (result.suites ?? system.suites).map((entry) => {
+    system, architecture, suites: (result.suites ?? system.suites).map((entry) => {
     const suite = system.suites.find((candidate) => candidate.id === (("suiteId" in entry && entry.suiteId) || entry.id));
     return { ...suite, ...entry, runner: typeof entry.runner === "string" ? entry.runner : suite?.runner,
       level: suite?.kind, expectedLocation: system.owners.find((owner) => owner.owner === suite?.owner)?.testRoot };

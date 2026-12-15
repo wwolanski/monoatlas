@@ -21,6 +21,7 @@ interface ProcessOptions {
   signal?: AbortSignal;
   timeoutMs: number;
   maxOutputBytes?: number;
+  runId?: string;
 }
 
 export function resolvePackage(root: string, name: string): InstalledPackage {
@@ -58,10 +59,10 @@ export async function temporaryDirectory(prefix = "monoatlas-test-run-"): Promis
 }
 
 /** Spawn a runner without a shell and terminate its process group on abort/timeout. */
-export function runProcess({ executable, args = [], cwd, env = process.env, signal, timeoutMs, maxOutputBytes = MAX_OUTPUT }: ProcessOptions): Promise<ProcessResult> {
+export function runProcess({ executable, args = [], cwd, env = process.env, signal, timeoutMs, maxOutputBytes = MAX_OUTPUT, runId: requestedRunId }: ProcessOptions): Promise<ProcessResult> {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new TypeError("timeoutMs must be a positive integer.");
   const startedAt = new Date().toISOString();
-  const runId = randomUUID();
+  const runId = requestedRunId ?? randomUUID();
   return new Promise((resolve) => {
     let timedOut = false;
     let cancelled = Boolean(signal?.aborted);

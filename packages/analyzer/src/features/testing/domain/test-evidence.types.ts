@@ -1,3 +1,5 @@
+import type { VitestPolicy } from "#src/features/architecture/index.js";
+
 export type TestEvidenceTrustStatus = "local" | "verified-ci" | "untrusted" | "unknown";
 
 export interface TestEvidenceFingerprint {
@@ -5,6 +7,72 @@ export interface TestEvidenceFingerprint {
   readonly value?: string;
   readonly sha256?: string;
   readonly inputs?: readonly { readonly path: string; readonly sha256?: string | null; readonly status?: string }[];
+}
+
+/** Runtime profile emitted by the Vitest adapter for one suite/variant/shard/project execution.
+ * @public
+ */
+export interface VitestExecutionProfileEvidence {
+  readonly schemaVersion: 1;
+  readonly identity: {
+    readonly runId: string;
+    readonly suiteId: string;
+    readonly variantId: string;
+    readonly shard: string;
+    readonly projectId: string | null;
+  };
+  readonly inputFingerprint: string | null;
+  readonly runnerVersion: string | null;
+  readonly adapterVersion: string | null;
+  readonly settings: {
+    readonly pool: string | null;
+    readonly isolate: boolean | null;
+    readonly fileParallelism: boolean | null;
+    readonly sequenceConcurrent: boolean | null;
+    readonly maxWorkers: number | string | null;
+    readonly maxConcurrency: number | null;
+  };
+  readonly coverageMode: string | null;
+  readonly complete: boolean;
+  readonly modules?: readonly {
+    readonly moduleId: string;
+    readonly startedAtMs: number;
+    readonly endedAtMs: number;
+  }[];
+  readonly limitations?: readonly string[];
+}
+
+/** @public */
+export type VitestExecutionPolicyRuleId = "TEST-046" | "TEST-047" | "TEST-048" | "TEST-049";
+
+/** @public */
+export interface VitestExecutionPolicyFinding {
+  readonly ruleId: VitestExecutionPolicyRuleId;
+  readonly suiteId: string;
+  readonly variantId: string;
+  readonly shard: string;
+  readonly projectId: string | null;
+  readonly owner?: string;
+  readonly status: "observed" | "violation" | "unavailable" | "stale" | "execution-error";
+  readonly passed: boolean | null;
+  readonly expected: unknown;
+  readonly observed?: unknown;
+  readonly reason?: string;
+  readonly runId?: string;
+  readonly message?: string;
+  readonly enabled?: boolean;
+  readonly severity?: string;
+  readonly excepted?: boolean;
+  readonly controlPath?: string;
+}
+
+/** @public */
+export interface VitestExecutionPolicyEvaluation {
+  readonly status: "not-applicable" | "passed" | "warning" | "failed" | "insufficient" | "stale" | "execution-error";
+  readonly passed: boolean;
+  readonly findings: readonly VitestExecutionPolicyFinding[];
+  readonly limitations: readonly string[];
+  readonly policy?: VitestPolicy | null;
 }
 
 export interface TestEvidenceAttempt {
@@ -35,6 +103,8 @@ export interface TestExecutionEvidence {
   readonly startedAt: string;
   readonly finishedAt: string;
   readonly fingerprint: TestEvidenceFingerprint;
+  readonly executionProfile?: VitestExecutionProfileEvidence | null;
+  readonly executionProfiles?: readonly VitestExecutionProfileEvidence[];
   readonly observedFingerprint?: TestEvidenceFingerprint;
   readonly observedFingerprints?: readonly TestEvidenceFingerprint[];
   readonly inputsUnchanged?: boolean;
@@ -118,6 +188,8 @@ export type RuntimeEvidence = {
   readonly scope?: { readonly suiteId?: unknown; readonly variantId?: unknown; readonly shard?: unknown };
   readonly execution?: { readonly status?: unknown; readonly startedAt?: unknown; readonly finishedAt?: unknown; readonly result?: unknown } | null;
   readonly runner?: { readonly id?: unknown; readonly version?: unknown } | null;
+  readonly executionProfile?: VitestExecutionProfileEvidence | null;
+  readonly executionProfiles?: readonly VitestExecutionProfileEvidence[];
   readonly fingerprint?: RuntimeFingerprint | null;
   readonly observedFingerprint?: RuntimeFingerprint | null;
   readonly observedFingerprints?: readonly RuntimeFingerprint[];

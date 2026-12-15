@@ -1,4 +1,5 @@
 import type { RepositoryModelConfig, TestingSystemModel } from "#src/features/architecture/index.js";
+import type { VitestExecutionPolicyEvaluation, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
 
 export interface TestingOperationOptions {
   readonly root?: string;
@@ -34,6 +35,8 @@ export interface TestingOperationReport {
   readonly exitCode: 0 | 1 | 2 | 3;
   readonly passed?: boolean;
   readonly system?: TestingSystemModel;
+  readonly executionProfiles?: readonly VitestExecutionProfileEvidence[];
+  readonly vitestExecutionPolicy?: VitestExecutionPolicyEvaluation;
   readonly fingerprint?: Readonly<Record<string, unknown>>;
   readonly freshness?: { readonly status: string };
   /** Files and metadata changed across the repository checkpoints that invalidated the session. */

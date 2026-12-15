@@ -1,8 +1,10 @@
+import { managedVitestSuiteIds, resolveVitestPolicy } from "#src/features/architecture/index.js";
 import type { TestingSystemGate, TestingSystemModel, TestingSuiteDeclaration, TestingVariant } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
+import { projectTestingEvidenceFindings } from "#src/features/testing/application/finding-controls.js";
 import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
 import type { InventoryFile, Snapshot, TestInvocation } from "#src/features/testing/application/use-cases.types.js";
-import { aggregateRuntimeRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
+import { aggregateRuntimeRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, evaluateVitestExecutionPolicy, latestTestRunGroup, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
 import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport } from "#src/features/testing/domain/test-evidence.types.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 
@@ -73,6 +75,59 @@ function isReceipt(value: unknown): value is Receipt {
 function isRun(value: unknown): value is Run {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+const VITEST_POLICY_RULE_IDS = ["TEST-046", "TEST-047", "TEST-048", "TEST-049"] as const;
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+function configuredEvidenceControls(config: unknown) {
+  const top = record(config);
+  const tooling = record(top.tooling);
+  const model = record(top.model);
+  const applications = Array.isArray(model.applications) ? model.applications.filter((application) =>
+    record(application).id && typeof record(application).id === "string") as {id: string; rules?: object}[] : [];
+  return { rules: typeof tooling.rules === "object" && tooling.rules !== null ? tooling.rules : {}, applications };
+}
+function projectPolicyFindings<T extends EvidenceFinding>(findings: readonly T[], system: TestingSystemModel, config: unknown) {
+  const controls = configuredEvidenceControls(config);
+  return projectTestingEvidenceFindings({ findings, system, rules: controls.rules, applications: controls.applications }).findings;
+}
+function enabledPolicyRuleIds(system: TestingSystemModel, config: unknown): Readonly<Record<string, readonly (typeof VITEST_POLICY_RULE_IDS)[number][]>> {
+  const probes = system.suites.filter((suite) => suite.runner === "vitest").flatMap((suite) => VITEST_POLICY_RULE_IDS.map((ruleId) => ({
+    ruleId, suiteId: suite.id, owner: suite.owner, status: "unavailable", passed: null,
+  })));
+  const projected = projectPolicyFindings(probes, system, config);
+  const output: Record<string, (typeof VITEST_POLICY_RULE_IDS)[number][]> = {};
+  for (const finding of projected) if (finding.suiteId && finding.enabled !== false) {
+    const enabled = output[finding.suiteId] ?? [];
+    if (!enabled.includes(finding.ruleId)) enabled.push(finding.ruleId);
+    output[finding.suiteId] = enabled;
+  }
+  return output;
+}
+function withPolicyControls(evaluation: ReturnType<typeof evaluateVitestExecutionPolicy>, system: TestingSystemModel, config: unknown): ReturnType<typeof evaluateVitestExecutionPolicy> {
+  const findings = projectPolicyFindings(evaluation.findings, system, config);
+  const required = findings.filter((finding) => finding.enabled !== false && finding.severity === "error");
+  const status = required.some(({status}) => status === "execution-error") ? "execution-error"
+    : required.some(({passed}) => passed === false) ? "failed"
+      : required.some(({status}) => status === "stale") ? "stale"
+        : required.some(({passed}) => passed === null) ? "insufficient"
+          : findings.some(({status}) => ["violation", "unavailable", "stale", "execution-error"].includes(String(status))) ? "warning"
+            : evaluation.status === "not-applicable" ? "not-applicable" : "passed";
+  return { ...evaluation, status, passed: status === "passed" || status === "warning" || status === "not-applicable", findings };
+}
+function policyForTarget(evaluation: ReturnType<typeof evaluateVitestExecutionPolicy>, suiteId: string, variantId: string,
+  system: TestingSystemModel, config: unknown) {
+  const findings = evaluation.findings.filter((finding) => finding.suiteId === suiteId && finding.variantId === variantId);
+  const status: ReturnType<typeof evaluateVitestExecutionPolicy>["status"] = findings.length ? "passed" : "not-applicable";
+  return withPolicyControls({ ...evaluation, status, passed: true, findings }, system, config);
+}
+function statusWithPolicy(status: string, policy: ReturnType<typeof withPolicyControls>) {
+  return status === "configuration-error" || status === "execution-error" ? status
+    : policy.status === "execution-error" ? "execution-error"
+      : status === "failed" || policy.status === "failed" ? "failed"
+        : status === "stale" || policy.status === "stale" ? "stale"
+          : status === "insufficient" || policy.status === "insufficient" ? "insufficient" : status;
+}
 
 const STATUS_CODE: Readonly<Record<string, 0 | 1 | 2 | 3>> = Object.freeze({ passed: 0, observed: 0, "not-required": 0, failed: 1, "configuration-error": 2, "execution-error": 2, insufficient: 3, stale: 3, partial: 3, "not-declared": 3 });
 const exitCodeFor = (status: string) => STATUS_CODE[status] ?? 3;
@@ -105,6 +160,10 @@ function repositoryRelativePath(filename: unknown, root: string) {
 }
 
 type VariantResult = { status: string; reused?: boolean } & ({ runs: readonly Run[] } | { passed: boolean });
+type SuiteOperationResult = Omit<ReturnType<typeof evaluateTestingGate>["suites"][number], "status"> & {
+  status: string;
+  vitestExecutionPolicy?: ReturnType<typeof evaluateVitestExecutionPolicy>;
+};
 type OperationResult = {
   status: string;
   exitCode: number;
@@ -112,7 +171,7 @@ type OperationResult = {
   runs?: readonly Run[];
   results?: readonly VariantResult[];
   findings?: readonly EvidenceFinding[];
-  suites?: ReturnType<typeof evaluateTestingGate>["suites"];
+  suites?: readonly SuiteOperationResult[];
   limitations?: readonly string[];
   apiVersion?: string;
   [key: string]: unknown;
@@ -134,7 +193,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   const context = async ({ root, config, signal }: UseCaseInput) => {
     checkSignal(signal);
     const model = await resolveSystem(root, config);
-    const system = "apiVersion" in model && model.apiVersion === "monoatlas.testing-system/v1" ? model : "testingSystem" in model ? model.testingSystem : undefined;
+    const system = "apiVersion" in model && (model.apiVersion === "monoatlas.testing-system/v1" || model.apiVersion === "monoatlas.testing-system/v2") ? model : "testingSystem" in model ? model.testingSystem : undefined;
     if (!system) throw new TypeError("The repository has no complete testingSystem declaration.");
     return { model, system };
   };
@@ -190,6 +249,11 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       return { suite, variant };
     });
   });
+  const vitestPolicyRequests = (system: TestingSystemModel): Request[] => {
+    if (!resolveVitestPolicy(system)) return [];
+    const managed = new Set(managedVitestSuiteIds(system));
+    return system.suites.filter((suite) => managed.has(suite.id)).flatMap((suite) => suite.variants.map((variant) => ({ suite, variant })));
+  };
   const checkpoint = async (root: string, system: TestingSystemModel, requests: readonly Request[], selectedRequests = requests): Promise<Checkpoint> => {
     if (repository.checkpoint) {
       const { generation, generationFingerprint, fingerprints } = await repository.checkpoint(root, system, requests, selectedRequests);
@@ -233,7 +297,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     return { model, system, requests, files, staticResult, ...before, current, inputChanges: current ? null : generationChanges(before, after),
       statistics: { staticAnalyses: 1, variants: requests.length, runnerConcurrency: 1 } };
   }
-  async function runPrepared({ root, suiteId, variantId, signal, onProgress }: UseCaseInput, prepared: Prepared) {
+  async function runPrepared({ root, config, suiteId, variantId, signal, onProgress }: UseCaseInput, prepared: Prepared) {
     if (!prepared.current) return staleResult(prepared);
     const { system, files: staticFiles, staticResult } = prepared;
     const suite = findSuite(system, suiteId);
@@ -252,7 +316,8 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const shardVariant = { ...variant, shard };
       onProgress?.({ phase: "runner", suiteId, variantId, shard });
       checkSignal(signal);
-      const run = await runner.runTestSuite({ root, system, suite, variant: shardVariant, signal, expectedFingerprint: before, inventory: staticFiles });
+      const run = await runner.runTestSuite({ root, system, suite, variant: shardVariant, vitestPolicy: resolveVitestPolicy(system),
+        signal, expectedFingerprint: before, inventory: staticFiles });
       const afterAll = await checkpoint(root, system, prepared.requests, [{ suite, variant }]);
       checkSignal(signal);
       current = sameGeneration(prepared, afterAll);
@@ -271,9 +336,16 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     const summary = aggregateRuntimeRuns(results, suiteId, variantId);
     const aggregate = summary && { ...summary, discovery: groupDiscovery(results, expectedSuiteFiles(suite, staticFiles)) };
     const execution = evaluateTestExecution({ suite, variant, evidence: aggregate, expectedFingerprint: aggregate?.fingerprint ?? undefined, quarantine: system.quarantine });
-    return { apiVersion: "monoatlas.test-gate/v1", status: current ? execution.status : "stale", passed: current && execution.passed, suiteId, variantId,
-      fingerprint: aggregate?.fingerprint, runs: results, suites: [{ suiteId, variantId, ...execution }], limitations: execution.limitations,
-      ...(inputChanges ? { inputChanges } : {}), exitCode: current ? exitCodeFor(execution.status) : 3 };
+    const vitestExecutionPolicy = withPolicyControls(evaluateVitestExecutionPolicy({ system, runs: results,
+      expectedFingerprints: { [`${suiteId}:${variantId}`]: aggregate?.fingerprint ?? {} }, enabledRuleIds: enabledPolicyRuleIds(system, config),
+      targets: [{ suiteId, variantId }] }), system, config);
+    const suitePolicy = policyForTarget(vitestExecutionPolicy, suiteId, variantId, system, config);
+    const status = !current ? "stale" : statusWithPolicy(execution.status, suitePolicy);
+    return { apiVersion: "monoatlas.test-gate/v1", status, passed: status === "passed", suiteId, variantId,
+      fingerprint: aggregate?.fingerprint, runs: results, suites: [{ suiteId, variantId, ...execution,
+        status, passed: execution.passed && suitePolicy.passed, vitestExecutionPolicy: suitePolicy }], vitestExecutionPolicy,
+      findings: vitestExecutionPolicy.findings, limitations: [...execution.limitations, ...vitestExecutionPolicy.limitations],
+      ...(inputChanges ? { inputChanges } : {}), exitCode: exitCodeFor(status) };
   }
 
   async function verifyPrepared({ root, config, gateId, evidence, scope = "all", signal, onProgress }: UseCaseInput, prepared?: Prepared) {
@@ -296,6 +368,14 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     const inventoryFiles = observed?.files ?? await inventory(root, system);
     const selectedRuns = gate.requiredSuites.flatMap(({ suite, variants }) => variants.flatMap((variantId) =>
       latestTestRunGroup(runs, suite, variantId, expectedFingerprints[`${suite}:${variantId}`])));
+    const vitestExecutionPolicy = withPolicyControls(evaluateVitestExecutionPolicy({ system, runs, expectedFingerprints,
+      enabledRuleIds: enabledPolicyRuleIds(system, config),
+      targets: requests.map(({ suite, variant }) => ({ suiteId: suite.id, variantId: variant.id })) }), system, config);
+    const policySuites = gateResult.suites.map((entry) => {
+      const suitePolicy = policyForTarget(vitestExecutionPolicy, entry.suiteId, entry.variantId, system, config);
+      const status = statusWithPolicy(entry.status, suitePolicy);
+      return { ...entry, status, passed: entry.passed && suitePolicy.passed, vitestExecutionPolicy: suitePolicy };
+    });
     const coverage = [];
     for (const requirement of gate.requiredSuites) for (const variantId of requirement.variants) {
       const suite = findSuite(system, requirement.suite);
@@ -349,7 +429,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     }));
     const skippedCases = selectedRuns.flatMap((run) => (run.attempts ?? []).filter((attempt) => ["skipped", "todo", "expected-failure"].includes(attempt.status))
       .map((attempt) => ({ ruleId: "TEST-031", caseId: attempt.caseId, file: repositoryRelativePath(attempt.file, root), passed: false, status: "violation", observed: attempt.status })));
-    const findings = [...discoveryFindings, ...skippedCases,
+    const findings = [...discoveryFindings, ...skippedCases, ...vitestExecutionPolicy.findings,
       ...coverage.flatMap((entry) => entry.findings ?? []), ...(requirements.findings ?? []).map((finding) => ({ ...finding,
         owner: scopedRequirements.find(({ id }) => id === finding.id)?.owner }))];
     const failedCoverage = coverage.some((item) => !item.passed);
@@ -359,12 +439,18 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     const staticFailures = (staticResult.findings ?? []).filter((finding) => finding.enabled !== false && !finding.excepted &&
       (!finding.severity || finding.severity === "error") && (finding.passed === false || finding.status === "violation"));
     const staticFailure = staticResult.status === "failed" || staticFailures.length > 0;
-    const passed = gateResult.passed && !failedCoverage && !failedRequirements && !staticFailure && !findings.some((finding) => finding.status === "violation");
-    const ruleFailure = staticFailure || findings.some((finding) => finding.status === "violation");
-    const suiteFailure = gateResult.suites.some((entry) => entry.status === "failed");
+    const isVitestPolicyFinding = (finding: {ruleId: string}) => (VITEST_POLICY_RULE_IDS as readonly string[]).includes(finding.ruleId);
+    const nonPolicyViolation = findings.some((finding) => !isVitestPolicyFinding(finding) && finding.status === "violation");
+    const passed = gateResult.passed && vitestExecutionPolicy.passed && !failedCoverage && !failedRequirements && !staticFailure && !nonPolicyViolation;
+    const ruleFailure = staticFailure || nonPolicyViolation || vitestExecutionPolicy.status === "failed";
+    const suiteFailure = policySuites.some((entry) => entry.status === "failed");
     const status = gateResult.status === "configuration-error" || gateResult.status === "execution-error" ? gateResult.status
-      : gateResult.status === "partial" ? "partial" : passed ? "passed" : ruleFailure || suiteFailure ? "failed" : "insufficient";
-    return { apiVersion: "monoatlas.test-gate/v1", ...gateResult, status, passed, findings: [...findings, ...staticFailures], coverage, requirements,
+      : vitestExecutionPolicy.status === "execution-error" ? "execution-error"
+        : gateResult.status === "partial" ? "partial" : passed ? "passed"
+          : ruleFailure || suiteFailure ? "failed" : vitestExecutionPolicy.status === "stale" ? "stale" : "insufficient";
+    return { apiVersion: "monoatlas.test-gate/v1", ...gateResult, status, passed, suites: policySuites,
+      findings: [...findings, ...staticFailures], coverage, requirements,
+      vitestExecutionPolicy,
       runs: selectedRuns,
       freshness: { status: gateResult.suites.some((entry) => entry.reasons.includes("stale-fingerprint") || entry.reasons.includes("inputs-changed-during-run")) ? "stale"
         : selectedRuns.length > 0 && gateResult.suites.every((entry) => !entry.reasons.some((reason) => /missing-execution|missing-fingerprint|missing-shard/.test(reason))) ? "current" : "unknown" },
@@ -382,10 +468,23 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const discovery = { level: "files", expectedFiles: files.filter((file) => file.role === "test").map((file) => file.path), selectedFiles: [], cases: [] };
       const staticResult = prepared?.staticResult ?? await repository.evaluate?.(model, system, files) ?? { findings: [] };
       const file = filename ? files.find((entry) => entry.path === filename) : null;
+      const activeRules = enabledPolicyRuleIds(system, config);
+      const requests = vitestPolicyRequests(system).filter(({ suite }) => activeRules[suite.id]?.length);
+      const expectedFingerprints = requests.length ? (await checkpoint(root, system, requests)).fingerprints : {};
+      const storedRuns = requests.length ? await evidenceStore?.read(root) ?? [] : [];
+      const selectedRuns = requests.flatMap((request) => latestTestRunGroup(storedRuns, request.suite.id,
+        request.variant.id, expectedFingerprints[requestKey(request)]));
+      const vitestExecutionPolicy = withPolicyControls(evaluateVitestExecutionPolicy({ system, runs: selectedRuns, expectedFingerprints,
+        enabledRuleIds: activeRules }), system, config);
+      const executionProfiles = selectedRuns.flatMap((run) => (run.executionProfiles ?? (run.executionProfile ? [run.executionProfile] : [])));
       checkSignal(signal);
-      const status = staticResult.status === "failed" ? "failed" : "observed";
+      const status = staticResult.status === "failed" ? "failed" : vitestExecutionPolicy.status === "execution-error" ? "execution-error"
+        : vitestExecutionPolicy.status === "failed" ? "failed" : vitestExecutionPolicy.status === "stale" ? "stale"
+          : vitestExecutionPolicy.status === "insufficient" ? "insufficient" : "observed";
       return { apiVersion: "monoatlas.testing-inspection/v1", status, files, ...(file ? { file } : {}),
-        static: staticResult, discovery, exitCode: exitCodeFor(staticResult.status ?? "observed") };
+        static: staticResult, discovery, vitestPolicy: resolveVitestPolicy(system), vitestExecutionPolicy,
+        executionProfiles, findings: vitestExecutionPolicy.findings,
+        exitCode: staticResult.status === "failed" ? 1 : exitCodeFor(status) };
     },
     async discover({ root, config, suiteId, variantId, signal }: UseCaseInput) {
       const { system } = await context({ root, config });
@@ -432,10 +531,21 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const exitCode = results.some((entry) => entry.exitCode === 2) ? 2 : results.some((entry) => entry.exitCode === 1) ? 1
         : results.some((entry) => entry.exitCode !== 0) ? 3 : 0;
       const stale = results.find((entry) => entry.status === "stale");
+      const policyReports = results.flatMap((entry) => "vitestExecutionPolicy" in entry && entry.vitestExecutionPolicy ? [entry.vitestExecutionPolicy] : []);
+      const policyStatus = policyReports.some((entry) => entry.status === "execution-error") ? "execution-error"
+        : policyReports.some((entry) => entry.status === "failed") ? "failed"
+          : policyReports.some((entry) => entry.status === "stale") ? "stale"
+            : policyReports.some((entry) => entry.status === "insufficient") ? "insufficient"
+              : policyReports.some((entry) => entry.status === "warning") ? "warning"
+                : policyReports.length && policyReports.every((entry) => entry.status === "not-applicable") ? "not-applicable" : "passed";
+      const vitestExecutionPolicy = { status: policyStatus, passed: policyReports.every((entry) => entry.passed),
+        policy: policyReports.find((entry) => entry.policy)?.policy ?? null,
+        findings: policyReports.flatMap((entry) => entry.findings), limitations: [...new Set(policyReports.flatMap((entry) => entry.limitations))] };
       return { apiVersion: "monoatlas.test-gate/v1", status: exitCode === 0 ? "passed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : stale ? "stale" : "insufficient",
         passed: exitCode === 0, exitCode, results, runs: results.flatMap((entry) => "runs" in entry ? entry.runs : []),
         ...(stale?.inputChanges ? { inputChanges: stale.inputChanges } : {}),
-        suites: results.flatMap((entry) => "suites" in entry ? entry.suites : []), session: prepared.statistics };
+        suites: results.flatMap((entry) => "suites" in entry ? entry.suites : []), vitestExecutionPolicy,
+        findings: vitestExecutionPolicy.findings, session: prepared.statistics };
     },
     async runGate(input: UseCaseInput) {
       const { model, system } = await context(input);
@@ -471,8 +581,9 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       return { ...verified, results, session: prepared.statistics };
     },
     verify: (input: UseCaseInput) => verifyPrepared(input),
-    async importEvidence({ root, evidence, source = "user-import" }: UseCaseInput) {
+    async importEvidence({ root, config, evidence, source = "user-import" }: UseCaseInput) {
       if (!evidenceStore?.save || !isReceipt(evidence)) return { status: "configuration-error", exitCode: 2 };
+      const { system } = await context({ root, config });
       const verified = typeof verifyImported === "function" && await verifyImported(evidence, { source });
       const { provenance, trust, ...observations } = evidence;
       void provenance;
@@ -480,7 +591,21 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const imported = { ...observations,
         trust: { status: verified ? "verified-ci" : "untrusted", source } };
       const path = await evidenceStore.save(root, imported, { origin: verified ? "verified-import" : "import", verified: Boolean(verified) });
-      return { apiVersion: "monoatlas.test-import/v1", status: imported.trust.status, evidencePath: path, exitCode: verified ? 0 : 3 };
+      const suiteId = typeof imported.suiteId === "string" ? imported.suiteId : typeof imported.scope?.suiteId === "string" ? imported.scope.suiteId : undefined;
+      const variantId = typeof imported.variantId === "string" ? imported.variantId : typeof imported.scope?.variantId === "string" ? imported.scope.variantId : undefined;
+      const suite = findSuite(system, suiteId);
+      const variant = variantFor(suite, variantId);
+      const requests = suite && variant ? [{ suite, variant }] : [];
+      const expectedFingerprints = requests.length ? (await checkpoint(root, system, requests)).fingerprints : {};
+      const vitestExecutionPolicy = withPolicyControls(evaluateVitestExecutionPolicy({ system, runs: [imported], expectedFingerprints,
+        enabledRuleIds: enabledPolicyRuleIds(system, config),
+        ...(suiteId && variantId ? { targets: [{ suiteId, variantId }] } : { targets: [] }) }), system, config);
+      const status = !verified ? "untrusted" : vitestExecutionPolicy.status === "failed" || vitestExecutionPolicy.status === "insufficient" ||
+        vitestExecutionPolicy.status === "stale" || vitestExecutionPolicy.status === "execution-error" ? vitestExecutionPolicy.status : "verified-ci";
+      const exitCode = !verified ? 3 : vitestExecutionPolicy.status === "execution-error" ? 2 : vitestExecutionPolicy.status === "failed" ? 1
+        : vitestExecutionPolicy.status === "stale" || vitestExecutionPolicy.status === "insufficient" ? 3 : 0;
+      return { apiVersion: "monoatlas.test-import/v1", status, trust: imported.trust, evidencePath: path,
+        vitestExecutionPolicy, findings: vitestExecutionPolicy.findings, exitCode };
     },
   };
 }
