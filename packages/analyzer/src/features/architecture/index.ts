@@ -176,11 +176,11 @@ export { repositorySystemInputPaths } from "#src/features/architecture/domain/sy
 export { normalizeSystemSeedDesign, projectSystemSeedDesign } from "#src/features/architecture/domain/system-seed.js";
 export {
   TESTING_SYSTEM_RULE_IDS, TestingSystemError, evaluateTestingFacts, evaluateTestingSourceRoots,
-  evaluateTestingSystemFile, getTestingCapabilities, getTestingSystemProjection, inspectTestFile,
-  proposeTestingSystem, resolveTestingFileOwner, resolveTestingSystem, testingSystemCatalog,
-  testingSystemConfigSchema, validateTestingSystemConfig,
+  createVitestPolicy, evaluateTestingSystemFile, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, managedVitestSuiteIds, matchesTestingSuiteFile,
+  proposeTestingSystem, proposeTestingSystemV2, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy, testingSystemCatalog,
+  testingSystemConfigSchema, validateTestingSystemConfig, vitestPolicyRuleIds, vitestPolicyTestContextRuleIds,
 } from "#src/features/architecture/domain/testing-system.js";
-export type { TestingCapability, TestingCommand, TestingCoverage, TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant } from "#src/features/architecture/domain/testing-system.types.js";
+export type { TestingCapability, TestingCommand, TestingCoverage, TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration, TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRuleControl, TestingRuleControls, TestingRunner, TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration, TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy } from "#src/features/architecture/domain/testing-system.types.js";
 export { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 export {
   classifyUiModelFile, formatterMapperDependencyForbidden, isPresentationModel,

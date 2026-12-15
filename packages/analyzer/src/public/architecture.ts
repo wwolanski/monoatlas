@@ -20,7 +20,7 @@ export {
   publicCreateSystemSeedDesign as createSystemSeedDesign,
   decisionExplanationNode,
   publicEvaluateImportBoundaryPolicies as evaluateImportBoundaryPolicies, evaluateTestingFacts,
-  evaluateTestingSourceRoots, evaluateTestingSystemFile,
+  createVitestPolicy, evaluateTestingSourceRoots, evaluateTestingSystemFile, managedVitestSuiteIds,
   explainArchitectureChoice,
   publicExplainArchitectureControl as explainArchitectureControl,
   exploreArchitecture,
@@ -51,7 +51,7 @@ export {
   publicPackageArchitecturePaths as packageArchitecturePaths,
   packageFeatureRoot,
   publicPackageLayerDefaults as packageLayerDefaults, previewHttpRuntimeOptions,
-  projectOwnerArchitecture, proposeTestingSystem, readRepositoryConfiguration,
+  projectOwnerArchitecture, proposeTestingSystem, proposeTestingSystemV2, readRepositoryConfiguration,
   readRepositoryDesign,
   publicRenderPackageBlueprint as renderPackageBlueprint,
   publicRepositoryConfigurationCatalog as repositoryConfigurationCatalog, repositoryModelCatalog,
@@ -63,7 +63,7 @@ export {
   publicResolveClientTesting as resolveClientTesting,
   publicResolveLibraryIntegrations as resolveLibraryIntegrations,
   publicResolvePackageTesting as resolvePackageTesting, resolveRepositoryModel,
-  resolveRepositoryOwner, resolveTestingFileOwner, resolveTestingSystem,
+  resolveRepositoryOwner, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy,
   serverModuleBoundaryPaths,
   publicSetArchitectureExtension as setArchitectureExtension, testingSystemCatalog,
   testingSystemConfigSchema, publicValidateArchitectureCatalog as validateArchitectureCatalog,
@@ -199,7 +199,7 @@ export type {
   TestingDeviation, TestingFileFacts, TestingFinding, TestingLevel, TestingOwnerDeclaration,
   TestingOwnerReference, TestingParticipant, TestingQuarantine, TestingRequirement, TestingRunner,
   TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration,
-  TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant,
+  TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant, VitestPolicy, TestingRuleControl, TestingRuleControls,
 } from "#src/features/architecture/index.js";
 export type { PortableArchitecture, PortableScope, PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/index.js";
 export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/index.js";

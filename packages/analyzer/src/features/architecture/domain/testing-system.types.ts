@@ -6,6 +6,20 @@ export type TestingRunner = "vitest" | "node-test" | "playwright" | "external";
 
 export type TestingCapability = "inventory" | "imports" | "quality" | "discovery" | "results" | "coverage";
 
+/** Explicit repository-wide policy for managed Vitest suites.
+ * @public
+ */
+export interface VitestPolicy {
+  readonly scope: "all-managed-vitest";
+  readonly execution: {
+    readonly pool: "forks";
+    readonly isolate: true;
+    readonly fileParallelism: true;
+    readonly sequenceConcurrent: false;
+  };
+  readonly nestedAnalysis: { readonly matlasCheckMaxWorkers: number };
+}
+
 export type TestingScenarioTarget = { readonly owner: TestingOwnerReference; readonly unit?: string; readonly responsibility?: string };
 
 type TestingScenarioTargetFact = TestingScenarioTarget & { readonly resolution?: "present" | "absent" | "unknown" };
@@ -122,8 +136,10 @@ export interface TestingDeviation {
 }
 
 export interface TestingSystemDeclaration {
-  readonly apiVersion: "monoatlas.testing-system/v1";
+  readonly apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2";
   readonly convention: "owner-mirror/v1";
+  /** Required, including explicit null, by v2. Absent in v1. */
+  readonly vitestPolicy?: VitestPolicy | null;
   readonly owners: readonly TestingOwnerDeclaration[];
   readonly suites: readonly TestingSuiteDeclaration[];
   readonly gates: readonly TestingSystemGate[];
@@ -196,3 +212,8 @@ export interface TestingFinding {
 }
 
 export interface TestingSystemIssue { readonly field: string; readonly code: string; readonly message: string; readonly relatedFields: readonly string[] }
+
+/** @public */
+export type TestingRuleControl = false | { readonly enabled?: boolean; readonly severity?: string | null; readonly exceptions?: readonly string[] };
+/** @public */
+export type TestingRuleControls = Readonly<Record<string, TestingRuleControl>>;

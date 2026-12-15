@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { resolveRepositoryModel } from "#src/features/architecture/domain/repository-model.js";
-import { evaluateTestingSystemFile, evaluateTestingSourceRoots, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, proposeTestingSystem, resolveTestingFileOwner, resolveTestingSystem, TESTING_SYSTEM_RULE_IDS, testingSystemCatalog, testingSystemConfigSchema, validateTestingSystemConfig } from "#src/features/architecture/domain/testing-system.js";
+import { createVitestPolicy, evaluateTestingSystemFile, evaluateTestingSourceRoots, getTestingCapabilities, getTestingSystemProjection, inspectTestFile, managedVitestSuiteIds, proposeTestingSystem, proposeTestingSystemV2, resolveTestingFileOwner, resolveTestingSystem, resolveVitestPolicy, TESTING_SYSTEM_RULE_IDS, testingSystemCatalog, testingSystemConfigSchema, validateTestingSystemConfig } from "#src/features/architecture/domain/testing-system.js";
 import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.types.js";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -24,7 +24,7 @@ const declaration: Declaration = {
     { owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null },
   ],
   suites: (["application:client", "technical:server", "repository"] as const).map((owner) => ({
-    id: `main-${owner.split(":")[1]}`, owner, kind: "unit", runner: owner.startsWith("technical:") ? "external" : "vitest",
+    id: `main-${owner === "repository" ? "repository" : owner.split(":")[1]}`, owner, kind: "unit", runner: owner.startsWith("technical:") ? "external" : "vitest",
     runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "5.1.2",
     bridgeVersion: owner.startsWith("technical:") ? "monoatlas.test-bridge/v1" : null, cwd: ".", config: null,
     command: owner.startsWith("technical:") ? { executable: "python", args: ["-m", "pytest"] } : null,
@@ -35,6 +35,7 @@ const declaration: Declaration = {
   })),
   gates: [], requirements: [], quarantine: [], deviations: [],
 };
+const vitestPolicy = createVitestPolicy(1);
 
 describe("testing system model", () => {
   it("publishes one required mirror convention and no layout alternative", () => {
@@ -51,12 +52,58 @@ describe("testing system model", () => {
     expect(testingSystemCatalog.ruleRunners["VITEST-016"]["node-test"]).toBe("not-applicable");
     expect(testingSystemCatalog.ruleRunners["TEST-036"].playwright).toBe("supported");
     expect(testingSystemCatalog.ruleIds.sourceRootExists).toBe("TEST-037");
+    for (const id of ["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044", "TEST-046", "TEST-047", "TEST-048", "TEST-049"]) {
+      expect(testingSystemCatalog.ruleRunners[id]).toEqual({ vitest: "supported", "node-test": "not-applicable", playwright: "not-applicable", external: "not-applicable" });
+    }
   });
 
   it("accepts the frozen full declaration and rejects a hidden layout selector", () => {
     expect(validateDeclarations(testingSystemConfigSchema, declaration)).toEqual([]);
     expect(validateDeclarations(testingSystemConfigSchema, { ...declaration, layout: "colocated" })
       .map(({ code }) => code)).toContain("additionalProperties");
+  });
+
+  it("preserves v1 and validates an explicit v2 Vitest policy choice", () => {
+    expect(validateDeclarations(testingSystemConfigSchema, declaration)).toEqual([]);
+    expect(validateTestingSystemConfig(declaration, model)).toEqual([]);
+
+    const migrated = proposeTestingSystemV2(declaration, vitestPolicy);
+    expect(migrated).toMatchObject({ apiVersion: "monoatlas.testing-system/v2", vitestPolicy });
+    expect(validateDeclarations(testingSystemConfigSchema, migrated)).toEqual([]);
+    expect(validateTestingSystemConfig(migrated, model)).toEqual([]);
+    expect(resolveVitestPolicy(resolveTestingSystem(model, migrated))).toEqual(vitestPolicy);
+    expect(declaration.apiVersion).toBe("monoatlas.testing-system/v1");
+    expect(resolveVitestPolicy(declaration)).toBeNull();
+
+    const optedOut = proposeTestingSystemV2(declaration, null);
+    expect(validateDeclarations(testingSystemConfigSchema, optedOut)).toEqual([]);
+    expect(resolveVitestPolicy(optedOut)).toBeNull();
+    const incomplete = { ...optedOut };
+    delete incomplete.vitestPolicy;
+    expect(validateDeclarations(testingSystemConfigSchema, incomplete).map(({ field }) => field)).toContain("vitestPolicy");
+    expect(validateTestingSystemConfig(incomplete, model)
+      .map(({ code }) => code)).toContain("required");
+  });
+
+  it("creates a supported policy only from a positive safe worker limit and lists managed Vitest suites", () => {
+    expect(createVitestPolicy(4)).toEqual({ ...vitestPolicy, nestedAnalysis: { matlasCheckMaxWorkers: 4 } });
+    for (const limit of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+      expect(() => createVitestPolicy(limit)).toThrow("matlasCheckMaxWorkers must be a positive safe integer.");
+    }
+    expect(managedVitestSuiteIds(declaration)).toEqual(["main-client", "main-repository"]);
+  });
+
+  it("rejects unsupported Vitest profile combinations and additional policy keys", () => {
+    const unsupported = proposeTestingSystemV2(declaration, {
+      ...vitestPolicy, execution: { ...vitestPolicy.execution, pool: "threads" as "forks" },
+    });
+    expect(validateDeclarations(testingSystemConfigSchema, unsupported).length).toBeGreaterThan(0);
+    expect(validateTestingSystemConfig(unsupported, model).map(({ code }) => code)).toContain("invalid-vitest-policy");
+    expect(() => resolveTestingSystem(model, unsupported)).toThrow("Invalid testing system:\n- testingSystem.vitestPolicy: Declare the supported all-managed-vitest profile with forks, isolation, file parallelism, sequential cases, and a positive nested analysis worker limit.");
+    const legacyWithPolicy = { ...declaration, vitestPolicy };
+    expect(validateDeclarations(testingSystemConfigSchema, legacyWithPolicy).length).toBeGreaterThan(0);
+    expect(validateTestingSystemConfig(legacyWithPolicy, model).map(({ code }) => code)).toContain("v1-policy-not-supported");
+    expect(() => resolveTestingSystem(model, legacyWithPolicy)).toThrow("Invalid testing system:\n- testingSystem.vitestPolicy: Vitest policy declarations require monoatlas.testing-system/v2.");
   });
 
   it("validates explicit source-root kinds, generated phases, and active variants", () => {
@@ -118,10 +165,16 @@ describe("testing system model", () => {
     }));
   });
 
-  it.each(["4.1.9", "4.1.13", "4.2.0", "5.1.0"])("rejects Vitest runner version %s outside the pinned version", (runnerVersion) => {
+  it("requires an exact Vitest version instead of a range", () => {
+    const config = structuredClone(declaration);
+    config.suites[0].runnerVersion = "^5.1.2";
+    expect(validateTestingSystemConfig(config, model)).toContainEqual(expect.objectContaining({ code: "exact-runner-version-required" }));
+  });
+
+  it.each(["4.1.12", "5.1.1", "5.1.3"])("rejects Vitest runner version %s outside the pinned version", (runnerVersion) => {
     const config = structuredClone(declaration);
     config.suites[0].runnerVersion = runnerVersion;
-    expect(validateTestingSystemConfig(config, model)).toContainEqual(expect.objectContaining({ code: "unsupported-runner-version" }));
+    expect(validateTestingSystemConfig(config, model)).toContainEqual(expect.objectContaining({ code: "unsupported-runner-version", message: expect.stringContaining("5.1.2") }));
   });
 
   it.each(["24.x", ">=24.22.1", "26.13.0-beta.1", "024.22.1", "24.022.1", "24.22.01"])("requires an exact stable Node runner version instead of %s", (runnerVersion) => {
@@ -367,5 +420,38 @@ describe("testing system model", () => {
     expect(headerRule!.activation.status).toBe("not-applicable");
     expect(nameRule!.execution.status).toBe("not-run");
     expect(projection.execution.status).toBe("not-run");
+
+    const ownerOverrides = getTestingSystemProjection(system, { "TEST-009": false }, {
+      "application:client": { "TEST-009": { enabled: true, severity: "warning" } },
+    });
+    expect(ownerOverrides.owners.find(({ owner }) => owner === "application:client")!.ruleApplications
+      .find(({ ruleId }) => ruleId === "TEST-009")!.controls).toMatchObject({ enabled: true, severity: "warning" });
+    expect(ownerOverrides.owners.find(({ owner }) => owner === "repository")!.ruleApplications
+      .find(({ ruleId }) => ruleId === "TEST-009")!.controls.enabled).toBe(false);
+  });
+
+  it("projects Vitest policy activation, suite filtering, and parameters only from explicit v2 choices", () => {
+    const active = resolveTestingSystem(model, proposeTestingSystemV2(declaration, vitestPolicy));
+    const projection = getTestingSystemProjection(active);
+    const client = projection.owners.find(({ owner }) => owner === "application:client")!;
+    const clientRule = client.ruleApplications.find(({ ruleId }) => ruleId === "VITEST-032")!;
+    expect(clientRule).toMatchObject({ activation: { status: "active" }, parameters: {
+      suiteIds: ["main-client"], vitestPolicy,
+    }, execution: { status: "not-run" } });
+    const server = projection.owners.find(({ owner }) => owner === "technical:server")!;
+    expect(server.ruleApplications.find(({ ruleId }) => ruleId === "VITEST-032"))
+      .toMatchObject({ activation: { status: "not-applicable" }, parameters: { suiteIds: [], vitestPolicy } });
+    expect(client.ruleApplications.find(({ ruleId }) => ruleId === "TEST-046"))
+      .toMatchObject({ activation: { status: "active" }, parameters: { suiteIds: ["main-client"], vitestPolicy } });
+    expect(server.ruleApplications.find(({ ruleId }) => ruleId === "TEST-046"))
+      .toMatchObject({ activation: { status: "not-applicable" }, parameters: { suiteIds: [], vitestPolicy } });
+
+    const v1 = getTestingSystemProjection(resolveTestingSystem(model, declaration));
+    expect(v1.owners[0].ruleApplications.find(({ ruleId }) => ruleId === "VITEST-032"))
+      .toMatchObject({ activation: { status: "not-applicable" }, parameters: { vitestPolicy: null } });
+    const optedOut = getTestingSystemProjection(resolveTestingSystem(model, proposeTestingSystemV2(declaration, null)));
+    expect(optedOut.owners[0].ruleApplications.find(({ ruleId }) => ruleId === "VITEST-032"))
+      .toMatchObject({ activation: { status: "not-applicable" }, parameters: { vitestPolicy: null } });
+    expect(resolveVitestPolicy({ ...declaration, vitestPolicy })).toBeNull();
   });
 });

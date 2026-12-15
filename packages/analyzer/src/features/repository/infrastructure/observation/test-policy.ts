@@ -71,7 +71,7 @@ function repoPathInside(parent: string, child: string) {
 }
 
 function declaredTestingClassification(relative: string, system: TestingSystemModel | undefined, repositoryRoot: string): Classification | null {
-  if (system?.apiVersion !== "monoatlas.testing-system/v1") return null;
+  if (!system) return null;
   const matchingSuites = system.suites.filter((suite) =>
     suite.files?.include?.some((pattern) => matchesPathGlob(relative, pattern)) &&
     !suite.files?.exclude?.some((pattern) => matchesPathGlob(relative, pattern)));
