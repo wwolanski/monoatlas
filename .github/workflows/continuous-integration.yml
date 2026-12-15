@@ -36,7 +36,7 @@ jobs:
       - run: npm run typecheck:web
       - run: npm run check:contract
       - run: npm run check:readiness
-      - run: npm run check:monoatlas -- --workers 2 --timeout 600000
+      - run: npm run check:monoatlas -- --timeout 600000
 
   applications:
     name: Web, server, routes and Chromium
