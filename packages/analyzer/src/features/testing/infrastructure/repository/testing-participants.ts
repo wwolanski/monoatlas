@@ -29,7 +29,7 @@ interface Observation {
   file: string; owner: string; kind: "mock" | "real";
   evidence: { kind: "mock-call"; line: number; specifier: string } | { kind: "workspace-process-entrypoint"; line: number };
 }
-interface Limitation { capability: "participant-topology"; path: string; unknown?: boolean; reason: string }
+interface Limitation { capability: "participant-topology"; path: string; unknown?: boolean; reason: string; line?: number; column?: number }
 type Bindings = ReturnType<typeof imports>;
 
 const slash = (value: string) => value.split(path.sep).join("/");
@@ -216,6 +216,11 @@ export function inspectTestingParticipants({ root, system, files = [], graph }: 
     const { assignedSuites } = file;
     const assignedSuite = assignedSuites?.length === 1 ? system.suites.find(({ id }) => id === assignedSuites[0]) : null;
     const activeSuite = assignedSuite ?? suite;
+    const unknownCall = (node: ts.CallExpression, reason: string) => {
+      const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      limitations.push({ capability: "participant-topology", path: file.path, unknown: true,
+        line: line + 1, column: character + 1, reason });
+    };
     const visit = (node: ts.Node) => {
       if (ts.isCallExpression(node)) {
         const expression = node.expression;
@@ -237,11 +242,9 @@ export function inspectTestingParticipants({ root, system, files = [], graph }: 
             const owner = knownOwners.size === 1 ? [...knownOwners][0] : null;
             if (owner && owner !== file.owner) observations.push({ file: file.path, owner, kind: "mock",
               evidence: { kind: "mock-call", line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, specifier } });
-            else if (!owner && !isBuiltin(specifier) && !edges.some((edge) => edge.specifier === specifier && edge.status === "builtin")) limitations.push({ capability: "participant-topology", path: file.path,
-              unknown: true,
-              reason: `Mock target ${JSON.stringify(specifier)} does not resolve to one known business-unit owner.` });
-          } else limitations.push({ capability: "participant-topology", path: file.path, unknown: true,
-            reason: "A mock call has no statically attributable module target." });
+            else if (!owner && !isBuiltin(specifier) && !edges.some((edge) => edge.specifier === specifier && edge.status === "builtin"))
+              unknownCall(node, `Mock target ${JSON.stringify(specifier)} does not resolve to one known business-unit owner.`);
+          } else unknownCall(node, "A mock call has no statically attributable module target.");
         }
         const childProcessImport = ts.isIdentifier(expression) ? bindings.childProcessCalls.get(expression.text) : null;
         if (childProcessImport && ts.isIdentifier(expression) && localDeclaration(expression, expression.text) === childProcessImport.statement) {
@@ -251,14 +254,12 @@ export function inspectTestingParticipants({ root, system, files = [], graph }: 
             childProcessImport.command, node.arguments, node.arguments[optionsIndex]);
           if (observedOwner?.owner) observations.push({ file: file.path, owner: observedOwner.owner, kind: "real",
             evidence: { kind: "workspace-process-entrypoint", line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 } });
-          else if (!observedOwner?.harness) limitations.push({ capability: "participant-topology", path: file.path, unknown: true,
-            reason: "A recognized child-process API has no statically attributable workspace entrypoint." });
+          else if (!observedOwner?.harness)
+            unknownCall(node, "A recognized child-process API has no statically attributable workspace entrypoint.");
         }
         if (ts.isIdentifier(expression) && expression.text === "fetch" && !localDeclaration(expression, "fetch") &&
             node.arguments.length && literal(node.arguments[0]) === null) {
-          limitations.push({ capability: "participant-topology", path: file.path,
-            unknown: true,
-            reason: "A fetch call uses a dynamic URL; its runtime participant owner cannot be established." });
+          unknownCall(node, "A dynamic URL prevents identifying the runtime participant for fetch. Check where the harness obtains the endpoint.");
         }
       }
       ts.forEachChild(node, visit);

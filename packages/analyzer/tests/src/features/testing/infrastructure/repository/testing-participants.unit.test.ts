@@ -88,6 +88,26 @@ describe("TEST-025 recognized participant facts", () => {
     expect(inspected.limitations.some(({ reason }) => reason.includes("dynamic URL"))).toBe(true);
   });
 
+  it("keeps distinct unresolved causes and their call sites alongside partial participant evidence", () => {
+    const { root, system, file } = fixture([
+      'import { fork } from "node:child_process";',
+      'import { vi } from "vitest";',
+      'fork("../catalog/src/server.js");',
+      'vi.mock(target);',
+      'fork(entry);',
+      'vi.mock(anotherTarget);',
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }, { owner: "application:other", kind: "mock" }];
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file] });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(result.findings).toMatchObject([{ status: "unknown", line: 4, column: 1,
+      observed: [{ owner: "application:catalog", kind: "real" }] }]);
+    expect(result.findings[0].reason).toContain("module target. (4:1, 6:1)");
+    expect(result.findings[0].reason).toContain("workspace entrypoint. (5:1)");
+  });
+
   it("does not treat a mocked Node builtin as an unresolved workspace participant", () => {
     const { root, system, file, filename } = fixture([
       'import { vi } from "vitest";',

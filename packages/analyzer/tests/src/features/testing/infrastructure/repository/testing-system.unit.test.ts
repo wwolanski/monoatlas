@@ -637,7 +637,7 @@ describe("checkTestingSystem", () => {
       `vi.mock("${specifier}");`,
       `vi.doMock("${specifier}");`,
     ].join("\n"));
-    write(root, unresolved, "fetch(process.env.SERVICE_URL);");
+    write(root, unresolved, "\n  fetch(process.env.SERVICE_URL);\nfetch(input); fetch(other);");
     const input = serverConfig({ includeCatalog: true });
     input.testingSystem.suites[0].participants = [{ owner: "application:catalog", kind: "mock" }];
     const graph = { edges: [{ path: observed, specifier, status: "resolved", sourceTarget: target,
@@ -646,6 +646,10 @@ describe("checkTestingSystem", () => {
     const result = checkTestingSystem({ root, config: input, graph });
 
     expect(result.findings).toContainEqual(expect.objectContaining({ ruleId: "TEST-025", file: observed, status: "passed" }));
+    const unknown = result.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-025"));
+    expect(unknown).toMatchObject([{ path: unresolved, line: 2, column: 3, observed: null }]);
+    expect(unknown[0].reason.match(/dynamic URL/g)).toHaveLength(1);
+    expect(unknown[0].reason).toContain("(2:3, 3:1, 3:15)");
     expect(result.records.filter(({ ruleId, owner }) => ruleId === "TEST-025" && owner === "application:api"))
       .toMatchObject([
         { status: "completed", scope: { paths: [observed], coverage: "observed" } },
@@ -653,6 +657,7 @@ describe("checkTestingSystem", () => {
       ]);
     input.tooling.rules["TEST-025"] = { exceptions: [unresolved] };
     const excepted = checkTestingSystem({ root, config: input, graph });
+    expect(excepted.unknown.some(({ ruleIds }) => ruleIds.includes("TEST-025"))).toBe(false);
     expect(excepted.records.find(({ ruleId, status }) => ruleId === "TEST-025" && status === "excepted"))
       .toMatchObject({ scope: { paths: [unresolved], exceptions: [unresolved] } });
   });

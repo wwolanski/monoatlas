@@ -2,10 +2,13 @@ interface ScenarioFile { path: string; owner?: string | null; level?: string | n
 interface Participant { owner?: string | null; kind: string; evidence?: unknown }
 interface ScenarioSystem { suites: readonly {id: string; owner: string; participants?: readonly Participant[]}[] }
 interface ParticipantObservation extends Participant { file: string }
+interface ParticipantLimitation {
+  path?: string; capability?: string; unknown?: boolean; reason?: string; line?: number; column?: number;
+}
 interface ParticipantFacts {
   files?: readonly ScenarioFile[];
   observations?: readonly ParticipantObservation[];
-  limitations?: readonly {path?: string; capability?: string; unknown?: boolean; reason?: string}[];
+  limitations?: readonly ParticipantLimitation[];
 }
 
 const isScenarioFile = (file: ScenarioFile) => file.level === "integration" || file.level === "e2e";
@@ -18,10 +21,23 @@ function participantsFor(system: ScenarioSystem, file: ScenarioFile) {
   return suite?.participants ?? [];
 }
 
+function summarizeLimitations(unresolved: ParticipantLimitation[]) {
+  const sitesByReason = new Map<string, Set<string>>();
+  for (const { reason = "Participant evidence is incomplete.", line, column } of unresolved) {
+    const sites = sitesByReason.get(reason) ?? new Set<string>();
+    if (line && column) sites.add(`${line}:${column}`);
+    sitesByReason.set(reason, sites);
+  }
+  const reason = [...sitesByReason].map(([message, sites]) =>
+    sites.size ? `${message} (${[...sites].join(", ")})` : message).join(" ");
+  const first = unresolved.find(({ line, column }) => line && column);
+  return first ? { reason, line: first.line, column: first.column } : { reason };
+}
+
 /** Compare only recognized harness facts; declarations alone never establish an observed participant. */
 export function evaluateTestingParticipants(system: ScenarioSystem, { files = [], observations = [], limitations = [] }: ParticipantFacts = {}): {
   checks: { file: string; owner?: string | null; status: string }[];
-  findings: { ruleId: string; status: string; file: string; expected: Participant[]; observed: Participant[] | null; reason: string }[];
+  findings: { ruleId: string; status: string; file: string; line?: number; column?: number; expected: Participant[]; observed: Participant[] | null; reason: string }[];
   capabilities: { participantTopology: string };
 } {
   const findings = [];
@@ -39,7 +55,7 @@ export function evaluateTestingParticipants(system: ScenarioSystem, { files = []
     checks.push(check);
     if (!observed.length) {
       if (unresolved.length && expected.length) findings.push({ ruleId: "TEST-025", status: "unknown", file: file.path,
-        observed: null, expected, reason: unresolved.map(({ reason }) => reason).join(" ") });
+        observed: null, expected, ...summarizeLimitations(unresolved) });
       if (!unresolved.length && !expected.length) check.status = "not-applicable";
       continue;
     }
@@ -62,7 +78,7 @@ export function evaluateTestingParticipants(system: ScenarioSystem, { files = []
     }
     else if (unresolved.length) findings.push({ ruleId: "TEST-025", status: "unknown", file: file.path,
       observed: observed.map(({ owner, kind }) => ({ owner, kind })), expected,
-      reason: unresolved.map(({ reason }) => reason).join(" ") });
+      ...summarizeLimitations(unresolved) });
   }
   return { findings, checks, capabilities: { participantTopology: limitations.length ? "partial" : "observed" } };
 }
