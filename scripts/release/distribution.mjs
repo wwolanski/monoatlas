@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { assertIsolatedTemporaryRoot } from "../acceptance/isolated-scratch.mjs";
 import { resolvePackageManager } from "../acceptance/package-manager.mjs";
 import { repositoryModelConfig } from "../acceptance/fixtures/repository-model.mjs";
@@ -153,6 +154,36 @@ function checkPackageFeatures() {
   `]);
 }
 
+async function checkInstalledTestingSystemV3() {
+  const fixture = path.join(consumer, "testing-system-fixture.mjs");
+  fs.copyFileSync(path.join(root, "scripts/acceptance/fixtures/testing-system.mjs"), fixture);
+  const { testingSystemFixture } = await import(pathToFileURL(fixture).href);
+  const config = testingSystemFixture({ pythonVersion: "3.14.4", dotnetVersion: "10.0.0" });
+  config.testingSystem.apiVersion = "monoatlas.testing-system/v3";
+  config.testingSystem.vitestPolicy = {
+    scope: "all-managed-vitest",
+    execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
+    nestedAnalysis: { matlasCheckMaxWorkers: 1 },
+  };
+  for (const suite of config.testingSystem.suites) {
+    suite.executionPolicy = suite.runner === "vitest"
+      ? { environmentProof: "project", maxWorkers: 1, maxConcurrency: 1, budget: null }
+      : suite.runner === "external"
+        ? null
+        : { environmentProof: "none", maxWorkers: 1, maxConcurrency: null, budget: null };
+  }
+  const architecture = await import("@monoatlas/analyzer/architecture");
+  const model = architecture.resolveRepositoryModel(config);
+  const resolved = architecture.resolveTestingSystem(model, config.testingSystem);
+  assert.equal(resolved.apiVersion, "monoatlas.testing-system/v3");
+  assert.ok(resolved.suites.every((suite) => Object.hasOwn(suite, "executionPolicy")),
+    "the installed resolver must retain the required v3 suite execution policy declarations");
+  const required = resolved.suites.filter(({ runner }) => runner === "vitest");
+  assert.ok(required.length > 0 && required.every(({ executionPolicy }) => executionPolicy?.maxWorkers === 1),
+    "the installed package must resolve the Vitest worker cap from its v3 declaration");
+  return { apiVersion: resolved.apiVersion, suites: resolved.suites.length, vitestWorkerCaps: required.map(({ id, executionPolicy }) => [id, executionPolicy.maxWorkers]) };
+}
+
 function checkRuntimeIsolation() {
   const dist = path.join(installed, "analyzer/dist");
   const clone = path.join(scratch, "relocated");
@@ -218,6 +249,11 @@ function checkConsumers() {
     .map(([specifier], i) => `import * as p${i} from "${specifier}"; console.log(p${i});`).join("\n");
   write("node.ts", imports("node") + `
     import { createDiagnostic, diagnosticsSummary } from "@monoatlas/analyzer/core";
+    import type { TestingExecutionPolicy, TestingSystemV3Declaration } from "@monoatlas/analyzer/architecture";
+    const executionPolicy: TestingExecutionPolicy = { environmentProof: "project", maxWorkers: 1, maxConcurrency: 1, budget: null };
+    const testingSystemVersion: TestingSystemV3Declaration["apiVersion"] = "monoatlas.testing-system/v3";
+    void executionPolicy;
+    void testingSystemVersion;
     const input = { ruleId: "QUALITY-001", capability: "x", provider: { id: "p" }, message: "Test" };
     const count: number = diagnosticsSummary([createDiagnostic(input)]).errors;
     // @ts-expect-error Provider identity is a string.
@@ -261,9 +297,11 @@ try {
   const identity = checkRuntimeIsolation();
   checkConsumers();
   checkPackageFeatures();
+  const testingSystem = await checkInstalledTestingSystemV3();
   const reports = reviewDeclarations(consumer, manifests, process.argv.includes("--write-reports"));
   for (const item of pair) fs.writeFileSync(path.join(directory, item.name + "-files.json"), JSON.stringify(item.files));
-  const receipt = { identity, consumer: { browserNodeTypes: false, nodeNextTypes: nodeTypes }, artifacts: pair.map(item => item.artifact), reports };
+  const receipt = { identity, consumer: { browserNodeTypes: false, nodeNextTypes: nodeTypes },
+    installedTestingSystemV3: testingSystem, artifacts: pair.map(item => item.artifact), reports };
   fs.writeFileSync(path.join(directory, "distribution.json"), JSON.stringify(receipt, null, 2) + "\n");
   console.log("Verified packed ESM and browser consumers", receipt);
 } finally {

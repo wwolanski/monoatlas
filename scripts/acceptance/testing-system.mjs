@@ -12,6 +12,7 @@ import { verifyTestingHeaderMatrix } from "./fixtures/testing-header-matrix.mjs"
 import { verifyTestingStaticRuleMatrix } from "./fixtures/testing-static-rule-matrix.mjs";
 import { verifyTestingEvidenceRuleMatrix } from "./fixtures/testing-evidence-rule-matrix.mjs";
 import { verifyTestingExecutionPolicy } from "./fixtures/testing-execution-policy.mjs";
+import { verifyTestingSystemV3 } from "./fixtures/testing-system-v3.mjs";
 import { verifyTestingBacklog } from "./fixtures/testing-backlog.mjs";
 import { verifyTestingProviderExtras } from "./fixtures/testing-provider-extras.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
@@ -79,14 +80,15 @@ function pack(packageName) {
   return { name: packageName, filename, sha256: digest(fs.readFileSync(filename)), size: fs.statSync(filename).size };
 }
 
-function command(cli, args, acceptedStatuses = [0], cwd = consumer) {
-  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, acceptedStatuses);
+function command(cli, args, acceptedStatuses = [0], cwd = consumer, env = {}) {
+  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, acceptedStatuses, { env });
   let value;
   try { value = JSON.parse(result.stdout); }
   catch (error) { throw new Error(`Expected JSON from matlas tests ${args.join(" ")}: ${result.stdout}\n${result.stderr}`, { cause: error }); }
   const operation = args[1];
   const expectedApiVersions = {
     inspect: ["monoatlas.testing-inspection/v1", "monoatlas.test-operation/v1"],
+    migrate: ["monoatlas.testing-system-migration-command/v1", "monoatlas.test-operation/v1"],
     discover: ["monoatlas.test-discovery/v1", "monoatlas.test-operation/v1"],
     run: ["monoatlas.test-gate/v1", "monoatlas.test-operation/v1"],
     verify: ["monoatlas.test-gate/v1", "monoatlas.test-operation/v1"],
@@ -162,7 +164,8 @@ async function main() {
   packageArtifacts.push(analyzer, cliPackage);
   run(npmManager.executable, [...npmManager.args, "install", "--no-audit", "--no-fund", ...(npmOffline ? ["--offline"] : []),
     analyzer.filename, cliPackage.filename, "@typescript/native@npm:typescript@7.0.2",
-    "vitest@5.1.2", "@vitest/coverage-v8@5.1.2", "@playwright/test@1.64.1"], consumer,
+    "vitest@5.1.2", "@vitest/coverage-v8@5.1.2", "@playwright/test@1.64.1", "react@19.3.1", "react-dom@19.3.1",
+    "@testing-library/react@16.3.3", "jsdom@26.1.0"], consumer,
   [0], { timeout: 600_000 });
 
   const installedAnalyzer = path.join(consumer, "node_modules/@monoatlas/analyzer/package.json");
@@ -211,6 +214,10 @@ async function main() {
   const cli = installedCli;
   pilots.push(await verifyTestingExecutionPolicy({ testing, cli, command,
     root: consumer, config, write, writeJson }));
+  if (process.env.MONOATLAS_ACCEPTANCE_BASELINE_ONLY !== "1") {
+    pilots.push(await verifyTestingSystemV3({ testing, cli, command,
+      architecture: arch, root: consumer, config, parseYaml, run, write, writeJson }));
+  }
 
   // Use the bundled, sanitized ExecBook behavior snapshot for a scratch-only pilot.
   const execbookPath = "scripts/tests/test-discovery.integration.test.mjs";
@@ -393,6 +400,11 @@ async function main() {
     capabilities[suite.id].status = suite.runner === "external" ? "bridge-executed" : "runner-executed";
   }
   assert.ok(successfulRuns.every(({ cases }) => cases > 0), `every required suite must report actual cases: ${JSON.stringify(successfulRuns)}`);
+  const serverTrials = successfulRuns.find(({ suiteId }) => suiteId === "server-unit");
+  assert.ok(serverTrials && serverTrials.cases >= 2,
+    `the installed node-test consumer must execute the original server case and the isolated two-trial cleanup case: ${JSON.stringify(serverTrials)}`);
+  pilots.push({ id: "parallel-server-trials-clean-up", status: "passed", suite: "server-unit", cases: serverTrials.cases,
+    evidence: ["two ephemeral ports", "separate temporary data roots", "preparation-error cleanup"] });
   pilots.push({ id: "all-supported-runner-families", status: "passed", runs: successfulRuns,
       results: { vitest: versions.vitest, playwright: versions.playwright, node: process.version, python: `${python}/${pythonVersion}`,
         dotnetSdkVersion, dotnetRuntime: `${dotnet}/${dotnetVersion}` } });

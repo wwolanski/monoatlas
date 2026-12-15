@@ -19,10 +19,127 @@ export const importTestingEvidence: (options?: TestingOperationOptions) => Promi
 // @public (undocumented)
 export const inspectTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
 
+// Warning: (ae-missing-release-tag) "readTestBudgetInputs" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export function readTestBudgetInputs(options?: {
+    readonly ciLimit?: number | null;
+    readonly readUserLimit?: boolean;
+    readonly readCiLimit?: boolean;
+}): TestBudgetInputs;
+
+// Warning: (ae-forgotten-export) The symbol "TestingExecutionPolicy" needs to be exported by the entry point testing.d.ts
+// Warning: (ae-missing-release-tag) "resolveTestBudget" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export function resolveTestBudget(policy: Pick<TestingExecutionPolicy, "maxWorkers" | "maxConcurrency" | "budget"> | null, inputs: TestBudgetInputs): TestBudgetDecision;
+
 // Warning: (ae-missing-release-tag) "publicRunTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
 export const runTestingSystem: (options?: TestingOperationOptions) => Promise<TestingOperationReport>;
+
+// Warning: (ae-missing-release-tag) "TestBudgetAllocationCapacity" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestBudgetAllocationCapacity {
+    // (undocumented)
+    readonly browserInstances?: number | null;
+    // (undocumented)
+    readonly childProcesses?: number | null;
+    // (undocumented)
+    readonly databaseConnections?: number | null;
+    // (undocumented)
+    readonly maxWorkers: number;
+    // (undocumented)
+    readonly memoryMiB: number;
+}
+
+// Warning: (ae-missing-release-tag) "TestBudgetAllocationDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestBudgetAllocationDecision {
+    // (undocumented)
+    readonly limits: Readonly<{
+        workers: number;
+        memoryMiB: number;
+        databaseConnections: number | null;
+        browserInstances: number | null;
+        childProcesses: number | null;
+    }>;
+    // (undocumented)
+    readonly status: "resolved" | "over-budget";
+    // (undocumented)
+    readonly totals: Readonly<{
+        workers: number;
+        memoryMiB: number;
+        databaseConnections: number;
+        browserInstances: number;
+        childProcesses: number;
+    }>;
+    // (undocumented)
+    readonly violations: readonly TestBudgetAllocationViolation[];
+}
+
+// Warning: (ae-missing-release-tag) "TestBudgetAllocationResource" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type TestBudgetAllocationResource = "workers" | "memoryMiB" | "databaseConnections" | "browserInstances" | "childProcesses";
+
+// Warning: (ae-missing-release-tag) "TestBudgetAllocationViolation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestBudgetAllocationViolation {
+    // (undocumented)
+    readonly allocated: number;
+    // (undocumented)
+    readonly limit: number;
+    // (undocumented)
+    readonly resource: TestBudgetAllocationResource;
+}
+
+// Warning: (ae-missing-release-tag) "TestBudgetDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestBudgetDecision {
+    // (undocumented)
+    readonly limits: Readonly<{
+        cpu: number | null;
+        memory: number | null;
+        policy: number | null;
+        user: number | null;
+        ci: number | null;
+    }>;
+    // (undocumented)
+    readonly maxConcurrency: number | null;
+    // (undocumented)
+    readonly maxWorkers: number | null;
+    // (undocumented)
+    readonly sources: readonly TestBudgetLimitSource[];
+    // (undocumented)
+    readonly status: "resolved" | "unconstrained" | "over-budget";
+    // (undocumented)
+    readonly warnings: readonly string[];
+}
+
+// Warning: (ae-missing-release-tag) "TestBudgetInputs" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestBudgetInputs {
+    // (undocumented)
+    readonly availableMemoryMiB: number | null;
+    // (undocumented)
+    readonly availableParallelism: number | null;
+    // (undocumented)
+    readonly ciLimit?: number | null;
+    // (undocumented)
+    readonly userLimit?: number | null;
+}
+
+// Warning: (ae-missing-release-tag) "TestBudgetLimitSource" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type TestBudgetLimitSource = "cpu" | "memory" | "policy" | "user" | "ci" | "fallback";
 
 // Warning: (ae-missing-release-tag) "TestingInputChanges" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -111,6 +228,8 @@ export interface TestingOperationReport {
     // (undocumented)
     readonly runs?: readonly Readonly<Record<string, unknown>>[];
     // (undocumented)
+    readonly selectedPath?: string;
+    // (undocumented)
     readonly session?: {
         readonly staticAnalyses: number;
         readonly variants: number;
@@ -118,6 +237,10 @@ export interface TestingOperationReport {
     };
     // (undocumented)
     readonly status: string;
+    // Warning: (ae-forgotten-export) The symbol "describeTestSuites" needs to be exported by the entry point testing.d.ts
+    //
+    // (undocumented)
+    readonly suitePlans?: ReturnType<typeof describeTestSuites>;
     // (undocumented)
     readonly suites?: readonly Readonly<Record<string, unknown>>[];
     // Warning: (ae-forgotten-export) The symbol "TestingSystemModel" needs to be exported by the entry point testing.d.ts
@@ -132,6 +255,31 @@ export interface TestingOperationReport {
     // (undocumented)
     readonly vitestExecutionPolicy?: VitestExecutionPolicyEvaluation;
 }
+
+// Warning: (ae-missing-release-tag) "TestResourceAllocation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestResourceAllocation {
+    // (undocumented)
+    readonly browserInstances?: number;
+    // (undocumented)
+    readonly childProcesses?: number;
+    // (undocumented)
+    readonly databaseConnections?: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly serviceMiB?: number;
+    // (undocumented)
+    readonly workerMiB: number;
+    // (undocumented)
+    readonly workers: number;
+}
+
+// Warning: (ae-missing-release-tag) "validateTestBudgetAllocations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export function validateTestBudgetAllocations(capacity: TestBudgetAllocationCapacity, allocations: readonly TestResourceAllocation[]): TestBudgetAllocationDecision;
 
 // Warning: (ae-missing-release-tag) "publicVerifyTestingEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -191,48 +339,14 @@ export interface VitestExecutionPolicyFinding {
 }
 
 // @public (undocumented)
-export type VitestExecutionPolicyRuleId = "TEST-046" | "TEST-047" | "TEST-048" | "TEST-049";
+export type VitestExecutionPolicyRuleId = "TEST-046" | "TEST-047" | "TEST-048" | "TEST-049" | "TEST-053" | "TEST-054" | "TEST-055";
 
-// @public
-export interface VitestExecutionProfileEvidence {
-    // (undocumented)
-    readonly adapterVersion: string | null;
-    // (undocumented)
-    readonly complete: boolean;
-    // (undocumented)
-    readonly coverageMode: string | null;
-    // (undocumented)
-    readonly identity: {
-        readonly runId: string;
-        readonly suiteId: string;
-        readonly variantId: string;
-        readonly shard: string;
-        readonly projectId: string | null;
-    };
-    // (undocumented)
-    readonly inputFingerprint: string | null;
-    // (undocumented)
-    readonly limitations?: readonly string[];
-    // (undocumented)
-    readonly modules?: readonly {
-        readonly moduleId: string;
-        readonly startedAtMs: number;
-        readonly endedAtMs: number;
-    }[];
-    // (undocumented)
-    readonly runnerVersion: string | null;
-    // (undocumented)
-    readonly schemaVersion: 1;
-    // (undocumented)
-    readonly settings: {
-        readonly pool: string | null;
-        readonly isolate: boolean | null;
-        readonly fileParallelism: boolean | null;
-        readonly sequenceConcurrent: boolean | null;
-        readonly maxWorkers: number | string | null;
-        readonly maxConcurrency: number | null;
-    };
-}
+// Warning: (ae-forgotten-export) The symbol "VitestExecutionProfileEvidenceV1" needs to be exported by the entry point testing.d.ts
+// Warning: (ae-forgotten-export) The symbol "VitestExecutionProfileEvidenceV2" needs to be exported by the entry point testing.d.ts
+// Warning: (ae-missing-release-tag) "VitestExecutionProfileEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type VitestExecutionProfileEvidence = VitestExecutionProfileEvidenceV1 | VitestExecutionProfileEvidenceV2;
 
 // @public
 export interface VitestPolicy {

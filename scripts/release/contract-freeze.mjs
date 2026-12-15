@@ -216,6 +216,7 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
         architectureOptions: "monoatlas.architecture-options/v1",
         testingSystem: "monoatlas.testing-system/v1",
         testingSystemV2: "monoatlas.testing-system/v2",
+        testingSystemV3: "monoatlas.testing-system/v3",
         testingInspection: "monoatlas.testing-inspection/v1",
         testDiscovery: "monoatlas.test-discovery/v1",
         testRun: "monoatlas.test-run/v1",

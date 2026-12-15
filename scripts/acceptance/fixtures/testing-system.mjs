@@ -91,7 +91,8 @@ export function testingSystemFixture({ python = "python3", dotnet = "dotnet", py
         },
         {
           id: "server-unit", owner: "application:api", kind: "unit", runner: "node-test", runnerVersion: nodeVersion, bridgeVersion: null,
-          cwd: "services/api", config: null, files: { include: ["services/api/tests/src/modules/orders/**/*.unit.test.mjs"], exclude: [] },
+          cwd: "services/api", config: null, files: { include: ["services/api/tests/src/modules/orders/**/*.unit.test.mjs",
+            "services/api/tests/src/modules/orders/**/*.integration.test.mjs"], exclude: [] },
           timeoutMs: 120000, environment: "node", participants: participants(),
           variants: [{ id: "node", required: true, project: null, platform: "any", shards: ["1/1"] }], prerequisites: [],
           coverage: { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] },
@@ -160,6 +161,66 @@ export function testingSystemSources() {
     "tests/scripts/identity.unit.test.mjs": `import test from "node:test";\nimport assert from "node:assert/strict";\nimport { runnerName } from "../../scripts/identity.js";\ntest("reports the repository test runner", () => assert.equal(runnerName(), "node-test"));\n`,
     "services/api/src/modules/orders/order.js": `export function orderTotal(subtotal, tax) { return subtotal + tax; }\n`,
     "services/api/tests/src/modules/orders/order.unit.test.mjs": `import test from "node:test";\nimport assert from "node:assert/strict";\nimport { orderTotal } from "../../../../src/modules/orders/order.js";\ntest("adds tax to the server order subtotal", () => assert.equal(orderTotal(20, 2), 22));\n`,
+    "services/api/tests/src/modules/orders/server-isolation.unit.test.mjs": `/*
+ * @scenario-id server-isolation-trials
+ * @targets application:api
+ * @scenario Two server trials use independent endpoints and storage.
+ * @flow Two ephemeral servers start → each stores an independent response → cleanup closes both.
+ * @expect Ports and data directories are unique and preparation failure still closes the server.
+ */
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+async function startTrial() {
+  const data = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-server-trial-"));
+  const server = createServer(async (request, response) => {
+    const body = await fs.readFile(path.join(data, "state.json")).catch(() => Buffer.from("{}"));
+    if (request.method === "POST") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      await fs.writeFile(path.join(data, "state.json"), Buffer.concat(chunks));
+      response.end("saved");
+    } else response.end(body);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return { data, server, port: server.address().port };
+}
+
+async function stopTrial(trial) {
+  if (trial.server.listening) await new Promise((resolve, reject) => trial.server.close((error) => error ? reject(error) : resolve()));
+  await fs.rm(trial.data, { recursive: true, force: true });
+}
+
+test("parallel server trials own ports and data and clean up after preparation errors", async () => {
+  const first = await startTrial();
+  let second;
+  try {
+    second = await startTrial();
+    assert.notEqual(first.port, second.port);
+    assert.notEqual(first.data, second.data);
+    assert.equal(await (await fetch("http://127.0.0.1:" + first.port)).text(), "{}");
+    assert.equal(await (await fetch("http://127.0.0.1:" + second.port)).text(), "{}");
+    await fetch("http://127.0.0.1:" + first.port, { method: "POST", body: "{\\"trial\\":1}" });
+    assert.equal(await (await fetch("http://127.0.0.1:" + first.port)).text(), "{\\"trial\\":1}");
+    assert.equal(await (await fetch("http://127.0.0.1:" + second.port)).text(), "{}");
+  } finally {
+    await Promise.all([first, second].filter(Boolean).map(stopTrial));
+  }
+
+  const failedPreparation = await startTrial();
+  await assert.rejects(async () => {
+    try { throw new Error("simulated readiness failure"); }
+    finally { await stopTrial(failedPreparation); }
+  }, /simulated readiness failure/);
+  assert.equal(failedPreparation.server.listening, false);
+});
+`,
     "tools/python/src/reader.py": `def read_total(subtotal, tax):\n    return subtotal + tax\n`,
     "tools/python/bridge.json": `{}\n`,
     "tools/python/tests/__init__.py": "",

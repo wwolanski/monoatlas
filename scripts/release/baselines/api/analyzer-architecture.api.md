@@ -6350,6 +6350,11 @@ export function proposeTestingSystem(model: OwnerInventory, input?: {
     readonly deviations?: readonly TestingDeviation[];
 }): TestingSystemDeclaration;
 
+// Warning: (ae-missing-release-tag) "proposeTestingSystemMigration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function proposeTestingSystemMigration(declaration: TestingSystemDeclaration, choice?: TestingSystemMigrationChoice): TestingSystemMigrationProposal;
+
 // @public
 export function proposeTestingSystemV2(declaration: TestingSystemDeclaration, vitestPolicy: VitestPolicy | null): TestingSystemDeclaration;
 
@@ -7218,6 +7223,11 @@ export const resolveRuleApplications: (input?: {
     readonly rules?: Readonly<Record<string, unknown>>;
     readonly registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }) => RuleApplicationModel;
+
+// Warning: (ae-missing-release-tag) "resolveTestingExecutionPolicyRuleIds" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function resolveTestingExecutionPolicyRuleIds(system: TestingSystemDeclaration | TestingSystemModel | null | undefined, suiteId: string): readonly string[];
 
 // Warning: (ae-missing-release-tag) "resolveTestingFileOwner" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -8096,6 +8106,12 @@ export interface TestExecutionEvidence {
     };
     // (undocumented)
     readonly errors?: readonly EvidenceError[];
+    // Warning: (ae-forgotten-export) The symbol "TestExecutionBudgetEvidence" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly executionBudget?: TestExecutionBudgetEvidence | null;
+    // (undocumented)
+    readonly executionBudgets?: readonly TestExecutionBudgetEvidence[];
     // (undocumented)
     readonly executionProfile?: VitestExecutionProfileEvidence | null;
     // (undocumented)
@@ -8142,6 +8158,18 @@ export interface TestExecutionEvidence {
 //
 // @public (undocumented)
 export const TESTING_SYSTEM_RULE_IDS: readonly string[];
+
+// Warning: (ae-missing-release-tag) "TestingBudget" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface TestingBudget {
+    // (undocumented)
+    readonly reserveCpu: number;
+    // (undocumented)
+    readonly reserveMiB: number;
+    // (undocumented)
+    readonly workerMiB: number;
+}
 
 // Warning: (ae-missing-release-tag) "TestingCapability" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -8194,6 +8222,25 @@ export interface TestingDeviation {
     // (undocumented)
     readonly ruleId: string;
 }
+
+// Warning: (ae-missing-release-tag) "TestingExecutionPolicy" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface TestingExecutionPolicy {
+    // (undocumented)
+    readonly budget: TestingBudget | null;
+    // (undocumented)
+    readonly environmentProof: "none" | "project" | "module";
+    // (undocumented)
+    readonly maxConcurrency: number | null;
+    // (undocumented)
+    readonly maxWorkers: number | null;
+}
+
+// Warning: (ae-missing-release-tag) "testingExecutionPolicyRuleIds" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export const testingExecutionPolicyRuleIds: readonly ["TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055"];
 
 // Warning: (ae-missing-release-tag) "TestingFileFacts" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -8408,6 +8455,7 @@ export interface TestingSuiteDeclaration {
         readonly classification: "public" | "private" | "secret";
         readonly required: boolean;
     }>>;
+    readonly executionPolicy?: TestingExecutionPolicy | null;
     // (undocumented)
     readonly files: {
         readonly include: readonly string[];
@@ -8443,6 +8491,14 @@ export interface TestingSuiteDeclaration {
     readonly variants: readonly TestingVariant[];
 }
 
+// Warning: (ae-missing-release-tag) "TestingSuiteV3Declaration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface TestingSuiteV3Declaration extends Omit<TestingSuiteDeclaration, "executionPolicy"> {
+    // (undocumented)
+    readonly executionPolicy: TestingExecutionPolicy | null;
+}
+
 // Warning: (ae-missing-release-tag) "testingSystemCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -8450,7 +8506,7 @@ export const testingSystemCatalog: Readonly<{
     version: 1;
     apiVersion: "monoatlas.testing-system/v1";
     convention: "owner-mirror/v1";
-    supportedApiVersions: readonly ["monoatlas.testing-system/v1", "monoatlas.testing-system/v2"];
+    supportedApiVersions: readonly ["monoatlas.testing-system/v1", "monoatlas.testing-system/v2", "monoatlas.testing-system/v3"];
     vitestPolicyRuleIds: readonly ["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044", "TEST-046", "TEST-047", "TEST-048", "TEST-049", "VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039"];
     runnerVersions: Readonly<{
         vitest: string[];
@@ -8499,66 +8555,23 @@ export const testingSystemCatalog: Readonly<{
         nodePlaywrightAsyncAssertions: "TEST-035";
         playwrightBrowserOperations: "TEST-036";
         sourceRootExists: "TEST-037";
+        executionPolicy: readonly string[];
     }>;
 }>;
 
+// Warning: (ae-forgotten-export) The symbol "DeclarationSchema" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "testingSystemConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export const testingSystemConfigSchema: {
-    allOf: ({
-        if: {
-            properties: {
-                apiVersion: {
-                    const: string;
-                };
-            };
-            required: string[];
-        };
-        then: {
-            not: {
-                required: string[];
-            };
-            required?: undefined;
-        };
-    } | {
-        if: {
-            properties: {
-                apiVersion: {
-                    const: string;
-                };
-            };
-            required: string[];
-        };
-        then: {
-            required: string[];
-            not?: undefined;
-        };
-    })[];
-    type: string;
-    additionalProperties: boolean;
-    required: string[];
-    properties: Record<string, object>;
-};
+// @public
+export const testingSystemConfigSchema: DeclarationSchema;
 
+// Warning: (ae-forgotten-export) The symbol "TestingSystemDeclarationFields" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "TestingSystemDeclaration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
-export interface TestingSystemDeclaration {
+// @public
+export interface TestingSystemDeclaration extends TestingSystemDeclarationFields {
     // (undocumented)
-    readonly apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2";
-    // (undocumented)
-    readonly convention: "owner-mirror/v1";
-    // (undocumented)
-    readonly deviations: readonly TestingDeviation[];
-    // (undocumented)
-    readonly gates: readonly TestingSystemGate[];
-    // (undocumented)
-    readonly owners: readonly TestingOwnerDeclaration[];
-    // (undocumented)
-    readonly quarantine: readonly TestingQuarantine[];
-    // (undocumented)
-    readonly requirements: readonly TestingRequirement[];
+    readonly apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2" | "monoatlas.testing-system/v3";
     // (undocumented)
     readonly suites: readonly TestingSuiteDeclaration[];
     readonly vitestPolicy?: VitestPolicy | null;
@@ -8610,6 +8623,49 @@ export interface TestingSystemIssue {
     readonly relatedFields: readonly string[];
 }
 
+// Warning: (ae-missing-release-tag) "TestingSystemMigrationChange" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestingSystemMigrationChange {
+    // (undocumented)
+    readonly after: unknown;
+    // (undocumented)
+    readonly before: unknown;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// Warning: (ae-missing-release-tag) "TestingSystemMigrationChoice" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type TestingSystemMigrationChoice = "preserve" | "recommended";
+
+// Warning: (ae-missing-release-tag) "TestingSystemMigrationProposal" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestingSystemMigrationProposal {
+    // (undocumented)
+    readonly activation: {
+        readonly vitestSuites: readonly string[];
+        readonly executionPolicySuites: readonly string[];
+        readonly newlyActivatedRuleIds: readonly string[];
+    };
+    // (undocumented)
+    readonly apiVersion: "monoatlas.testing-system-migration/v1";
+    // (undocumented)
+    readonly changes: readonly TestingSystemMigrationChange[];
+    // (undocumented)
+    readonly choice: TestingSystemMigrationChoice;
+    // (undocumented)
+    readonly sourceApiVersion: TestingSystemDeclaration["apiVersion"];
+    // (undocumented)
+    readonly status: "changed" | "current";
+    // (undocumented)
+    readonly target: TestingSystemV3Declaration;
+}
+
 // Warning: (ae-missing-release-tag) "TestingSystemModel" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -8622,6 +8678,18 @@ export interface TestingSystemModel extends Omit<TestingSystemDeclaration, "owne
     readonly suites: readonly (TestingSuiteDeclaration & {
         readonly ownerRoot: string | null;
     })[];
+}
+
+// Warning: (ae-missing-release-tag) "TestingSystemV3Declaration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface TestingSystemV3Declaration extends TestingSystemDeclarationFields {
+    // (undocumented)
+    readonly apiVersion: "monoatlas.testing-system/v3";
+    // (undocumented)
+    readonly suites: readonly TestingSuiteV3Declaration[];
+    // (undocumented)
+    readonly vitestPolicy: VitestPolicy | null;
 }
 
 // Warning: (ae-missing-release-tag) "TestingVariant" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -8699,46 +8767,17 @@ export function validateRepositoryModelConfig(config: unknown): readonly Reposit
 // @public
 export function validateTestingSystemConfig(value: TestingSystemDeclaration, model?: RepositoryModel | RepositoryModelConfig): TestingSystemIssue[];
 
-// @public
-export interface VitestExecutionProfileEvidence {
-    // (undocumented)
-    readonly adapterVersion: string | null;
-    // (undocumented)
-    readonly complete: boolean;
-    // (undocumented)
-    readonly coverageMode: string | null;
-    // (undocumented)
-    readonly identity: {
-        readonly runId: string;
-        readonly suiteId: string;
-        readonly variantId: string;
-        readonly shard: string;
-        readonly projectId: string | null;
-    };
-    // (undocumented)
-    readonly inputFingerprint: string | null;
-    // (undocumented)
-    readonly limitations?: readonly string[];
-    // (undocumented)
-    readonly modules?: readonly {
-        readonly moduleId: string;
-        readonly startedAtMs: number;
-        readonly endedAtMs: number;
-    }[];
-    // (undocumented)
-    readonly runnerVersion: string | null;
-    // (undocumented)
-    readonly schemaVersion: 1;
-    // (undocumented)
-    readonly settings: {
-        readonly pool: string | null;
-        readonly isolate: boolean | null;
-        readonly fileParallelism: boolean | null;
-        readonly sequenceConcurrent: boolean | null;
-        readonly maxWorkers: number | string | null;
-        readonly maxConcurrency: number | null;
-    };
-}
+// Warning: (ae-missing-release-tag) "vitestExecutionPolicyRuleIds" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const vitestExecutionPolicyRuleIds: readonly ["VITEST-040"];
+
+// Warning: (ae-forgotten-export) The symbol "VitestExecutionProfileEvidenceV1" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-forgotten-export) The symbol "VitestExecutionProfileEvidenceV2" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "VitestExecutionProfileEvidence" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type VitestExecutionProfileEvidence = VitestExecutionProfileEvidenceV1 | VitestExecutionProfileEvidenceV2;
 
 // @public
 export interface VitestPolicy {
@@ -8762,16 +8801,16 @@ export interface VitestPolicy {
 // dist/features/architecture/domain/model.types.d.ts:379:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:801:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.d.ts:54:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.types.d.ts:64:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/testing-system.types.d.ts:218:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.d.ts:19:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.types.d.ts:77:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/testing-system.types.d.ts:245:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
 // dist/features/inspection/composition/review-public-contract.d.ts:32:5 - (ae-forgotten-export) The symbol "CoverageAssessmentEvidence" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:4:5 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:37:9 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts
 // dist/features/testing/domain/test-evidence.d.ts:20:5 - (ae-forgotten-export) The symbol "QuarantineRecord" needs to be exported by the entry point architecture.d.ts
 // dist/features/testing/domain/test-evidence.d.ts:28:5 - (ae-forgotten-export) The symbol "RuntimeFingerprint" needs to be exported by the entry point architecture.d.ts
 // dist/features/testing/domain/test-evidence.d.ts:43:9 - (ae-forgotten-export) The symbol "RequirementReview" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:148:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:132:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
 
 // (No @packageDocumentation comment for this package)
 

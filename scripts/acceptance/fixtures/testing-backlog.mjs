@@ -162,7 +162,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   const git = await run("git", ["init", "--quiet"], root, [0]);
   assert.equal(git.status, 0);
   const nodeVersion = process.version.replace(/^v/, "");
-  const version = (runner) => arch.testingSystemCatalog.runnerVersions[runner][0];
+  const version = (runner) => runner === "node-test" ? nodeVersion : arch.testingSystemCatalog.runnerVersions[runner][0];
   const suite = ({ id, runner, kind, include, environment = "node" }) => ({
     id, owner: "repository", kind, runner, runnerVersion: version(runner), cwd: ".", config: null,
     bridgeVersion: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["discovery", "results"],

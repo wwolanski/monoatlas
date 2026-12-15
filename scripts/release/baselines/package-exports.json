@@ -122,6 +122,7 @@
       "previewRepositoryHttpRuntimeOptions",
       "projectOwnerArchitecture",
       "proposeTestingSystem",
+      "proposeTestingSystemMigration",
       "proposeTestingSystemV2",
       "readAnalysisReviewReport",
       "readRepositoryConfiguration",
@@ -143,6 +144,7 @@
       "resolveRepositoryModel",
       "resolveRepositoryOwner",
       "resolveRuleApplications",
+      "resolveTestingExecutionPolicyRuleIds",
       "resolveTestingFileOwner",
       "resolveTestingSystem",
       "resolveVitestPolicy",
@@ -150,6 +152,7 @@
       "serverModuleBoundaryPaths",
       "setArchitectureExtension",
       "systemIntegrationCatalog",
+      "testingExecutionPolicyRuleIds",
       "testingSystemCatalog",
       "testingSystemConfigSchema",
       "validateArchitectureCatalog",
@@ -161,7 +164,8 @@
       "validatePolicyEffectInstances",
       "validatePolicyEffectRegistry",
       "validateRepositoryModelConfig",
-      "validateTestingSystemConfig"
+      "validateTestingSystemConfig",
+      "vitestExecutionPolicyRuleIds"
     ],
     "browser": [
       "CONSUMER_TYPESCRIPT_VERSION",
@@ -275,6 +279,7 @@
       "previewRepositoryHttpRuntimeOptions",
       "projectOwnerArchitecture",
       "proposeTestingSystem",
+      "proposeTestingSystemMigration",
       "proposeTestingSystemV2",
       "readAnalysisReviewReport",
       "readRepositoryConfiguration",
@@ -296,6 +301,7 @@
       "resolveRepositoryModel",
       "resolveRepositoryOwner",
       "resolveRuleApplications",
+      "resolveTestingExecutionPolicyRuleIds",
       "resolveTestingFileOwner",
       "resolveTestingSystem",
       "resolveVitestPolicy",
@@ -303,6 +309,7 @@
       "serverModuleBoundaryPaths",
       "setArchitectureExtension",
       "systemIntegrationCatalog",
+      "testingExecutionPolicyRuleIds",
       "testingSystemCatalog",
       "testingSystemConfigSchema",
       "validateArchitectureCatalog",
@@ -314,7 +321,8 @@
       "validatePolicyEffectInstances",
       "validatePolicyEffectRegistry",
       "validateRepositoryModelConfig",
-      "validateTestingSystemConfig"
+      "validateTestingSystemConfig",
+      "vitestExecutionPolicyRuleIds"
     ]
   },
   "@monoatlas/analyzer/config": {
@@ -334,7 +342,10 @@
       "discoverTestingSystem",
       "importTestingEvidence",
       "inspectTestingSystem",
+      "readTestBudgetInputs",
+      "resolveTestBudget",
       "runTestingSystem",
+      "validateTestBudgetAllocations",
       "verifyTestingEvidence"
     ]
   },

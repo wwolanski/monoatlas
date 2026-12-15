@@ -315,27 +315,27 @@
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-session.mjs
-  line: 110
+  line: 394
   column: 64
   code: "import(pathToFileURL(path.join(consumer, \"fixture.mjs\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-session.mjs
-  line: 233
+  line: 523
   column: 27
   code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer/testing\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 191
+  line: 194
   column: 64
   code: "import(pathToFileURL(consumerFixture).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 177
+  line: 180
   column: 25
   code: "import(pathToFileURL(testingPath).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-system.mjs
-  line: 175
+  line: 178
   column: 16
   code: "require(\"@monoatlas/analyzer/architecture\")"
   reason: *installed-consumer
@@ -364,3 +364,8 @@
   column: 39
   code: "import(pathToFileURL(analyzerPath).href)"
   reason: "Exercise the analyzer tarball resolved from the isolated consumer after installation."
+- path: scripts/release/distribution.mjs
+  line: 160
+  column: 42
+  code: "import(pathToFileURL(fixture).href)"
+  reason: *installed-consumer

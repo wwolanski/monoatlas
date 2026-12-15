@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import { verifyExclusiveService } from "./testing-exclusive-service.mjs";
+import { verifyTamperCases } from "./testing-system-tamper.mjs";
+
 const OWNER = "application:storefront";
 const STATIC_FILE = "apps/storefront/tests/src/features/orders/execution-policy.unit.test.js";
 const STATIC_SOURCE = `import { spawn } from "node:child_process";
@@ -70,7 +73,7 @@ function assertRuleStatus(report, ruleId, expected, message) {
 }
 
 function profilesFrom(report) {
-  const found = collectObjects(report, (entry) => entry.schemaVersion === 1 && entry.identity && entry.settings &&
+  const found = collectObjects(report, (entry) => [1, 2].includes(entry.schemaVersion) && entry.identity && entry.settings &&
     Object.hasOwn(entry, "complete"));
   const unique = new Map(found.map((entry) => [
     [entry.identity.runId, entry.identity.suiteId, entry.identity.variantId, entry.identity.shard, entry.identity.projectId].join("\0"), entry,
@@ -195,6 +198,10 @@ export async function verifyTestingExecutionPolicy({ testing, cli, command, root
       assertRuleStatus(inspectedAfterRun.value, id, ["observed", "passed"], `${id} inspection must show the current compliant profile assessment`);
     }
 
+    const tamper = process.env.MONOATLAS_ACCEPTANCE_BASELINE_ONLY === "1" ? null
+      : await verifyTamperCases({ testing, root, config: runtimeConfig, run, writeJson });
+    const exclusiveService = tamper
+      ? await verifyExclusiveService({ root, testing, config: runtimeConfig, writeJson }) : null;
     const replacement = (patches) => originalVitestConfig.replace("coverage: { enabled: true",
       `${patches.join(", ")}, coverage: { enabled: true`);
     const warningRun = run({ vitestConfig: replacement(["fileParallelism: false"]) });
@@ -229,7 +236,7 @@ export async function verifyTestingExecutionPolicy({ testing, cli, command, root
       "the installed CLI preserves v1 behavior after exercising v2");
 
     return { id: "v2-execution-policy-static-controls-and-v1-compatibility", status: "passed",
-      profile, diagnostics: staticRules, controls: ["warning", "disabled", "exact-exception"],
+      profile, tamper, exclusiveService, diagnostics: staticRules, controls: ["warning", "disabled", "exact-exception"],
       execution: { passingProfile: "passed", blockingMismatches: ["TEST-046", "TEST-048", "TEST-049"],
         warningMismatch: "TEST-047", missingProfile: "insufficient" },
       cli: cliInspection.value.status ?? "inspected", v1: legacyCliInspection.value.status ?? legacyInspection.status ?? "inspected" };
