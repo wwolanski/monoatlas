@@ -4,7 +4,7 @@ interface TestExecutionPolicyFinding {
   file: string;
   line: number;
   column: number;
-  ruleId: "TEST-038" | "TEST-039" | "TEST-040" | "TEST-041" | "TEST-044";
+  ruleId: "TEST-038" | "TEST-039" | "TEST-040" | "TEST-041" | "TEST-044" | "TEST-050" | "TEST-051" | "TEST-052";
   status: "violation" | "unknown";
   observed: unknown;
   expected: string;
@@ -52,6 +52,19 @@ export function assessTestExecutionPolicy(
       else if (fact.concurrent === "unknown") findings.push({ ruleId: "TEST-040", ...locationOf(fact), status: "unknown",
         observed: fact.reason ?? "concurrent test context is unresolved", expected: "a statically recognized sequential or concurrent test context",
         reason: fact.reason ?? "The test execution context is unresolved; concurrency cannot be established." });
+      continue;
+    }
+    if (fact.kind === "state-isolation") {
+      if (fact.concurrent === "yes") findings.push({ ruleId: fact.ruleId, ...locationOf(fact), status: "violation",
+        observed: fact.operation, expected: "no shared state mutation in a concurrent test or inherited hook",
+        reason: fact.ruleId === "TEST-050"
+          ? "This concurrent test changes the global clock. Use fake timers in a sequential case and restore the clock."
+          : fact.ruleId === "TEST-051"
+            ? "This concurrent test mutates a global object. Keep the value local to the test or restore the global state."
+            : "This concurrent test changes the process working directory. Pass an explicit cwd to file and process operations." });
+      else if (fact.concurrent === "unknown") findings.push({ ruleId: fact.ruleId, ...locationOf(fact), status: "unknown",
+        observed: fact.operation, expected: "a statically recognized sequential or concurrent test context",
+        reason: "The mutation is recognized, but its test concurrency context could not be established." });
       continue;
     }
     if (fact.command === "other") continue;

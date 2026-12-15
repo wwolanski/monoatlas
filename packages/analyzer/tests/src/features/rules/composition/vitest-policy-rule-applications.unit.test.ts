@@ -19,9 +19,11 @@ const policy = {
   nestedAnalysis: { matlasCheckMaxWorkers: 1 },
 };
 
-function suite(id: string, owner: TestingSystemModel["suites"][number]["owner"], runner: "vitest" | "node-test"): TestingSystemModel["suites"][number] {
+function suite(id: string, owner: TestingSystemModel["suites"][number]["owner"], runner: "vitest" | "node-test" | "playwright",
+  executionPolicy: TestingSystemModel["suites"][number]["executionPolicy"] = null): TestingSystemModel["suites"][number] {
   return {
-    id, owner, kind: "unit", runner, runnerVersion: runner === "vitest" ? "5.1.2" : "24.22.1", bridgeVersion: null,
+    id, owner, kind: "unit", runner, runnerVersion: runner === "vitest" ? "5.1.2" : runner === "playwright" ? "1.64.1" : "24.22.1", bridgeVersion: null,
+    executionPolicy,
     cwd: "apps/client", config: null, command: null, retryPolicy: { retries: 0 },
     requiredCapabilities: ["inventory", "discovery", "results"],
     files: { include: ["apps/client/tests/**/*.unit.test.ts"], exclude: ["apps/client/tests/fixtures/**"] },
@@ -31,7 +33,7 @@ function suite(id: string, owner: TestingSystemModel["suites"][number]["owner"],
   };
 }
 
-function system(apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2"): TestingSystemModel {
+function system(apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-system/v2" | "monoatlas.testing-system/v3"): TestingSystemModel {
   const owners: TestingSystemModel["owners"] = [
     { owner: "application:client", sourceRoots: ["apps/client/src"], testRoot: "apps/client/tests", management: "managed", reason: null,
       root: "apps/client", ownerKind: "application", units: [], unitPaths: {} },
@@ -39,13 +41,22 @@ function system(apiVersion: "monoatlas.testing-system/v1" | "monoatlas.testing-s
       root: "apps/unmanaged", ownerKind: "application", units: [], unitPaths: {} },
     { owner: "application:node", sourceRoots: ["apps/node/src"], testRoot: "apps/node/tests", management: "managed", reason: null,
       root: "apps/node", ownerKind: "application", units: [], unitPaths: {} },
+    { owner: "application:browser", sourceRoots: ["apps/browser/src"], testRoot: "apps/browser/tests", management: "managed", reason: null,
+      root: "apps/browser", ownerKind: "application", units: [], unitPaths: {} },
   ];
   return {
     apiVersion, convention: "owner-mirror/v1",
-    ...(apiVersion === "monoatlas.testing-system/v2" ? { vitestPolicy: policy } : {}),
+    ...(apiVersion === "monoatlas.testing-system/v2" || apiVersion === "monoatlas.testing-system/v3" ? { vitestPolicy: policy } : {}),
     owners,
-    suites: [suite("client-unit", "application:client", "vitest"), suite("unmanaged-unit", "application:unmanaged", "vitest"),
-      suite("node-unit", "application:node", "node-test")],
+    suites: [suite("client-unit", "application:client", "vitest", apiVersion === "monoatlas.testing-system/v3" ? {
+      environmentProof: "project", maxWorkers: 2, maxConcurrency: 3, budget: null,
+    } : null), suite("unmanaged-unit", "application:unmanaged", "vitest"),
+      suite("node-unit", "application:node", "node-test", apiVersion === "monoatlas.testing-system/v3" ? {
+        environmentProof: "none", maxWorkers: 2, maxConcurrency: null, budget: null,
+      } : null),
+      suite("browser-unit", "application:browser", "playwright", apiVersion === "monoatlas.testing-system/v3" ? {
+        environmentProof: "none", maxWorkers: 2, maxConcurrency: null, budget: null,
+      } : null)],
     gates: [], requirements: [], quarantine: [], deviations: [],
   };
 }
@@ -114,7 +125,7 @@ describe("Vitest policy rule registry", () => {
     })).toThrow("rules.VITEST-038.options must NOT have additional properties (externalSnapshots)");
   });
 
-  it("applies native Vitest executors and TEST policy only through v2 with owner and suite selectors", () => {
+  it("keeps native Vitest executors and TEST policy on v2 with unchanged owner and suite selectors", () => {
     const v1 = resolveVitestPolicyRuleApplications({ system: system("monoatlas.testing-system/v1") });
     expect(v1.applications).toEqual([]);
 
@@ -148,5 +159,27 @@ describe("Vitest policy rule registry", () => {
     expect(matchesVitestPolicyPath(typedMock!, "apps/client/tests/fixtures/example.unit.test.ts")).toBe(false);
     expect(matchesVitestPolicyPath(typedMock!, "apps/client/tests/orders.unit.test.js")).toBe(false);
     expect(matchesVitestPolicyPath(typedMock!, "apps/node/tests/orders.unit.test.ts")).toBe(false);
+  });
+
+  it("adds only declared v3 isolation and execution policy applications to managed Vitest suites", () => {
+    const v2 = resolveVitestPolicyRuleApplications({ system: system("monoatlas.testing-system/v2") });
+    expect(v2.applications.map(({ ruleId }) => ruleId)).not.toContain("VITEST-040");
+    for (const id of ["TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055"]) {
+      expect(v2.applications.map(({ ruleId }) => ruleId)).not.toContain(id);
+    }
+
+    const v3 = resolveVitestPolicyRuleApplications({ system: system("monoatlas.testing-system/v3") });
+    expect(v3.applications).toHaveLength(28);
+    for (const id of ["TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055", "VITEST-040"]) {
+      const selected = v3.applications.filter(({ ruleId }) => ruleId === id);
+      expect(selected).toHaveLength(id === "TEST-054" ? 3 : 1);
+      expect(selected.some(({ target }) => target.owner === "application:client" && target.module === "client-unit")).toBe(true);
+    }
+    expect(v3.applications.find(({ ruleId }) => ruleId === "TEST-053")?.parameters).toMatchObject({
+      owner: "application:client", suiteIds: ["client-unit"],
+    });
+    const workerEvidence = v3.applications.filter(({ ruleId }) => ruleId === "TEST-054");
+    expect(workerEvidence).toHaveLength(3);
+    expect(workerEvidence.map(({ target }) => target.selector?.runner?.[0]).sort()).toEqual(["node-test", "playwright", "vitest"]);
   });
 });

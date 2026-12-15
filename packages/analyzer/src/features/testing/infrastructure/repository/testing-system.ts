@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { Minimatch } from "minimatch";
 
-import { evaluateTestingSourceRoots, evaluateTestingSystemFile, resolveTestingSystem, resolveVitestPolicy, type TestingFileFacts, type TestingSourceRootFact } from "#src/features/architecture/index.js";
+import { evaluateTestingSourceRoots, evaluateTestingSystemFile, resolveTestingExecutionPolicyRuleIds, resolveTestingSystem, resolveVitestPolicy, type TestingFileFacts, type TestingSourceRootFact } from "#src/features/architecture/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { collectTestingInventory, moduleRootForPublicApi, testingSuiteRunner } from "#src/features/repository/typescript.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
@@ -78,7 +78,9 @@ type TestSystemCheck = {
   };
 };
 
-const TEST_EXECUTION_POLICY_RULES = ["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044"] as const;
+const BASE_TEST_EXECUTION_POLICY_RULES = ["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044"] as const;
+const STATE_ISOLATION_RULES = ["TEST-050", "TEST-051", "TEST-052"] as const;
+const TEST_EXECUTION_POLICY_RULES = [...BASE_TEST_EXECUTION_POLICY_RULES, ...STATE_ISOLATION_RULES] as const;
 const STATIC_RULES = ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`), "TEST-037", ...TEST_EXECUTION_POLICY_RULES];
 const QUALITY_RULES = ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"];
 const testingRuleDefinitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
@@ -104,6 +106,9 @@ const PATH_RULE_DESCRIPTIONS: Record<string, Record<string, string>> = {
   "TEST-040": { completed: "Checked environment mutations in recognized concurrent Vitest cases.", unknown: "A recognized concurrent case or environment mutation could not be resolved statically.", "not-applicable": "No managed Vitest files are in scope." },
   "TEST-041": { completed: "Checked bounded Node filesystem writes against resolved owner source roots.", unknown: "A recognized Node write target could not be checked against owner source roots.", "not-applicable": "No managed Vitest files are in scope." },
   "TEST-044": { completed: "Checked recognized nested matlas check worker limits.", unknown: "A recognized nested matlas check command or argument array could not be resolved.", "not-applicable": "No managed Vitest files are in scope." },
+  "TEST-050": { completed: "Checked global clock changes in concurrent Vitest cases and inherited hooks.", unknown: "A global clock operation or its concurrent test context could not be resolved.", "not-applicable": "No active v3 Vitest policy applies to this suite." },
+  "TEST-051": { completed: "Checked global object mutations in concurrent Vitest cases and inherited hooks.", unknown: "A global object mutation or its concurrent test context could not be resolved.", "not-applicable": "No active v3 Vitest policy applies to this suite." },
+  "TEST-052": { completed: "Checked process working-directory changes in concurrent Vitest cases and inherited hooks.", unknown: "A process cwd change or its concurrent test context could not be resolved.", "not-applicable": "No active v3 Vitest policy applies to this suite." },
 };
 const slash = (value: string) => value.split(path.sep).join("/");
 const inside = (parent: string, child: string) => parent === "." || parent === child || child.startsWith(`${parent}/`);
@@ -461,19 +466,26 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
       const source = readSource(root, file.path);
       const uniqueVitestSuite = matchingSuites.length === 1 && testingSuiteRunner(matchingSuites[0]) === "vitest"
         ? matchingSuites[0] : null;
+      const stateIsolationActive = matchingSuites.some((suite) => STATE_ISOLATION_RULES.some((ruleId) =>
+        resolveTestingExecutionPolicyRuleIds(system, suite.id).includes(ruleId)));
+      const activePolicyRules = [...BASE_TEST_EXECUTION_POLICY_RULES,
+        ...(stateIsolationActive ? STATE_ISOLATION_RULES : [])];
       const unknownReason = !uniqueVitestSuite
         ? "This file does not resolve to exactly one managed Vitest suite, so its execution-policy facts are not attributed to a unique run context."
         : source === null ? "Test source could not be read for static execution-policy recognition." : null;
       const recognized = source === null || !uniqueVitestSuite
-        ? { facts: TEST_EXECUTION_POLICY_RULES.map((ruleId) => ({ kind: "recognition-unknown" as const,
+        ? { facts: activePolicyRules.map((ruleId) => ({ kind: "recognition-unknown" as const,
           ruleId, file: file.path, line: 1, column: 1,
           reason: unknownReason ?? "Test source or suite attribution is unresolved." })) }
         : recognizeTestExecutionPolicy({ root, file: file.path, source, sourceRoots: system.owners.flatMap(({ sourceRoots }) => sourceRoots),
           cwd: path.resolve(root, uniqueVitestSuite.cwd ?? ".") });
+      const activeFacts = recognized.facts.filter((fact) => activePolicyRules.includes(fact.kind === "recognition-unknown" ? fact.ruleId :
+        fact.kind === "state-isolation" ? fact.ruleId : fact.kind === "listen" ? "TEST-038" : fact.kind === "write" ? "TEST-039" :
+          fact.kind === "environment-mutation" ? "TEST-040" : "TEST-044"));
       // Dynamic operands limit recognition of one operation. Missing source, parse failures
       // and ambiguous attribution prevent inspection of the file and remain blocking unknowns.
-      const inspected = !recognized.facts.some(({ kind }) => kind === "recognition-unknown");
-      const assessed = assessTestExecutionPolicy(recognized.facts, vitestPolicy.nestedAnalysis.matlasCheckMaxWorkers);
+      const inspected = !activeFacts.some(({ kind }) => kind === "recognition-unknown");
+      const assessed = assessTestExecutionPolicy(activeFacts, vitestPolicy.nestedAnalysis.matlasCheckMaxWorkers);
       const unknownRules = new Set<string>();
       const byOperation = new Map<string, { capability: string; path: string; line: number; column: number; reason: string; ruleIds: string[] }>();
       for (const finding of assessed) {
@@ -488,7 +500,7 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
         byOperation.set(key, limitation);
       }
       limitations.push(...byOperation.values());
-      for (const ruleId of TEST_EXECUTION_POLICY_RULES) executionPolicyChecks[ruleId].push({
+      for (const ruleId of activePolicyRules) executionPolicyChecks[ruleId].push({
         file: file.path, owner: file.owner, status: unknownRules.has(ruleId) ? "unknown" : "completed",
       });
     }

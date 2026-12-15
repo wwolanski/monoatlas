@@ -11,7 +11,7 @@ import type { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslin
 import { lintNativeVitestFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-vitest-runner.js";
 import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/features/analysis/infrastructure/eslint/testing-assertion-helpers.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig, nativeVitestRulePlans } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
-import { managedVitestSuiteIds, matchesTestingSuiteFile, resolveVitestPolicy } from "#src/features/architecture/index.js";
+import { managedVitestSuiteIds, matchesTestingSuiteFile, resolveTestingExecutionPolicyRuleIds, resolveVitestPolicy } from "#src/features/architecture/index.js";
 import type { TestingSystemDeclaration } from "#src/features/architecture/index.js";
 import { testingSuiteRunner } from "#src/features/repository/typescript.js";
 import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/features/rules/controls.js";
@@ -166,7 +166,10 @@ export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { r
       return { filename, ruleControls: rules,
         config: createTestingSystemVitestEslintConfig({ files: [filename], ruleControls: rules, root, assertFunctionNames }) };
     });
-    ownerPlans.push({ ownerId, rules, files, configEntries, nativeRules: vitestPolicy ? nativeVitestRulePlans(rules) : [] });
+    const executionPolicyActive = !!declaredSystem && files.some((filename) => suiteIdsByFile.get(filename)?.some((suiteId) =>
+      resolveTestingExecutionPolicyRuleIds(declaredSystem, suiteId).some((ruleId) => ruleId.startsWith("VITEST-"))));
+    ownerPlans.push({ ownerId, rules, files, configEntries,
+      nativeRules: vitestPolicy || executionPolicyActive ? nativeVitestRulePlans(rules) : [] });
   }
 
   const lintFiles = ownerPlans.flatMap(({ ownerId, configEntries }) =>
@@ -203,8 +206,13 @@ export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { r
     const nativeFiles = new Map<string, { owner: string; rules: ReturnType<typeof nativeVitestRulePlans> }>();
     for (const { filename, ownerId, ruleControls } of batch) {
       if (!suiteIdsByFile.get(filename)?.some((suiteId) => managedSuiteIds.has(suiteId))) continue;
+      const suiteIds = suiteIdsByFile.get(filename) ?? [];
+      const executionPolicyRules = new Set(suiteIds.flatMap((suiteId) => declaredSystem
+        ? resolveTestingExecutionPolicyRuleIds(declaredSystem, suiteId) : []));
       const selectedRules = (nativeRulesByOwner.get(ownerId) ?? []).filter((rule) =>
-        (!rule.typescriptOnly || isTypeScriptTestFile(filename)) && isRuleEnabled(ruleControls, rule.code, filename));
+        (!rule.typescriptOnly || isTypeScriptTestFile(filename)) && isRuleEnabled(ruleControls, rule.code, filename) &&
+        (executionPolicyRules.has(rule.code) || rule.code !== "VITEST-040" && vitestPolicy !== null &&
+          suiteIds.some((suiteId) => managedSuiteIds.has(suiteId))));
       if (selectedRules.length) nativeFiles.set(filename, { owner: ownerId, rules: selectedRules });
     }
     if (nativeFiles.size) {

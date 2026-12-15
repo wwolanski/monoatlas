@@ -1,5 +1,6 @@
 import {
-  matchesTestingSuiteFile, resolveVitestPolicy, vitestPolicyRuleIds, vitestPolicyTestContextRuleIds,
+  matchesTestingSuiteFile, resolveTestingExecutionPolicyRuleIds, resolveVitestPolicy,
+  testingExecutionPolicyRuleIds, vitestExecutionPolicyRuleIds, vitestPolicyRuleIds, vitestPolicyTestContextRuleIds,
 } from "#src/features/architecture/index.js";
 import type { TestingSystemModel } from "#src/features/architecture/index.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
@@ -8,8 +9,10 @@ import { composeRuleApplications, readApplicationControls } from "#src/features/
 import type { ApplicationSource, RuleApplication, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.types.js";
 
 const vitestPolicyRuleIdsWithNativeV2Binding = ["VITEST-016", "VITEST-019", ...vitestPolicyRuleIds] as const;
-const vitestPolicyRuleIdSet = new Set<string>(vitestPolicyRuleIdsWithNativeV2Binding);
-const testContextRuleIds = new Set<string>(vitestPolicyTestContextRuleIds);
+const vitestPolicyRuleIdSet = new Set<string>([
+  ...vitestPolicyRuleIdsWithNativeV2Binding, ...testingExecutionPolicyRuleIds, ...vitestExecutionPolicyRuleIds,
+]);
+const testContextRuleIds = new Set<string>([...vitestPolicyTestContextRuleIds, ...testingExecutionPolicyRuleIds]);
 
 interface Input {
   readonly system: TestingSystemModel;
@@ -18,17 +21,15 @@ interface Input {
 
 const emptyModel: RuleApplicationModel = { apiVersion: "monoatlas.rule-applications/v1", applications: [] };
 
-/** Project v2 Vitest policy rules to suite-owned applications for analysis and inspection. */
+/** Project declared Vitest policy rules to suite-owned applications for analysis and inspection. */
 export function resolveVitestPolicyRuleApplications({ system, rules = {} }: Input): RuleApplicationModel {
   const policy = resolveVitestPolicy(system);
-  if (!policy) return emptyModel;
+  const isV3 = system.apiVersion === "monoatlas.testing-system/v3";
+  if (!policy && !isV3) return emptyModel;
 
   const owners = new Map(system.owners.filter(({ management }) => management === "managed").map((owner) => [owner.owner, owner]));
-  const suites = system.suites.filter((suite) => suite.runner === "vitest" && owners.has(suite.owner));
-  const allDefinitions: RuleDefinition[] = Object.values(lintMessageRegistry).flatMap((category) => Object.values(category));
-  const definitions = allDefinitions.filter(({ code }) => vitestPolicyRuleIdSet.has(code));
-  if (definitions.length !== vitestPolicyRuleIdsWithNativeV2Binding.length) throw new TypeError("Vitest policy rule registry is incomplete.");
-
+  const suites = system.suites.filter((suite) => owners.has(suite.owner) && (suite.runner === "vitest" || isV3 &&
+    resolveTestingExecutionPolicyRuleIds(system, suite.id).some((ruleId) => ["TEST-053", "TEST-054", "TEST-055"].includes(ruleId))));
   const sources: ApplicationSource[] = suites.flatMap((suite) => {
     const owner = owners.get(suite.owner);
     if (!owner) return [];
@@ -49,7 +50,7 @@ export function resolveVitestPolicyRuleApplications({ system, rules = {} }: Inpu
       paths: [owner.testRoot],
       excludedPaths: [...suite.files.exclude],
       selector: {
-        runner: ["vitest"],
+        runner: [suite.runner],
         suite: [suite.id],
         "files.include": [...suite.files.include],
         "files.exclude": [...suite.files.exclude],
@@ -58,13 +59,17 @@ export function resolveVitestPolicyRuleApplications({ system, rules = {} }: Inpu
         shards,
       },
     };
-    return vitestPolicyRuleIdsWithNativeV2Binding.map((ruleId): ApplicationSource => ({
+    const suiteRuleIds = [
+      ...(policy && suite.runner === "vitest" ? vitestPolicyRuleIdsWithNativeV2Binding : []),
+      ...(isV3 ? resolveTestingExecutionPolicyRuleIds(system, suite.id) : []),
+    ];
+    return suiteRuleIds.map((ruleId): ApplicationSource => ({
       ruleId,
       scope: suite.owner === "repository" ? "repository" : "feature",
       owner: suite.owner === "repository" ? "repository" : suite.owner,
       target,
       ...(testContextRuleIds.has(ruleId) ? {
-        parameters: ruleId === "TEST-044" ? { ...context, nestedAnalysis: policy.nestedAnalysis } : context,
+        parameters: ruleId === "TEST-044" && policy ? { ...context, nestedAnalysis: policy.nestedAnalysis } : context,
       } : {}),
       conditions: [],
       origins: [{ kind: "vitest-policy", apiVersion: system.apiVersion, owner: suite.owner, suiteId: suite.id }],
@@ -72,6 +77,15 @@ export function resolveVitestPolicyRuleApplications({ system, rules = {} }: Inpu
       unresolvedInputs: [],
     }));
   });
+
+  const requestedRuleIds = new Set(sources.map(({ ruleId }) => ruleId));
+  const allDefinitions: RuleDefinition[] = Object.values(lintMessageRegistry).flatMap((category) => Object.values(category));
+  const definitions = allDefinitions.filter(({ code }) => requestedRuleIds.has(code));
+  if (definitions.length !== requestedRuleIds.size || [...requestedRuleIds].some((ruleId) => !vitestPolicyRuleIdSet.has(ruleId) &&
+    !testingExecutionPolicyRuleIds.includes(ruleId as typeof testingExecutionPolicyRuleIds[number]) &&
+    !vitestExecutionPolicyRuleIds.includes(ruleId as typeof vitestExecutionPolicyRuleIds[number]))) {
+    throw new TypeError("Vitest policy rule registry is incomplete.");
+  }
 
   return composeRuleApplications({ definitions, sources, rules: readApplicationControls(rules) });
 }

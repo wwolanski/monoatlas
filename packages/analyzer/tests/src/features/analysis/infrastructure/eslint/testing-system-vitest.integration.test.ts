@@ -53,7 +53,13 @@ function testingSystem(apiVersion: TestingSystemDeclaration["apiVersion"] = "mon
     scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
     nestedAnalysis: { matlasCheckMaxWorkers: 1 },
   } };
-  return { ...shared, apiVersion };
+  if (apiVersion === "monoatlas.testing-system/v1") return { ...shared, apiVersion };
+  return { ...shared, apiVersion: "monoatlas.testing-system/v3", vitestPolicy: {
+    scope: "all-managed-vitest", execution: { pool: "forks" as const, isolate: true as const,
+      fileParallelism: true as const, sequenceConcurrent: false as const }, nestedAnalysis: { matlasCheckMaxWorkers: 1 },
+  }, suites: shared.suites.map((suite) => ({ ...suite, executionPolicy: {
+    environmentProof: "project" as const, maxWorkers: null, maxConcurrency: null, budget: null,
+  } })) };
 }
 
 async function run(source: string, rules: Record<string, unknown> = {}, { filename = "packages/example/tests/src/unit.test.js", language = "javascript", testing = {}, testingSystem: declaredTestingSystem, standalone = false, files = {}, root: existingRoot = null }: QualityOptions = {}) {
@@ -153,6 +159,32 @@ describe("testing-system Vitest ESLint adapter", () => {
     const excepted = await run(source, { "VITEST-032": { exceptions: [filename] } }, { testingSystem: testingSystem() });
     expect(excepted.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-032");
     expect(excepted.records.some(({ ruleId, executor }) => ruleId === "VITEST-032" && executor.provider === "oxlint")).toBe(false);
+  });
+
+  it("activates hoisted API placement only for v3 suites with an execution policy", async () => {
+    const source = `import { it, vi } from "vitest"; it("installs a late mock", () => { vi.mock("./service"); });`;
+    const active = await run(source, {}, { testingSystem: testingSystem("monoatlas.testing-system/v3") });
+    expect(active.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "VITEST-040", severity: "warning", location: expect.objectContaining({ line: 1 }) }),
+    ]));
+    expect(active.records).toContainEqual(expect.objectContaining({ ruleId: "VITEST-040",
+      executor: expect.objectContaining({ provider: "oxlint", integration: "native", rule: "vitest/hoisted-apis-on-top" }),
+      scope: expect.objectContaining({ coverage: "observed", paths: ["packages/example/tests/src/unit.test.js"] }) }));
+
+    const modulePlacement = await run(`import { expect, it, vi } from "vitest"; const initialized = true; vi.mock("./service"); it("uses the module setup", () => { expect(initialized).toBe(true); });`, {}, {
+      testingSystem: testingSystem("monoatlas.testing-system/v3"),
+    });
+    expect(modulePlacement.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-040");
+    expect(modulePlacement.records).toContainEqual(expect.objectContaining({ ruleId: "VITEST-040",
+      executor: expect.objectContaining({ provider: "oxlint", integration: "native", rule: "vitest/hoisted-apis-on-top" }) }));
+
+    const activeSystem = testingSystem("monoatlas.testing-system/v3");
+    const activeSuite = activeSystem.suites[0];
+    if (!activeSuite) throw new Error("Expected the fixture Vitest suite.");
+    const inactive = await run(source, {}, { testingSystem: { ...activeSystem, vitestPolicy: null,
+      suites: [{ ...activeSuite, executionPolicy: null }] } });
+    expect(inactive.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-040");
+    expect(inactive.records.some(({ ruleId }) => ruleId === "VITEST-040")).toBe(false);
   });
 
   it("keeps VITEST-037 TypeScript-only and prefers a native duplicate finding once", async () => {

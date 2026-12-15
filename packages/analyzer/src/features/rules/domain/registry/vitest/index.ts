@@ -14,6 +14,13 @@ const vitestPolicyInputs = [
   { path: "testingSystem.suites[].files", role: "test-scope", description: "The owning suite's include and exclude selectors identify files analyzed by Oxlint." },
   { path: "recognized Vitest declarations and syntax", role: "checker-facts", description: "Oxlint reports bounded AST findings; unresolved helpers and unsupported syntax remain outside recognition." },
 ];
+const vitestV3PolicyInputs = [
+  { path: "testingSystem.apiVersion", role: "test-execution-policy", description: "Only an explicitly selected testing-system v3 declaration activates this native Oxlint rule." },
+  { path: "testingSystem.vitestPolicy", role: "test-execution-policy", description: "The v3 Vitest profile activates the hoisted API placement requirement for managed Vitest suites." },
+  { path: "testingSystem.suites[].runner", role: "runner-selection", description: "Selects only managed Vitest suites for this rule." },
+  { path: "testingSystem.suites[].files", role: "test-scope", description: "The owning suite's include and exclude selectors identify files analyzed by Oxlint." },
+  { path: "recognized Vitest declarations and syntax", role: "checker-facts", description: "Oxlint reports bounded AST findings; unresolved helpers and unsupported syntax remain outside recognition." },
+];
 
 const nativeOxlintRuleNames: Readonly<Record<string, string>> = {
   "VITEST-016": "require-awaited-expect-poll",
@@ -26,8 +33,10 @@ const nativeOxlintRuleNames: Readonly<Record<string, string>> = {
   "VITEST-037": "prefer-import-in-mock",
   "VITEST-038": "no-large-snapshots",
   "VITEST-039": "prefer-snapshot-hint",
+  "VITEST-040": "hoisted-apis-on-top",
 };
-const nativeOnlyRuleIds = new Set(["VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039"]);
+const nativeOnlyRuleIds = new Set(["VITEST-032", "VITEST-033", "VITEST-034", "VITEST-035", "VITEST-036", "VITEST-037", "VITEST-038", "VITEST-039", "VITEST-040"]);
+const vitestV3RuleIds = new Set(["VITEST-040"]);
 const nativeRuleDetails: Readonly<Record<string, string>> = {
   "VITEST-016": "The native Oxlint executor adds recognition for unobserved expect.poll assertions. The existing JavaScript executor continues to cover other supported asynchronous assertion flows; helper behavior outside the configured analysis remains unresolved.",
   "VITEST-019": "The native Oxlint executor adds Vitest .todo detection. The existing JavaScript executor continues to cover other recognized disabled and pending declarations and non-Vitest runners.",
@@ -39,6 +48,7 @@ const nativeRuleDetails: Readonly<Record<string, string>> = {
   "VITEST-037": "The policy matcher selects TypeScript test files only. Static module aliases must resolve for the import expression to receive type checking; dynamic paths remain outside recognition.",
   "VITEST-038": "Counts inline snapshot lines using the configured inlineMaxSize, initially 50. External .snap files are outside the selected check.",
   "VITEST-039": "Checks for a descriptive hint when one test contains multiple snapshot assertions. Review generated snapshot diffs after adding or changing hints.",
+  "VITEST-040": "Checks recognized Vitest hoisted APIs such as vi.mock when they appear in runtime locations such as test callbacks. Oxlint does not flag module-level calls merely because they follow a constant declaration. Alias and shadowing resolution follows Oxlint's implementation; dynamic calls and arbitrary wrappers may not be recognized.",
 };
 
 type VitestRule = [
@@ -82,6 +92,7 @@ const definitions: VitestRule[] = [
   ["prefer-import-in-mock", "warning", "VITEST-037", "Use an import expression for typed module mocks.", "A string module path does not let TypeScript associate the mock factory with the imported module type.", "Use vi.mock(import(\"./module\"), factory) when the path is statically resolvable; keep vi.doMock when installation timing matters."],
   ["no-large-snapshots", "warning", "VITEST-038", "Keep inline snapshots within the configured line limit.", "A large inline snapshot makes meaningful output changes harder to notice during review.", "Assert the stable contract directly or split independent outputs while preserving the full intended verification."],
   ["prefer-snapshot-hint", "warning", "VITEST-039", "Name snapshots when one test contains multiple snapshot assertions.", "Without a hint, snapshot identity depends on call order and makes updates harder to review.", "Pass a descriptive hint for each snapshot assertion and review the resulting snapshot changes."],
+  ["hoisted-apis-on-top", "warning", "VITEST-040", "Keep Vitest hoisted APIs at module scope.", "Vitest hoists selected APIs such as vi.mock, so calling them from a test or lifecycle callback gives a misleading runtime location and makes mocks harder to reason about.", "Move the hoisted API call out of the test or lifecycle callback and into module scope after imports and directives."],
 ];
 
 const runnerNeutralRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"]);
@@ -123,7 +134,7 @@ export const vitestMessages = Object.fromEntries(definitions.map((
   } : { type: "object", properties: {}, additionalProperties: false };
   const configurationInputs = [
     ...(runnerNeutral ? runnerQualityInputs : vitestInputs),
-    ...(nativeRuleName ? vitestPolicyInputs : []),
+    ...(nativeRuleName ? vitestV3RuleIds.has(code) ? vitestV3PolicyInputs : vitestPolicyInputs : []),
   ];
   return [code, withProjectionLimitation(defineMessage({
     code,

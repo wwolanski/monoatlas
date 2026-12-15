@@ -101,13 +101,18 @@ describe("checkTestingSystem", () => {
       scope: "all-managed-vitest", execution: { pool: "forks", isolate: true, fileParallelism: true, sequenceConcurrent: false },
       nestedAnalysis: { matlasCheckMaxWorkers: 1 },
     } });
-    write(root, file, 'import { writeFileSync } from "node:fs"; import { test } from "vitest"; test("write", () => writeFileSync(target(), "x"));');
+    write(root, file, 'import { writeFileSync } from "node:fs"; import { test, vi } from "vitest"; test.concurrent("write", () => { writeFileSync(target(), "x"); vi.useFakeTimers(); });');
     const result = checkTestingSystem({ root, config: input });
     expect(result.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-039"))).toEqual([]);
     expect(result.limitations).toContainEqual(expect.objectContaining({
       capability: "test-execution-policy", path: file, line: 1, ruleIds: ["TEST-039", "TEST-041"],
     }));
     expect(result.records).toContainEqual(expect.objectContaining({ ruleId: "TEST-039", status: "unknown" }));
+    expect(result.records.filter(({ ruleId, owner }) => owner === "application:client" &&
+      ["TEST-050", "TEST-051", "TEST-052"].includes(ruleId ?? ""))
+      .map(({ ruleId, status }) => [ruleId, status])).toEqual([
+      ["TEST-050", "not-applicable"], ["TEST-051", "not-applicable"], ["TEST-052", "not-applicable"],
+    ]);
     write(root, file, 'import { test } from "vitest"; test("broken", () => {');
     const invalid = checkTestingSystem({ root, config: input });
     expect(invalid.unknown.some(({ ruleIds }) => ruleIds.includes("TEST-039"))).toBe(true);

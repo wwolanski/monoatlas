@@ -22,7 +22,8 @@ type BuiltinModule = "fs" | "fs-promises" | "path" | "os" | "process" | "net" | 
 type Value =
   | { kind: "module"; name: BuiltinModule }
   | { kind: "member"; module: BuiltinModule | "vitest-vi"; name: string }
-  | { kind: "test-api"; api: "case" | "group"; mode: "concurrent" | "sequential" | null }
+  | { kind: "path-helper"; declaration: ts.FunctionLikeDeclaration }
+  | { kind: "test-api"; api: "case" | "group" | "hook"; mode: "concurrent" | "sequential" | null }
   | { kind: "server" }
   | { kind: "process" | "process-env" | "env-target" | "global" | "vi" }
   | { kind: "number"; value: number }
@@ -34,7 +35,7 @@ type Value =
   | { kind: "unknown" };
 
 const UNKNOWN: Value = { kind: "unknown" };
-const STATIC_RULE_IDS = ["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044"] as const;
+const STATIC_RULE_IDS = ["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044", "TEST-050", "TEST-051", "TEST-052"] as const;
 const CALLABLE_TEST_MODIFIERS = new Set(["concurrent", "sequential", "each", "for", "only", "skip", "fails", "todo"]);
 const WRITE_NAMES = new Set(["writeFile", "writeFileSync", "appendFile", "appendFileSync"]);
 
@@ -98,6 +99,7 @@ function importedValue(module: BuiltinModule, name: string): Value {
   if (module === "vitest") {
     if (name === "test" || name === "it") return { kind: "test-api", api: "case", mode: null };
     if (name === "describe" || name === "suite") return { kind: "test-api", api: "group", mode: null };
+    if (["beforeAll", "afterAll", "beforeEach", "afterEach"].includes(name)) return { kind: "test-api", api: "hook", mode: null };
     if (name === "vi") return { kind: "vi" };
   }
   if (module === "fs" && name === "promises") return { kind: "module", name: "fs-promises" };
@@ -118,12 +120,15 @@ function memberValue(value: Value, name: string): Value {
   }
   if (value.kind === "process") {
     if (name === "env") return { kind: "process-env" };
+    if (name === "chdir") return { kind: "member", module: "process", name };
     if (name === "cwd") return { kind: "member", module: "process", name: "cwd" };
     if (name === "execPath") return { kind: "string", value: process.execPath };
   }
   if (value.kind === "process-env") return { kind: "env-target" };
   if (value.kind === "global" && name === "process") return { kind: "process" };
-  if (value.kind === "vi" && name === "stubEnv") return { kind: "member", module: "vitest-vi", name };
+  if (value.kind === "vi" && ["stubEnv", "stubGlobal", "unstubAllGlobals", "useFakeTimers", "useRealTimers", "setSystemTime"].includes(name)) {
+    return { kind: "member", module: "vitest-vi", name };
+  }
   if (value.kind === "path" && value.value !== null && name === "dirname") return { kind: "member", module: "path", name };
   return UNKNOWN;
 }
@@ -178,8 +183,9 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     return null;
   };
 
-  function declarationInScope(scope: ts.Node, name: string): ts.VariableDeclaration | ts.ParameterDeclaration | null | undefined {
+  function declarationInScope(scope: ts.Node, name: string): ts.VariableDeclaration | ts.ParameterDeclaration | ts.FunctionDeclaration | null | undefined {
     for (const statement of directStatements(scope)) {
+      if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
       if (!ts.isVariableStatement(statement)) continue;
       for (const declaration of statement.declarationList.declarations) if (bindingContains(declaration.name, name)) return declaration;
     }
@@ -196,10 +202,14 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
       const declaration = declarationInScope(scope, node.text);
       if (declaration !== undefined) {
         if (!declaration || ts.isParameter(declaration)) return UNKNOWN;
+        if (ts.isFunctionDeclaration(declaration)) return { kind: "path-helper", declaration };
         if (activeDeclarations.has(declaration) || !(declaration.parent.flags & ts.NodeFlags.Const)) return UNKNOWN;
         activeDeclarations.add(declaration);
         let value: Value;
-        if (ts.isIdentifier(declaration.name)) value = declaration.initializer ? evaluate(declaration.initializer) : UNKNOWN;
+        if (ts.isIdentifier(declaration.name) && declaration.initializer && (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer))) {
+          value = { kind: "path-helper", declaration: declaration.initializer };
+        }
+        else if (ts.isIdentifier(declaration.name)) value = declaration.initializer ? evaluate(declaration.initializer) : UNKNOWN;
         else value = destructuredValue(declaration, node.text);
         activeDeclarations.delete(declaration);
         return value;
@@ -208,7 +218,7 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     const imported = readImport(node.text);
     if (imported) return imported;
     if (node.text === "process") return { kind: "process" };
-    if (node.text === "globalThis") return { kind: "global" };
+    if (["globalThis", "global", "window", "self"].includes(node.text)) return { kind: "global" };
     if (node.text === "undefined") return { kind: "undefined" };
     if (node.text === "undefined") return { kind: "undefined" };
     if (node.text === "__dirname") return { kind: "path", value: path.dirname(path.resolve(root, file)) };
@@ -232,10 +242,24 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     if (ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { kind: "string", value: node.text };
     if (ts.isNumericLiteral(node)) return { kind: "number", value: Number(node.text) };
     if (ts.isIdentifier(node)) return resolveIdentifier(node);
-    if (ts.isPropertyAccessExpression(node)) return memberValue(evaluate(node.expression), node.name.text);
+    if (ts.isPropertyAccessExpression(node)) {
+      const target = evaluate(node.expression);
+      if (target.kind === "object") {
+        const property = target.expression.properties.find((entry) =>
+          ts.isPropertyAssignment(entry) && propertyName(entry.name) === node.name.text);
+        return property && ts.isPropertyAssignment(property) ? evaluate(property.initializer) : UNKNOWN;
+      }
+      return memberValue(target, node.name.text);
+    }
     if (ts.isElementAccessExpression(node)) {
       const property = literalString(node.argumentExpression);
-      return property === null ? UNKNOWN : memberValue(evaluate(node.expression), property);
+      const target = evaluate(node.expression);
+      if (property === null) return UNKNOWN;
+      if (target.kind === "object") {
+        const member = target.expression.properties.find((entry) => ts.isPropertyAssignment(entry) && propertyName(entry.name) === property);
+        return member && ts.isPropertyAssignment(member) ? evaluate(member.initializer) : UNKNOWN;
+      }
+      return memberValue(target, property);
     }
     if (ts.isObjectLiteralExpression(node)) return { kind: "object", expression: node };
     if (ts.isArrayLiteralExpression(node)) return arrayValue(node);
@@ -277,12 +301,46 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     return { kind: "array", values, complete };
   }
 
+  const activePathHelpers = new Set<ts.FunctionLikeDeclaration>();
+  function helperReturnValue(declaration: ts.FunctionLikeDeclaration): Value {
+    const body = declaration.body;
+    if (!body) return UNKNOWN;
+    let result: Value;
+    if (!ts.isBlock(body)) result = evaluate(body);
+    else {
+      // Only trust straight-line helper bodies. Branching, delegation, and
+      // mutation of the returned path need a richer control-flow proof.
+      if (body.statements.some((statement) => !ts.isVariableStatement(statement) && !ts.isExpressionStatement(statement) && !ts.isReturnStatement(statement))) return UNKNOWN;
+      const returns = body.statements.filter(ts.isReturnStatement);
+      if (returns.length !== 1 || !returns[0].expression) return UNKNOWN;
+      result = evaluate(returns[0].expression);
+    }
+    if (result.kind === "path" && result.privateBase !== undefined) return result;
+    if (result.kind === "object") {
+      let hasPrivatePath = false;
+      for (const property of result.expression.properties) {
+        if (!ts.isPropertyAssignment(property)) return UNKNOWN;
+        const value = evaluate(property.initializer);
+        if (value.kind === "unknown") return UNKNOWN;
+        if (value.kind === "path" && value.privateBase !== undefined) hasPrivatePath = true;
+      }
+      if (hasPrivatePath) return result;
+    }
+    return UNKNOWN;
+  }
+
   function callValue(node: ts.CallExpression): Value {
     if (ts.isIdentifier(node.expression) && node.expression.text === "require" && !hasLocalBinding(node.expression, "require")) {
       const moduleName = builtinModule(literalString(node.arguments[0]) ?? "");
       return moduleName ? { kind: "module", name: moduleName } : UNKNOWN;
     }
     const callee = evaluate(node.expression);
+    if (callee.kind === "path-helper") {
+      if (activePathHelpers.has(callee.declaration)) return UNKNOWN;
+      activePathHelpers.add(callee.declaration);
+      try { return helperReturnValue(callee.declaration); }
+      finally { activePathHelpers.delete(callee.declaration); }
+    }
     if (callee.kind === "member") {
       if (["net", "http", "https"].includes(callee.module) && callee.name === "createServer") return { kind: "server" };
       if (["fs", "fs-promises"].includes(callee.module) && callee.name.startsWith("mkdtemp")) {
@@ -393,6 +451,41 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     return false;
   };
 
+  type StateIsolationRule = "TEST-050" | "TEST-051" | "TEST-052";
+  const globalRoot = (expression: ts.Expression): boolean => {
+    let node = unwrap(expression);
+    while (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) node = unwrap(node.expression);
+    return ts.isIdentifier(node) && evaluate(node).kind === "global";
+  };
+  const isProcessEnvironment = (expression: ts.Expression): boolean => {
+    let node = unwrap(expression);
+    const names: string[] = [];
+    while (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      names.unshift(ts.isPropertyAccessExpression(node) ? node.name.text : literalString(node.argumentExpression) ?? "");
+      node = unwrap(node.expression);
+    }
+    return ts.isIdentifier(node) && evaluate(node).kind === "global" && names[0] === "process" && names[1] === "env";
+  };
+  const stateIsolationMutation = (node: ts.Node): { ruleId: StateIsolationRule; operation: string } | null => {
+    if (ts.isCallExpression(node)) {
+      const callee = importedModuleProperty(node.expression);
+      if (callee?.module === "vitest-vi" && ["useFakeTimers", "useRealTimers", "setSystemTime"].includes(callee.name)) {
+        return { ruleId: "TEST-050", operation: `vi.${callee.name}()` };
+      }
+      if (callee?.module === "vitest-vi" && ["stubGlobal", "unstubAllGlobals"].includes(callee.name)) {
+        return { ruleId: "TEST-051", operation: `vi.${callee.name}()` };
+      }
+      if (callee?.module === "process" && callee.name === "chdir") return { ruleId: "TEST-052", operation: "process.chdir()" };
+    }
+    const target = ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      ? node.left
+      : ts.isDeleteExpression(node) ? node.expression
+        : (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+            (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) ? node.operand : null;
+    if (target && globalRoot(target) && !isProcessEnvironment(target)) return { ruleId: "TEST-051", operation: `${target.getText(sourceFile)} mutation` };
+    return null;
+  };
+
   type ConcurrentMode = "concurrent" | "sequential";
   function testApi(expression: ts.Expression): Extract<Value, {kind:"test-api"}> | null {
     expression = unwrap(expression);
@@ -417,6 +510,38 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     return null;
   }
 
+  function containsConcurrentCase(node: ts.Node, groupMode: ConcurrentMode | null = null): boolean {
+    if (node !== sourceFile && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node))) return false;
+    if (ts.isCallExpression(node)) {
+      const api = testApi(node.expression);
+      if (api) {
+        const callback = [...node.arguments].reverse().find((argument) => functionBody(argument) !== null);
+        const body = callback ? functionBody(callback) : null;
+        if (api.api === "group" && body) return containsConcurrentCase(body, api.mode ?? groupMode);
+        if (api.api === "case" && (api.mode ?? groupMode) === "concurrent") return true;
+        for (const argument of node.arguments) if (argument !== callback && containsConcurrentCase(argument, groupMode)) return true;
+        return false;
+      }
+    }
+    let found = false;
+    ts.forEachChild(node, (child) => { if (!found && containsConcurrentCase(child, groupMode)) found = true; });
+    return found;
+  }
+
+  function hookHasConcurrentCase(hook: ts.Node, groupMode: ConcurrentMode | null): boolean {
+    for (let ancestor: ts.Node | undefined = hook.parent; ancestor; ancestor = ancestor.parent) {
+      if (!ts.isFunctionLike(ancestor)) continue;
+      const registration = ancestor.parent;
+      if (registration && ts.isCallExpression(registration) && registration.arguments.some((argument) => unwrap(argument) === ancestor) &&
+          testApi(registration.expression)?.api === "group") {
+        const body = ts.isArrowFunction(ancestor) || ts.isFunctionExpression(ancestor) ? functionBody(ancestor) : null;
+        return containsConcurrentCase(body ?? ancestor, groupMode);
+      }
+      break;
+    }
+    return containsConcurrentCase(sourceFile);
+  }
+
   function visitConcurrentTests(node: ts.Node, groupMode: ConcurrentMode | null, inConcurrentCase: boolean): void {
     if (node !== sourceFile && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node))) return;
     if (ts.isCallExpression(node)) {
@@ -428,6 +553,10 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
         const effectiveMode = explicitMode ?? groupMode;
         if (api.api === "group") {
           if (body && callback) visitConcurrentTests(body, effectiveMode, false);
+        } else if (api.api === "hook") {
+          if (body && callback && hookHasConcurrentCase(node, groupMode)) {
+            visitConcurrentTests(body, groupMode, true);
+          }
         } else if (body && callback) {
           if (effectiveMode === "concurrent") visitConcurrentTests(body, groupMode, true);
         }
@@ -437,8 +566,15 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
       if (inConcurrentCase && isEnvironmentMutation(node)) {
         facts.push({ kind: "environment-mutation", concurrent: "yes", ...locationOf(sourceFile, file, node) });
       }
+      if (inConcurrentCase) {
+        const mutation = stateIsolationMutation(node);
+        if (mutation) facts.push({ kind: "state-isolation", ...mutation, concurrent: "yes", ...locationOf(sourceFile, file, node) });
+      }
     } else if (inConcurrentCase && isEnvironmentMutation(node)) {
       facts.push({ kind: "environment-mutation", concurrent: "yes", ...locationOf(sourceFile, file, node) });
+    } else if (inConcurrentCase) {
+      const mutation = stateIsolationMutation(node);
+      if (mutation) facts.push({ kind: "state-isolation", ...mutation, concurrent: "yes", ...locationOf(sourceFile, file, node) });
     }
     ts.forEachChild(node, (child) => visitConcurrentTests(child, groupMode, inConcurrentCase));
   }

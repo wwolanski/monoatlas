@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { evaluateTestingFacts, evaluateTestingSystemFile } from "#src/features/architecture/domain/testing-system.js";
 import type { TestingFileFacts, TestingHeaderFacts, TestingSystemModel } from "#src/features/architecture/domain/testing-system.types.js";
+import { inspectRule } from "#src/features/rules/domain/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import { assertRuleContext } from "#src/features/rules/domain/registry/rule-contract.js";
 import { testingSystemMessages } from "#src/features/rules/domain/registry/tests/testing-system.js";
 
@@ -101,5 +103,29 @@ describe("testing system registry requirements", () => {
 
     expect(flow).toMatchObject({ status: "violation", enabled: false, severity: "warning" });
     expect(expectation).toMatchObject({ status: "violation", enabled: true, severity: "warning" });
+  });
+
+  it("registers the v3 isolation and execution requirements as separate inspectable contracts", () => {
+    const expected = [
+      ["TEST-050", "error", "external-effect", "static-approximation", "testing-static-policy"],
+      ["TEST-051", "error", "external-effect", "static-approximation", "testing-static-policy"],
+      ["TEST-052", "error", "external-effect", "static-approximation", "testing-static-policy"],
+      ["TEST-053", "error", "project", "deterministic", "test-evidence"],
+      ["TEST-054", "error", "project", "deterministic", "test-evidence"],
+      ["TEST-055", "error", "project", "deterministic", "test-evidence"],
+    ] as const;
+
+    for (const [id, severity, subject, certainty, executor] of expected) {
+      const definition = Object.values(testingSystemMessages).find(({ code }) => code === id);
+      expect(definition).toMatchObject({
+        code: id, defaultSeverity: severity, subject, certainty,
+        executors: [{ provider: "monoatlas", integration: "native", rule: executor }],
+      });
+      expect(definition?.summary).toMatch(/\S/);
+      expect(definition?.reason).toMatch(/\S/);
+      expect(definition?.fix).toMatch(/\S/);
+      expect(definition?.details[0]).toMatch(/\S/);
+      expect(inspectRule(lintMessageRegistry, id).rule.id).toBe(id);
+    }
   });
 });

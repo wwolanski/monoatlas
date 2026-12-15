@@ -88,6 +88,37 @@ describe("bounded test execution policy recognition", () => {
     ]);
   });
 
+  it("follows only straight-line temporary-directory helpers with a verified mkdtemp return", () => {
+    const { result } = inspect(`
+      import { mkdtemp, writeFile } from "node:fs/promises";
+      import { tmpdir } from "node:os";
+      import { join } from "node:path";
+      async function makeScratchRoot() {
+        const directory = await mkdtemp(join(tmpdir(), "monoatlas-helper-contract-"));
+        return directory;
+      }
+      async function createArtifacts() {
+        const root = await makeScratchRoot();
+        await writeFile(join(root, "result.json"), "{}");
+      }
+      async function maybeScratchRoot() {
+        if (Math.random() > 0) return mkdtemp(join(tmpdir(), "maybe-private-"));
+        return tmpdir();
+      }
+      async function writeUnknownTarget() {
+        await writeFile(join(await maybeScratchRoot(), "result.json"), "{}");
+      }
+    `);
+
+    expect(result.facts.filter((fact) => fact.kind === "write")).toMatchObject([
+      { kind: "write", target: "private" },
+      { kind: "write", target: "unknown" },
+    ]);
+    expect(assessTestExecutionPolicy(result.facts, 1).map(({ ruleId, status }) => [ruleId, status])).toEqual([
+      ["TEST-039", "unknown"], ["TEST-041", "unknown"],
+    ]);
+  });
+
   it("recognizes process environment mutation only in concurrent test bodies and honors sequential overrides", () => {
     const { result } = inspect(`
       import { describe, it as testCase, vi as vitest } from "vitest";
@@ -101,6 +132,38 @@ describe("bounded test execution policy recognition", () => {
     expect(assessTestExecutionPolicy(result.facts, 1)).toMatchObject([
       { ruleId: "TEST-040", status: "violation" },
       { ruleId: "TEST-040", status: "violation" },
+    ]);
+  });
+
+  it("recognizes global clock, global object, and cwd changes in concurrent cases and inherited hooks", () => {
+    const { result } = inspect(`
+      import process from "node:process";
+      import { beforeEach, describe, it, vi as clock } from "vitest";
+      describe("outer", () => {
+        beforeEach(() => { process.chdir("/tmp"); });
+        describe.concurrent("parallel", () => {
+          it("changes shared state", () => {
+            clock.useFakeTimers();
+            globalThis.featureFlag = true;
+            clock.stubGlobal("location", {});
+          });
+          it.sequential("stays local", () => { clock.useFakeTimers(); });
+        });
+      });
+    `);
+
+    const stateFacts = result.facts.filter((fact) => fact.kind === "state-isolation");
+    expect(stateFacts).toMatchObject([
+      { kind: "state-isolation", ruleId: "TEST-052", concurrent: "yes", operation: "process.chdir()" },
+      { kind: "state-isolation", ruleId: "TEST-050", concurrent: "yes", operation: "vi.useFakeTimers()" },
+      { kind: "state-isolation", ruleId: "TEST-051", concurrent: "yes" },
+      { kind: "state-isolation", ruleId: "TEST-051", concurrent: "yes", operation: "vi.stubGlobal()" },
+    ]);
+    expect(assessTestExecutionPolicy(result.facts, 1).map(({ ruleId, status }) => [ruleId, status])).toEqual([
+      ["TEST-052", "violation"],
+      ["TEST-050", "violation"],
+      ["TEST-051", "violation"],
+      ["TEST-051", "violation"],
     ]);
   });
 

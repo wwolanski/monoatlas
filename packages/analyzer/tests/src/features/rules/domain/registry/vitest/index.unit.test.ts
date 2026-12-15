@@ -54,4 +54,19 @@ describe("Vitest rule registry", () => {
       expect(new Set(mapped).size).toBe(mapped.length);
     }
   });
+
+  it("registers the hoisted API placement check as a warning under the v3 Vitest profile", () => {
+    const definition = Object.values(lintMessageRegistry.vitest).find(({ code }) => code === "VITEST-040");
+    expect(definition).toMatchObject({
+      code: "VITEST-040",
+      defaultSeverity: "warning",
+      provider: "oxlint",
+      executors: [{ provider: "oxlint", integration: "native", rule: "vitest/hoisted-apis-on-top" }],
+    });
+    expect(definition?.summary).toMatch(/\S/);
+    expect(definition?.reason).toMatch(/\S/);
+    expect(definition?.fix).toMatch(/\S/);
+    expect(definition?.details[0]).toMatch(/\S/);
+    expect(inspectRule(lintMessageRegistry, "VITEST-040").rule.id).toBe("VITEST-040");
+  });
 });

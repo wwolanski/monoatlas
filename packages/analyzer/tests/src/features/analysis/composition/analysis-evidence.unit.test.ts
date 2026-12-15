@@ -42,7 +42,23 @@ describe("analysis evidence", () => {
       expect(providers.filter(({ executor }) => executor.provider === "oxlint")).toHaveLength(1);
       expect(providers.some(({ executor }) => executor.provider === "@vitest/eslint-plugin")).toBe(true);
     }
-    const disabled = { ...config.model.testingSystem, vitestPolicy: null };
+    const v2 = config.model.testingSystem;
+    const v3 = { ...v2, apiVersion: "monoatlas.testing-system/v3" as const, vitestPolicy: v2.vitestPolicy ?? null,
+      suites: v2.suites.map((suite) => ({ ...suite, executionPolicy: {
+        environmentProof: suite.runner === "vitest" ? "project" as const : "none" as const,
+        maxWorkers: suite.runner === "vitest" ? 2 : null,
+        maxConcurrency: suite.runner === "vitest" ? 3 : null, budget: null,
+      } })) };
+    const v3Plan = compileAnalysisEvidence({ ...input, config: { ...config, model: { ...config.model, testingSystem: v3 } } });
+    for (const id of ["TEST-050", "TEST-051", "TEST-052", "VITEST-040"]) {
+      const obligations = v3Plan.obligations.filter((item) => item.ruleId === id && item.keys.length);
+      expect(obligations.map((item) => item.keys), id).toEqual([[test]]);
+    }
+    expect(v3Plan.obligations.some((item) => ["TEST-053", "TEST-054", "TEST-055"].includes(item.ruleId))).toBe(false);
+    expect(v3Plan.bindings.filter((binding) => binding.executor.provider === "oxlint" && binding.executor.rule === "vitest/hoisted-apis-on-top" &&
+      v3Plan.obligations.some((item) => item.ruleId === "VITEST-040" && item.obligationId === binding.obligationId && item.keys.includes(test))))
+      .toHaveLength(1);
+    const disabled = { ...config.model.testingSystem, apiVersion: "monoatlas.testing-system/v2" as const, vitestPolicy: null };
     const inactive = compileAnalysisEvidence({ ...input, config: { ...config, model: { ...config.model, testingSystem: disabled } } });
     expect(inactive.obligations.some(item => ["VITEST-032", "TEST-038"].includes(item.ruleId))).toBe(false);
     expect(inactive.bindings.some(({ executor }) => executor.provider === "oxlint" && executor.rule.startsWith("vitest/"))).toBe(false);

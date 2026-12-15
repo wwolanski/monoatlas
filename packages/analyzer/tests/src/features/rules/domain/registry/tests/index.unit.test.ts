@@ -47,6 +47,12 @@ describe("testsMessages", () => {
       "vitestExecutionIsolatesFiles",
       "vitestExecutionUsesDeclaredPool",
       "concurrentTestsDoNotMutateProcessEnvironment",
+      "concurrentTestsDoNotUseGlobalFakeTimers",
+      "concurrentTestsDoNotMutateGlobals",
+      "concurrentTestsDoNotChangeWorkingDirectory",
+      "vitestExecutionProvesEnvironment",
+      "testExecutionRespectsWorkerLimit",
+      "vitestExecutionRespectsConcurrencyLimit",
       "nestedMatlasCheckWorkerLimit",
       "testsDoNotWriteToSourceRoots",
     ].sort());

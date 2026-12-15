@@ -62,9 +62,17 @@ const vitestPolicyInputs = [
   { path: "testingSystem.suites[].files", role: "test-scope", description: "Suite include and exclude selectors identify the files inspected by the bounded static checks." },
   { path: "recognized test AST, owner source roots and resolved execution evidence", role: "checker-facts", description: "Adapters report only recognized operations or effective runner settings; incomplete facts remain unknown." },
 ];
+const vitestV3PolicyInputs = [
+  { path: "testingSystem.apiVersion", role: "test-execution-policy", description: "Only an explicitly selected testing-system v3 declaration activates these additional requirements." },
+  { path: "testingSystem.vitestPolicy", role: "test-execution-policy", description: "The v3 Vitest profile activates independent state-isolation requirements for managed Vitest suites." },
+  { path: "testingSystem.suites[].runner", role: "runner-selection", description: "Only managed suites resolved to Vitest are in this policy scope." },
+  { path: "testingSystem.suites[].files", role: "test-scope", description: "Suite include and exclude selectors identify files inspected by the bounded static checks." },
+  { path: "recognized test AST facts", role: "checker-facts", description: "The adapter reports only directly recognized process-wide mutations inside concurrent cases or inherited concurrent suites." },
+];
 
-const vitestPolicyStaticRules = new Set(["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044"]);
-const vitestPolicyEvidenceRules = new Set(["TEST-046", "TEST-047", "TEST-048", "TEST-049"]);
+const vitestPolicyStaticRules = new Set(["TEST-038", "TEST-039", "TEST-040", "TEST-041", "TEST-044", "TEST-050", "TEST-051", "TEST-052"]);
+const vitestPolicyEvidenceRules = new Set(["TEST-046", "TEST-047", "TEST-048", "TEST-049", "TEST-053", "TEST-054", "TEST-055"]);
+const vitestV3RuleIds = new Set(["TEST-050", "TEST-051", "TEST-052", "TEST-053", "TEST-054", "TEST-055"]);
 const vitestPolicyDetails: Readonly<Record<string, string>> = {
   "TEST-038": "Recognizes direct Node net/http server listen calls with a fixed positive numeric TCP port, including a port in a supported options object. Clients, file sockets, unrelated listen methods, and unresolved wrappers are outside the check.",
   "TEST-039": "Recognizes bounded Node filesystem write APIs with a statically resolved target in a shared working or temporary directory. Dynamic targets and unresolved wrappers remain unknown; common reads are allowed.",
@@ -75,6 +83,12 @@ const vitestPolicyDetails: Readonly<Record<string, string>> = {
   "TEST-047": "Evaluates only effective fileParallelism values captured for the selected project after CLI overrides. A worker limit of one remains compatible when file parallelism is enabled.",
   "TEST-048": "Evaluates only the effective pool captured for the selected project after CLI overrides. Missing or declared-only values remain unconfirmed rather than becoming a violation.",
   "TEST-049": "Evaluates only the effective sequence.concurrent value captured for the selected project after CLI overrides. Local concurrent cases are not prohibited by this global setting check.",
+  "TEST-050": "Recognizes direct Vitest fake-timer activation and restoration calls in a concurrent test or inherited concurrent suite. Aliased APIs, arbitrary helpers, and effects from imported modules are outside recognition.",
+  "TEST-051": "Recognizes direct assignments, updates, and deletes of process-wide global properties in a concurrent test or inherited concurrent suite. Computed keys, arbitrary helpers, and imported-module effects remain outside recognition.",
+  "TEST-052": "Recognizes direct process.chdir calls in a concurrent test or inherited concurrent suite. Aliases, wrappers, and changes made outside the selected test file are outside recognition.",
+  "TEST-053": "Compares the environment recorded by the selected run with the suite environment required by executionPolicy.environmentProof. Missing measurements remain unconfirmed; project proof does not establish per-module equivalence.",
+  "TEST-054": "Checks the applied Node and Playwright arguments and the resolved Vitest worker limit against the allocation. A limit does not measure active processes.",
+  "TEST-055": "Compares the effective Vitest case-concurrency limit recorded for the selected run with executionPolicy.maxConcurrency. Missing or declared-only values remain unconfirmed; this check does not apply to other runners.",
 };
 const vitestPolicyWarnings = new Set(["TEST-044", "TEST-047"]);
 
@@ -116,6 +130,12 @@ const requirements: TestRequirement[] = [
   ["TEST-047", "vitestExecutionAllowsFileParallelism", "project", "A required Vitest run must allow file parallelism as declared by its execution policy.", "Disabling file parallelism can serialize an entire suite and hide an unintended runner setting.", "Enable effective file parallelism. A one-worker limit remains compatible with this requirement."],
   ["TEST-048", "vitestExecutionUsesDeclaredPool", "project", "A required Vitest run must use the pool declared by its execution policy.", "A different pool changes process isolation and may not meet the selected execution profile.", "Use the effective pool required by the Vitest policy and provide complete run evidence."],
   ["TEST-049", "vitestExecutionDisablesGlobalConcurrentCases", "project", "A required Vitest run must not enable concurrency for every test case.", "Global case concurrency can overlap mutations within a file and invalidate otherwise isolated tests.", "Set sequence.concurrent to false and use local concurrent declarations only after reviewing their independence."],
+  ["TEST-050", "concurrentTestsDoNotUseGlobalFakeTimers", "external-effect", "A concurrent test must not install or restore process-wide fake timers.", "Global fake timers affect every test sharing the process and can change another concurrent case's time and scheduled work.", "Use real timers, or make the cases sequential and restore timer state after each case."],
+  ["TEST-051", "concurrentTestsDoNotMutateGlobals", "external-effect", "A concurrent test must not mutate process-wide globals.", "Another concurrent case can observe a temporary global value or altered property before it is restored.", "Pass the value through the unit under test or make the cases sequential and restore the original global property after each case."],
+  ["TEST-052", "concurrentTestsDoNotChangeWorkingDirectory", "external-effect", "A concurrent test must not change the process working directory.", "Changing process.cwd affects every test and relative file operation sharing the worker process.", "Resolve paths from an explicit test fixture directory, or make the cases sequential and restore the original working directory."],
+  ["TEST-053", "vitestExecutionProvesEnvironment", "project", "A required Vitest run must prove the environment required by its execution policy.", "A run in a different environment can pass without checking the declared project or module conditions.", "Run the suite in its declared environment and provide the environment evidence required by executionPolicy.environmentProof."],
+  ["TEST-054", "testExecutionRespectsWorkerLimit", "project", "A controlled test run must respect its worker allocation.", "Exceeding the declared worker cap can oversubscribe the test budget and destabilize concurrent work.", "Run through the controlled adapter with a worker count within the declared cap and the available budget."],
+  ["TEST-055", "vitestExecutionRespectsConcurrencyLimit", "project", "A required Vitest run must respect its declared maximum case concurrency.", "Exceeding the declared case-concurrency cap can overlap more cases than the execution budget allows.", "Set the effective maxConcurrency at or below executionPolicy.maxConcurrency and include run evidence."],
 ];
 
 const usesRunnerEvidence = (code: string) => code !== "TEST-037" &&
@@ -140,7 +160,14 @@ export const testingSystemMessages = Object.fromEntries(requirements.map(([code,
           : "Explicit owner scopes, language profiles, suites, requirements, and required evidence." },
         { path: "workspaces", role: "ownership-scope", description: "Declared repository boundaries; test declarations never create new owner identities." },
         { path: "test-inventory", role: "checker-facts", description: "Observed file roles, metadata, source responsibilities, actual discovery, and current run evidence where applicable." },
-        ...(vitestPolicyStaticRules.has(code) || vitestPolicyEvidenceRules.has(code) ? vitestPolicyInputs : []),
+        ...(vitestV3RuleIds.has(code) && vitestPolicyEvidenceRules.has(code) ? [
+          vitestV3PolicyInputs[0],
+          { path: "testingSystem.suites[].runner", role: "runner-selection", description: code === "TEST-054"
+            ? "Vitest, node-test and Playwright support controlled worker limits." : "Only Vitest supports this observation." },
+          { path: "testingSystem.suites[].executionPolicy", role: "test-execution-policy",
+            description: "The suite selects required environment evidence and the applicable worker or concurrency limits." },
+        ] : vitestV3RuleIds.has(code) ? vitestV3PolicyInputs
+          : vitestPolicyStaticRules.has(code) || vitestPolicyEvidenceRules.has(code) ? vitestPolicyInputs : []),
         ...(code === "TEST-044" ? [{ path: "testingSystem.vitestPolicy.nestedAnalysis.matlasCheckMaxWorkers", role: "execution-budget", description: "The v2 policy is the sole source of the maximum worker count allowed for nested matlas check commands." }] : []),
       ],
       architecture: { status: "unmapped", effects: [], reason: "Applications use the shared testing-system ownership, target, and evidence projection. The spatial client architecture catalog does not render testing-system contracts." },
