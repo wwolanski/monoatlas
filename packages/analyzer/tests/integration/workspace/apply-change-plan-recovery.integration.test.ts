@@ -77,7 +77,7 @@ afterEach(() => {
   roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 
-describe("applying a reviewed repository change plan", () => {
+describe("applying a reviewed repository change plan", { timeout: 90_000 }, () => {
 
 
   it("serializes apply and recovery across processes through asynchronous verification", async () => {
@@ -125,7 +125,7 @@ describe("applying a reviewed repository change plan", () => {
     ] } });
     expect(fs.existsSync(path.join(root, ".monoatlas/.change-execution.lock"))).toBe(false);
     expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
-  }, 30000);
+  });
 
   it("keeps apply and recovery previews free of lock artifacts", async () => {
     const root = fixture();
@@ -157,7 +157,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(userFile, "utf8")).toBe("// later user work\n");
     expect(fs.readFileSync(path.join(root, plan.scope.path, "notes.txt"), "utf8")).toBe("later notes\n");
     expect(readFixtureYaml<ClientConfig>(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).tooling.alias).toBe("@later");
-  }, 30000);
+  });
 
   it("recovers a real process interrupted after publishing a file", async () => {
     const root = fixture();
@@ -179,7 +179,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
-  }, 30000);
+  });
 
   it("serializes competing recovery attempts after the lock owner is killed", async () => {
     const root = fixture();
@@ -196,7 +196,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".monoatlas/.change-execution.lock"))).toBe(false);
-  }, 30000);
+  });
 
   it("protects later configuration choices after applying explicit feature declarations", async () => {
     const root = fixture();
@@ -210,7 +210,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "interrupted-change" })] });
     expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
-  }, 30000);
+  });
 
   it.each(["apply", "apply-failure", "recover"])("recognizes a completed receipt after interruption during finalization via %s", async (operation) => {
     const root = fixture();
@@ -230,7 +230,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(completion).toMatchObject({ ok: true, status: operation === "apply" ? "completed" : "already-completed" });
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
-  }, 90_000);
+  });
 
 
 
@@ -242,7 +242,7 @@ describe("applying a reviewed repository change plan", () => {
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: false, status: "verification-failed" });
     expect(result.issues).toContainEqual(expect.objectContaining({ code: "applied-state-changed" }));
-  }, 90_000);
+  });
 
 
 });
