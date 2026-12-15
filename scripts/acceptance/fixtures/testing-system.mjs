@@ -76,7 +76,7 @@ export function testingSystemFixture({ python = "python3", dotnet = "dotnet", py
       ],
       suites: [
         {
-          id: "client-unit", owner: "application:storefront", kind: "unit", runner: "vitest", runnerVersion: "4.1.12", bridgeVersion: null,
+          id: "client-unit", owner: "application:storefront", kind: "unit", runner: "vitest", runnerVersion: "5.1.2", bridgeVersion: null,
           cwd: "apps/storefront", config: "apps/storefront/vitest.config.js", files: { include: ["apps/storefront/tests/src/features/orders/**/*.unit.test.js"], exclude: [] },
           timeoutMs: 120000, environment: "node", participants: participants(),
           variants: [{ id: "node", required: true, project: null, platform: "any", shards: ["1/1"] }], prerequisites: [],

@@ -65,7 +65,7 @@ async function fixture(runner: LocalRunner) {
   }
   const config = runner === "node-test" ? null : `${path.relative(root, directory).split(path.sep).join("/")}/${runner}.config.mjs`;
   if (config && runner !== "node-test") await fs.writeFile(path.join(root, config), configs[runner]);
-  const version = runner === "vitest" ? "4.1.12" : runner === "playwright" ? "1.64.1" : process.version.replace(/^v/, "");
+  const version = runner === "vitest" ? "5.1.2" : runner === "playwright" ? "1.64.1" : process.version.replace(/^v/, "");
   return { directory, config, value: suite(runner, directory, config, version), cleanup: async () => {
     await fs.rm(directory, { recursive: true, force: true });
     if (config) await fs.rm(path.join(root, config), { force: true });

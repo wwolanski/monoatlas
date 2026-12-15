@@ -109,7 +109,7 @@ const RUNNER_MATRIX: Readonly<Record<string, Readonly<Record<TestingRunner, Test
 })));
 export const testingSystemCatalog = Object.freeze({
   version: 1, apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
-  runnerVersions: Object.freeze({ vitest: ["4.1.12"], "node-test": ["24.22.1", "26.12.1"],
+  runnerVersions: Object.freeze({ vitest: ["5.1.2"], "node-test": ["24.22.1", "26.12.1"],
     playwright: ["1.64.1"] }),
   bridgeVersions: Object.freeze(["monoatlas.test-bridge/v1"]),
   capabilities: Object.freeze(["inventory", "imports", "quality", "discovery", "results", "coverage"] as const),

@@ -25,7 +25,7 @@ const declaration: Declaration = {
   ],
   suites: (["application:client", "technical:server", "repository"] as const).map((owner) => ({
     id: `main-${owner.split(":")[1]}`, owner, kind: "unit", runner: owner.startsWith("technical:") ? "external" : "vitest",
-    runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "4.1.12",
+    runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "5.1.2",
     bridgeVersion: owner.startsWith("technical:") ? "monoatlas.test-bridge/v1" : null, cwd: ".", config: null,
     command: owner.startsWith("technical:") ? { executable: "python", args: ["-m", "pytest"] } : null,
     retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory", "discovery", "results"],

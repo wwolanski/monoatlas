@@ -121,14 +121,14 @@ describe("createVitestEslintConfigs", () => {
           include: ["apps/web/tests/**/*.unit.test.ts"], exclude: ["apps/web/tests/generated/**"],
         } },
         { id: "shared-unit", owner: "package:shared", runner: "external",
-          bridgeVersion: "monoatlas.test-bridge/v1", runnerVersion: "vitest/4.1.12", files: {
+          bridgeVersion: "monoatlas.test-bridge/v1", runnerVersion: "vitest/5.1.2", files: {
             include: ["packages/shared/tests/**/*.unit.test.ts"], exclude: ["packages/shared/tests/fixtures/**"],
           } },
         { id: "node-unit", owner: "application:web", runner: "node-test", files: {
           include: ["apps/web/tests/**/*.node.test.ts"], exclude: [],
         } },
         { id: "unknown-bridge", owner: "package:shared", runner: "external",
-          bridgeVersion: "custom-bridge/v1", runnerVersion: "vitest/4.1.12", files: {
+          bridgeVersion: "custom-bridge/v1", runnerVersion: "vitest/5.1.2", files: {
             include: ["packages/shared/tests/unsupported/**"], exclude: [],
           } },
       ],

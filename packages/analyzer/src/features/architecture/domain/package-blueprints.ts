@@ -460,7 +460,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
       ...(react ? { "@types/react": react.devDependencies["@types/react"] } : {}),
       ...(blueprint === "node" || blueprint === "tooling" ? { "@types/node": "22.20.5" } : {}),
       [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER,
-      ...(distribution === "source" ? { vitest: "4.1.12" } : {}),
+      ...(distribution === "source" ? { vitest: "5.1.2" } : {}),
     },
   };
   const node = blueprint === "node" || blueprint === "tooling";

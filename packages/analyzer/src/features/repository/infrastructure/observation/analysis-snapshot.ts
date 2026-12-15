@@ -98,6 +98,8 @@ export function analysisSnapshot({ root, config, providers, memo }: {root: strin
       }
       const dependency = installed || entry.name === "node_modules";
       if (dependency && (!providers || volatileInstallDirectories.has(entry.name))) continue;
+      // Vitest 5 publishes transformed modules while other workers inspect the same installation.
+      if (installed && entry.name === ".vitest-cache" && entry.isDirectory() && path.basename(directory) === "node_modules") continue;
       const hash = dependency ? dependencies : sources;
       if (!dependency) layout.update(filename).update(entry.isDirectory() ? "/\0" : "\0");
       hash.update(filename).update("\0");

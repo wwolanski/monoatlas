@@ -151,7 +151,7 @@ describe("workspace import symbol facts", () => {
 
 type Suite = NonNullable<ReturnType<typeof fixture>["config"]["testingSystem"]>["suites"][number];
 function testingSuite(id: string, owner: Suite["owner"], include: string): Suite {
-  return { id, owner, kind: "unit", runner: "vitest", runnerVersion: "4.1.12", bridgeVersion: null,
+  return { id, owner, kind: "unit", runner: "vitest", runnerVersion: "5.1.2", bridgeVersion: null,
     cwd: ".", config: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory"],
     files: { include: [include], exclude: [] as string[] }, timeoutMs: 30000, environment: "node", participants: [],
     variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["all"] }], prerequisites: [],
@@ -698,7 +698,7 @@ describe("R2 shared workspace resolver", () => {
       .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
   it.each([
-    { runner: "vitest", runnerVersion: "4.1.12", environment: "node", bridgeVersion: null, command: null },
+    { runner: "vitest", runnerVersion: "5.1.2", environment: "node", bridgeVersion: null, command: null },
     { runner: "playwright", runnerVersion: "1.64.1", environment: "browser", bridgeVersion: null, command: null },
     { runner: "external", runnerVersion: "playwright/1.64.1", environment: "browser",
       bridgeVersion: "monoatlas.test-bridge/v1", command: { executable: "node", args: ["scripts/playwright-bridge.mjs"] } },
@@ -1137,11 +1137,11 @@ describe("R2 shared workspace resolver", () => {
   ])("treats vitest/config imports at the $workspace root as tooling, while checking production imports", ({ workspace, manifest, source }) => {
     const { root, config, inventory } = fixture();
     const workspaceManifest = parseFixtureJson(fs.readFileSync(path.join(root, manifest), "utf8"));
-    workspaceManifest.devDependencies = { vitest: "^4.0.0" };
+    workspaceManifest.devDependencies = { vitest: "5.1.2" };
     write(root, manifest, workspaceManifest);
     write(root, "node_modules/vitest/package.json", {
       name: "vitest",
-      version: "4.0.0",
+      version: "5.1.2",
       exports: { "./config": "./config.js" },
     });
     write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
@@ -1167,7 +1167,7 @@ describe("R2 shared workspace resolver", () => {
     write(root, "services/api/vitest.config.js", 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
     write(root, "node_modules/vitest/package.json", {
       name: "vitest",
-      version: "4.0.0",
+      version: "5.1.2",
       exports: { "./config": "./config.js" },
     });
     write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");

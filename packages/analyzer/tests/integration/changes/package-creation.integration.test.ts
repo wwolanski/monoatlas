@@ -202,7 +202,7 @@ describe("package blueprint matrix", () => {
     { enabled: true, layout: "layered" as const, portsAndAdapters: false, portsAndAdaptersLayout: "flat" as const },
   ])("rejects an invalid package ports-and-adapters policy", (policy) => {
     expect(() => renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: false, policy }))
-      .toThrow();
+      .toThrow(TypeError);
   });
 
   it.each(["bad name", "@shop", "Uppercase", "money\nexport const injected = true;"])(
@@ -370,7 +370,7 @@ describe("add-package change planning", () => {
       ? { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" }
       : { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" });
     expect(manifest.scripts.test).toBe(source ? "vitest run" : "npm run build && node --test");
-    expect(manifest.devDependencies.vitest).toBe(source ? "4.1.12" : undefined);
+    expect(manifest.devDependencies.vitest).toBe(source ? "5.1.2" : undefined);
     expect(manifest.files).toEqual([source ? "src" : "dist"]);
     expect(manifest.private).toBe(source ? true : undefined);
     const entry = planned.operations.find((operation) => operation.path === "packages/money/src/index.ts");

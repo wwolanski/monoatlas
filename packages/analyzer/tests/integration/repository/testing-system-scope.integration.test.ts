@@ -255,7 +255,7 @@ describe("shared testing scope", () => {
     write(root, legacyOnly, 'import { test } from "vitest"; test("legacy", () => {});\n');
     const owner = { owner: "technical:engine", root: ".", sourceRoots: ["src"], testRoot: "tests",
       management: "managed", unitPaths: {} };
-    const selectedSuite = (id: string, runner: string, filename: string) => ({ id, owner: owner.owner, runner, runnerVersion: runner === "node-test" ? "24.22.1" : "4.1.12",
+    const selectedSuite = (id: string, runner: string, filename: string) => ({ id, owner: owner.owner, runner, runnerVersion: runner === "node-test" ? "24.22.1" : "5.1.2",
       bridgeVersion: null, files: { include: [filename], exclude: [] } });
     const system = { apiVersion: "monoatlas.testing-system/v1", owners: [owner], suites: [
       selectedSuite("vitest-selected", "vitest", nodeSelectedByVitest),
@@ -303,8 +303,8 @@ describe("shared testing scope", () => {
     expect(inventory.nodes.find(({ workspaceId }) => workspaceId === "tools")).toMatchObject({ manifestPath: null, manifest: {}, technical: true });
     expect(inventory.issues).not.toContainEqual(expect.objectContaining({ field: "package.json", code: "manifest-error" }));
     expect(inventory.issues).toContainEqual(expect.objectContaining({ field: "helper/package.json", code: "nested-manifest" }));
-    expect(testingSuiteRunner({ runner: "external", runnerVersion: "vitest/4.1.12", bridgeVersion: "monoatlas.test-bridge/v1" })).toBe("vitest");
-    expect(testingSuiteRunner({ runner: "external", runnerVersion: "custom/4.1.12", bridgeVersion: "monoatlas.test-bridge/v1" })).toBeNull();
+    expect(testingSuiteRunner({ runner: "external", runnerVersion: "vitest/5.1.2", bridgeVersion: "monoatlas.test-bridge/v1" })).toBe("vitest");
+    expect(testingSuiteRunner({ runner: "external", runnerVersion: "custom/5.1.2", bridgeVersion: "monoatlas.test-bridge/v1" })).toBeNull();
   });
 
   it("keeps an auxiliary manifest inside a technical workspace out of the npm workspace inventory", () => {

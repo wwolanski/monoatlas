@@ -155,7 +155,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   const root = path.join(scratch, "testing-backlog-static");
   fs.mkdirSync(root, { recursive: true });
   writeJson(root, "package.json", { name: "testing-backlog-static", private: true, type: "module", devDependencies: {
-    vitest: "4.1.12", "@playwright/test": "1.64.1", eslint: "^9.0.0",
+    vitest: "5.1.2", "@playwright/test": "1.64.1", eslint: "^9.0.0",
   } });
   const rootModulesLink = path.join(root, "node_modules");
   if (!fs.existsSync(rootModulesLink)) fs.symlinkSync(path.join(consumer, "node_modules"), rootModulesLink, "dir");

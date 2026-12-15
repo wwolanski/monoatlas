@@ -140,14 +140,14 @@ function addVitestConfigScenario(root) {
   for (const workspace of ["apps/client", "packages/contracts"]) {
     const manifestPath = `${workspace}/package.json`;
     const workspaceManifest = JSON.parse(fs.readFileSync(path.join(root, manifestPath), "utf8"));
-    workspaceManifest.devDependencies = { ...workspaceManifest.devDependencies, vitest: "4.0.0" };
+    workspaceManifest.devDependencies = { ...workspaceManifest.devDependencies, vitest: "5.1.2" };
     jsonFile(root, manifestPath, workspaceManifest);
     write(root, `${workspace}/vitest.config.js`, 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
   }
   write(root, "apps/client/src/vitest-runtime.js", 'import { defineConfig } from "vitest/config";\nvoid defineConfig({});\n');
   jsonFile(root, "node_modules/vitest/package.json", {
     name: "vitest",
-    version: "4.0.0",
+    version: "5.1.2",
     exports: { "./config": "./config.js" },
   });
   write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
@@ -439,7 +439,7 @@ try {
       assert.ok(!result.diagnostics.some((entry) => entry.ruleId === "DEPS-015" && entry.location?.file === appConfig),
         `${manager.id} an undeclared tooling import remains a DEPS-003 fact, not a DEPS-015 production import`);
     });
-    clientManifest.devDependencies.vitest = "4.0.0";
+    clientManifest.devDependencies.vitest = "5.1.2";
     jsonFile(root, clientManifestPath, clientManifest);
 
     const privateSource = 'import "@example/contracts/private";\nexport const privateImport = true;\n';
@@ -452,7 +452,7 @@ try {
     });
 
     jsonFile(root, "packages/contracts/package.json", manifest("@example/contracts", {
-      devDependencies: { vitest: "4.0.0" },
+      devDependencies: { vitest: "5.1.2" },
       exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
     }));
     write(root, clientSource, 'import { contractValue } from "@example/contracts";\nexport const orderContract = contractValue;\n');
@@ -463,7 +463,7 @@ try {
     });
 
     jsonFile(root, "packages/contracts/package.json", manifest("@example/contracts", {
-      devDependencies: { vitest: "4.0.0" },
+      devDependencies: { vitest: "5.1.2" },
       exports: { ".": { types: "./src/index.ts", import: "./src/index.js" }, "./private": null },
     }));
     const configPath = ".monoatlas/config.yaml";

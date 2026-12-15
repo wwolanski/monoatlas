@@ -7,7 +7,7 @@ const client = testingOwner({ owner: "application:client", ownerKind: "applicati
 const system = {
   owners: [testingOwner(), client],
   suites: [testingSuite({ id: "client", owner: client.owner, ownerRoot: client.root,
-    runner: "vitest", runnerVersion: "4.1.12", config: "apps/client/vitest.config.js" })],
+    runner: "vitest", runnerVersion: "5.1.2", config: "apps/client/vitest.config.js" })],
 };
 const finding = { ruleId: "TEST-031", file: "apps/client/tests/e2e/checkout.e2e.test.ts", passed: false, status: "violation" };
 

@@ -23,7 +23,7 @@ export function configurePosWmsTesting(config: RepositoryModelConfig): Repositor
     "application:client", "application:api", ...packages.map(id => `package:${id}` as const),
   ];
   const suites: TestingSystemDeclaration["suites"] = [
-    createGeneratedTestingSuite({ id: "client-unit", owner: "application:client", kind: "unit", runner: "vitest", runnerVersion: "4.1.12",
+    createGeneratedTestingSuite({ id: "client-unit", owner: "application:client", kind: "unit", runner: "vitest", runnerVersion: "5.1.2",
       cwd: "apps/client", config: "vitest.config.js", files: ["tests/src/**/*.unit.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"],
       environment: "jsdom", coverage: false }),
     createGeneratedTestingSuite({ id: "client-browser", owner: "application:client", kind: "e2e", runner: "playwright", runnerVersion: "1.64.1",

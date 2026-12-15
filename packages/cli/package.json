@@ -36,7 +36,7 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "scripts": {
     "build": "node ../../scripts/build-packages.mjs",

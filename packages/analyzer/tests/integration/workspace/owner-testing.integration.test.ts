@@ -200,19 +200,19 @@ describe("workspace native test plans", () => {
     const manifest = `${cwd}/package.json`;
     const owners = [["application:web", "apps/web"], ["application:api", "apps/api"], ["package:lib", "packages/lib"]] as const;
     input.config.testingSystem = proposeTestingSystem(input.config.model, { suites: owners.map(([id, directory]) => ({
-      id: id.slice(id.indexOf(":") + 1), owner: id, kind: "unit", runner: "vitest", runnerVersion: "4.1.12",
+      id: id.slice(id.indexOf(":") + 1), owner: id, kind: "unit", runner: "vitest", runnerVersion: "5.1.2",
       cwd: directory, config: id === owner ? config : null,
       files: { include: [`${directory}/tests/**/*.unit.test.ts`], exclude: [] }, timeoutMs: 30000, environment: "node",
       bridgeVersion: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["discovery", "results"],
       participants: [], variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["default"] }], prerequisites: [],
       coverage: { mode: id === owner ? "report" : "none", metrics: ["lines"], thresholds: {}, include: [`${directory}/src/**/*.ts`], exclude: [] },
     })) });
-    write(manifest, JSON.stringify({ devDependencies: { vitest: "^4.1.0", "@vitest/coverage-v8": "^4.1.0" } }));
-    write("node_modules/vitest/package.json", JSON.stringify({ version: "4.1.12" }));
+    write(manifest, JSON.stringify({ devDependencies: { vitest: "^5.1.0", "@vitest/coverage-v8": "^5.1.0" } }));
+    write("node_modules/vitest/package.json", JSON.stringify({ version: "5.1.2" }));
     const provider = "node_modules/@vitest/coverage-v8/package.json";
     const pair = () => checkWorkspaceTests(input).execution.filter(({ ruleId, status }) => ruleId === "DEPS-014" && status !== "not-applicable");
     expect(pair()).toMatchObject([{ status: "unknown" }]);
-    write(provider, JSON.stringify({ version: "4.1.11" }));
+    write(provider, JSON.stringify({ version: "5.1.1" }));
     input.config.tooling.rules = { "DEPS-014": { exceptions: [manifest] } };
     expect(pair()).toMatchObject([{ status: "excepted" }]);
     expect(checkWorkspaceTests(input).diagnostics.some(({ ruleId }) => ruleId === "DEPS-014")).toBe(false);
@@ -223,7 +223,7 @@ describe("workspace native test plans", () => {
     expect(before.diagnostics.filter(({ ruleId }) => ruleId === "DEPS-014")).toMatchObject([{ location: { file: manifest } }]);
     expect(before.diagnostics.filter(({ ruleId }) => ruleId === "TEST-002")).toHaveLength(3);
     write(config, "export default {};\n");
-    write(provider, JSON.stringify({ version: "4.1.12" }));
+    write(provider, JSON.stringify({ version: "5.1.2" }));
     const after = checkWorkspaceTests(input);
     expect(after.diagnostics.filter(({ ruleId, location }) => ruleId === "DEPS-014" || location?.file === config)).toEqual([]);
     expect(after.execution).toContainEqual(expect.objectContaining({ ruleId: "DEPS-014", status: "completed",

@@ -8,7 +8,7 @@ import { TestingSuites } from "@web/features/seed-design/ui/components/repositor
 
 const owner = "application:client" as const;
 const suite: TestingSuiteDeclaration = {
-  id: "client-unit", owner, kind: "unit", runner: "vitest", runnerVersion: "4.1.12", bridgeVersion: null,
+  id: "client-unit", owner, kind: "unit", runner: "vitest", runnerVersion: "5.1.2", bridgeVersion: null,
   cwd: "client", config: "client/vitest.config.ts", command: null, retryPolicy: { retries: 0 },
   requiredCapabilities: ["inventory"], files: { include: ["client/tests/**/*.unit.test.ts"], exclude: [] }, timeoutMs: 1000,
   environment: "node", participants: [], variants: [{ id: "default", required: true, project: null, platform: "any", shards: [] }],

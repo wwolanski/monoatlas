@@ -7,7 +7,7 @@ import { TestingPolicies } from "@web/features/seed-design/ui/components/reposit
 
 const suite = {
   id: "client-unit", owner: "application:client" as const, kind: "unit" as const, runner: "vitest" as const,
-  runnerVersion: "4.1.12", bridgeVersion: null, cwd: "client", config: "client/vitest.config.ts", command: null,
+  runnerVersion: "5.1.2", bridgeVersion: null, cwd: "client", config: "client/vitest.config.ts", command: null,
   retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory" as const], files: { include: ["client/tests/**/*.unit.test.ts"], exclude: [] },
   timeoutMs: 1000, environment: "node" as const, participants: [], variants: [{ id: "default", required: true, project: null, platform: "any" as const, shards: [] }],
   prerequisites: [], coverage: { mode: "none" as const, metrics: [], thresholds: {}, include: [], exclude: [] },

@@ -126,10 +126,10 @@ describe("atomic native client testing checks", () => {
     const manifestValue: unknown = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
     if (!isRecord(manifestValue) || !isRecord(manifestValue.devDependencies)) throw new Error("Fixture package manifest is invalid.");
     const manifest = { ...manifestValue, devDependencies: { ...manifestValue.devDependencies } };
-    manifest.devDependencies.vitest = "^4.0.0";
-    manifest.devDependencies["@vitest/coverage-v8"] = "^4.0.0";
+    manifest.devDependencies.vitest = "5.1.2";
+    manifest.devDependencies["@vitest/coverage-v8"] = "5.1.2";
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(manifest, null, 2));
-    fs.writeFileSync(path.join(root, "node_modules/@vitest/coverage-v8/package.json"), JSON.stringify({ name: "@vitest/coverage-v8", version: "4.1.10" }));
+    fs.writeFileSync(path.join(root, "node_modules/@vitest/coverage-v8/package.json"), JSON.stringify({ name: "@vitest/coverage-v8", version: "5.1.1" }));
 
     expect(checkClientTesting(config(root)).some(({ ruleId, evidence }) => ruleId === "DEPS-014" && isRecord(evidence) && evidence.kind === "incompatible-installed-pair")).toBe(true);
   });
@@ -169,12 +169,12 @@ describe("atomic native client testing checks", () => {
     touch(root, "packages/domain/vitest.config.js", "export default {};");
     touch(root, "packages/domain/package.json", JSON.stringify({
       name: "@example/domain",
-      devDependencies: { vitest: "^4.0.0", "@vitest/coverage-v8": "^4.0.0" },
+      devDependencies: { vitest: "5.1.2", "@vitest/coverage-v8": "5.1.2" },
     }));
     for (const name of ["vitest", "@vitest/coverage-v8"]) {
       const directory = path.join(root, "node_modules", ...name.split("/"));
       fs.mkdirSync(directory, { recursive: true });
-      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: "4.1.12" }));
+      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: "5.1.2" }));
     }
 
     expect(checkClientTesting({

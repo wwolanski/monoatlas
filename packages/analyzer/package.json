@@ -127,7 +127,7 @@
   "devDependencies": {
     "@types/semver": "7.8.0",
     "fast-check": "4.11.0",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "scripts": {
     "build": "node ../../scripts/build-packages.mjs",

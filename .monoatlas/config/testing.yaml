@@ -36,7 +36,7 @@ suites:
     owner: application:web
     kind: unit
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -67,7 +67,7 @@ suites:
     owner: application:server
     kind: integration
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -97,7 +97,7 @@ suites:
     owner: package:analyzer
     kind: unit
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -157,7 +157,7 @@ suites:
     owner: package:analyzer
     kind: integration
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -177,7 +177,7 @@ suites:
     owner: package:cli
     kind: unit
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -202,7 +202,7 @@ suites:
     owner: package:cli
     kind: integration
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -225,7 +225,7 @@ suites:
     owner: package:cli
     kind: integration
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -252,7 +252,7 @@ suites:
     owner: repository
     kind: unit
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -277,7 +277,7 @@ suites:
     owner: package:workspace-routes
     kind: unit
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
@@ -307,7 +307,7 @@ suites:
     owner: repository
     kind: integration
     runner: vitest
-    runnerVersion: 4.1.12
+    runnerVersion: 5.1.2
     cwd: .
     config: vitest.config.js
     bridgeVersion: null
