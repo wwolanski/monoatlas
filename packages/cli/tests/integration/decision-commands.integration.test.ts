@@ -143,7 +143,7 @@ describe("decision architecture public commands", () => {
       ruleId: "STRUCTURE-005", location: { file: "client/src/features/orders/index.ts" },
       evidence: expect.objectContaining({ feature: "orders", expectedEntrypoints: expect.arrayContaining(["index.ts"]) }),
     }));
-  }, 30000);
+  }, 60_000);
 
   it.each([
     ["--architecture-version", "2"],

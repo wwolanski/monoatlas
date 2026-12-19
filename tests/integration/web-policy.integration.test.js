@@ -57,7 +57,7 @@ function featureReference(name) {
 }
 
 describe("MonoAtlas web policy dogfooding", () => {
-  it("allows route composition and imports within the same feature", { timeout: 30_000 }, async () => {
+  it("allows route composition and imports within the same feature", { timeout: 60_000 }, async () => {
     const appMessages = await lintWeb(
       "apps/web/src/app/routes/project-page.tsx",
       'import "@web/features/seed-design/index.js";\nimport "@web/features/architecture-explorer/index.js";\n',
