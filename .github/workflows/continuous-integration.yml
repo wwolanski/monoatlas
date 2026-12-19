@@ -67,6 +67,7 @@ jobs:
           --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob
           --coverage.reporter=json-summary
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: vitest-${{ matrix.shard }}
           path: .vitest/blob/*.json
