@@ -69,7 +69,7 @@ function fixture(file: string, source: string) {
   return { root, config: resolveRepositoryConfig(config, root) };
 }
 
-describe("canonical ESLint suppression evidence", { timeout: 30_000 }, () => {
+describe("canonical ESLint suppression evidence", () => {
   it.each(["--rule", "--rule=no-debugger:off", "--suppress-all", "--suppress-rule=no-debugger", "--suppressions-location=other.json", "--parser=other-parser", "--ignore-pattern=src/main.js", "--ext=.other", "--global=window", "--inline-config", "--no-no-inline-config", "src/clean-only.js"])("rejects forwarded configuration/suppression override %s", (argument) => {
     expect(() => runLint({ root: process.cwd(), eslintArgs: [argument], execute() { throw new Error("The executor must not start."); } }))
       .toThrow("MonoAtlas owns the ESLint configuration");
@@ -211,7 +211,7 @@ describe("canonical ESLint suppression evidence", { timeout: 30_000 }, () => {
     expect(result.records).toContainEqual(expect.objectContaining({ status: "failed" }));
   });
 
-  it("checks nested assertions and owner-specific aliases in directional Node ports", { timeout: 40_000 }, async () => {
+  it("checks nested assertions and owner-specific aliases in directional Node ports", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r13-p8-"));
     roots.push(root);
     const appRows: { id: string; root: string; source: string; modules: string; alias: string;
@@ -321,7 +321,7 @@ describe("canonical ESLint suppression evidence", { timeout: 30_000 }, () => {
       scope: expect.objectContaining({ coverage: "observed", description: expect.stringContaining("Inferred from the owner's TypeScript path configuration") }) }));
   });
 
-  it("shares JSX variable usage with Oxlint's JavaScript unused-variable rule", { timeout: 30_000 }, () => {
+  it("shares JSX variable usage with Oxlint's JavaScript unused-variable rule", () => {
     const file = "src/Widget.jsx";
     const { root, config } = fixture(file, [
       "function Button() { return null; }",
@@ -438,7 +438,7 @@ describe("server source rules", () => {
     return { input, source, project };
   }
 
-  it.each([false, true])("attests independent Promise and contract checks (eslintOnly=%s)", { timeout: 40_000 }, (eslintOnly) => {
+  it.each([false, true])("attests independent Promise and contract checks (eslintOnly=%s)", (eslintOnly) => {
     const { input, source } = serverFixture();
     const result = runWorkspaceEslint({ ...input, eslintOnly });
     expect(result.errors).toEqual([]);
@@ -466,7 +466,7 @@ describe("server source rules", () => {
     }
   });
 
-  it("loads scoped consumer source rules for a server and preserves path exceptions", { timeout: 40_000 }, () => {
+  it("loads scoped consumer source rules for a server and preserves path exceptions", () => {
     const { input, source } = serverFixture();
     const { root } = input;
     fs.symlinkSync(path.join(process.cwd(), "node_modules"), path.join(root, "node_modules"), "junction");

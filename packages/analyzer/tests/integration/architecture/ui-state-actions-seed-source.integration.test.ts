@@ -163,5 +163,5 @@ describe("UI-state action layout seed runtime", () => {
     operations.reset();
     expect(current).toEqual({ deliveryInstructions: "" });
     materializeAndCheck(zustandProject);
-  }, 90_000);
+  });
 });

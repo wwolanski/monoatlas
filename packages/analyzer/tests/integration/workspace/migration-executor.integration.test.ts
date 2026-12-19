@@ -124,7 +124,7 @@ describe("applying reviewed API moves", () => {
     expect(next.impact.imports).toContainEqual(expect.objectContaining({
       path: `${api}/client.ts`, target: `${api}/read/fetch.ts`, status: "resolved",
     }));
-  }, 90_000);
+  });
 
   it("creates destinations before removing sources, preserves modes, and detects a reappearing source", async () => {
     const root = fixture();
@@ -153,7 +153,7 @@ describe("applying reviewed API moves", () => {
       ok: false, issues: [expect.objectContaining({ code: "applied-state-changed", path: source })],
     });
     expect(fs.readFileSync(path.join(root, source), "utf8")).toBe("later source work\n");
-  }, 30000);
+  });
 
   it.each(["after-link", "after-unlink"])("restores the original source inode after interruption %s", async (point) => {
     const root = fixture();
@@ -170,7 +170,7 @@ describe("applying reviewed API moves", () => {
     expect({ dev: restored.dev, ino: restored.ino }).toEqual({ dev: original.dev, ino: original.ino });
     expect(fs.readFileSync(sourcePath, "utf8")).toBe("export const fetchData = (): number => 42;\n");
     expect(fs.existsSync(path.join(root, `${api}/read/fetch.ts`))).toBe(false);
-  }, 30000);
+  });
 
   it("does not overwrite a colliding source backup stage", async () => {
     const root = fixture();
@@ -186,7 +186,7 @@ describe("applying reviewed API moves", () => {
     expect(result).toMatchObject({ ok: false, status: "recovery-required" });
     expect(fs.readFileSync(backup, "utf8")).toBe("user-owned collision\n");
     expect(fs.existsSync(path.join(root, source))).toBe(true);
-  }, 30000);
+  });
 
   it("rolls back safely when the source backup link fails across filesystems", async () => {
     const root = fixture();
@@ -210,7 +210,7 @@ describe("applying reviewed API moves", () => {
     expect(fs.existsSync(path.join(root, `${api}/read/fetch.ts`))).toBe(false);
     expect(fs.readFileSync(path.join(root, `${api}/client.ts`), "utf8")).toContain("/api/fetch.js");
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
-  }, 30000);
+  });
 
   it("rechecks an applied migration without rewriting outputs and cleans its source backup on success", async () => {
     const root = fixture();
@@ -241,7 +241,7 @@ describe("applying reviewed API moves", () => {
     expect(fs.existsSync(backup)).toBe(false);
     expect(fs.existsSync(path.join(root, source))).toBe(false);
     expect(fs.statSync(path.join(root, importer)).mode & 0o777).toBe(0o604);
-  }, 90_000);
+  });
 
   it.each(["move-file", "update-file"])("rejects a rehashed forged %s output", async (kind) => {
     const root = fixture();
@@ -258,7 +258,7 @@ describe("applying reviewed API moves", () => {
     expect(result.ok).toBe(false);
     expect(result.status).toBe("rejected");
     expect(fs.existsSync(path.join(root, `${api}/read/fetch.ts`))).toBe(false);
-  }, 30000);
+  });
 
   it("preflights a pending importer edit before rolling back earlier destination writes", async () => {
     const root = fixture();
@@ -278,7 +278,7 @@ describe("applying reviewed API moves", () => {
     expect(fs.existsSync(path.join(root, source))).toBe(true);
     expect(fs.existsSync(path.join(root, destination))).toBe(true);
     expect(fs.readFileSync(path.join(root, importer), "utf8")).toContain("// later importer edit");
-  }, 30000);
+  });
 
   it("keeps completed migration recovery dry-runs read-only when finalization was interrupted", async () => {
     const root = fixture();
@@ -293,5 +293,5 @@ describe("applying reviewed API moves", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "already-completed" });
     expect(fs.existsSync(backup)).toBe(false);
     expect(fs.existsSync(path.join(root, source))).toBe(false);
-  }, 30000);
+  });
 });

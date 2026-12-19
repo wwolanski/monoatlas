@@ -109,7 +109,7 @@ describe("collectServerEffectFacts", () => {
 
     expect(errors).toEqual([]);
     expect(results.size).toBe(files.length);
-  }, 30_000);
+  });
 
   it("collects package dependency facts by imported symbol and does not spread sibling barrel exports", () => {
     const root = repository();

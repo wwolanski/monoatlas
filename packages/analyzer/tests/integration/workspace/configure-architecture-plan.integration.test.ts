@@ -126,7 +126,7 @@ describe("configure-architecture repository transitions", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(fs.readFileSync(path.join(root, globalsPath), "utf8")).toBe(operation.contents);
     expect(readConfig(root).applications.client.architecture.decisions["global-style-organization"]).toBe("split");
-  }, 30000);
+  });
 
   it("preserves existing CSS across single-to-split, split-to-single, and disable transitions", async () => {
     const root = createRoot();
@@ -163,7 +163,7 @@ describe("configure-architecture repository transitions", () => {
     expect(await applyRepositoryChangePlan({ root, plan: disable })).toMatchObject({ ok: true, status: "requires-work" });
     expect(readConfig(root).applications.client.architecture.extensions["global-styles"]).toBe(false);
     for (const [file, bytes] of expected) expect(fs.readFileSync(path.join(root, file)).equals(bytes), file).toBe(true);
-  }, 30000);
+  });
 
   it("uses observed imports and required boundaries when planning the global stylesheet", () => {
     const root = createRoot();
@@ -201,7 +201,7 @@ describe("configure-architecture repository transitions", () => {
     expect(collision.blockers).toContainEqual(expect.objectContaining({ code: "path-collision", path: globals }));
     expect(await applyRepositoryChangePlan({ root: collisionRoot, plan: collision })).toMatchObject({ ok: false, status: "rejected" });
     expect(snapshot(collisionRoot)).toEqual(collisionBefore);
-  }, 30000);
+  });
 
   it("rejects invalid scopes, unsupported choices, unrelated requests, and policy edits", () => {
     const root = createRoot();
@@ -241,7 +241,7 @@ describe("configure-architecture repository transitions", () => {
     expect(recovered.issues).toContainEqual(expect.objectContaining({ path: globals }));
     expect(fs.readFileSync(path.join(interruptedRoot, globals), "utf8")).toContain(userEdit);
     expect(fs.readFileSync(path.join(interruptedRoot, ".monoatlas/config.yaml"), "utf8")).toBe(baseline);
-  }, 30000);
+  });
 
   it("dry-runs and rolls back an interrupted global stylesheet write before reapplying a fresh plan", async () => {
     const root = createRoot();
@@ -263,5 +263,5 @@ describe("configure-architecture repository transitions", () => {
     expect(await applyRepositoryChangePlan({ root, plan: refreshed })).toMatchObject({ ok: true, status: "requires-work" });
     expect(await applyRepositoryChangePlan({ root, plan: refreshed })).toMatchObject({ ok: true, status: "requires-work" });
     expect(fs.existsSync(path.join(root, globals))).toBe(true);
-  }, 30000);
+  });
 });

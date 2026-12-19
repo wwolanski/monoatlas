@@ -179,7 +179,7 @@ describe("architecture commands", () => {
     expectSeedProviderOutcome(result, objectAt(seeded, "seed").projection);
     const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     expect(referencedArchitecture(reference, app.workspaceId)).toEqual(app.architecture);
-  }, 30000);
+  });
   it("keeps the UI layer name fixed and documents configurable layer renames", async () => {
     const root = temporaryRoot();
     const help: string[] = [];
@@ -291,7 +291,7 @@ describe("architecture commands", () => {
     await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow(/invalid|unknown|must|unsupported|expected|fixed/i);
     expect(fs.readdirSync(root)).toEqual([]);
   });
-  it("rejects a new unclassified source directory through the public repo command", { timeout: 30_000 }, async () => {
+  it("rejects a new unclassified source directory through the public repo command", async () => {
     const root = temporaryRoot();
     await runMonoAtlas({ root, argv: ["seed"], write() {} });
     fs.mkdirSync(path.join(root, "client/src/misc"));

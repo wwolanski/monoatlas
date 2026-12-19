@@ -76,7 +76,7 @@ describe("seed preset CLI", () => {
     expect(Object.keys(fields(fields(design.architecture).features))).toEqual(["inventory"]);
     expect(exampleIds(design.selection)).toEqual(expect.arrayContaining(["inventory-reservation", "order-fulfillment"]));
     expect(fs.readdirSync(root)).toEqual([]);
-  }, 30000);
+  });
 
   it("keeps seed recipes separate from feature-local presets and complete designs", () => {
     const root = rootDirectory();

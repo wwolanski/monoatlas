@@ -187,7 +187,7 @@ else {
       fs.writeFileSync(path.join(sampleDir, "build.stderr.log"), build.stderr);
       assert.equal(build.status, 0, `Build failed in run ${runNumber}; see ${sampleDir}.`);
 
-      const vitestArgs = ["run", "--config", config, "--project", "packages", ...targets, "--maxWorkers", String(workers)];
+      const vitestArgs = ["run", "--config", config, "--project", "packages-integration", ...targets, "--maxWorkers", String(workers)];
       if (coverage) vitestArgs.push("--coverage", `--coverage.reportsDirectory=${coveragePath}`);
       const vitest = await runPhase("vitest", path.join(root, "node_modules/.bin/vitest"), vitestArgs,
         { MONOATLAS_VITEST_JSON_REPORT: reportPath });

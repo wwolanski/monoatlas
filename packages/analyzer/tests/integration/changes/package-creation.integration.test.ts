@@ -178,7 +178,7 @@ describe("package blueprint matrix", () => {
     expect(compile.status, compile.stderr || compile.stdout).toBe(0);
     expect(readFixtureYaml<FixtureConfig<"storefront", never>>(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).packages.money.policy)
       .toMatchObject(policy);
-  }, 60000);
+  });
 
   it("keeps ports-and-adapters example files optional", () => {
     const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: false,
@@ -239,7 +239,7 @@ describe("package blueprint matrix", () => {
       cwd: packageRoot, encoding: "utf8",
     });
     expect(result.status, result.stderr || result.stdout).toBe(0);
-  }, 60000);
+  });
 });
 
 describe("add-package change planning", () => {
@@ -294,7 +294,7 @@ describe("add-package change planning", () => {
     expect(features.pricing).toEqual((creation.targetContract as AuthoredRepositoryConfig).packages.money.architecture.features!.pricing);
     const missing = planRepositoryChange({ root, change: { ...change, scope: { ...scope, feature: "missing" } } });
     expect(missing.blockers.map(({ code }) => code)).toContain("package-feature-not-found");
-  }, 60000);
+  });
 
   it("applies package port layout changes and disables checks without rewriting source", async () => {
     const root = fixture({ canonical: true });
@@ -312,7 +312,7 @@ describe("add-package change planning", () => {
       expect(target.packages.money.architecture).toMatchObject({ extensions: change.extensions, decisions: change.decisions });
       expect(fs.readFileSync(entry, "utf8")).toBe(original);
     }
-  }, 60000);
+  });
 
   it("returns and applies an owner-shaped target for canonical repository configuration", () => {
     const root = fixture({ canonical: true });
@@ -671,5 +671,5 @@ describe("add-package change planning", () => {
     expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(originalConfig);
     expect(fs.existsSync(path.join(root, "packages/money"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
-  }, 30000);
+  });
 });

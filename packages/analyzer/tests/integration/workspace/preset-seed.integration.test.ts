@@ -97,7 +97,7 @@ it.each([
     status: "declared",
     existence: { exists: false, kind: "missing" },
   });
-}, 30000);
+});
 
 it("checks mixed local profiles with independent requirements and unchanged role boundaries", () => {
   const root = temporaryRoot();

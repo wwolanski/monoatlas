@@ -81,7 +81,7 @@ describe("repository design seed CLI transport", () => {
     const rerun = runCli(root, ["seed", "--design", "design.json", "--format=json"]);
     expect(rerun.status).toBe(1);
     expect(fs.readFileSync(changedFile, "utf8")).toBe("// user-owned change\n");
-  }, 30000);
+  });
 
   it("rejects a dot tooling target during preview before touching the repository root", () => {
     const root = rootDirectory();

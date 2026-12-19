@@ -95,4 +95,4 @@ it("links each real TypeScript verdict to its project invocation", async () => {
       expect(evidence[0].item?.provenance).toEqual({ producerId: execution?.producerId });
     }
   } finally { fs.rmSync(root, { force: true, recursive: true }); }
-}, 30_000);
+});

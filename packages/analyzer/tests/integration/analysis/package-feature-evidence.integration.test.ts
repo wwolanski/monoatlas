@@ -86,4 +86,4 @@ it("records missing, excepted and restored feature entries for the selected pack
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-}, 60_000);
+});

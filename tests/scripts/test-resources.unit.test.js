@@ -1,3 +1,7 @@
+import { globSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { expect, it } from "vitest";
 import { readTestBudgetInputs, resolveTestBudget, validateTestBudgetAllocations } from "@monoatlas/analyzer/testing";
 import { localTestBudget, localTestWorkers, vitestProjectLimits } from "../../scripts/test-resources.mjs";
@@ -7,6 +11,43 @@ const policy = {
   maxConcurrency: 5,
   budget: { reserveCpu: 1, reserveMiB: 1024, workerMiB: 1536 },
 };
+
+it("keeps package test timeouts in the shared Vitest project configuration", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const files = globSync([
+    "packages/{analyzer,cli}/tests/**/*.{unit,integration}.test.{ts,mts}",
+    "tests/{scripts,integration}/**/*.{unit,integration}.test.{js,mjs,ts,mts}",
+  ], { cwd: root });
+  const overrides = [];
+  for (const file of files) {
+    const source = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true);
+    function visit(node) {
+      if (ts.isCallExpression(node)) {
+        let callee = node.expression;
+        while (ts.isPropertyAccessExpression(callee) || ts.isCallExpression(callee)) callee = callee.expression;
+        const api = ts.isIdentifier(callee) ? callee.text : null;
+        if (["it", "test", "describe", "beforeAll", "beforeEach", "afterAll", "afterEach"].includes(api)) {
+          const args = node.arguments;
+          const timeoutOption = args.some((arg) => ts.isObjectLiteralExpression(arg) && arg.properties.some((property) =>
+            property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && property.name.text === "timeout"));
+          const last = args.at(-1);
+          const previous = args.at(-2);
+          const positionalTimeout = args.length >= (["it", "test", "describe"].includes(api) ? 3 : 2) &&
+            last && (ts.isNumericLiteral(last) || (ts.isIdentifier(last) && previous &&
+              (ts.isArrowFunction(previous) || ts.isFunctionExpression(previous))));
+          if (timeoutOption || positionalTimeout) {
+            const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+            overrides.push(`${file}:${line + 1}`);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  expect(files.length).toBeGreaterThan(0);
+  expect(overrides).toEqual([]);
+});
 
 it.each([
   [{ availableParallelism: 1, availableMemoryMiB: 8192 }, 1],

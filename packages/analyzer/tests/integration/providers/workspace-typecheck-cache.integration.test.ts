@@ -220,4 +220,4 @@ it("isolates concurrent compiler writes and leaves reusable state for another pr
   expect(fs.readdirSync(cache).some((name) => name.startsWith(".work-") || name.startsWith(".publish-"))).toBe(false);
   expect(run()).toEqual(expected);
   expect(compilerInputs.at(-1)).not.toBeNull();
-}, 30_000);
+});

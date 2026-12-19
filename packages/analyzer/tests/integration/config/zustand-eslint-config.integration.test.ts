@@ -81,7 +81,7 @@ describe("Zustand ESLint integration", () => {
     expect(atomic.map(({ ruleId }) => ruleId)).toContain("ZUSTAND-003");
     expect(atomic.map(({ ruleId }) => ruleId)).toContain("ZUSTAND-001");
     expect(atomic.map(({ ruleId }) => ruleId)).toContain("ZUSTAND-002");
-  }, 15000); // Two full analyzer/ESLint runs share CPU with the workspace suite.
+  });
 
   it("does not attach Zustand diagnostics when its architecture integration is inactive", async () => {
     expect(await publicDiagnostics("selected", {}, { integrationEnabled: false })).toEqual([]);

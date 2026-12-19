@@ -9,7 +9,6 @@ export default function analyzerCoverageConfig() {
     test: {
       ...config.test,
       maxWorkers: process.env.GITHUB_ACTIONS === "true" ? Math.min(2, config.test.maxWorkers) : config.test.maxWorkers,
-      testTimeout: 60_000,
       coverage: {
         provider: "v8",
         include: ["packages/analyzer/src/**/*.{ts,mts}"],

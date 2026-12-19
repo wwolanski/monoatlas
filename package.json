@@ -20,7 +20,7 @@
     "test:acceptance": "node scripts/acceptance/run.mjs",
     "benchmark:testing": "node scripts/performance/testing-benchmark.mjs",
     "benchmark:change-plan": "node scripts/performance/apply-change-plan.mjs",
-    "test:coverage:analyzer": "node scripts/build-packages.mjs && vitest run --config vitest.analyzer-coverage.config.js --project packages --coverage",
+    "test:coverage:analyzer": "node scripts/build-packages.mjs && vitest run --config vitest.analyzer-coverage.config.js --project packages-unit --project packages-integration --coverage",
     "test:web": "node scripts/build-packages.mjs && npm run test:e2e --workspace @monoatlas/web",
     "typecheck:packages": "node scripts/build-packages.mjs && node node_modules/typescript/bin/tsc -p packages/analyzer && node node_modules/typescript/bin/tsc -p packages/cli && node node_modules/typescript/bin/tsc -p packages/cli/tsconfig.bin.json && node node_modules/typescript/bin/tsc -p tsconfig.tooling.json",
     "typecheck:web": "node scripts/build-packages.mjs && npm run typecheck --workspace @monoatlas/web",

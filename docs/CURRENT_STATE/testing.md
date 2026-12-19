@@ -233,6 +233,16 @@ separate evidence dimensions. Use `tests verify` to check a test gate.
 From the repository root, `npm test` runs the configured Vitest projects for
 the analyzer, CLI, web client and server. The acceptance scripts below exercise the runtime and testing system.
 
+Analyzer, CLI and repository tests use two Vitest projects in `vitest.config.js`.
+`packages-unit` allows 30 seconds per test and hook. `packages-integration`
+allows 180 seconds per test and 60 seconds per hook, including when collecting
+coverage. Keep the outer test and hook deadlines in that configuration. Retain
+operation-specific deadlines in fixtures and subprocess calls, especially when
+asserting timeout, cancellation or recovery behavior. The analyzer coverage job
+keeps its resource-based worker budget with a maximum of two workers in GitHub
+Actions. CI retains the shard reports on failure so case durations and errors
+can be compared before changing either budget.
+
 ```bash
 npm run test:acceptance -- server-runtime
 npm run test:acceptance -- server-background-runtime

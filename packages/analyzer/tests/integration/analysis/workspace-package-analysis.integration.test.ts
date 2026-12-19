@@ -109,7 +109,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("R7 package runtime globals", { timeout: 30_000 }, () => {
+describe("R7 package runtime globals", () => {
   it.each([
     { capabilities: ["browser"], source: "export const runtime = window.location;\n", missing: null },
     { capabilities: ["browser"], source: "export const runtime = process.version;\n", missing: "process" },
@@ -148,7 +148,7 @@ describe("R7 package runtime globals", { timeout: 30_000 }, () => {
   });
 });
 
-describe("workspace package policy analysis", { timeout: 30_000 }, () => {
+describe("workspace package policy analysis", () => {
   it("uses the canonical package owner context for custom layers and reports BOUNDARY-002", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "core", root: "packages/core", packagePolicy: {
@@ -182,7 +182,7 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
     assert.ok(result.execution.some(({ owner, status }) => packageIdOf(owner) === "flat" && status === "completed"));
   });
 
-  it("activates auto roles only after two configured role directories exist", { timeout: 15_000 }, async () => {
+  it("activates auto roles only after two configured role directories exist", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "automatic", root: "packages/automatic", packagePolicy: {
       layout: "auto", layers: { domain: "src/domain", infrastructure: "src/infrastructure" },
@@ -224,7 +224,7 @@ describe("workspace package policy analysis", { timeout: 30_000 }, () => {
     assert.equal(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location?.file?.startsWith("packages/disabled/")), false);
   });
 
-  it("independently selects package source lint and layer checks", { timeout: 30_000 }, async () => {
+  it("independently selects package source lint and layer checks", async () => {
     const root = makeRoot();
     const settings = [
       { id: "language", enabled: false, sourceLint: true },

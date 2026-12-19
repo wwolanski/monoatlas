@@ -128,7 +128,7 @@ describe("native ESLint autofix through CLI", () => {
     const after = await lintReport(root);
     expect(result.diagnostics).toEqual(after.diagnostics);
     expect(result.evidenceFingerprint).toBe(after.evidenceFingerprint);
-  }, 120_000);
+  });
 
   it("uses the resolved owner scope and global repository coverage through isolated providers", async () => {
     const { root, files } = fixture();
@@ -140,7 +140,7 @@ describe("native ESLint autofix through CLI", () => {
     for (const file of files) {
       expect(fs.readFileSync(path.join(root, file), "utf8"), file).toBe(file.startsWith("apps/client/") || file === "enabled.js" ? fixed : source);
     }
-  }, 60_000);
+  });
 
   it("preserves disabled rules, exceptions and ignored files, and reports remaining errors", async () => {
     const { root, config, configPath, files } = fixture();
@@ -167,7 +167,7 @@ describe("native ESLint autofix through CLI", () => {
     expect(fs.readFileSync(excepted, "utf8")).toBe(varSource);
     expect(fs.readFileSync(disabled, "utf8")).toBe(varSource);
     expect(fs.readFileSync(path.join(root, files[0]), "utf8")).toBe(fixed);
-  }, 60_000);
+  });
 
   it("rejects incompatible flags, unknown scopes and unsupported options before writes", async () => {
     const { root, files } = fixture();
@@ -178,5 +178,5 @@ describe("native ESLint autofix through CLI", () => {
     }
     await expect(runMonoAtlas({ root, argv: ["check", "--fix"], write() {} })).rejects.toThrow(/Unknown matlas check option/);
     for (const file of files) expect(fs.readFileSync(path.join(root, file), "utf8")).toBe(source);
-  }, 30_000);
+  });
 });

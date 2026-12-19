@@ -151,7 +151,7 @@ describe("official Query rules through createConfig", () => {
     expect(result.messages.filter(({ ruleId }) => ruleId === "@tanstack/query/no-void-query-fn")).toEqual([]);
   });
 
-  it("attests QUERY-006 only for project files with typed parser services", { timeout: 30_000 }, async () => {
+  it("attests QUERY-006 only for project files with typed parser services", async () => {
     const root = createRoot();
     fs.rmSync(path.join(root, "src/features/__fixtures__"), { recursive: true, force: true });
     const filePath = path.join(root, "src/features/orders/composition/query.ts");

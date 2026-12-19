@@ -265,7 +265,7 @@ describe("runWorkspaceProviderPool", () => {
     assert.deepEqual(outputOf(results[1]).server.applications, []);
     assert.deepEqual(outputOf(results[2]).execution, []);
     assert.deepEqual(outputOf(results[3]).execution, []);
-  }, 15_000);
+  });
 
   it.each([
     { severity: "error", references: [] },

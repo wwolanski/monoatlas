@@ -112,7 +112,7 @@ describe("seed design API and CLI transport", () => {
     const previewResult: unknown = JSON.parse(preview.stdout);
     expect(previewResult).toHaveProperty("projection", project.entries);
     expect(fs.readdirSync(previewRoot)).toEqual([]);
-  }, 30000);
+  });
 
   it("rejects stale or unsupported design versions before producing a project", () => {
     const design = designFixture();

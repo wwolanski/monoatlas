@@ -78,7 +78,7 @@ describe("CLI plan application", () => {
     const checked = run(root, "check", "--format", "json", "--full");
     expect(checked.status, checked.stderr || checked.stdout.slice(0, 1000)).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "monoatlas.analysis/v2", command: "check" });
-  }, 60000);
+  });
 
   it("reports requires-work tasks in text and JSON after applying library operations", () => {
     const { root } = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
@@ -130,7 +130,7 @@ describe("CLI plan application", () => {
     expect(applied.status).toBe(1);
     expect(applied.stdout).toContain("Verification: failed");
     expect(applied.stdout).toContain("verification fixture failure");
-  }, 30000);
+  });
 
   it("rejects invalid flags and exposes both commands in help", () => {
     const { root } = fixture();

@@ -77,7 +77,7 @@ afterEach(() => {
   roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 
-describe("applying a reviewed repository change plan", { timeout: 90_000 }, () => {
+describe("applying a reviewed repository change plan", () => {
 
 
   it("serializes apply and recovery across processes through asynchronous verification", async () => {

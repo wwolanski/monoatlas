@@ -208,7 +208,7 @@ describe("workspace tools", () => {
     assert.ok(result.limitations.some((entry) => entry.includes("consumer .monoatlas extensions")));
   });
 
-  it("preserves every upstream ESLint finding as a located diagnostic", { timeout: 30_000 }, async () => {
+  it("preserves every upstream ESLint finding as a located diagnostic", async () => {
     const root = makeRoot();
     const broken = "apps/server/src/sanitizer.js";
     const repeated = "apps/server/src/callback.js";

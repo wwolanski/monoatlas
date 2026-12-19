@@ -234,5 +234,5 @@ describe("testing system migration plan", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     expect(fs.readFileSync(path.join(root, "scripts/release.test.js"), "utf8")).toBe(original);
     expect(fs.existsSync(path.join(root, "tests/scripts/release.unit.test.js"))).toBe(false);
-  }, 30000);
+  });
 });

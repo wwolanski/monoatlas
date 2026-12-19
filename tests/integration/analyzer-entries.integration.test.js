@@ -106,7 +106,7 @@ describe("analyzer entry graphs", () => {
     }
   });
 
-  it("resolves runtime specifiers in strict TypeScript package tests", { timeout: 30_000 }, async () => {
+  it("resolves runtime specifiers in strict TypeScript package tests", async () => {
     const config = loadConfig();
     const rule = "import-x/no-unresolved";
     for (const [packageId, imports] of [

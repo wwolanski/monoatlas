@@ -72,7 +72,7 @@ describe("decision architecture public commands", () => {
     prepareReactPlatformFixture(root, "client/src");
     const checked = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expectSeedProviderOutcome(checked, objectAt(seeded, "seed").projection);
-  }, 30000);
+  });
 
   it("discovers supported decisions and schema without initializing a workspace", async () => {
     const root = rootDirectory();
@@ -113,7 +113,7 @@ describe("decision architecture public commands", () => {
     const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     const referencedApp = records(objectAt(reference, "reference").applications).find(({ id }) => id === app.workspaceId);
     expect(objectAt(referencedApp).architecture).toEqual(app.architecture);
-  }, 30000);
+  });
 
   it("persists feature-specific selections through the library seed API", () => {
     const root = rootDirectory();
@@ -143,7 +143,7 @@ describe("decision architecture public commands", () => {
       ruleId: "STRUCTURE-005", location: { file: "client/src/features/orders/index.ts" },
       evidence: expect.objectContaining({ feature: "orders", expectedEntrypoints: expect.arrayContaining(["index.ts"]) }),
     }));
-  }, 60_000);
+  });
 
   it.each([
     ["--architecture-version", "2"],

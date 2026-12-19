@@ -103,7 +103,7 @@ describe("React runtime seed", () => {
     expect(seedObject(manifest, "scripts")).not.toHaveProperty("test:e2e");
     expect(seedObject(manifest, "scripts").verify).not.toContain("npm test");
     expect(seedObject(manifest, "scripts").verify).not.toContain("test:e2e");
-  }, 30_000);
+  });
 
   it("keeps active optional integrations usable without materializing neutral runtime starters", () => {
     const project = createSeedProject(createClientSeedDesign({

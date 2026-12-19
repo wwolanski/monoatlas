@@ -321,4 +321,4 @@ it("replays full check evidence including unknowns and invalidates on policy and
   expect(edited.unknown).toEqual([]);
   vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", "off");
   expect((await run()).evidenceFingerprint).toBe(edited.evidenceFingerprint);
-}, 30000);
+});

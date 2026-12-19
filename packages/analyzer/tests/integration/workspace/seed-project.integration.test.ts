@@ -51,7 +51,7 @@ describe("portable seed projection", () => {
     const valid = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
     expect(valid.errors).toEqual([]);
     expect(valid.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
-  }, 30000);
+  });
 
   it("renders equivalent key and instance order into identical file contents", () => {
     const left = createClientSeedDesign({ featureNames: ["orders", "billing"], architecture: {
@@ -295,7 +295,7 @@ describe("portable seed projection", () => {
     expect(result.ok).toBe(true);
     expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toContain("createRoot");
     expect(seed.projection.some((entry: { contentKind?: string; path: string }) => entry.path === "client/src/app/main.ts")).toBe(true);
-  }, 30000);
+  });
 
   it("recognizes active base files with persisted exclusions for inactive variants", async () => {
     const root = repository();
@@ -327,5 +327,5 @@ describe("portable seed projection", () => {
     });
     expect(fs.existsSync(path.join(root, "client/src/features/orders/domain/model.ts"))).toBe(false);
     expect(loadConfig(root).applications.client.scaffolding).toHaveProperty("selection.excluded", selection.excluded);
-  }, 30000);
+  });
 });

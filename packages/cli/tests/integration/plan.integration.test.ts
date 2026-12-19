@@ -250,7 +250,7 @@ describe("CLI change plans", () => {
     const original = fs.readFileSync(path.join(nested, "plan.json"));
     expect((await run(nested, ["plan", "request.json", "--save", "plan.json"])).result.ok).toBe(false);
     expect(fs.readFileSync(path.join(nested, "plan.json"))).toEqual(original);
-  }, 30000);
+  });
 
   it("returns a failing process status for stale or modified plans", async () => {
     const root = fixture();

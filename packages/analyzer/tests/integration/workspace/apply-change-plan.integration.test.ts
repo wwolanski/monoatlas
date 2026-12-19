@@ -67,7 +67,7 @@ afterEach(() => {
   roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 
-describe("applying a reviewed repository change plan", { timeout: 90_000 }, () => {
+describe("applying a reviewed repository change plan", () => {
   it("updates an included configuration fragment while preserving the include and rejecting fragment drift", async () => {
     const root = fixture();
     const configPath = path.join(root, ".monoatlas/config.yaml");

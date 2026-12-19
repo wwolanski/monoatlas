@@ -107,7 +107,7 @@ describe("workspace ESLint session", () => {
     expect(children).toHaveLength(1);
     await session.close();
     expect(children[0].exitCode !== null || children[0].signalCode !== null).toBe(true);
-  }, 60_000);
+  });
 
   it("observes edits and recovers after a parser failure without leaking earlier file evidence", async () => {
     const { root, config } = fixture();
@@ -130,7 +130,7 @@ describe("workspace ESLint session", () => {
     fs.writeFileSync(file, "export const value = ;\n");
     expect(await session.lintBatch([input, { ...input, files: [second] }])).toEqual([broken, added]);
     expect(children).toHaveLength(1);
-  }, 30_000);
+  });
 
   it("isolates extension module state and recovers after a timeout or crash", async () => {
     const { root, config } = fixture();
@@ -172,5 +172,5 @@ describe("workspace ESLint session", () => {
     expect(session.canBatch()).toBe(false);
     expect(await session.lintBatch([input, input])).toEqual([initial, initial]);
     expect(children).toHaveLength(7);
-  }, 30_000);
+  });
 });

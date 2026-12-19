@@ -207,5 +207,5 @@ describe("atomic selector execution evidence", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 });

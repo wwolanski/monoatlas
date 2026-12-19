@@ -234,7 +234,7 @@ describe("CLI API migration", () => {
     const checked = run(root, "check", "--format", "json", "--full");
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "monoatlas.analysis/v2", command: "check" });
-  }, 120_000);
+  });
 
   it.each(["ambiguous-import", "destination-collision"])("blocks %s without writing", (scenario) => {
     const root = fixture();
@@ -275,5 +275,5 @@ describe("CLI API migration", () => {
     expect(stale.status).toBe(1);
     expect(object(JSON.parse(stale.stdout)).ok).toBe(false);
     expect(snapshot(root)).toEqual(beforeStaleApply);
-  }, 30000);
+  });
 });

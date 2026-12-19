@@ -389,7 +389,7 @@ if (typeof test.failing === "function") test.failing("Node expected failure rema
     await sample.cleanup();
     await counter.cleanup();
   }
-}, 60_000);
+});
 
 test("Node distinguishes identical subtests registered at one location under different parents", async () => {
   const sample = await fixture("node-test");
@@ -409,7 +409,7 @@ for (const mode of ["stop", "disconnect"]) test(mode, async t => {
   } finally {
     await sample.cleanup();
   }
-}, 60_000);
+});
 
 test("Node rejects repeated subtests when the entire parent path and source location collide", async () => {
   const sample = await fixture("node-test");
@@ -426,7 +426,7 @@ for (let index = 0; index < 2; index++) test("same", async t => {
   } finally {
     await sample.cleanup();
   }
-}, 60_000);
+});
 
 test("Node persistent failures stop at the retry limit and retain every process attempt", async () => {
   const sample = await fixture("node-test");
@@ -450,7 +450,7 @@ test("keeps failing", () => { next("failing"); throw new Error("persistent nativ
     await sample.cleanup();
     await counter.cleanup();
   }
-}, 60_000);
+});
 
 test("Node retries fail closed when dynamic discovery changes between suite processes", async () => {
   const sample = await fixture("node-test");
@@ -475,7 +475,7 @@ else test("replacement dynamic case", () => { next("dynamic"); });
     await sample.cleanup();
     await counter.cleanup();
   }
-}, 60_000);
+});
 
 test("Node hook and setup errors are non-retryable", async () => {
   const sample = await fixture("node-test");
@@ -495,7 +495,7 @@ test("blocked by setup", () => {});
     await sample.cleanup();
     await counter.cleanup();
   }
-}, 60_000);
+});
 
 test("Node timeout and cancellation do not start another suite attempt", async () => {
   const timedSample = await fixture("node-test");
@@ -538,7 +538,7 @@ test("waits until cancelled", () => { next("cancelled"); return new Promise(reso
     await cancelledSample.cleanup();
     await cancelledCounter.cleanup();
   }
-}, 60_000);
+});
 
 test("node-test adapter normalizes its real per-file coverage events", async () => {
   const sample = await fixture("node-test");
@@ -640,7 +640,7 @@ test("Playwright keeps a named project separate from multiple selected file filt
     assert.ok(result.attempts.every(({ status, project }) => status === "passed" && project === "desktop project"));
     assert.equal(result.inputsUnchanged, true);
   } finally { await sample.cleanup(); }
-}, 60_000);
+});
 
 test("Playwright does not execute unrelated tests after discovery selects no suite files", async () => {
   const sample = await fixture("playwright");
@@ -656,7 +656,7 @@ test("Playwright does not execute unrelated tests after discovery selects no sui
     assert.deepEqual(result.attempts, []);
     assert.equal(await fs.stat(marker).then(() => true, () => false), false);
   } finally { await sample.cleanup(); }
-}, 60_000);
+});
 
 for (const runner of ["node-test", "vitest", "playwright"] as const) {
   test(`${runner} adapter discovers and executes the configured fixture`, async () => {
@@ -672,7 +672,7 @@ for (const runner of ["node-test", "vitest", "playwright"] as const) {
       assert.equal(result.attempts[0].status, "passed");
       assert.equal(result.inputsUnchanged, true);
     } finally { await sample.cleanup(); }
-  }, 60_000);
+  });
 }
 
 test("Node shards revalidate the same complete candidate set without duplicate fingerprint paths", async () => {

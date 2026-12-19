@@ -75,4 +75,4 @@ it("preserves typed lint fixes and suggestions after native Oxlint detection", a
       status: "completed", scope: expect.objectContaining({ paths: ["clean.ts", "invalid.ts"] }),
     }));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
-}, 30_000);
+});

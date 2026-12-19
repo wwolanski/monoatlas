@@ -132,10 +132,10 @@ suites:
     timeoutMs: 1800000
     environment: node
     participants: []
-    variants: &packages-project
+    variants: &packages-unit-project
       - id: default
         required: true
-        project: packages
+        project: packages-unit
         platform: any
         shards: [ default ]
     prerequisites: []
@@ -197,7 +197,12 @@ suites:
     timeoutMs: 1800000
     environment: node
     participants: []
-    variants: *packages-project
+    variants: &packages-integration-project
+      - id: default
+        required: true
+        project: packages-integration
+        platform: any
+        shards: [ default ]
     prerequisites: []
     coverage: *analyzer-coverage
   - id: cli-unit
@@ -219,7 +224,7 @@ suites:
     timeoutMs: 1800000
     environment: node
     participants: []
-    variants: *packages-project
+    variants: *packages-unit-project
     prerequisites: []
     coverage: &cli-coverage
       mode: report
@@ -249,7 +254,7 @@ suites:
     timeoutMs: 1800000
     environment: node
     participants: []
-    variants: *packages-project
+    variants: *packages-integration-project
     prerequisites: []
     coverage: *cli-coverage
   - id: cli-mocked-analyzer-integration
@@ -278,7 +283,7 @@ suites:
         resource: null
         deployment: null
         lifecycle: { start: null, readiness: null, cleanup: null }
-    variants: *packages-project
+    variants: *packages-integration-project
     prerequisites: []
     coverage: *cli-coverage
   - id: repository-unit
@@ -300,7 +305,7 @@ suites:
     timeoutMs: 1800000
     environment: node
     participants: []
-    variants: *packages-project
+    variants: *packages-unit-project
     prerequisites: []
     coverage: &repository-coverage
       mode: report
@@ -359,7 +364,7 @@ suites:
     timeoutMs: 1800000
     environment: node
     participants: []
-    variants: *packages-project
+    variants: *packages-integration-project
     prerequisites: []
     coverage: *repository-coverage
   - id: web-workspace-e2e

@@ -192,7 +192,7 @@ describe("application-scoped add-feature plans", () => {
     expect(persisted.packages.shared).toEqual(untouched.shared);
     expect(fs.existsSync(path.join(root, "apps/renderer/src/features/billing"))).toBe(true);
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true });
-  }, 120_000);
+  });
 
   it("declares a selected feature library in the selected application's manifest", () => {
     const { root } = fixture({ apps: [

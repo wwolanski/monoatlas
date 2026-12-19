@@ -150,5 +150,5 @@ describe("public selected analysis owner model", () => {
       expect(providerApplicationRecords.some(({ owner }) => selectedApplicationIds.has(owner.applicationId)))
         .toBe(selectedOwner !== "contracts");
     }
-  }, 30_000);
+  });
 });

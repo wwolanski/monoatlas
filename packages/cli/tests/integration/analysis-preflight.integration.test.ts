@@ -140,7 +140,7 @@ describe("analysis CLI preparation", () => {
     await runMonoAtlas({ root, argv: ["check"], write: (line) => json.push(line) });
     expect(json).toHaveLength(1);
     expect(fields(fields(JSON.parse(json[0])).performance).resources).toBeDefined();
-  }, 30000);
+  });
 
   it("preserves multiple structured resolver issues in JSON preflight output", () => {
     const output: string[] = [];
@@ -423,7 +423,7 @@ describe("analysis CLI preparation", () => {
     expect(selected.status).toBe(1);
     expect(JSON.parse(selected.stdout)).toMatchObject({ apiVersion: "monoatlas.output-page/v1",
       pointer: "/diagnostics", offset: 20, total: 40, nextOffset: 22, value: report.diagnostics.slice(20, 22) });
-  }, 30_000);
+  });
 
   it("preserves an empty YAML file and reports all missing declarations before checks", async () => {
     const root = temporaryRoot();
@@ -514,7 +514,7 @@ describe("analysis CLI preparation", () => {
 
     expect(result.ok, JSON.stringify(result.errors)).toBe(true);
     expect(snapshot(root, true)).toEqual(before);
-  }, 30000);
+  });
 
   it.each(commands)("returns one JSON document and a failing process status for unprepared %s", (command) => {
     const root = temporaryRoot();

@@ -30,9 +30,15 @@ export default function workspaceTestConfig() {
       // Keep package imports on Node's conditions and aliases, including in child processes.
       server: { deps: { external: [/\/packages\/(?:analyzer|cli)\/dist\//] } },
       projects: [
-        { extends: true, test: { name: "packages", environment: "node",
-          include: ["packages/{analyzer,cli}/tests/**/*.{unit,integration}.test.{ts,mts}",
-            "tests/{scripts,integration}/**/*.{unit,integration}.test.{js,mjs,ts,mts}"] } },
+        { extends: true, test: { name: "packages-unit", environment: "node",
+          testTimeout: 30_000, hookTimeout: 30_000,
+          include: ["packages/{analyzer,cli}/tests/**/*.unit.test.{ts,mts}",
+            "tests/{scripts,integration}/**/*.unit.test.{js,mjs,ts,mts}"] } },
+        { extends: true, test: { name: "packages-integration", environment: "node",
+          // A case can include several isolated analyzer, compiler and CLI processes.
+          testTimeout: 180_000, hookTimeout: 60_000,
+          include: ["packages/{analyzer,cli}/tests/**/*.integration.test.{ts,mts}",
+            "tests/{scripts,integration}/**/*.integration.test.{js,mjs,ts,mts}"] } },
         { extends: true, test: { name: "workspace-routes", environment: "node",
           include: ["packages/workspace-routes/tests/**/*.unit.test.ts"] } },
         { extends: true, test: { name: "server", environment: "node",

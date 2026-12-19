@@ -88,7 +88,7 @@ describe("monorepo migration recovery", () => {
     expect(fs.readFileSync(path.join(root, "apps/shop/src/consumer.ts"), "utf8")).toBe('import { add } from "./money.js";\nexport const result = add(2, 3);\n');
     expect(fs.existsSync(path.join(root, "packages/money/src/money.ts"))).toBe(false);
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true });
-  }, 30000);
+  });
 
   it("preserves an edited transaction output and refuses recovery over the user's change", async () => {
     const { root } = fixture();
@@ -104,5 +104,5 @@ describe("monorepo migration recovery", () => {
     expect(recovered.issues.length).toBeGreaterThan(0);
     expect(fs.readFileSync(path.join(root, "packages/money/src/money.ts"), "utf8")).toBe(edited);
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(true);
-  }, 30000);
+  });
 });

@@ -158,7 +158,7 @@ describe("public analyzeRepository API", () => {
     }
   });
 
-  it("retains reviewed dynamic loads as unknown coverage while unreviewed loads fail the check", { timeout: 30_000 }, async () => {
+  it("retains reviewed dynamic loads as unknown coverage while unreviewed loads fail the check", async () => {
     const root = createRoot();
     linkConsumerTypeScript(root);
     const config = explicitFixtureConfig({
@@ -390,7 +390,7 @@ tools:
       .toEqual(typeLocalitySelected ? ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => ({
         ruleId, status: "completed", owner: "application",
       })) : []);
-  }, 30_000);
+  });
 
   it("binds a TypeScript violation to its project while a dependent owner lacks reference outputs", async () => {
     const root = createRoot();
@@ -434,7 +434,7 @@ tools:
     expect(checks.find(({ verdict }) => verdict === "inconclusive")?.gaps).toContain("PREREQUISITE_MISSING");
     expect(events).toContainEqual(expect.objectContaining({ type: "ASSESSMENT_RECORDED", rule: "TYPECHECK-001", verdict: "violated" }));
     expect(fs.existsSync(path.join(root, "packages/contracts/dist"))).toBe(false);
-  }, 30000);
+  });
 
   it.each([
     { command: "check", lintResults: [], expectedLintRules: ["file-lines"] },

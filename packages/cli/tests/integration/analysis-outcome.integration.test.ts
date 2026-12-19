@@ -71,7 +71,7 @@ describe("consistent public analysis outcomes", () => {
     expect(relevant.every((diagnostic) => diagnostic.severity === severity && fields(diagnostic.location).file && diagnostic.capability && fields(diagnostic.provider).id)).toBe(true);
     expect(summary.problems).toBe(diagnostics.length);
     expect(summary[severity === "error" ? "errors" : severity === "warning" ? "warnings" : "info"]).toBeGreaterThanOrEqual(relevant.length);
-  }, 30000);
+  });
 
   it("reports configured and command-selected scope in text and JSON", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-scope-"));
@@ -114,7 +114,7 @@ describe("consistent public analysis outcomes", () => {
     expect(textOutput.join("\n")).toContain("Analysis scope: full");
     expect(textOutput.join("\n")).toContain("MonoAtlas workspace analysis");
     expect(textOutput.join("\n")).toContain("Analysis scope: full (scope omitted)");
-  }, 30000);
+  });
 
   it("reports unknown facts and unknown execution records as separate analysis metrics", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-unknown-metrics-"));
@@ -161,5 +161,5 @@ describe("consistent public analysis outcomes", () => {
     expect(output.join("\n")).toContain("Workspace renderer:");
     expect(output.join("\n")).toContain("--select /execution/records");
     expect(output.join("\n")).not.toContain('{"kind":');
-  }, 30000);
+  });
 });

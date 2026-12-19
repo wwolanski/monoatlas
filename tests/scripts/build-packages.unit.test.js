@@ -43,7 +43,7 @@ it("blocks a type error even when the previous output was valid", () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-}, 30_000);
+});
 
 it("requires a declaration only for the generated analyzer validator", () => {
   expect(() => outputs(["index.ts"], true)).toThrow(/Missing .*run-validators.d.ts/);
@@ -74,7 +74,7 @@ it("rejects a deleted source even when its previous declaration still resolves t
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-}, 30_000);
+});
 
 it("recovers a dead build owner and serializes active builders", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-lock-"));
