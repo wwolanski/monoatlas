@@ -42,7 +42,7 @@ export interface PortAdapterBinding {
   readonly location: PortAdapterLocation;
   readonly status: "bound" | "missing" | "mismatched" | "unknown";
   readonly candidates: readonly {
-    readonly kind: "adapter" | "application" | "forwarded";
+    readonly kind: "adapter" | "application" | "composition" | "forwarded";
     readonly symbolId: string;
     readonly location: PortAdapterLocation;
   }[];

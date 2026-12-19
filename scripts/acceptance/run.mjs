@@ -22,6 +22,7 @@ const suites = [
   "type-locality",
   "port-type-locality",
   "ports-and-adapters",
+  "composition-port-bindings",
   "readiness-pilot",
   "repository-model",
   "rule-coverage-consumer",

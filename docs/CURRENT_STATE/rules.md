@@ -111,9 +111,12 @@ relationship. Runtime binding and behavior require execution evidence.
   `file` and an `export` name. A confirmed missing or mismatched port binding
   is an error by default. Unresolved bindings produce a warning at the
   affected location and unknown execution coverage. Direct adapter factory
-  calls, local constants, and recognized conditional variants can establish
-  the binding. Dynamic container lookup requires review or a statically visible
-  binding at composition.
+  calls, explicitly typed same-owner composition callable constants and
+  factories, local constants, and recognized conditional variants can establish
+  the binding. Forwarded parameters can obtain their named port type from a
+  non-generic contextual function or object method signature with a unique
+  declaration. Dynamic container lookup requires review or a statically
+  visible binding at composition.
 
 Both layouts apply `STRUCTURE-009` to source filenames under the port root
 and `STRUCTURE-010` to filenames under the adapter root. Filenames include

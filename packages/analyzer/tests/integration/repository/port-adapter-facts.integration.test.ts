@@ -922,6 +922,207 @@ describe("collectPortAdapterFacts", () => {
     }
   });
 
+  it("recovers named port identities from contextual function and method parameters", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const ports = write(root, `${base}/application/ports/order-port.ts`, `
+      export type DeliverOrder = () => void;
+      export type OtherDelivery = () => void;
+      export interface SavePort { run(): void }
+      export interface RestorePort { run(): void }
+    `);
+    const contracts = write(root, `${base}/application/contracts.ts`, `
+      import type { DeliverOrder as Delivery, OtherDelivery, SavePort, RestorePort } from "./ports/order-port.js";
+      type Alias = Delivery;
+      export type Start = (input: string, deliver: Alias) => void;
+      export type Runtime = {
+        save(port: SavePort): void;
+        restore(port: RestorePort): void;
+      };
+      export type Wrong = (deliver: OtherDelivery) => void;
+      export interface Overloaded {
+        (deliver: Delivery): void;
+        (deliver: OtherDelivery): void;
+      }
+      export type Optional = (deliver?: Delivery) => void;
+      export type WithField = (ports: { deliver: Delivery }) => void;
+    `);
+    const operations = write(root, `${base}/application/operations.ts`, `
+      import type { DeliverOrder, SavePort, RestorePort } from "./ports/order-port.js";
+      export function publish(deliver: DeliverOrder) { deliver(); }
+      export function save(port: SavePort) { port.run(); }
+      export function restore(port: RestorePort) { port.run(); }
+    `);
+    const composition = write(root, `${base}/composition/setup.ts`, `
+      import type { Start, Runtime, Wrong, Overloaded, Optional, WithField } from "../application/contracts.js";
+      import type { DeliverOrder, OtherDelivery } from "../application/ports/order-port.js";
+      import { publish, save, restore } from "../application/operations.js";
+      export const start: Start = (input, deliver) => publish(deliver);
+      const runtime: Runtime = {
+        save(port) { save(port); },
+        restore(port) { restore(port); },
+      };
+      export const direct = (input: string, deliver: DeliverOrder) => publish(deliver);
+      export const field: WithField = (ports) => publish(ports.deliver);
+      export const wrong: Wrong = deliver => publish(deliver);
+      export const explicitWrong: Start = (input, deliver: OtherDelivery) => publish(deliver);
+      export const overloaded: Overloaded = deliver => publish(deliver);
+      export const optional: Optional = deliver => publish(deliver);
+      export const shadowed: Start = (input, deliver) => {
+        { const deliver = getValue(); publish(deliver); }
+      };
+      export const reassigned: Start = (input, deliver) => {
+        deliver = getValue();
+        publish(deliver);
+      };
+      export const dynamic = deliver => publish(deliver);
+      export function absent() { publish(); }
+      export function shadowedType() {
+        type Start = (deliver: OtherDelivery) => void;
+        const start: Start = deliver => publish(deliver);
+      }
+      export function genericShadow<DeliverOrder>() {
+        const start: (deliver: DeliverOrder) => void = deliver => publish(deliver);
+      }
+      export const capturedWrite: Start = (input, deliver) => {
+        const change = () => { deliver = getValue(); };
+        change();
+        publish(deliver);
+      };
+    `);
+    const graph = collectPortAdapterFacts({
+      root, settings: settings(root), references: [{ nodes: references("orders") }],
+      files: [ports, contracts, operations, composition],
+    });
+
+    expect(graph.bindings.map(({ entries, status }) => [entries?.[0], status])).toEqual([
+      ["start", "bound"], [undefined, "bound"], [undefined, "bound"],
+      ["direct", "bound"], ["field", "bound"], ["wrong", "unknown"],
+      ["explicitWrong", "unknown"], ["overloaded", "unknown"], ["optional", "unknown"],
+      ["shadowed", "unknown"], ["reassigned", "unknown"], ["dynamic", "unknown"],
+      ["absent", "missing"], [undefined, "unknown"], [undefined, "unknown"], ["capturedWrite", "unknown"],
+    ]);
+    const expectedPorts = ["DeliverOrder", "SavePort", "RestorePort", "DeliverOrder", "DeliverOrder"];
+    for (const [index, port] of expectedPorts.entries()) {
+      const id = `orders::${base}/application/ports/order-port.ts#${port}`;
+      expect(graph.bindings[index]).toMatchObject({
+        ports: [id], candidates: [{ kind: "forwarded", symbolId: id }],
+      });
+    }
+  });
+
+  it("recognizes explicitly typed same-owner composition providers and preserves their declarations", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const ports = write(root, `${base}/application/ports/order-port.ts`, `
+      export type Start = () => void;
+      export type OtherStart = () => void;
+      export interface Runtime { run(): void }
+      export interface OtherRuntime { run(): void }
+    `);
+    const operation = write(root, `${base}/application/create-order.ts`, `
+      import type { Start, Runtime } from "./ports/order-port.js";
+      export function createOrder(deps: { start: Start; runtime: Runtime }) { return deps; }
+      export function takeStart(start: Start) { start(); }
+      export function takeRuntime(runtime: Runtime) { runtime.run(); }
+      export function applicationRuntime(): Runtime { return { run() {} }; }
+    `);
+    const providers = write(root, `${base}/composition/providers.ts`, `
+      import type { Start, OtherStart, Runtime, OtherRuntime } from "../application/ports/order-port.js";
+      export const start: Start = () => {};
+      export function runtime(): Runtime { return { run() {} }; }
+      export const wrongStart: OtherStart = () => {};
+      export function wrongRuntime(): OtherRuntime { return { run() {} }; }
+      export function inferred() { return { run() {} }; }
+      export const asserted = (() => {}) as Start;
+      export let mutable: Start = () => {};
+      export async function asyncRuntime(): Promise<Runtime> { return runtime(); }
+      export function overloaded(): Runtime;
+      export function overloaded(value?: string): Runtime { return runtime(); }
+    `);
+    const adapters = write(root, `${base}/infrastructure/adapters/order-adapter.ts`, `
+      import type { Start, Runtime } from "../../application/ports/order-port.js";
+      export const adapterStart: Start = () => {};
+      export function adapterRuntime(): Runtime { return { run() {} }; }
+    `);
+    const foreign = write(root, "src/features/other/composition/providers.ts", `
+      import type { Start } from "../../orders/application/ports/order-port.js";
+      export const foreignStart: Start = () => {};
+    `);
+    const composition = write(root, `${base}/composition/setup.ts`, `
+      import type { Start, Runtime } from "../application/ports/order-port.js";
+      import { createOrder, takeStart, takeRuntime, applicationRuntime } from "../application/create-order.js";
+      import { start, runtime, wrongStart, wrongRuntime, inferred, asserted, mutable, asyncRuntime, overloaded } from "./providers.js";
+      import { adapterStart, adapterRuntime } from "../infrastructure/adapters/order-adapter.js";
+      import { foreignStart } from "../../other/composition/providers.js";
+      const localStart: Start = () => {};
+      function localRuntime(): Runtime { return { run() {} }; }
+      export const imported = () => createOrder({ start, runtime: runtime() });
+      export function local() {
+        const alias = localStart;
+        const make = localRuntime;
+        const value = make();
+        return createOrder({ start: alias, runtime: value });
+      }
+      export function scoped() {
+        const scopedStart: Start = () => {};
+        return takeStart(scopedStart);
+      }
+      export const adapter = () => createOrder({ start: adapterStart, runtime: adapterRuntime() });
+      export const application = () => takeRuntime(applicationRuntime());
+      export const forward = (start: Start) => takeStart(start);
+      export const wrong = () => createOrder({ start: wrongStart, runtime: wrongRuntime() });
+      export const foreign = () => takeStart(foreignStart);
+      export const wrongUse = () => createOrder({ start: start(), runtime });
+      export const inferredValue = () => takeRuntime(inferred());
+      export const assertedValue = () => takeStart(asserted);
+      export const mutableValue = () => takeStart(mutable);
+      export const conditional = (flag: boolean) => takeStart(flag ? start : getUnknown());
+      export const shadow = (start: unknown) => takeStart(start);
+      export const pending = () => takeRuntime(asyncRuntime());
+      export const awaited = async () => takeRuntime(await asyncRuntime());
+      export const ambiguous = () => takeRuntime(overloaded());
+      export function reassigned() {
+        const alias = runtime;
+        alias = getUnknown();
+        return takeRuntime(alias());
+      }
+    `);
+    const graph = collectPortAdapterFacts({
+      root, settings: settings(root), references: [{ nodes: references("orders", "other") }],
+      files: [ports, operation, providers, adapters, foreign, composition],
+    });
+    const entries = (name: string) => graph.bindings.filter(({ entries }) => entries?.includes(name));
+    for (const [entry, names, source] of [
+      ["imported", ["start", "runtime"], "providers.ts"],
+      ["local", ["localStart", "localRuntime"], "setup.ts"],
+      ["scoped", ["scopedStart"], "setup.ts"],
+      ["awaited", ["asyncRuntime"], "providers.ts"],
+    ] as const) {
+      expect(entries(entry)).toHaveLength(names.length);
+      for (const [index, name] of names.entries()) {
+        const symbolId = `orders::${base}/composition/${source}#${name}`;
+        const symbol = graph.symbols.find(({ id }) => id === symbolId);
+        expect(symbol).toMatchObject({ responsibilities: ["composition"], name });
+        expect(entries(entry)[index]).toMatchObject({
+          status: "bound", candidates: [{ kind: "composition", symbolId, location: symbol?.location }],
+        });
+        expect(graph.relations).toContainEqual(expect.objectContaining({
+          kind: "composition", target: entries(entry)[index].operation, provenance: `passes-composition-provider:${symbolId}`,
+        }));
+        expect(graph.adapterPoints.some(point => point.symbolId === symbolId)).toBe(false);
+      }
+    }
+    expect(entries("adapter").map(({ candidates }) => candidates[0]?.kind)).toEqual(["adapter", "adapter"]);
+    expect(entries("application")[0]).toMatchObject({ status: "bound", candidates: [{ kind: "application" }] });
+    expect(entries("forward")[0]).toMatchObject({ status: "bound", candidates: [{ kind: "forwarded" }] });
+    for (const entry of ["wrong", "foreign", "wrongUse", "inferredValue", "assertedValue", "mutableValue", "shadow", "pending", "ambiguous", "reassigned"]) {
+      expect(entries(entry).length).toBeGreaterThan(0);
+      for (const binding of entries(entry)) expect(binding).toMatchObject({ status: "unknown", candidates: [] });
+    }
+    expect(entries("conditional")[0]).toMatchObject({ status: "unknown", candidates: [{ kind: "composition" }] });
+  });
+
   it("traces dependency fields through resolved interface bases", () => {
     const root = repository();
     const base = "src/features/orders";

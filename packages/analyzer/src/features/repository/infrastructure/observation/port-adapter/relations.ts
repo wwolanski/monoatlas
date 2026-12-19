@@ -1,11 +1,12 @@
 import ts from "typescript";
 
 import type { PortAdapterBinding } from "#src/features/architecture/index.js";
-import { bindingNames, returnedExpressions, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
+import { returnedExpressions, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
 import { normalizeReferences, type PortAdapterFactCollector } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
 import type { CompositionEntry, BoundaryNode, AdapterPoint } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { moduleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
 import type { ModuleRecords, ImportedName, ExportResolution } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
+import { assignmentNames, bindingWritten, immutableInitializer, lexicalBinding } from "#src/features/repository/infrastructure/observation/port-adapter/value-bindings.js";
 
 type Origin = (ExportResolution | { status: "shadowed" | "type-only"; reason?: never }) &
   { imported?: ImportedName; targetFile?: string };
@@ -26,8 +27,6 @@ const ADAPTER_NODE = "feature.adapters-dir";
 const INFRASTRUCTURE_NODE = "feature.infrastructure";
 const APP_NODE = "feature.application";
 const COMPOSITION_NODE = "feature.composition";
-const scopeVarBindings = new WeakMap<ts.Node, Map<string, ts.VariableDeclaration>>();
-const scopeWrites = new WeakMap<ts.Node, Set<string>>();
 
 function functionLabel(node: ts.Node, sourceFile: ts.SourceFile) {
   let current = node;
@@ -52,15 +51,6 @@ function enclosingFunction(node: ts.Node) {
   return null;
 }
 
-function declaredNames(statement: ts.Statement) {
-  if (ts.isVariableStatement(statement)) return statement.declarationList.declarations.flatMap((declaration) => bindingNames(declaration.name));
-  if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) ||
-      ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) && statement.name) {
-    return [statement.name.text];
-  }
-  return [];
-}
-
 function importOrigin(collector: PortAdapterFactCollector, module: ModuleRecords, localName: string, referenceNode: ts.Identifier): Origin {
   const imported = moduleRecords(module).imports.get(localName);
   if (imported && referenceNode && lexicalBinding(module, referenceNode)) return { status: "shadowed", imported };
@@ -78,11 +68,16 @@ function callableOrigin(collector: PortAdapterFactCollector, module: ModuleRecor
     const origin = importOrigin(collector, module, node.text, node);
     if (origin.status !== "missing") return origin;
     const binding = lexicalBinding(module, node);
+    if (binding && bindingWritten(module, module.sourceFile, binding, node.text)) return origin;
+    if (binding && collector.boundary(module.file, COMPOSITION_NODE) &&
+        (ts.isFunctionDeclaration(binding) || immutableInitializer(binding, node, module.sourceFile) && callableDeclaration(binding))) {
+      return { status: "resolved", file: module.file, name: node.text, declaration: binding, kind: "value" };
+    }
     const marker = binding ? `${module.file}:${binding.pos}` : "";
     const initializer = !seen.has(marker) && immutableInitializer(binding, node, module.sourceFile);
     return initializer ? callableOrigin(collector, module, initializer, new Set(seen).add(marker)) : origin;
   }
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+  if (ts.isPropertyAccessExpression(node) && !node.questionDotToken && ts.isIdentifier(node.expression)) {
     const imported = moduleRecords(module).imports.get(node.expression.text);
     if (!imported?.namespace || imported.typeOnly || lexicalBinding(module, node.expression)) return { status: "missing" };
     const target = collector.resolveSpecifier(module.file, imported.from);
@@ -452,105 +447,6 @@ function unwrapAdapterValue(expression: ts.Expression) {
   return current;
 }
 
-function assignmentNames(scope: ts.Node) {
-  const cached = scopeWrites.get(scope);
-  if (cached) return cached;
-  const names = new Set<string>();
-  const collectTargetNames = (node: ts.Node) => {
-    if (ts.isIdentifier(node)) {
-      names.add(node.text);
-    } else if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      collectTargetNames(node.expression);
-    } else if (ts.isParenthesizedExpression(node)) {
-      collectTargetNames(node.expression);
-    } else if (ts.isObjectLiteralExpression(node)) {
-      for (const property of node.properties) {
-        if (ts.isShorthandPropertyAssignment(property)) names.add(property.name.text);
-        else if (ts.isPropertyAssignment(property)) collectTargetNames(property.initializer);
-        else if (ts.isSpreadAssignment(property)) collectTargetNames(property.expression);
-      }
-    } else if (ts.isArrayLiteralExpression(node)) {
-      for (const element of node.elements) {
-        if (!ts.isOmittedExpression(element)) collectTargetNames(element);
-      }
-    } else if (ts.isSpreadElement(node)) {
-      collectTargetNames(node.expression);
-    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      collectTargetNames(node.left);
-    }
-  };
-  const visit = (node: ts.Node) => {
-    if (node !== scope && ts.isFunctionLike(node)) return;
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
-      collectTargetNames(node.left);
-    }
-    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-      [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)) {
-      collectTargetNames(node.operand);
-    }
-    if (ts.isDeleteExpression(node)) collectTargetNames(node.expression);
-    ts.forEachChild(node, visit);
-  };
-  visit(scope);
-  scopeWrites.set(scope, names);
-  return names;
-}
-
-function varBindings(scope: ts.Node) {
-  const cached = scopeVarBindings.get(scope);
-  if (cached) return cached;
-  const bindings = new Map<string, ts.VariableDeclaration>();
-  const visit = (node: ts.Node) => {
-    if (node !== scope && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
-    if (ts.isVariableDeclarationList(node) && !(node.flags & ts.NodeFlags.BlockScoped)) {
-      for (const declaration of node.declarations) {
-        for (const name of bindingNames(declaration.name)) bindings.set(name, declaration);
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(scope);
-  scopeVarBindings.set(scope, bindings);
-  return bindings;
-}
-
-function lexicalBinding(module: ModuleRecords, reference: ts.Identifier) {
-  const name = reference.text;
-  const matches = (declaration: ts.ParameterDeclaration | ts.VariableDeclaration | undefined) => declaration?.name && bindingNames(declaration.name).includes(name);
-  for (let scope = reference.parent; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope)) {
-      if ((ts.isFunctionDeclaration(scope) || ts.isFunctionExpression(scope)) && scope.name?.text === name) return scope;
-      const parameter = scope.parameters.find(matches);
-      if (parameter) return parameter;
-    }
-    if (ts.isCatchClause(scope) && matches(scope.variableDeclaration)) return scope.variableDeclaration;
-    if ((ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) &&
-        scope.initializer && ts.isVariableDeclarationList(scope.initializer)) {
-      const declaration = scope.initializer.declarations.find(matches);
-      if (declaration) return declaration;
-    }
-    const statements = ts.isCaseBlock(scope) ? scope.clauses.flatMap((clause) => [...clause.statements]) : ts.isBlock(scope) || ts.isModuleBlock(scope) || ts.isSourceFile(scope) ? scope.statements : undefined;
-    for (const statement of statements ?? []) {
-      if (!declaredNames(statement).includes(name)) continue;
-      return ts.isVariableStatement(statement) ? statement.declarationList.declarations.find(matches) : statement;
-    }
-    if (ts.isFunctionLike(scope) || scope === module.sourceFile) {
-      // A var in a sibling block still shadows imports and outer constants.
-      const variable = varBindings(scope).get(name);
-      if (variable) return variable;
-    }
-  }
-  return null;
-}
-
-function immutableInitializer(binding: ts.Node | null | undefined, reference: ts.Identifier, sourceFile: ts.SourceFile) {
-  return binding && ts.isVariableDeclaration(binding) && ts.isIdentifier(binding.name) &&
-    ts.isVariableDeclarationList(binding.parent) && Boolean(binding.parent.flags & ts.NodeFlags.Const) &&
-    ts.isVariableStatement(binding.parent.parent) && binding.end <= reference.getStart(sourceFile)
-    ? binding.initializer : undefined;
-}
-
 function absentValue(module: ModuleRecords, node: ts.Expression) {
   return node?.kind === ts.SyntaxKind.NullKeyword || node && ts.isIdentifier(node) && node.text === "undefined" &&
     !moduleRecords(module).imports.has(node.text) && !lexicalBinding(module, node);
@@ -614,17 +510,101 @@ function objectPropertyValues(expression: ts.Expression, name: string, module: M
   return values;
 }
 
+function shadowedTypeReference(module: ModuleRecords, type: ts.TypeReferenceNode) {
+  const name = ts.isIdentifier(type.typeName) ? type.typeName : type.typeName.left;
+  if (!ts.isIdentifier(name)) return true;
+  const binding = lexicalBinding(module, name);
+  if (binding && binding !== moduleRecords(module).declarations.get(name.text)?.declaration) return true;
+  for (let scope = type.parent; scope; scope = scope.parent) {
+    if ((ts.isFunctionLike(scope) || ts.isClassLike(scope) || ts.isTypeAliasDeclaration(scope) || ts.isInterfaceDeclaration(scope)) &&
+        scope.typeParameters?.some(parameter => parameter.name.text === name.text)) return true;
+  }
+  return false;
+}
+
+function hasShadowedTypeReference(module: ModuleRecords, node: ts.Node): boolean {
+  if (ts.isTypeReferenceNode(node) && shadowedTypeReference(module, node)) return true;
+  return ts.forEachChild(node, child => hasShadowedTypeReference(module, child) || undefined) ?? false;
+}
+
+function contextualSignature(collector: PortAdapterFactCollector, module: ModuleRecords, type: ts.TypeNode, member?: string,
+  seen = new Set<ts.Node>()): { module: ModuleRecords; signature: ts.SignatureDeclaration } | null {
+  if (ts.isParenthesizedTypeNode(type)) return contextualSignature(collector, module, type.type, member, seen);
+  if (member === undefined && ts.isFunctionTypeNode(type)) return { module, signature: type };
+  let members: readonly ts.TypeElement[];
+  if (ts.isTypeLiteralNode(type)) {
+    members = type.members;
+  } else {
+    if (!ts.isTypeReferenceNode(type) || shadowedTypeReference(module, type)) return null;
+    const origin = collector.resolveTypeOrigin(module, type);
+    if (origin.status !== "resolved" || seen.has(origin.declaration)) return null;
+    const declaration = origin.declaration;
+    seen = new Set(seen).add(declaration);
+    module = collector.resolvedModule(origin.file);
+    if (ts.isTypeAliasDeclaration(declaration) && !declaration.typeParameters?.length) {
+      return contextualSignature(collector, module, declaration.type, member, seen);
+    }
+    if (!ts.isInterfaceDeclaration(declaration) || declaration.heritageClauses?.length ||
+        declaration.typeParameters?.length || module.sourceFile.statements.some(statement =>
+          statement !== declaration && ts.isInterfaceDeclaration(statement) && statement.name.text === declaration.name.text)) return null;
+    members = declaration.members;
+  }
+  const matches = members.filter(element => member === undefined ? ts.isCallSignatureDeclaration(element)
+    : element.name && staticName(element.name) === member);
+  if (matches.length !== 1) return null;
+  const [signature] = matches;
+  if (ts.isCallSignatureDeclaration(signature) || ts.isMethodSignature(signature)) return { module, signature };
+  if (ts.isPropertySignature(signature) && signature.type) {
+    return contextualSignature(collector, module, signature.type, undefined, seen);
+  }
+  return null;
+}
+
+function contextualParameter(collector: PortAdapterFactCollector, module: ModuleRecords, parameter: ts.ParameterDeclaration,
+  containing: ts.SignatureDeclaration) {
+  if (containing.typeParameters?.length) return null;
+  let expression: ts.Node = containing;
+  let member: string | undefined;
+  while (ts.isParenthesizedExpression(expression.parent)) expression = expression.parent;
+  const property = ts.isMethodDeclaration(expression) ? expression :
+    ts.isPropertyAssignment(expression.parent) && expression.parent.initializer === expression ? expression.parent : null;
+  if (property && ts.isObjectLiteralExpression(property.parent)) {
+    const name = staticName(property.name);
+    if (name === null) return null;
+    member = name;
+    expression = property.parent;
+  } else if (!ts.isArrowFunction(containing) && !ts.isFunctionExpression(containing)) {
+    return null;
+  }
+  while (ts.isParenthesizedExpression(expression.parent)) expression = expression.parent;
+  const variable = expression.parent;
+  if (!ts.isVariableDeclaration(variable) || variable.initializer !== expression || !variable.type) return null;
+  const resolved = contextualSignature(collector, module, variable.type, member);
+  if (!resolved || resolved.signature.typeParameters?.length) return null;
+  const runtimeParameters = (signature: ts.SignatureDeclaration) => signature.parameters.filter(({ name }) =>
+    !(ts.isIdentifier(name) && name.text === "this"));
+  const index = runtimeParameters(containing).indexOf(parameter);
+  const parameters = runtimeParameters(resolved.signature);
+  const source = parameters[index];
+  if (!source?.type || parameters.slice(0, index + 1).some(item => item.dotDotDotToken) ||
+      hasShadowedTypeReference(resolved.module, source.type)) return null;
+  return { module: resolved.module, parameter: source };
+}
+
 function forwardedPort(collector: PortAdapterFactCollector, module: ModuleRecords, node: ts.Expression, owner: string, includeOptional: boolean | undefined, expected: Slot) {
   const reference = ts.isPropertyAccessExpression(node) && !node.questionDotToken ? node.expression : node;
   if (!ts.isIdentifier(reference)) return null;
   const parameter = lexicalBinding(module, reference);
-  if (!parameter || !ts.isParameter(parameter) || !ts.isIdentifier(parameter.name) || !parameter.type ||
+  if (!parameter || !ts.isParameter(parameter) || !ts.isIdentifier(parameter.name) || parameter.dotDotDotToken ||
       parameter.initializer || parameter.questionToken && !includeOptional) return null;
   const containing = enclosingFunction(parameter);
-  if (!containing || assignmentNames(containing).has(reference.text)) return null;
-  if (node === reference) return explicitPort(collector, module, parameter.type, owner, { expected });
+  if (!containing || assignmentNames(containing).has(reference.text) ||
+      !parameter.type && bindingWritten(module, containing, parameter, reference.text)) return null;
+  const source = parameter.type ? { module, parameter } : contextualParameter(collector, module, parameter, containing);
+  if (!source?.parameter.type || source.parameter.initializer || source.parameter.questionToken && !includeOptional) return null;
+  if (node === reference) return explicitPort(collector, source.module, source.parameter.type, owner, { expected });
   if (!ts.isPropertyAccessExpression(node)) return null;
-  return dependencyPortFields(collector, module, [parameter.type], owner, { expected })
+  return dependencyPortFields(collector, source.module, [source.parameter.type], owner, { expected })
     .find((field) => field.name === node.name.text && (includeOptional || !field.optional)) ?? null;
 }
 
@@ -644,7 +624,49 @@ function returnsPromise(signature: ReturnType<typeof callableDeclaration>) {
     signature?.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword);
 }
 
+function compositionProvider(collector: PortAdapterFactCollector, origin: Extract<Origin, { status: "resolved" }>,
+  slot: Slot, owner: string, invoked: boolean, awaited?: boolean): Evidence | null {
+  if (origin.typeOnly || collector.boundary(origin.file, COMPOSITION_NODE)?.owner !== owner) return null;
+  const { declaration, name } = origin;
+  const module = collector.resolvedModule(origin.file);
+  const signature = callableDeclaration(declaration);
+  if (!signature?.body || signature.typeParameters?.length ||
+      bindingWritten(module, module.sourceFile, declaration, name)) return null;
+  let annotation: ts.TypeNode | undefined;
+  if (ts.isVariableDeclaration(declaration)) {
+    if (!ts.isIdentifier(declaration.name) || !ts.isVariableDeclarationList(declaration.parent) ||
+        !(declaration.parent.flags & ts.NodeFlags.Const)) return null;
+    let initializer = declaration.initializer;
+    while (initializer && ts.isParenthesizedExpression(initializer)) initializer = initializer.expression;
+    if (initializer !== signature) return null;
+    annotation = declaration.type;
+  } else if (module.sourceFile.statements.some(statement => ts.isFunctionDeclaration(statement) &&
+      statement.name?.text === name && !statement.body)) {
+    return null;
+  }
+  const valuePort = explicitPort(collector, module, annotation, owner);
+  if (invoked ? valuePort : !valuePort) return null;
+  const resultType = awaited && isPromiseType(signature.type) ? signature.type.typeArguments[0] : signature.type;
+  const type = invoked ? resultType : annotation;
+  if (!type || hasShadowedTypeReference(module, type)) return null;
+  const port = invoked ? explicitPort(collector, module, resultType, owner) : valuePort;
+  if (!matchesPort(port, slot)) return null;
+  // Graph symbol IDs use the declaration name within a file. Ambiguous local
+  // names cannot identify a composition provider in that representation.
+  const conflicting = (node: ts.Node): boolean => {
+    if (node !== declaration && ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) ||
+        ts.isVariableDeclaration(node) && callableDeclaration(node)) && node.name && staticName(node.name) === name)) return true;
+    return ts.forEachChild(node, child => conflicting(child) || undefined) ?? false;
+  };
+  if (conflicting(module.sourceFile)) return null;
+  const symbol = collector.addSymbol(owner, origin.file, name, "composition", declaration);
+  const location = collector.location(origin.file, declaration);
+  collector.symbols.set(symbol.id, { ...symbol, location });
+  return { status: "bound", candidate: { kind: "composition", symbolId: symbol.id, location } };
+}
+
 function providerValue(collector: PortAdapterFactCollector, module: ModuleRecords, node: ts.Expression, points: Points, slot: Slot, owner: string, awaited?: boolean): Evidence | null {
+  if (ts.isCallExpression(node) && node.questionDotToken) return null;
   const reference = ts.isCallExpression(node) && !node.questionDotToken ? node.expression : node;
   const origin = callableOrigin(collector, module, reference);
   if (origin.status !== "resolved") return null;
@@ -655,6 +677,9 @@ function providerValue(collector: PortAdapterFactCollector, module: ModuleRecord
   const location = collector.location(module.file, node);
   const pointId = adapterPointForOrigin(collector, origin, points);
   if (!pointId) {
+    if (collector.boundary(origin.file, COMPOSITION_NODE)) {
+      return compositionProvider(collector, origin, slot, owner, invoked, awaited);
+    }
     if (!invoked || !signature?.type || collector.boundary(origin.file, APP_NODE)?.owner !== owner ||
         collector.boundary(origin.file, PORT_NODE)) return null;
     const type = awaited && isPromiseType(signature.type) ? signature.type.typeArguments[0] : signature.type;
@@ -723,8 +748,16 @@ function compositionValueEvidence(collector: PortAdapterFactCollector, module: M
     return compositionValueEvidence(collector, module, node.expression, points, slot, owner, { ...options, awaited: true });
   }
   if (ts.isIdentifier(node)) {
-    const initializer = immutableInitializer(lexicalBinding(module, node), node, module.sourceFile);
-    if (initializer) return compositionValueEvidence(collector, module, initializer, points, slot, owner, options);
+    const binding = lexicalBinding(module, node);
+    const initializer = immutableInitializer(binding, node, module.sourceFile);
+    if (initializer) {
+      if (bindingWritten(module, module.sourceFile, binding!, node.text)) return [{ status: "unknown" }];
+      if (!slot.member) {
+        const provider = providerValue(collector, module, node, points, slot, owner, options.awaited);
+        if (provider?.candidate?.kind === "composition") return [provider];
+      }
+      return compositionValueEvidence(collector, module, initializer, points, slot, owner, options);
+    }
   }
   if (ts.isConditionalExpression(node)) {
     if (node.condition.kind === ts.SyntaxKind.TrueKeyword || node.condition.kind === ts.SyntaxKind.FalseKeyword) {
@@ -863,7 +896,12 @@ function recordCompositionBindings(collector: PortAdapterFactCollector, module: 
       for (const item of evidence) {
         if (item.status !== "bound") continue;
         const { kind } = item.candidate;
-        const prefix = kind === "adapter" ? "passes-adapter" : kind === "application" ? "passes-application-provider" : "forwards-port-input";
+        const prefix = {
+          adapter: "passes-adapter",
+          application: "passes-application-provider",
+          composition: "passes-composition-provider",
+          forwarded: "forwards-port-input",
+        }[kind];
         collector.addRelation("composition", composition, operation, location, `${prefix}:${item.candidate.symbolId}`);
       }
       if (status === "unknown") {
