@@ -514,7 +514,13 @@ export class PortAdapterFactCollector {
     const activeTypeParameters = new Set();
     const adapterMode = mode === "adapter";
     const markUnknown = (reason: string) => { unresolved ??= reason; };
-    const visitOrigin = (origin: ExportResolution) => {
+    const visitOrigin = (origin: ExportResolution, typeArguments?: readonly ts.TypeNode[]) => {
+      // An external generic applied to a value's type can compute a local port
+      // or a data type. Its result has not been established by module resolution.
+      if (origin.status === "unknown" && origin.reason === "external-module" && typeArguments?.some(ts.isTypeQueryNode)) {
+        markUnknown("unresolved-external-type-query");
+        return;
+      }
       if (origin.status !== "resolved") {
         this.recordTypeTarget(origin, expectedOwner, targets, markUnknown);
         return;
@@ -576,11 +582,11 @@ export class PortAdapterFactCollector {
         }
         const resolution = this.resolveSpecifier(currentModule.file, argument.literal.text);
         if (resolution.file === null) {
-          if (resolution.reason !== "external-module") markUnknown(resolution.reason);
+          visitOrigin({ status: "unknown", reason: resolution.reason }, node.typeArguments);
           return;
         }
         const origin = this.resolveExport(this.loader.load(resolution.file), parts[0]);
-        visitOrigin(origin);
+        visitOrigin(origin, node.typeArguments);
         return;
       }
       if (ts.isTypeReferenceNode(node) || ts.isExpressionWithTypeArguments(node)) {
@@ -614,7 +620,7 @@ export class PortAdapterFactCollector {
             return;
           }
           const origin = this.resolveExportFrom(currentModule, parts[1], imported);
-          visitOrigin(origin);
+          visitOrigin(origin, node.typeArguments);
           return;
         }
         const name = parts[0];
@@ -637,7 +643,7 @@ export class PortAdapterFactCollector {
         const imported = records.imports.get(name);
         if (imported) {
           const origin = this.resolveExportFrom(currentModule, imported.name, imported);
-          visitOrigin(origin);
+          visitOrigin(origin, node.typeArguments);
           return;
         }
         const local = records.declarations.get(name);

@@ -74,6 +74,41 @@ afterEach(() => {
 });
 
 describe("collectPortAdapterFacts", () => {
+  it("retains uncertainty for imported type computations over value types", () => {
+    const root = repository();
+    const base = "src/features/orders/application";
+    const forms = [
+      ["named", 'import type { z } from "zod";', "z.infer<typeof schema>"],
+      ["namespace", 'import type * as z from "zod";', "z.infer<typeof schema>"],
+      ["direct", 'import type { infer as Infer } from "zod";', "Infer<typeof schema>"],
+      ["inline", "", 'import("zod").infer<typeof schema>'],
+    ];
+    const files = forms.map(([name, imports, type]) => write(root, `${base}/${name}.ts`, `
+      ${imports}
+      declare const schema: unknown;
+      type View = ${type};
+      export function read(view: View) { return view; }
+    `));
+    const ordinary = write(root, `${base}/ordinary.ts`, `
+      import type * as models from "external-models";
+      export function read(view: models.View<string>) { return view; }
+    `);
+    const port = write(root, `${base}/ports/order-port.ts`, `export interface OrderPort<T> { read(): T }`);
+    const local = write(root, `${base}/local.ts`, `
+      import type * as ports from "./ports/order-port.js";
+      declare const schema: string;
+      export function read(port: ports.OrderPort<typeof schema>) { return port.read(); }
+    `);
+    const graph = collectPortAdapterFacts({ root, settings: settings(root), references: [{ nodes: featureNodes("orders") }], files: [...files, ordinary, port, local] });
+    expect(graph.status).toBe("unknown");
+    expect(graph.unknown.map(({ file, reason }) => ({ file, reason }))).toEqual(forms
+      .map(([name]) => ({ file: `${base}/${name}.ts`, reason: "unresolved-application-port-use" }))
+      .sort((left, right) => left.file.localeCompare(right.file)));
+    expect(graph.relations.filter(({ kind }) => kind === "use")).toEqual([
+      expect.objectContaining({ target: `orders::${base}/ports/order-port.ts#OrderPort`, location: expect.objectContaining({ file: `${base}/local.ts` }) }),
+    ]);
+  });
+
   it("limits a directly inferred type parameter to its conditional true branch", () => {
     const root = repository();
     const base = "src/features/orders/application";
