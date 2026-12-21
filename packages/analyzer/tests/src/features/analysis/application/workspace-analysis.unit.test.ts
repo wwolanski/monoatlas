@@ -120,6 +120,23 @@ describe("R2 analysis orchestration", () => {
     expect(result).toMatchObject({ ok: false, freshness: { status: "stale" } });
     expect(result.errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: "stale-inputs" })]));
   });
+  it("binds semantic compiler inputs before provider dispatch and rejects stale observations", async () => {
+    const { operations, context } = setup();
+    const types = { files: {} };
+    const finish = vi.fn(() => true);
+    const providerIdentity = vi.fn(() => "identity");
+    const observed = "/dependencies/schema/index.d.ts";
+    const result = await analyzeWorkspace({
+      ...operations, finish, providerIdentity,
+      observeSemanticPortTypes: () => ({ types, fingerprint: "compiler-input-digest", paths: [observed], current: () => false }),
+    }, context);
+    expect(operations.fingerprint).toHaveBeenCalledWith(context.root, expect.arrayContaining([observed]));
+    expect(providerIdentity).toHaveBeenCalledWith(expect.objectContaining({ semanticFingerprint: "compiler-input-digest" }));
+    expect(operations.runClients).toHaveBeenCalledWith(expect.objectContaining({ semanticPortTypes: types }));
+    expect(finish).toHaveBeenCalledWith(false, expect.anything());
+    expect(result).toMatchObject({ ok: false, freshness: { status: "stale" } });
+    expect(result.errors).toContainEqual(expect.objectContaining({ code: "stale-inputs" }));
+  });
   it("keeps command selection independent of disabled controls", async () => {
     const { operations, context } = setup();
     Object.assign(context.config.tooling.rules, { "DEPS-003": false });

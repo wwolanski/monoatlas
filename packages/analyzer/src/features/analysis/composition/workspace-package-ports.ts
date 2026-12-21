@@ -9,7 +9,7 @@ import {
 } from "#src/features/architecture/index.js";
 import { packagePortApplications } from "#src/features/architecture/policies.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
-import { collectPackagePortFacts, packagePortFiles } from "#src/features/repository/typescript.js";
+import { collectPackagePortFacts, packagePortFiles, type SemanticPortTypes } from "#src/features/repository/typescript.js";
 import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
 import { normalizeRuleControls, isRuleEnabled } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
@@ -103,7 +103,7 @@ function evaluateOwner({ reference, files, graph, ports, applications, rules, se
 }
 
 /** Package-native checks run independently of ESLint, with repository-scoped rule controls. */
-export function runWorkspacePackagePorts({ root, config, projects, graph, selected, scope, inventory, resolverContext }: Input): Output & { graph: ReturnType<typeof mergePortGraphs> } {
+export function runWorkspacePackagePorts({ root, config, projects, graph, selected, scope, inventory, resolverContext, semanticPortTypes }: Input): Output & { graph: ReturnType<typeof mergePortGraphs> } {
   const output: Output = { diagnostics: [], errors: [], unknown: [], execution: [] };
   const graphs: PortAdapterGraph[] = [];
   const tooling = config.tooling ?? config.model.tooling;
@@ -121,7 +121,7 @@ export function runWorkspacePackagePorts({ root, config, projects, graph, select
         let ports: OwnerInput["ports"] = declaredPackagePorts(reference);
         if (selected) {
           resolver ??= createWorkspaceResolver(options);
-          ports = collectPackagePortFacts({ root, settings: { ...tooling, root, resolverContext: options.resolverContext }, reference, files,
+          ports = collectPackagePortFacts({ root, settings: { ...tooling, root, resolverContext: options.resolverContext }, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, reference, files,
             resolveTypeSpecifier: resolver.resolve });
           if (!files.length) output.unknown.push(...ports.unknown);
         }

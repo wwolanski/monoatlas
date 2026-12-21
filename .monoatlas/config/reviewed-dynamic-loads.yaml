@@ -25,7 +25,7 @@
   code: "import(pathToFileURL(location).href)"
   reason: "Load the custom rule implementation mapped from the analyzed repository extension."
 - path: packages/analyzer/src/features/analysis/infrastructure/eslint/workspace-client-lint-worker.ts
-  line: 35
+  line: 37
   column: 35
   code: "import(pathToFileURL(filename).href)"
   reason: "Load the extension rule file resolved from the analyzed repository configuration."

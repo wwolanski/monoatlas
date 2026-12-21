@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import type { PortAdapterLocation, PortAdapterRelation, PortAdapterBinding } from "#src/features/architecture/index.js";
+import type { SemanticTypeFact } from "#src/features/repository/application/ports/in/types/semantic-port-observation-port.js";
 import { isConfiguredAliasSpecifier } from "#src/features/repository/domain/module-specifier-contract.js";
 import { normalizeRepositoryTarget } from "#src/features/repository/infrastructure/observation/inspect-path.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
@@ -11,6 +12,8 @@ import type { SourceModule } from "#src/features/repository/infrastructure/obser
 import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, Reference, References, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { moduleRecords, resolveExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
 import type { ExportResolution, ImportedName, ModuleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
+import { isZodTypeComputation } from "#src/features/repository/infrastructure/observation/port-adapter/zod-type-computation.js";
+import { semanticDigest } from "#src/features/repository/infrastructure/observation/semantic-inputs.js";
 
 type Substitutions = Map<ts.TypeParameterDeclaration, { file: string; type: ts.TypeNode }>;
 interface TypeTarget {
@@ -165,6 +168,56 @@ function declarationName(declaration: ts.Node & { name?: ts.Node }) {
   return null;
 }
 
+interface ComputedType {
+  fact: SemanticTypeFact;
+  definitions: ReadonlyMap<number, SemanticTypeFact>;
+}
+
+function semanticView(fact: SemanticTypeFact): ComputedType {
+  const definitions = new Map<number, SemanticTypeFact>();
+  function visit(value: SemanticTypeFact) {
+    if (value.id !== undefined) definitions.set(value.id, value);
+    for (const part of value.parts ?? []) visit(part);
+    for (const member of Object.values(value.members ?? {})) visit(member);
+    for (const index of value.index ?? []) visit(index.type);
+  }
+  visit(fact);
+  return { fact, definitions };
+}
+
+function semanticDefinition(fact: SemanticTypeFact, definitions: ComputedType["definitions"]): SemanticTypeFact {
+  return fact.reference === undefined ? fact : definitions.get(fact.reference) ?? { reason: "unresolved-semantic-reference" };
+}
+
+type SemanticIndex = { kind: "literal"; name: string } | { kind: "number" | "string" };
+
+function selectSemanticMember(fact: SemanticTypeFact, definitions: ComputedType["definitions"], key: SemanticIndex): SemanticTypeFact {
+  const value = semanticDefinition(fact, definitions);
+  if (value.reason) return value;
+  if (key.kind === "literal" && value.members && Object.hasOwn(value.members, key.name)) return value.members[key.name];
+  if (value.parts && !value.container && !value.intersection) {
+    return { parts: value.parts.map((part) => selectSemanticMember(part, definitions, key)) };
+  }
+  const numeric = key.kind === "number" || key.kind === "literal" && /^(0|[1-9]\d*)$/.test(key.name);
+  if (numeric && ["Array", "ReadonlyArray"].includes(value.container ?? "")) {
+    return value.parts?.[0] ?? { reason: "unresolved-semantic-index" };
+  }
+  if (key.kind === "number" && value.container === "tuple") return { parts: value.parts };
+  if (value.index?.some(({ key: indexKey }) => indexKey === "unsupported")) return { reason: "unresolved-semantic-index" };
+  const index = (numeric && value.index?.find(({ key: indexKey }) => indexKey === "number")) ||
+    value.index?.find(({ key: indexKey }) => indexKey === "string");
+  return index ? index.type : { reason: "unresolved-semantic-index" };
+}
+
+function semanticIndex(node: ts.TypeNode): SemanticIndex | null {
+  if (node.kind === ts.SyntaxKind.NumberKeyword) return { kind: "number" };
+  if (node.kind === ts.SyntaxKind.StringKeyword) return { kind: "string" };
+  if (ts.isLiteralTypeNode(node) && (ts.isStringLiteral(node.literal) || ts.isNumericLiteral(node.literal))) {
+    return { kind: "literal", name: node.literal.text };
+  }
+  return null;
+}
+
 export class PortAdapterFactCollector {
   readonly symbols = new Map<string, CollectedSymbol>();
   readonly relations: PortAdapterRelation[] = [];
@@ -176,14 +229,16 @@ export class PortAdapterFactCollector {
   readonly unknownKeys = new Set<string>();
   readonly root;
   readonly settings;
+  readonly semanticPortTypes;
   readonly references;
   readonly resolveTypeSpecifier;
   readonly loader;
   files;
 
-  constructor({ root, settings, references, files, sources, resolveTypeSpecifier }: CollectorOptions) {
+  constructor({ root, settings, semanticPortTypes, references, files, sources, resolveTypeSpecifier }: CollectorOptions) {
     this.root = path.resolve(root ?? settings?.root ?? process.cwd());
     this.settings = settings ?? {};
+    this.semanticPortTypes = semanticPortTypes;
     this.references = references;
     this.resolveTypeSpecifier = resolveTypeSpecifier;
     this.files = [...new Set((files ?? []).map((file) => absolutePath(this.root, file)))];
@@ -507,6 +562,46 @@ export class PortAdapterFactCollector {
     return null;
   }
 
+  computedType(module: SourceModule, node: ts.Node, seen = new Set<string>()): ComputedType | null {
+    if (isZodTypeComputation(module, node)) {
+      const snapshot = this.semanticPortTypes?.files[module.file];
+      if (!snapshot) return semanticView({ reason: "unavailable-semantic-project" });
+      if (snapshot.sourceDigest !== semanticDigest(module.contents)) return semanticView({ reason: "semantic-source-mismatch" });
+      return semanticView(snapshot.types[String(node.getStart(module.sourceFile))] ?? { reason: "unavailable-semantic-type" });
+    }
+    if (ts.isIndexedAccessTypeNode(node)) {
+      const base = this.computedType(module, node.objectType, seen);
+      if (!base) return null;
+      const key = semanticIndex(node.indexType);
+      return { ...base, fact: key ? selectSemanticMember(base.fact, base.definitions, key) : { reason: "unresolved-semantic-index" } };
+    }
+    if (!ts.isTypeReferenceNode(node) || node.typeArguments?.length) return null;
+    const origin = this.resolveTypeOrigin(module, node);
+    if (origin.status !== "resolved" || !ts.isTypeAliasDeclaration(origin.declaration)) return null;
+    const key = `${origin.file}#${origin.name}`;
+    if (seen.has(key)) return null;
+    const definition = this.loadFile(origin.file);
+    return definition ? this.computedType(definition, origin.declaration.type, new Set(seen).add(key)) : null;
+  }
+
+  semanticPortOrigins(fact: SemanticTypeFact, expectedOwner: string, unknown: (reason: string) => void): ExportResolution[] {
+    const origins: ExportResolution[] = [];
+    for (const candidate of fact.declarations ?? []) {
+      if (!this.isWithinBoundary(candidate.file, PORT_NODE)) continue;
+      const module = this.loadFile(candidate.file);
+      const declaration = module?.declarations.get(candidate.name);
+      if (!module || !declaration || candidate.sourceDigest !== semanticDigest(module.contents) ||
+        candidate.start !== declaration.declaration.getStart(module.sourceFile)) {
+        unknown("semantic-port-declaration-mismatch");
+        continue;
+      }
+      if (this.isPortTarget(module.file, declaration.declaration, expectedOwner).isPort) {
+        origins.push({ ...declaration, status: "resolved", file: module.file });
+      }
+    }
+    return origins;
+  }
+
   collectTypeTargets(module: SourceModule, typeNodes: readonly ts.Node[], expectedOwner: string, { mode = "broad" } = {}): { targets: TypeTarget[]; unresolved: string | null } {
     const targets: TypeTarget[] = [];
     let unresolved: string | null = null;
@@ -552,7 +647,41 @@ export class PortAdapterFactCollector {
         }
       }
     };
+    const visitSemantic = ({ fact, definitions }: ComputedType) => {
+      const visited = new Set<SemanticTypeFact>();
+      const visitFact = (entry: SemanticTypeFact, adapterRoot = true) => {
+        const value = semanticDefinition(entry, definitions);
+        if (visited.has(value)) return;
+        visited.add(value);
+        if (value.reason) {
+          markUnknown(value.reason);
+          return;
+        }
+        const origins = this.semanticPortOrigins(value, expectedOwner, markUnknown);
+        if (origins.length) {
+          if (adapterMode && !adapterRoot) markUnknown("unsupported-semantic-adapter-wrapper");
+          else for (const origin of origins) visitOrigin(origin);
+          return;
+        }
+        if (value.callable) {
+          markUnknown("unresolved-semantic-callable-owner");
+          return;
+        }
+        for (const part of value.parts ?? []) visitFact(part, adapterRoot && (value.container === "Promise" || value.intersection === true));
+        if (value.intersection || value.container === "tuple") return;
+        for (const member of Object.values(value.members ?? {})) visitFact(member, false);
+        for (const index of value.index ?? []) visitFact(index.type, false);
+      };
+      visitFact(fact);
+    };
     const visit = (node: ts.Node, currentModule = module) => {
+      if (isZodTypeComputation(currentModule, node) || ts.isIndexedAccessTypeNode(node)) {
+        const computed = this.computedType(currentModule, node);
+        if (computed) {
+          visitSemantic(computed);
+          return;
+        }
+      }
       if (adapterMode) {
         if (ts.isIntersectionTypeNode(node)) {
           for (const part of node.types) visit(part, currentModule);

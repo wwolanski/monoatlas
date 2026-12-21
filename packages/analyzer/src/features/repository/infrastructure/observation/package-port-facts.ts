@@ -21,7 +21,7 @@ export function packagePortFilesWith(useIsIgnoredPath: typeof isIgnoredPath, inv
 }
 
 /** Use the same source recognizers for analysis and single-owner context queries. */
-export function collectPackagePortFactsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, settings, reference, files, resolveTypeSpecifier }: CollectorOptions & {
+export function collectPackagePortFactsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, settings, semanticPortTypes, reference, files, resolveTypeSpecifier }: CollectorOptions & {
   reference: Parameters<typeof declaredPackagePorts>[0]; files: readonly string[];
 }): PackagePortFacts {
   const declaration = declaredPackagePorts(reference);
@@ -33,7 +33,7 @@ export function collectPackagePortFactsWith(useCollectPortAdapterFacts: typeof c
   const selected = reference.repositoryScope.feature ? files.filter((file) => reference.nodes.some((node) =>
     file === node.path || node.kind === "directory" && file.startsWith(node.path + "/"))) : files;
   if (!selected.length) return declaration;
-  const graph = useCollectPortAdapterFacts({ root, settings, references: [reference], files: selected, contractFiles: selected, resolveTypeSpecifier });
+  const graph = useCollectPortAdapterFacts({ root, settings, semanticPortTypes, references: [reference], files: selected, contractFiles: selected, resolveTypeSpecifier });
   const qualify = <T extends object>(item: T) => ({ ...item, repositoryOwner });
   return { ...graph, boundaries: declaration.boundaries, symbols: graph.symbols.map(qualify),
     bindings: graph.bindings.map(qualify), unknown: graph.unknown.map(qualify) };

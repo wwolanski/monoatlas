@@ -13,6 +13,7 @@ import { lintOwnerFiles, lintOwnerFilesBatch } from "#src/features/analysis/infr
 import type { LintRequest } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.types.js";
 import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
+import type { SemanticPortTypes } from "#src/features/repository/typescript.js";
 import { normalizeRuleControls } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
 import { mergeRuleRegistries } from "#src/features/rules/validation.js";
@@ -25,8 +26,9 @@ interface RunnerInput extends LintRequest {
   root: string;
   config: { model: RepositoryModel; tooling: { rules?: Record<string, unknown> } };
   requests?: LintRequest[];
+  semanticPortTypes?: SemanticPortTypes;
 }
-async function createRunner({ root, config }: RunnerInput) {
+async function createRunner({ root, config, semanticPortTypes }: RunnerInput) {
   const { extension, entryPath } = await loadExtensionAt(workspaceCustomizationEntry(root));
   const extensionModules: Record<string, string> = {};
   for (const [name, { rule, oxlintModule }] of Object.entries(extension.rules)) {
@@ -38,7 +40,7 @@ async function createRunner({ root, config }: RunnerInput) {
     }
     extensionModules[name] = filename;
   }
-  const createOwnerConfig = createConfigSession({ config, extension });
+  const createOwnerConfig = createConfigSession({ config, extension, semanticPortTypes });
   const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
   const reusable = parser.parseForESLint === tseslint.parser.parseForESLint && !fs.existsSync(entryPath);
   const prepare = (input: LintRequest, signal: AbortSignal) => {

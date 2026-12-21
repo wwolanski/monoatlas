@@ -4,7 +4,9 @@ import path from "node:path";
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import type { ResolverContext } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import type { SemanticPortTypes } from "#src/features/repository/application/ports/in/types/semantic-port-observation-port.js";
 import { observeRepositoryPath } from "#src/features/repository/infrastructure/observation/inspect-path.js";
+import type { CollectorOptions } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import type { collectPortAdapterFacts } from "#src/features/repository/infrastructure/observation/port-adapter-facts.js";
 import { ruleApplicationReferences } from "#src/features/repository/infrastructure/observation/rule-application-context.js";
 
@@ -15,13 +17,15 @@ interface Options {
   files?: readonly string[];
   sources?: ReadonlyMap<string, string>;
   scopePath?: string;
+  semanticPortTypes?: SemanticPortTypes;
+  resolveTypeSpecifier?: CollectorOptions["resolveTypeSpecifier"];
 }
 
 const sourceFile = /\.[cm]?[jt]sx?$/i;
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".monoatlas", "build"]);
 
 /** Observe supported source forms only; this does not execute user code or type checking. */
-export function observePortAdapterRelationsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, config, resolverContext, files, sources, scopePath }: Options): ReturnType<typeof createPortAdapterGraph> {
+export function observePortAdapterRelationsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, config, resolverContext, files, sources, scopePath, semanticPortTypes, resolveTypeSpecifier }: Options): ReturnType<typeof createPortAdapterGraph> {
   const references = ruleApplicationReferences({ ...config, root });
   const scoped = scopePath ? references.filter((reference) => reference.nodes.some((node) =>
     node.role === "feature" && node.path === scopePath)) : references;
@@ -57,8 +61,8 @@ export function observePortAdapterRelationsWith(useCollectPortAdapterFacts: type
       if (feature) walk(feature.path);
     }
   }
-  const facts = useCollectPortAdapterFacts({ root, settings: { ...config, resolverContext }, references,
-    files: [...collected].sort(), sources });
+  const facts = useCollectPortAdapterFacts({ root, settings: { ...config, resolverContext }, semanticPortTypes, references,
+    files: [...collected].sort(), sources, resolveTypeSpecifier });
   if (!collected.size) unknown.push({ code: "no-source-files", reason: "No source files were observed in the active feature boundaries." });
   return createPortAdapterGraph({ ...facts, boundaries, unknown: [...facts.unknown, ...unknown],
     status: facts.status === "unknown" || unknown.length ? "unknown" : "observed" });

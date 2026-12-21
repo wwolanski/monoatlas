@@ -20,12 +20,14 @@ import { collectModuleTypedefsWith, docTags } from "#src/features/repository/inf
 import { collectPortAdapterFactsWith, collectServerPortAdapterFactsWith } from "#src/features/repository/infrastructure/observation/port-adapter-facts.js";
 import { observePortAdapterRelationsWith } from "#src/features/repository/infrastructure/observation/port-adapter-observation.js";
 import { declaredScaffoldNodeWith } from "#src/features/repository/infrastructure/observation/scaffold-observation.js";
+import { observeSemanticPortTypesWith } from "#src/features/repository/infrastructure/observation/semantic-port-types.js";
 import { collectServerRuntimeFactsWith } from "#src/features/repository/infrastructure/observation/server-runtime-facts.js";
 import { collectServerStorageFactsWith, notesRepositoryFact } from "#src/features/repository/infrastructure/observation/server-storage-facts.js";
 import { collectRepositorySystemFactsWith, consumerFacts } from "#src/features/repository/infrastructure/observation/system-facts.js";
 import { collectTestingInventoryWith, resolveLocalRunnerBindingsWith, resolveLocalScript, testingSuiteRunnerWith } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
 import { analyzeTypeLocalityWith, isIsolatedLintModuleWith, observeProjectConsumersWith, readLocalityProject } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 import { readPathConfig, typeScriptPathTargetsWith, typeScriptPathsForFileWith } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
+import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
 
 /** Accept an existing parser tree or a lint buffer without a TypeScript node map. */
 export function observeModuleExports(filename: string, input: ts.SourceFile | string): ModuleExportObservation<ts.SourceFile, ts.Node> {
@@ -68,3 +70,5 @@ export const typeScriptPathTargets = typeScriptPathTargetsWith.bind(undefined, p
 
 export const isIsolatedLintModule: BoundOperation<typeof isIsolatedLintModuleWith> = isIsolatedLintModuleWith.bind(undefined, fs.readFileSync);
 export const observeProjectConsumers: BoundOperation<typeof observeProjectConsumersWith> = observeProjectConsumersWith.bind(undefined, readLocalityProject);
+
+export const observeSemanticPortTypes: BoundOperation<typeof observeSemanticPortTypesWith> = observeSemanticPortTypesWith.bind(undefined, typeScriptProjectMembership);

@@ -16,6 +16,7 @@ import { checkReactPlatform } from "#src/features/analysis/composition/operation
 import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
 import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
 import { compositionBindingEntries, evaluateCompositionEntries, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
+import { resolverOptions } from "#src/features/analysis/composition/workspace-cache.js";
 import { runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
@@ -33,7 +34,8 @@ import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { classifyTestFile, ruleApplicationReferences } from "#src/features/repository/observations.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
-import { collectPortAdapterFacts } from "#src/features/repository/typescript.js";
+import { collectPortAdapterFacts, type SemanticPortTypes } from "#src/features/repository/typescript.js";
+import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { executorProducer, lintMessageRegistry } from "#src/features/rules/index.js";
 import { collectRuleDefinitions } from "#src/features/rules/validation.js";
@@ -82,6 +84,7 @@ interface ProjectedClientConfig extends Pick<Tooling, "alias" | "typescript" | "
   owner: Application["owner"];
 }
 type ScopedConfig = ReturnType<typeof toClientScopedConfig> & {
+  semanticPortTypes?: SemanticPortTypes;
   moduleResolutionProjects?: { path: string; fileNames: string[] }[];
 };
 type CheckExecutor = Executor & { ruleId?: string };
@@ -101,6 +104,7 @@ interface StageContext {
   requiredFiles: string[];
   resolverContext: ReturnType<typeof createResolverContext>;
   portReferences: Reference[];
+  resolveTypeSpecifier?: NonNullable<Parameters<typeof collectPortAdapterFacts>[0]>["resolveTypeSpecifier"];
 }
 interface RecordInput {
   executor: CheckExecutor; ruleId?: string; application: Application; status: ExecutionRecord["status"];
@@ -265,7 +269,7 @@ function providerForStage(stageId: string, context: StageContext, evidence: Evid
   }
 }
 
-function portAdapterBindingDiagnostics({ repositoryRoot, config, files = [], portReferences, resolverContext, executors = [] }: StageContext, evidence: Evidence) {
+function portAdapterBindingDiagnostics({ repositoryRoot, config, files = [], portReferences, resolverContext, resolveTypeSpecifier, executors = [] }: StageContext, evidence: Evidence) {
   const references = portReferences.filter((reference) => reference.nodes.some((node) => node.nodeId === "feature.adapters-dir"))
     .map((reference) => {
       const feature = reference.nodes.find(({ role }) => role === "feature");
@@ -295,7 +299,7 @@ function portAdapterBindingDiagnostics({ repositoryRoot, config, files = [], por
   if (!activePaths.size) return [];
 
   const graph = { ...collectPortAdapterFacts({
-    root: repositoryRoot, settings: { ...config, root: repositoryRoot, resolverContext }, references, files, contractFiles: files,
+    root: repositoryRoot, settings: { ...config, root: repositoryRoot, resolverContext }, semanticPortTypes: config.semanticPortTypes, references, files, contractFiles: files, resolveTypeSpecifier,
   }), boundaries };
   const operationResults = evaluatePortAdapterOperationContracts(graph.contracts);
   const bindingEntries = entries.filter(({ file }) => activePaths.get(portBindingRuleId)?.has(file));
@@ -368,6 +372,7 @@ export async function runWorkspaceClientAnalysis({
   command = "check",
   eslintArgs = [],
   resolverContext = createResolverContext(),
+  semanticPortTypes,
   write = () => {},
   writeOutput = () => {},
   projects = [],
@@ -391,11 +396,12 @@ export async function runWorkspaceClientAnalysis({
   const execution = [];
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
   let portReferences: Reference[] | undefined;
+  let workspaceResolver: ReturnType<typeof createWorkspaceResolver> | undefined;
 
   const lintGroups: LintGroups = new Map();
   const runsNative = clientPart !== "lint";
   const runsLint = clientPart !== "native";
-  const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs: timeout }) : null;
+  const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs: timeout }) : null;
   try {
   for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
     if (batchOwners && !batchOwners.has(application.workspaceId)) continue;
@@ -419,6 +425,7 @@ export async function runWorkspaceClientAnalysis({
       file.owner?.applicationId === application.id && ["application", "business-unit"].includes(file.owner.kind)) };
     const clientFiles = ownerFiles({ root: repositoryRoot, ownerRoot, application, inventory: ownerInventory });
     const appProjects = ownedProjects({ root: repositoryRoot, ownerRoot, application, projects });
+    scopedConfig.semanticPortTypes = semanticPortTypes as SemanticPortTypes | undefined;
     scopedConfig.moduleResolutionProjects = appProjects.map((project) => ({ path: path.resolve(repositoryRoot, project.path),
       fileNames: projectFileNames(project).map((file) => path.resolve(repositoryRoot, file)) }));
     const clientFileSet = new Set(clientFiles.map((file) => path.resolve(repositoryRoot, file)));
@@ -473,6 +480,10 @@ export async function runWorkspaceClientAnalysis({
         try {
           const ownerPortReferences = stage.id === "port-adapter-bindings" || stage.id === "type-locality"
             ? (portReferences ??= ruleApplicationReferences(config)).filter((reference) => reference.applicationId === application.id) : [];
+          if (stage.id === "port-adapter-bindings" && inventory.nodes && !workspaceResolver) {
+            workspaceResolver = createWorkspaceResolver(resolverOptions({ root: repositoryRoot, config,
+              inventory: { ...inventory, nodes: inventory.nodes, issues: inventory.issues ?? [], excluded: inventory.excluded ?? [] }, projects, resolverContext }));
+          }
           const found = providerForStage(stage.id, { root: ownerRoot, repositoryRoot, config: scopedConfig, resolverContext: resolverContext as ReturnType<typeof createResolverContext>,
             projects: appProjects, localReferences, eligibleFiles: eligibleTypeFiles, requiredFiles: typeSourceFiles,
             ...(stage.id === "port-adapter-bindings" ? {
@@ -480,7 +491,7 @@ export async function runWorkspaceClientAnalysis({
               files: clientFiles.filter((file) => !isIgnoredPath(relative(ownerRoot, file), scopedConfig.ignores) &&
                 !classifyTestFile(file, scopedConfig, ownerRoot)),
             } : {}),
-            portReferences: ownerPortReferences }, evidence);
+            portReferences: ownerPortReferences, resolveTypeSpecifier: workspaceResolver?.resolve }, evidence);
           diagnostics.push(...found.map((diagnostic: Diagnostic) => rebaseDiagnostic(diagnostic, ownerRoot, clientConfig.ownerRootRelative)));
           for (const executor of executors) {
             const scope = stageScope(stage.id, executor, evidence);

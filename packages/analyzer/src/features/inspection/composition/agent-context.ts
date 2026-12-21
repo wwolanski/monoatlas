@@ -14,7 +14,7 @@ import { openAnalysisCache } from "#src/features/repository/cache.js";
 import { discoverCachedInventory } from "#src/features/repository/inventory.js";
 import { createResolverContext, defaultImportFactsCacheDirectory } from "#src/features/repository/resolver.js";
 import {
-  collectPackagePortFacts, collectServerPortAdapterFacts, observePortAdapterRelations, packagePortFiles,
+  collectPackagePortFacts, collectServerPortAdapterFacts, observePortAdapterRelations, packagePortFiles, observeSemanticPortTypes, type SemanticPortTypes, type SemanticPortObservation,
 } from "#src/features/repository/typescript.js";
 import { cachedWorkspaceResolver } from "#src/features/repository/workspace.js";
 
@@ -34,14 +34,14 @@ interface AgentRequest {
 
 const inside = (parent: string, child: string) => child === parent || child.startsWith(`${parent}/`);
 
-function portGraphFor({ repositoryRoot, config, inspection, inventory, resolver }: {
+function portGraphFor({ repositoryRoot, config, inspection, inventory, resolver, semanticPortTypes }: {
   repositoryRoot: string; config: Config; inspection: RepositoryModelInspection; inventory: Inventory;
-  resolver: Resolver;
+  resolver: Resolver; semanticPortTypes: () => SemanticPortTypes;
 }) {
   if (inspection.packageId) {
     const pkg = config.model.packages.find(({ id }) => id === inspection.packageId);
     const reference = pkg && packagePortReference(pkg, inspection.scope.kind === "package" ? inspection.scope.feature : undefined);
-    if (reference) return collectPackagePortFacts({ root: repositoryRoot, settings: config.tooling, reference,
+    if (reference) return collectPackagePortFacts({ root: repositoryRoot, settings: config.tooling, semanticPortTypes: semanticPortTypes(), reference,
       files: packagePortFiles(inventory, pkg, config.tooling), resolveTypeSpecifier: resolver });
   }
   if (!inspection.unitId) {
@@ -49,7 +49,7 @@ function portGraphFor({ repositoryRoot, config, inspection, inventory, resolver 
   }
   if (inspection.profile?.id !== "node-server") {
     return observePortAdapterRelations({ root: repositoryRoot, config: { ...config, ignores: config.tooling.ignores },
-      scopePath: inspection.boundaryPath });
+      scopePath: inspection.boundaryPath, semanticPortTypes: semanticPortTypes(), resolveTypeSpecifier: resolver });
   }
   const app = config.model.applications.find(({ id }) => id === inspection.applicationId);
   const unit = app?.units.find(({ id }) => id === inspection.unitId);
@@ -57,7 +57,7 @@ function portGraphFor({ repositoryRoot, config, inspection, inventory, resolver 
     return { apiVersion: "monoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [] };
   }
   const files = inventory.files.filter((file) => inside(unit.path, file.path) && !file.testOnly).map(({ path }) => path);
-  return collectServerPortAdapterFacts({ root: repositoryRoot, settings: config,
+  return collectServerPortAdapterFacts({ root: repositoryRoot, settings: config, semanticPortTypes: semanticPortTypes(),
     files, boundaryContexts: serverPortBoundaryContexts({ ...app, architecture: app.architecture }).filter(({ unitId }) => unitId === unit.id),
     resolveTypeSpecifier: resolver });
 }
@@ -236,8 +236,10 @@ function projectContext({ initial, config, repositoryRoot, targetPath, symbol, c
   const inspection = inspectResolvedPath(initial, config, selectedPath);
   const selectedTesting = testingContext(testingSystem, inspection,
     sourceIndex.tests.map(({ path: testPath }) => testPath), inventory.testingFiles);
+  let semantic: SemanticPortObservation | undefined;
   const portsAndAdapters = portGraphFor({ repositoryRoot, config, inspection, inventory,
-    resolver: resolver.resolve });
+    resolver: resolver.resolve, semanticPortTypes: () => (semantic ??= observeSemanticPortTypes(repositoryRoot, projectResult.projects)).types });
+  if (semantic && !semantic.current()) throw Object.assign(new Error("Semantic TypeScript inputs changed during inspection."), { code: "stale-inputs" });
 
   return queryAgentContext({
     inspection,

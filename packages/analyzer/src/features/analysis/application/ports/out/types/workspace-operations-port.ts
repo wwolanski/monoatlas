@@ -45,6 +45,7 @@ export interface WorkspaceContext extends AnalysisOptions {
   command: AnalysisReport["command"];
   config: WorkspaceConfig;
   resolverContext?: object;
+  semanticPortTypes?: object;
   extension?: Partial<ReturnType<typeof defineRepoExtension>> | null;
   extensionRegistry?: Registry;
   extensionPath?: string | null;
@@ -266,6 +267,7 @@ interface Dispatch {
 }
 
 interface ProviderIdentity {
+  semanticFingerprint?: string;
   scope: WorkspaceScope;
   dependencies?: string;
   toolchain?: Toolchain;
@@ -335,6 +337,7 @@ export type OperationCollectorFactory = (
 export interface WorkspaceOperations {
   fingerprint(root: string, paths?: string[]): string;
   discover(context: WorkspaceContext): WorkspaceInventory;
+  observeSemanticPortTypes?(root: string, projects: WorkspaceProject[]): { types: object; fingerprint: string; paths: string[]; current(): boolean };
   discoverProjects(context: Discovered): { projects: WorkspaceProject[]; errors: WorkspaceError[]; observedPaths?: string[] };
   observe(context: ProjectContext & { projectErrors: WorkspaceError[] }): WorkspaceGraph;
   evaluate(input: { graph: WorkspaceGraph; root: string; rulesForPath: RulesForPath }): Diagnostics;
@@ -355,7 +358,7 @@ export interface WorkspaceOperations {
   readCodeGraphGitignore?: (root: string) => string | null;
   createOperationCollector?: OperationCollectorFactory;
   runOwnerChecks?: (context: ProviderContext) => ProviderOutput;
-  runPackagePorts?: (input: Pick<ProjectContext, "root" | "config" | "projects" | "inventory" | "resolverContext"> &
+  runPackagePorts?: (input: Pick<ProjectContext, "root" | "config" | "projects" | "inventory" | "resolverContext" | "semanticPortTypes"> &
     { graph: WorkspaceGraph; selected: boolean; scope: WorkspaceScope }) => ProviderOutput & { graph: object; unknown: WorkspaceUnknown[] };
   runExtensionChecks?: (input: Pick<WorkspaceContext, "root" | "config" | "extension" | "command" | "eslintArgs" | "signal">) =>
     ProviderOutput | Promise<ProviderOutput>;

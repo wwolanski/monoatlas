@@ -1,5 +1,6 @@
 import type { PortAdapterGraph, PortAdapterLocation, PortAdapterSymbol } from "#src/features/architecture/index.js";
 import type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import type { SemanticPortTypes } from "#src/features/repository/application/ports/in/types/semantic-port-observation-port.js";
 import type { sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
 
 export type Direction = "in" | "out";
@@ -18,6 +19,7 @@ export type References = Reference | readonly Reference[] | undefined;
 export interface CollectorOptions {
   root?: string;
   settings?: Settings;
+  semanticPortTypes?: SemanticPortTypes;
   references?: References;
   files?: readonly string[];
   sources?: ReadonlyMap<string, string>;

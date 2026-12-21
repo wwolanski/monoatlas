@@ -15,6 +15,7 @@ import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/l
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
 import { packagePortEntrypoints, packagePortReferences, providerCompatibilityIssue, type RepositoryModel, type RepositoryModelConfig } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
+import type { SemanticPortTypes } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 type ConsumerIndex = NonNullable<NonNullable<Parameters<typeof runWorkspaceTypeLocality>[0]>["consumerIndex"]>;
@@ -50,6 +51,7 @@ interface Input {
   timeoutMs?: number;
   toolchain?: Parameters<typeof providerCompatibilityIssue>[0];
   extensionPath?: string | null;
+  semanticPortTypes?: object;
 }
 type Owner = { kind: "package"; packageId: string; workspaceId: string };
 type Project = Omit<WorkspaceProject, "fileNames"> & { files?: string[]; fileNames?: string[] };
@@ -288,6 +290,7 @@ export async function runWorkspacePackageAnalysis({
   timeoutMs = 120_000,
   toolchain,
   extensionPath,
+  semanticPortTypes,
 }: Input): Promise<Output & { limitations: string[] }> {
   if (typeof root !== "string") {
     throw new TypeError("Package analysis requires a repository root.");
@@ -455,7 +458,7 @@ export async function runWorkspacePackageAnalysis({
     return { ...output, finish };
   };
 
-  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs });
+  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs });
   const results: Plan[] = [];
   try {
     if (command === "check" && !fix && !selectionFlags.eslintOnly && lintSession.canBatch()) {

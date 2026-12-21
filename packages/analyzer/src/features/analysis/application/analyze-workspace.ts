@@ -407,7 +407,11 @@ export async function planWorkspace(operations: WorkspaceOperations, context: Wo
   result.performance.counts = { files: workspace.files.length, workspaces: workspace.nodes.length,
     edges: graph.edges.length, projects: discovered.projects.length };
   result.performance.inputFingerprint = before;
-  const observedPaths = [...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.sourceTarget, edge.installedManifest].filter((filename): filename is string => Boolean(filename && !filename.startsWith("node:") && !edge.status.includes("builtin")))),
+  const semanticObservation = command !== "typecheck" && operations.observeSemanticPortTypes
+    ? measure("semantic-port-types", () => operations.observeSemanticPortTypes!(root, discovered.projects)) : undefined;
+  const semanticPortTypes = semanticObservation?.types;
+  const semanticFingerprint = semanticObservation?.fingerprint;
+  const observedPaths = [...(semanticObservation?.paths ?? []), ...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.sourceTarget, edge.installedManifest].filter((filename): filename is string => Boolean(filename && !filename.startsWith("node:") && !edge.status.includes("builtin")))),
     ...(graph.packageContractFacts?.observedPaths ?? []),
     ...(discovered.observedPaths ?? []),
     ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames]),
@@ -420,19 +424,19 @@ export async function planWorkspace(operations: WorkspaceOperations, context: Wo
   catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: errorMessage(error) }); }
   const { extension, ...providerContext } = context;
   const baseContext = { ...providerContext, extensionRegistry: extension?.registry ?? context.extensionRegistry ?? {},
-    inventory: workspace, graph, projects: discovered.projects,
+    inventory: workspace, graph, projects: discovered.projects, semanticPortTypes,
     timeoutMs: context.execution?.timeoutMs, toolchain: executionToolchain };
   const providerOperations: Pick<WorkspaceOperations, "runTools" | "runClients" | "runServers" | "runSystem"> = operations;
   const providers = workspaceProviders(providerOperations);
   const tasks: WorkspaceTask[] = providers.map(([id]) => ({ id, context: scopedContext(baseContext, scope) }));
   if (testingContext && pooled) tasks.unshift({ id: "testing-static", context: testingContext });
-  const identity = operations.providerIdentity?.({ scope, dependencies: observedBefore, toolchain: executionToolchain });
+  const identity = operations.providerIdentity?.({ scope, dependencies: observedBefore, semanticFingerprint, toolchain: executionToolchain });
   const request = { execution: context.execution, signal: context.signal, tasks, identity };
   let prepared: PreparedProviders | undefined;
   if (operations.prepareProviders) {
     try {
       prepared = operations.prepareProviders({ ...request, scope, graph, inventory: workspace,
-        projects: discovered.projects, toolchain: executionToolchain, dependencies: observedBefore, before,
+        projects: discovered.projects, toolchain: executionToolchain, dependencies: observedBefore, semanticFingerprint, before,
         inputUnchanged: () => Boolean(observedBefore) && operations.fingerprint(root) === before &&
           operations.fingerprint(root, observedPaths) === observedBefore &&
           (!result.toolchain || Boolean(describeToolchain && seedDataFingerprint(result.toolchain) === seedDataFingerprint(describeToolchain.call(operations, {
@@ -477,7 +481,7 @@ export async function planWorkspace(operations: WorkspaceOperations, context: Wo
       try {
         const ports = measure("package-ports-and-adapters", () => runPackagePorts.call(operations, {
           root, config, projects: discovered.projects, graph, selected, scope, inventory: workspace,
-          resolverContext: context.resolverContext,
+          resolverContext: context.resolverContext, semanticPortTypes,
         }));
         result.portsAndAdapters = ports.graph;
         result.diagnostics.push(...ports.diagnostics);
@@ -579,10 +583,11 @@ export async function planWorkspace(operations: WorkspaceOperations, context: Wo
       const [after, observedAfter] = measure("fingerprint-after", () => [operations.fingerprint(root), operations.fingerprint(root, observedPaths)]);
       const toolchainBefore = result.toolchain ? seedDataFingerprint(result.toolchain) : null;
       const toolchainAfter = result.toolchain && describeToolchain ? seedDataFingerprint(measure("toolchain-after", () => describeToolchain.call(operations, { ...context, inventory: workspace, projects: discovered.projects }))) : null;
-      const unchanged = observedBefore !== undefined && before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter;
+      const unchanged = observedBefore !== undefined && before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter &&
+        (semanticObservation?.current() ?? true);
       const stable = operations.finish?.(unchanged && !context.signal?.aborted && !result.errors.length, result.performance) ?? true;
       const current = unchanged && stable === true;
-      result.freshness = { status: observedBefore === undefined || stable === "unknown" ? "unknown" : current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: observedBefore,
+      result.freshness = { status: observedBefore === undefined || stable === "unknown" ? "unknown" : current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: semanticFingerprint ? seedDataFingerprint([observedBefore, semanticFingerprint]) : observedBefore,
         ...(result.toolchain ? { toolchainFingerprint: toolchainBefore, observedToolchainFingerprint: toolchainAfter } : {}) };
       if (!current) result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: "Repository inputs changed during analysis; run analysis again against stable inputs." });
     } catch (error) {

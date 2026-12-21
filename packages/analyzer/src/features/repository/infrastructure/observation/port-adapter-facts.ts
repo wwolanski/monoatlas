@@ -33,13 +33,13 @@ interface ObservedPortGraph {
 }
 
 /** Collect port and adapter facts for explicitly owned server module boundaries. */
-export function collectServerPortAdapterFactsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, settings, files, sources, boundaryContexts = [], resolveTypeSpecifier, contractFiles }: CollectorOptions & { boundaryContexts?: readonly ServerContext[] } = {}): ObservedPortGraph & Pick<PortAdapterGraph, "boundaries"> {
+export function collectServerPortAdapterFactsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, settings, semanticPortTypes, files, sources, boundaryContexts = [], resolveTypeSpecifier, contractFiles }: CollectorOptions & { boundaryContexts?: readonly ServerContext[] } = {}): ObservedPortGraph & Pick<PortAdapterGraph, "boundaries"> {
   const references = serverPortAdapterReferences(boundaryContexts);
   const nodes = references[0].nodes;
   const ownerByIdentity = new Map(boundaryContexts.map(({ applicationId, unitId, workspaceId }) => [
     serverOwnerIdentity(applicationId, unitId, workspaceId), { kind: "business-unit" as const, applicationId, unitId, workspaceId },
   ]));
-  const graph = useCollectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles });
+  const graph = useCollectPortAdapterFacts({ root, settings, semanticPortTypes, references, files, sources, resolveTypeSpecifier, contractFiles });
   const boundaries = boundaryContexts.flatMap((context) => {
     const owner = serverOwnerIdentity(context.applicationId, context.unitId, context.workspaceId);
     const repositoryOwner = ownerByIdentity.get(owner);
@@ -72,8 +72,8 @@ export function collectServerPortAdapterFactsWith(useCollectPortAdapterFacts: ty
   return { ...graph, boundaries, symbols, bindings, unknown };
 }
 
-export function collectPortAdapterFactsWith(Collector: typeof PortAdapterFactCollector, { root, settings, references, files, sources, resolveTypeSpecifier, contractFiles }: CollectorOptions = {}): ObservedPortGraph {
-  const collector = new Collector({ root, settings, references, files, sources, resolveTypeSpecifier });
+export function collectPortAdapterFactsWith(Collector: typeof PortAdapterFactCollector, { root, settings, semanticPortTypes, references, files, sources, resolveTypeSpecifier, contractFiles }: CollectorOptions = {}): ObservedPortGraph {
+  const collector = new Collector({ root, settings, semanticPortTypes, references, files, sources, resolveTypeSpecifier });
   if (collector.files.length === 0) {
     collector.addUnknown(pathRoot(root, settings), null, "no-source-files-provided");
   } else {

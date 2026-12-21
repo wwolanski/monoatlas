@@ -42,6 +42,7 @@ import { validatePolicyEffectRegistry } from "#src/features/architecture/policie
 import { cacheDigest } from "#src/features/repository/cache.js";
 import { readCodeGraphGitignore } from "#src/features/repository/observations.js";
 import { createResolverContext, defaultImportFactsCacheDirectory } from "#src/features/repository/resolver.js";
+import { observeSemanticPortTypes } from "#src/features/repository/typescript.js";
 import { workspaceInputFingerprint } from "#src/features/repository/workspace.js";
 import { runWorkspaceTestingProvider } from "#src/features/testing/workspace.js";
 
@@ -179,7 +180,7 @@ function localHandle({ task, signal, timeoutMs }: ProviderLaunch, invoke: typeof
 }
 
 function prepareProviders(input: Preparation, cache: AnalysisCache, context: WorkspaceContext, resources: Resources | undefined, runtime: WorkspaceRuntime): PreparedProviders {
-  const { execution, tasks, identity, scope, inventory, projects, toolchain, before, dependencies, inputUnchanged } = input;
+  const { execution, tasks, identity, scope, inventory, projects, toolchain, before, dependencies, semanticFingerprint, inputUnchanged } = input;
   const settings = executionSettings(execution);
   const { queue, collect, projectRecords } = partitionProviders(tasks, execution, resources);
   const capacity = admittedWorkerCount(settings);
@@ -195,7 +196,7 @@ function prepareProviders(input: Preparation, cache: AnalysisCache, context: Wor
   const work = [{ id: "repository", context: {} }, { id: "extensions", context: {} }, ...queue] as Scheduled[];
   const { config, command, eslintArgs = [] } = context;
   const toolchainDigest = toolchain ? cacheDigest(JSON.stringify(toolchain)) : null;
-  const fingerprint = cacheDigest(JSON.stringify([before, dependencies, toolchainDigest, command, eslintArgs,
+  const fingerprint = cacheDigest(JSON.stringify([before, dependencies, semanticFingerprint, toolchainDigest, command, eslintArgs,
     scope, config.model.fingerprint, settings.timeoutMs, settings.workerMemoryMb]));
   const jobs = identifyWork(work, fingerprint, cacheDigest);
   work.forEach((task, index) => Object.assign(task, jobs[index], { bindingIds: [],
@@ -323,8 +324,8 @@ function partitionProviders(input: WorkspaceTask[], execution: AnalysisOptions["
   const providers = new Map(tasks.map((task) => [task.id, task]));
   const plan = workspaceTypecheckPlan(context);
   const typecheckJobs = (plan?.jobs ?? []).map((job) => ({ id: "typecheck-project", context: { root: context.root, job, timeoutMs: context.timeoutMs } }));
-  const { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath } = context;
-  const toolContext = { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath };
+  const { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath, semanticPortTypes } = context;
+  const toolContext = { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath, semanticPortTypes };
   const toolTasks = new Map(WORKSPACE_TOOL_PARTS.map(({ id: toolPart }) =>
     [toolPart, { id: "tools", context: { ...toolContext, toolPart } }]));
   const clients = providers.get("clients");
@@ -413,7 +414,7 @@ export function prepareRepositoryWorkspace(context: WorkspaceContext, onCheckRes
   }
   return planWorkspace({ discover, createResolverContext, finish, providerIdentity, cleanupFailures: runtime.cleanupFailures,
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config, fingerprintMemo),
-    discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph, runOwnerChecks: runWorkspaceOwnerChecks,
+    discoverProjects: discoverWorkspaceProjects, observeSemanticPortTypes, observe, evaluate: checkWorkspaceGraph, runOwnerChecks: runWorkspaceOwnerChecks,
     readCodeGraphGitignore, createOperationCollector,
     ...providerOperations,
     prepareProviders: (request) => prepareProviders(request, cache, context, plan?.resources, runtime),

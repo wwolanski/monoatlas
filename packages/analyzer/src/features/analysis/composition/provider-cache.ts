@@ -139,9 +139,9 @@ export async function runCachedProviders({ tasks, cache, identity, context, run,
 export function providerIdentity(
   cache: { snapshot: string; installation: unknown } | null,
   context: WorkspaceContext,
-  { scope, dependencies, toolchain }: Parameters<NonNullable<WorkspaceOperations["providerIdentity"]>>[0],
+  { scope, dependencies, semanticFingerprint, toolchain }: Parameters<NonNullable<WorkspaceOperations["providerIdentity"]>>[0],
 ): string | null {
   if (!cache || !dependencies || !toolchain) return null;
-  return cacheDigest(JSON.stringify([cache.snapshot, cache.installation, dependencies, toolchain,
+  return cacheDigest(JSON.stringify([cache.snapshot, cache.installation, dependencies, semanticFingerprint, toolchain,
     context.command, context.eslintArgs, scope, context.execution?.timeoutMs, context.execution?.workerMemoryMb]));
 }

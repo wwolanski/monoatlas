@@ -7,12 +7,14 @@
  */
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import zodManifest from "zod/package.json" with { type: "json" };
 
-import { collectPortAdapterFacts, collectServerPortAdapterFacts } from "#src/features/repository/composition/operations/typescript.js";
+import { collectPortAdapterFacts, collectServerPortAdapterFacts, observeSemanticPortTypes } from "#src/features/repository/composition/operations/typescript.js";
 
 const roots: string[] = [];
 
@@ -73,6 +75,21 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+function semanticProject(root: string, files: string[], name = "tsconfig.json") {
+  const config = write(root, name, JSON.stringify({
+    compilerOptions: { strict: true, skipLibCheck: true, types: [], module: "NodeNext", target: "ES2022", noEmit: true },
+    files: files.map((file) => path.relative(root, file)),
+  }));
+  return { path: config, fileNames: files };
+}
+
+function installZodFixture(root: string) {
+  const zod = path.dirname(createRequire(import.meta.url).resolve("zod/package.json"));
+  fs.mkdirSync(path.join(root, "node_modules"), { recursive: true });
+  fs.symlinkSync(zod, path.join(root, "node_modules/zod"), "dir");
+  write(root, "package.json", JSON.stringify({ type: "module", dependencies: { zod: zodManifest.version } }));
+}
+
 describe("collectPortAdapterFacts", () => {
   it("retains uncertainty for imported type computations over value types", () => {
     const root = repository();
@@ -107,6 +124,192 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.relations.filter(({ kind }) => kind === "use")).toEqual([
       expect.objectContaining({ target: `orders::${base}/ports/order-port.ts#OrderPort`, location: expect.objectContaining({ file: `${base}/local.ts` }) }),
     ]);
+  });
+
+  it("observes computed Zod data and the declaration of named ports across equivalent import forms", () => {
+    const root = repository();
+    installZodFixture(root);
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderPort { read(): string }
+      export type CallablePort = () => string;
+    `);
+    const schema = write(root, `${base}/domain/schema.ts`, `
+      import { z } from "zod";
+      import type { OrderPort, CallablePort } from "../application/ports/order-port.js";
+      export const plain = z.object({ id: z.string(), nested: z.array(z.object({ ok: z.boolean() })) });
+      export const named = z.custom<OrderPort>();
+      export const callable = z.custom<CallablePort>();
+      export const transformed = z.string().transform((id): OrderPort => ({ read: () => id }));
+      export const nested = z.object({ port: named, plain });
+      export const combined = z.custom<OrderPort & { label: string }>();
+      export const anonymous = z.string().transform((id) => () => id);
+      export const unknown = z.unknown();
+      export const any = z.any();
+    `);
+    const forms = [
+      ["named", 'import type { z } from "zod";', "z.infer"],
+      ["namespace", 'import type * as z from "zod";', "z.infer"],
+      ["alias", 'import type { z as validator } from "zod";', "validator.infer"],
+      ["direct", 'import type { infer as Infer } from "zod";', "Infer"],
+      ["output", 'import type { output as Output } from "zod";', "Output"],
+      ["inline", "", 'import("zod").infer'],
+    ];
+    const uses = forms.map(([label, imports, infer]) => write(root, `${base}/application/${label}.ts`, `
+      ${imports}
+      import { plain, named, callable, transformed, nested, combined, anonymous, unknown, any } from "../domain/schema.js";
+      type View = ${infer}<typeof nested>;
+      export function useData(value: ReadonlyMap<string, ${infer}<typeof plain>>) { return value; }
+      export function usePort(value: ${infer}<typeof named>) { return value; }
+      export function useCallable(value: ${infer}<typeof callable>) { return value; }
+      export function useTransform(value: ${infer}<typeof transformed>) { return value; }
+      export function useNested(value: View) { return value; }
+      export function useIntersection(value: ${infer}<typeof combined>) { return value; }
+      export function useIndexed(value: View['port']) { return value; }
+      export function useIndexedData(value: View['plain']) { return value; }
+      export function useAnonymous(value: ${infer}<typeof anonymous>) { return value; }
+      export function useUnknown(value: ${infer}<typeof unknown>) { return value; }
+      export function useAny(value: ${infer}<typeof any>) { return value; }
+    `));
+    const adapter = write(root, `${base}/infrastructure/adapters/adapter.ts`, `
+      import { z } from "zod";
+      import { plain, transformed, anonymous } from "../../domain/schema.js";
+      export const createPort = (): z.infer<typeof transformed> => ({ read: () => "" });
+      export const createData = (): z.infer<typeof plain> => ({ id: "", nested: [] });
+      export const createAnonymous = (): z.infer<typeof anonymous> => () => "";
+    `);
+    const files = [port, schema, adapter, ...uses];
+    const project = semanticProject(root, files);
+    const observation = observeSemanticPortTypes(root, [project]);
+    expect(observation.current()).toBe(true);
+    const graph = collectPortAdapterFacts({ root, settings: settings(root), semanticPortTypes: observation.types,
+      references: [{ nodes: featureNodes("orders") }], files });
+    for (const [label] of forms) {
+      const file = `${base}/application/${label}.ts`;
+      const relations = graph.relations.filter(({ location, kind }) => location.file === file && kind === "use");
+      expect(relations.map(({ target }) => target.split("#")[1]).sort()).toEqual(["CallablePort", "OrderPort", "OrderPort", "OrderPort", "OrderPort", "OrderPort"]);
+      expect(graph.unknown.filter((entry) => entry.file === file).map(({ reasonDetail }) => reasonDetail).sort()).toEqual([
+        "unresolved-semantic-callable-owner", "unresolved-semantic-type", "unresolved-semantic-type",
+      ]);
+    }
+    expect(graph.adapterPoints.map(({ name, status }) => [name, status])).toEqual(expect.arrayContaining([
+      ["createPort", "declared"], ["createData", "invalid"], ["createAnonymous", "unknown"],
+    ]));
+    expect(observation.paths.some((file) => file.includes("zod") && /\.d\.[cm]?ts$/.test(file))).toBe(true);
+    write(root, `${base}/domain/schema.ts`, "export const plain = 0;");
+    expect(observation.current()).toBe(false);
+  });
+
+  it("retains specific uncertainty for invalid, ambiguous and mismatched compiler inputs", () => {
+    const root = repository();
+    installZodFixture(root);
+    const base = "src/features/orders/application";
+    const file = write(root, `${base}/use.ts`, `
+      import { z } from "zod";
+      const schema = z.custom<Missing>();
+      export function use(value: z.infer<typeof schema>) { return value; }
+    `);
+    const project = semanticProject(root, [file]);
+    const inspect = (semanticPortTypes: ReturnType<typeof observeSemanticPortTypes>["types"], sources?: Map<string, string>) =>
+      collectPortAdapterFacts({ root, settings: settings(root), semanticPortTypes, references: [{ nodes: featureNodes("orders") }],
+        files: [file], sources }).unknown.map(({ reasonDetail }) => reasonDetail);
+    expect(inspect(observeSemanticPortTypes(root, [project]).types)).toEqual(["unreliable-semantic-project"]);
+    const second = semanticProject(root, [file], "tsconfig.other.json");
+    expect(inspect(observeSemanticPortTypes(root, [project, second]).types)).toEqual(["ambiguous-semantic-project"]);
+    const observed = observeSemanticPortTypes(root, [project]);
+    expect(inspect(observed.types, new Map([[file, fs.readFileSync(file, "utf8") + "\n"]]))).toEqual(["semantic-source-mismatch"]);
+  });
+
+  it("closes recursive data and retains port identities through numeric and recursive indexed accesses", () => {
+    const root = repository();
+    installZodFixture(root);
+    const base = "src/features/orders/application";
+    const port = write(root, `${base}/ports/order-port.ts`, "export type OrderPort = () => string;");
+    const file = write(root, `${base}/use.ts`, `
+      import { z } from "zod";
+      import type { OrderPort } from "./ports/order-port.js";
+      type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+      type Entry = { port: OrderPort; next: Entry | null };
+      const data = z.custom<Json>();
+      const entries = z.object({ rows: z.array(z.custom<Entry>()), dictionary: z.record(z.string(), z.custom<Entry>()) });
+      type View = z.infer<typeof entries>;
+      export function useData(value: z.infer<typeof data>) { return value; }
+      export function useArray(value: View["rows"][number]) { return value; }
+      export function useRecord(value: View["dictionary"][string]) { return value; }
+      export function useRecursive(value: View["rows"][number]["next"]) { return value; }
+      export function useDirect(value: View["rows"][number]["port"]) { return value; }
+    `);
+    const observation = observeSemanticPortTypes(root, [semanticProject(root, [port, file])]);
+    const graph = collectPortAdapterFacts({ root, settings: settings(root), semanticPortTypes: observation.types,
+      references: [{ nodes: featureNodes("orders") }], files: [port, file] });
+    expect(graph.unknown).toEqual([]);
+    expect(graph.relations.filter(({ kind }) => kind === "use").map(({ target }) => target)).toEqual(
+      Array(4).fill(`orders::${base}/ports/order-port.ts#OrderPort`));
+  });
+
+  it("fingerprints dependency declarations and extended compiler configuration used by inferred types", () => {
+    const root = repository();
+    installZodFixture(root);
+    const base = "src/features/orders/application";
+    const file = write(root, `${base}/use.ts`, `
+      import { z } from "zod";
+      import type { Payload } from "payload";
+      const schema = z.custom<Payload>();
+      export function use(value: z.infer<typeof schema>) { return value; }
+    `);
+    write(root, "node_modules/payload/package.json", '{"name":"payload","types":"index.d.ts"}');
+    const declaration = write(root, "node_modules/payload/index.d.ts", "export type Payload = { id: string };");
+    const shared = write(root, "base.json", '{"compilerOptions":{"strict":true,"skipLibCheck":true,"types":[],"module":"NodeNext","target":"ES2022"}}');
+    const config = write(root, "tsconfig.json", JSON.stringify({ extends: "./base.json", files: [path.relative(root, file)] }));
+    const project = { path: config, fileNames: [file] };
+    const first = observeSemanticPortTypes(root, [project]);
+    expect(first.paths).toEqual(expect.arrayContaining([declaration, shared]));
+    const inspect = (types: typeof first.types) =>
+      collectPortAdapterFacts({ root, settings: settings(root), semanticPortTypes: types,
+        references: [{ nodes: featureNodes("orders") }], files: [file] });
+    expect(inspect(first.types).status).toBe("observed");
+    fs.writeFileSync(declaration, "export type Payload = () => string;");
+    expect(first.current()).toBe(false);
+    const second = observeSemanticPortTypes(root, [project]);
+    expect(second.fingerprint).not.toBe(first.fingerprint);
+    expect(inspect(second.types).unknown).toEqual([expect.objectContaining({ reasonDetail: "unresolved-semantic-callable-owner" })]);
+    fs.writeFileSync(shared, '{"compilerOptions":{"strict":true,"skipLibCheck":true,"types":[],"module":"NodeNext","target":"ES2024"}}');
+    expect(second.current()).toBe(false);
+  });
+
+  it("uses the declaration output of a referenced TypeScript project", () => {
+    const root = repository();
+    installZodFixture(root);
+    const base = "src/features/orders/application";
+    const source = write(root, "lib/src/payload.ts", "export interface Payload { id: string }");
+    const output = write(root, "lib/dist/payload.d.ts", "export interface Payload { id: string }");
+    const dependency = write(root, "lib/tsconfig.json", JSON.stringify({
+      compilerOptions: { strict: true, composite: true, rootDir: "src", outDir: "dist", module: "NodeNext", types: [] },
+      files: ["src/payload.ts"],
+    }));
+    const file = write(root, `${base}/use.ts`, `
+      import { z } from "zod";
+      import type { Payload } from "../../../../lib/src/payload.js";
+      const schema = z.custom<Payload>();
+      export function use(value: z.infer<typeof schema>) { return value; }
+    `);
+    const config = write(root, "tsconfig.json", JSON.stringify({
+      compilerOptions: { strict: true, skipLibCheck: true, types: [], module: "NodeNext", target: "ES2022", noEmit: true },
+      files: [path.relative(root, file)], references: [{ path: "lib" }],
+    }));
+    const projects = [{ path: config, fileNames: [file], references: [dependency] }, { path: dependency, fileNames: [source] }];
+    const inspect = () => {
+      const observation = observeSemanticPortTypes(root, projects);
+      const graph = collectPortAdapterFacts({ root, settings: settings(root), semanticPortTypes: observation.types,
+        references: [{ nodes: featureNodes("orders") }], files: [file] });
+      return { observation, graph };
+    };
+    const first = inspect();
+    expect(first.observation.paths).toEqual(expect.arrayContaining([dependency, output]));
+    expect(first.graph.status).toBe("observed");
+    fs.rmSync(output);
+    expect(first.observation.current()).toBe(false);
+    expect(inspect().graph.unknown).toEqual([expect.objectContaining({ reasonDetail: "unreliable-semantic-project" })]);
   });
 
   it("limits a directly inferred type parameter to its conditional true branch", () => {

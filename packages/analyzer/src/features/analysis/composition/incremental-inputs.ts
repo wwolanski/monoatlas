@@ -154,7 +154,7 @@ export function planIncrementalInputs(cache: Cache, input: Preparation, context:
     graph.errors.length || graph.prerequisites.length || inventory.issues.length) return;
   const files = new Map(inventory.files.map((file) => [file.path, file]));
   if (inventory.files.some((file) => !cache.modules.has(file.path) && !/\.d\.[cm]?ts$/i.test(file.path))) return;
-  const common = digest([cache.common, cache.layout, cache.installation, config.model.fingerprint, toolchain,
+  const common = digest([cache.common, cache.layout, cache.installation, config.model.fingerprint, input.semanticFingerprint, toolchain,
     execution?.timeoutMs, execution?.workerMemoryMb, scope, projects, inventory.files,
     [...cache.modules].filter(([name]) => !files.has(name) || files.get(name)?.toolingConfig)]);
   const clients = new Set(config.model.applications.filter((app) => app.profile?.id === "react-client").map((app) => app.workspaceId));

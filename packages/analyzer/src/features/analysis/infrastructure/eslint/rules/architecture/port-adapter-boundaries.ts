@@ -10,7 +10,7 @@ import {
   portAdapterFilenameRules, portAdapterSourceFile,
 } from "#src/features/architecture/contracts.js";
 import {
-  collectPortAdapterFacts, isRelativeSpecifier, resolveModuleSpecifier, staticModuleSpecifier,
+  collectPortAdapterFacts, isRelativeSpecifier, resolveModuleSpecifier, staticModuleSpecifier, type SemanticPortTypes,
 } from "#src/features/repository/typescript.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
 
@@ -153,6 +153,7 @@ function adapterPointRule(effectId: string, ruleId: string): Rule {
       const graph = collectPortAdapterFacts({
         root,
         settings: state.settings,
+        semanticPortTypes: state.settings.resolverContext?.cache<SemanticPortTypes | undefined>("semantic-port-types", () => undefined),
         references: [state.reference],
         files: [absoluteFilename],
         sources: new Map([[absoluteFilename, context.sourceCode.text]]),

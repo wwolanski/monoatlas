@@ -11,6 +11,7 @@ import {
 } from "#src/features/architecture/index.js";
 import { deriveApplicationTestingRoots, normalizePackagePolicy, type PackagePolicy, type TestingPolicy } from "#src/features/configuration/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
+import type { SemanticPortTypes } from "#src/features/repository/typescript.js";
 import { normalizeRuleControls } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
 import { defineRepoExtension, mergeRuleRegistries, validateRuleConfiguration } from "#src/features/rules/validation.js";
@@ -154,18 +155,19 @@ function projectOwnerContext(
 }
 
 /** A private, immutable input snapshot validates declarations once per worker. */
-export function createConfigSession({ config, extension = null }: ConfigOptions & { config: object }) {
+export function createConfigSession({ config, extension = null, semanticPortTypes }: ConfigOptions & { config: object; semanticPortTypes?: SemanticPortTypes }) {
   const snapshot = structuredClone(config);
   const model = configurationModel(snapshot);
   const normalizedExtension = extension === null ? null : defineRepoExtension(extension);
   return ({ applicationId, packageId, typescriptProject, clientRuntime = true, packageRuntime = null }: OwnerOptions): Linter.Config[] =>
     ownerConfig({ effectiveConfig: ownerContext(snapshot, { applicationId, packageId, typescriptProject }, structuredClone(model)),
-      extension: normalizedExtension, clientRuntime, packageRuntime });
+      extension: normalizedExtension, clientRuntime, packageRuntime, semanticPortTypes });
 }
 
-type OwnerConfig = OwnerOptions & { effectiveConfig: ReturnType<typeof ownerContext>; extension: ReturnType<typeof defineRepoExtension> | null };
-export function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime }: OwnerConfig): Linter.Config[] {
+type OwnerConfig = OwnerOptions & { semanticPortTypes?: SemanticPortTypes; effectiveConfig: ReturnType<typeof ownerContext>; extension: ReturnType<typeof defineRepoExtension> | null };
+export function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime, semanticPortTypes }: OwnerConfig): Linter.Config[] {
   const resolverContext = createResolverContext();
+  resolverContext.cache("semantic-port-types", () => semanticPortTypes);
   const { baseConfig, extensionContext } = createBaseEslintConfig({
     effectiveConfig,
     resolverContext,

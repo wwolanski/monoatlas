@@ -9,9 +9,11 @@ import type { FileResult } from "#src/features/analysis/infrastructure/eslint/li
 import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/features/analysis/infrastructure/eslint/result-integrity.js";
 import type { LintRequest } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.types.js";
 import { workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
+import type { SemanticPortTypes } from "#src/features/repository/typescript.js";
 interface SessionOptions {
   root: string;
   config: object;
+  semanticPortTypes?: SemanticPortTypes;
   timeoutMs?: number;
 }
 interface ChildResult {
@@ -44,13 +46,13 @@ function readPayload(body: string) {
 
 const failedResult = (message: string): ChildResult => ({ results: [], execution: [], errors: [message] });
 
-function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
+function runChild({ root, config, semanticPortTypes, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
   fix = false, eslintOnly = false }: LintRequest & SessionOptions): ChildResult {
   if (!files.length) return { results: [], execution: [], errors: [] };
   const result = spawnSync(process.execPath, [WORKER], {
     cwd: root,
     encoding: "utf8",
-    input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
+    input: JSON.stringify({ root, config, semanticPortTypes, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
       fix, eslintOnly, timeoutMs }),
     timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,
@@ -120,7 +122,7 @@ function* lintRequestBatches(requests: LintRequest[]) {
 }
 
 /** Reuse tooling for one provider run; each request retains its own timeout and owner config. */
-export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120_000 }: SessionOptions): {
+export function createWorkspaceClientLintSession({ root, config, semanticPortTypes, timeoutMs = 120_000 }: SessionOptions): {
   canBatch(): boolean;
   lint(input: LintRequest): Promise<ReturnType<typeof lintResult>>;
   lintBatch(inputs: LintRequest[]): Promise<ReturnType<typeof lintResult>[]>;
@@ -162,7 +164,7 @@ export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120
       state.child.once("message", onMessage);
       state.child.once("error", onError);
       state.child.once("close", onClose);
-      try { state.child.send({ ...input, root, config: snapshot }, (error) => { if (error) void finish(error.message); }); }
+      try { state.child.send({ ...input, root, config: snapshot, semanticPortTypes }, (error) => { if (error) void finish(error.message); }); }
       catch (error) { void finish(error instanceof Error ? error.message : String(error)); }
     });
   };

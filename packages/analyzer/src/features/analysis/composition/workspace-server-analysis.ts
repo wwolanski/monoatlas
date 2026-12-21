@@ -21,7 +21,7 @@ import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { collectFastifyKnipEntries, selectServerSourceFiles } from "#src/features/repository/observations.js";
 import {
-  collectFastifyFacts, collectServerPortAdapterFacts, collectServerRuntimeFacts,
+  collectFastifyFacts, collectServerPortAdapterFacts, collectServerRuntimeFacts, type SemanticPortTypes,
   collectServerStorageFacts, serverPortAdapterReferences,
 } from "#src/features/repository/typescript.js";
 import { createWorkspaceResolver } from "#src/features/repository/workspace.js";
@@ -161,7 +161,7 @@ interface ServerAnalysis extends ProviderOutput {
 
 /** Analyze server-owned sources and keep each finding attached to its declared owner/rule. */
 export function runWorkspaceServerAnalysis({
-  root, config, inventory, graph, projects = [], command = "check", eslintArgs = [], resolverContext, analysisScope,
+  root, config, inventory, graph, projects = [], command = "check", eslintArgs = [], resolverContext, semanticPortTypes, analysisScope,
 }: ServerInput): ServerAnalysis {
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("Server analysis requires a repository root and resolved inventory files.");
@@ -264,7 +264,7 @@ export function runWorkspaceServerAnalysis({
       const effectFacts = collectServerEffectFacts({ root: repositoryRoot, files: productionFiles,
         settings: { ...tooling, root: repositoryRoot, resolverContext: options.resolverContext } });
       const portsAndAdapters = boundaryContexts.length > 0 ? collectServerPortAdapterFacts({ root: repositoryRoot,
-          settings: { ...tooling, root: repositoryRoot, resolverContext: options.resolverContext }, files, boundaryContexts,
+          settings: { ...tooling, root: repositoryRoot, resolverContext: options.resolverContext }, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, files, boundaryContexts,
           resolveTypeSpecifier: workspaceResolver.resolve, contractFiles: productionFiles }) : { ...mergePortGraphs([]), contracts: undefined };
       if (boundaryContexts.length) portGraphs.push(portsAndAdapters);
       const relevantGraph = { ...graph,

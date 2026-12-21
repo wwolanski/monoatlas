@@ -90,10 +90,19 @@ edges. `API-006` checks outbound adapter declarations in this layout, and
 `API-010` checks recognized exported inbound adapter signatures for an
 application-owned inbound port. Declaration evidence establishes a static
 relationship. Runtime binding and behavior require execution evidence.
-An external generic applied to a direct value-type query, such as
-`z.infer<typeof schema>`, has unresolved port identity until its resulting
-type can be established. The port graph retains uncertainty for namespace,
-named and inline import forms of that computation.
+For `z.infer<typeof schema>` and the equivalent Zod `output` type, MonoAtlas
+uses the result type from its TypeScript compiler in the uniquely discovered
+project containing the definition. Named, namespace, aliased and inline imports
+use the same observation. Data properties, supported standard containers,
+unions, recursive data and supported literal or numeric/string indexed accesses are inspected for port references. A
+callable result establishes port identity only when its named declaration can
+be matched to an observed port boundary. Anonymous callables, unresolved
+types, ambiguous project membership, unsupported type
+computations and compiler errors retain unknown coverage. Compiler config,
+read source and declaration files, and module-resolution probes contribute to
+freshness and provider cache identity. This observes the declared TypeScript
+result of the schema, including an annotated transformation, without executing
+the schema at runtime.
 
 - `API-011` requires each recognized required operation in `application/ports/in`
   to have an explicitly typed implementation in the same owner's application
