@@ -107,6 +107,15 @@ in-memory runtime examples. Separate processes need a shared transport
 adapter for message exchange. Retry and delivery behavior require execution
 tests against that adapter.
 
+Schedule placement and activation checks also recognize custom recurring
+clocks when a source call starts recurring callback work and the enclosing
+function returns a stop callback or registers a shutdown hook for its handle.
+`SCHEDULE-003` and `SCHEDULE-007` apply to these observations. Reachability,
+job identity and the lifetime of a timer returned through another adapter
+remain unproven. The source analysis retains this classification when a caller
+stops that timer in `finally`. One-shot timeouts
+are outside this recurring-clock recognition.
+
 HTTP applications declare their Fastify assembly and module registrations.
 The generator can create an API boundary and persistence adapters. The
 `full-system` seed provides a React/Vite client, a Fastify API, shared
