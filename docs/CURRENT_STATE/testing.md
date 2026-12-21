@@ -51,6 +51,26 @@ schema. Use `tests inspect` to review resolved suites and gates, and use
 `tests discover` only when intentionally asking a configured runner to
 discover tests.
 
+### Participant topology (TEST-025)
+
+A suite's `participants` declare the expected real and mocked collaborators.
+The scenario target identifies the subject under test. TEST-025 compares the
+declared participants with recognized harness facts, including attributable
+mock calls and statically identifiable workspace process entrypoints.
+
+HTTP endpoint ownership is a known recognition limit. A dynamic URL passed
+to `fetch`, including a URL returned by a fixture that starts a server on an
+allocated port, can leave the participant unresolved. The collector does not
+trace the endpoint through fixture calls, process messages and transport
+callbacks to the listening application. A declared participant alone cannot
+establish that relationship. Inspect `TEST-025` findings and participant
+topology limitations with `matlas tests inspect --file PATH --format json --full`.
+An unresolved participant can produce `unknown` even when the integration
+test passes. Keep the actual suite participants and scenario targets declared
+accurately. Extending endpoint recognition requires independent evidence
+linking the endpoint to its application, including the distinction between
+real and mocked participants.
+
 ### Managed Vitest policy
 
 Version 1 excludes `vitestPolicy`. Version 2 requires an explicit choice.
