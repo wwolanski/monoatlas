@@ -28,6 +28,53 @@ The analyzer reports application and execution independently.
 - Executor availability and command selection determine whether the check can run.
 - Execution records and coverage report what actually ran and what evidence it produced.
 
+For the testing-system static policy, follow `TEST-050` from its requirement
+through the collected evidence.
+
+1. The [testing-system rule registry](../../packages/analyzer/src/features/rules/domain/registry/tests/testing-system.ts)
+   declares concurrent fake-timer installation and restoration as the requirement
+   and identifies `(monoatlas, native, testing-static-policy)` as its executor.
+   `TEST-051` covers process-wide global mutations and `TEST-052` covers
+   `process.chdir()` in concurrent tests.
+2. [`resolveVitestPolicyRuleApplications`](../../packages/analyzer/src/features/rules/composition/vitest-policy-rule-applications.ts)
+   projects the applicable v3 policy and the declared suite selectors into
+   owner-qualified applications. Rule controls and exceptions remain part of
+   each application.
+3. The [registry selector](../../packages/analyzer/src/features/rules/domain/registry/executor-selectors.ts)
+   supplies every rule assigned to the executor identity. The
+   [stage declaration](../../packages/analyzer/src/features/analysis/application/stages.ts)
+   owns its command selection and availability.
+   [Control coverage](../../packages/analyzer/src/features/inspection/composition/control-coverage.ts)
+   uses the same declarations for inspection.
+4. [`compileAnalysisEvidence`](../../packages/analyzer/src/features/analysis/composition/evidence-obligations.ts)
+   derives obligations and [bindings](../../packages/analyzer/src/features/analysis/composition/evidence-bindings.ts)
+   to the selected `testing-static` work. The
+   [testing-system inspection](../../packages/analyzer/src/features/testing/infrastructure/repository/testing-system.ts)
+   and [execution policy evaluator](../../packages/analyzer/src/features/testing/infrastructure/repository/test-execution-policy.ts)
+   recognize supported syntax in the declared test files and assess the policy.
+5. The analysis report exposes static testing details under `testing` and
+   per-rule records under `execution.records`. Each record describes the
+   executor, owner, paths, coverage and outcome. The
+   [evidence reducer](../../packages/analyzer/src/features/analysis/domain/evidence-reduction.ts)
+   attaches observations to their planned requirements for run observers.
+   Runner execution has its own testing operations and evidence.
+
+Setting `tooling.rules.TEST-050.enabled` to `false` disables the global rule
+control. An application may override it in its own `rules`. Analysis retains
+an execution record with `disabled` status and unknown coverage. An exception
+removes matching file paths from the active scope. Inspect the resolved control,
+selected owner and record scope together when diagnosing a missing finding.
+
+The current `VITEST-016` behavior also illustrates why command selection and
+actual records are separate. With a selected Vitest policy, `check --checks-only`
+selects the native Oxlint executor and excludes the ESLint-plugin executors.
+`check --eslint-only` reverses that selection. The static testing-system path
+currently returns records from both integrations in the former command and no
+static `VITEST-016` records in the latter. The installed-consumer checks in
+[testing-system-v3.mjs](../../scripts/acceptance/fixtures/testing-system-v3.mjs)
+exercise this existing behavior alongside the selection assertions in
+[analysis-evidence.unit.test.ts](../../packages/analyzer/tests/src/features/analysis/composition/analysis-evidence.unit.test.ts).
+
 Verify a pass using the execution record and its scope. Record provider errors, timeouts, cancellation, and invalid output as execution failures. Inspection describes policy and coverage through read-only operations.
 
 ## Reading coverage across owners

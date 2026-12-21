@@ -49,7 +49,13 @@ describe("analysis evidence", () => {
         maxWorkers: suite.runner === "vitest" ? 2 : null,
         maxConcurrency: suite.runner === "vitest" ? 3 : null, budget: null,
       } })) };
-    const v3Plan = compileAnalysisEvidence({ ...input, config: { ...config, model: { ...config.model, testingSystem: v3 } } });
+    const v2Config = { ...config, model: { ...config.model, testingSystem: {
+      ...config.model.testingSystem, apiVersion: "monoatlas.testing-system/v2" as const, vitestPolicy: null,
+    } } };
+    const v2Plan = compileAnalysisEvidence({ ...input, config: v2Config });
+    expect(v2Plan.obligations.some((item) => ["TEST-050", "TEST-051", "TEST-052"].includes(item.ruleId))).toBe(false);
+    const v3Config = { ...config, model: { ...config.model, testingSystem: v3 } };
+    const v3Plan = compileAnalysisEvidence({ ...input, config: v3Config });
     for (const id of ["TEST-050", "TEST-051", "TEST-052", "VITEST-040"]) {
       const obligations = v3Plan.obligations.filter((item) => item.ruleId === id && item.keys.length);
       expect(obligations.map((item) => item.keys), id).toEqual([[test]]);
@@ -58,6 +64,32 @@ describe("analysis evidence", () => {
     expect(v3Plan.bindings.filter((binding) => binding.executor.provider === "oxlint" && binding.executor.rule === "vitest/hoisted-apis-on-top" &&
       v3Plan.obligations.some((item) => item.ruleId === "VITEST-040" && item.obligationId === binding.obligationId && item.keys.includes(test))))
       .toHaveLength(1);
+    const selectedV016Bindings = (eslintArgs: string[]) => {
+      const plan = compileAnalysisEvidence({ ...input, eslintArgs, config: v3Config });
+      const obligationIds = new Set(plan.obligations.filter((item) => item.ruleId === "VITEST-016" && item.keys.includes(test))
+        .map((item) => item.obligationId));
+      return plan.bindings.filter((binding) => obligationIds.has(binding.obligationId));
+    };
+    const checksOnlyBindings = selectedV016Bindings(["--checks-only"]);
+    const eslintOnlyBindings = selectedV016Bindings(["--eslint-only"]);
+    expect(checksOnlyBindings.filter(({ executor }) => executor.provider === "oxlint").map(({ selected }) => selected)).toEqual([true]);
+    const checksOnlyPlugin = checksOnlyBindings.filter(({ executor }) => executor.provider === "@vitest/eslint-plugin");
+    expect(checksOnlyPlugin.length).toBeGreaterThan(0);
+    expect(checksOnlyPlugin.every(({ selected }) => selected === false)).toBe(true);
+    expect(eslintOnlyBindings.filter(({ executor }) => executor.provider === "oxlint").map(({ selected }) => selected)).toEqual([false]);
+    const eslintOnlyPlugin = eslintOnlyBindings.filter(({ executor }) => executor.provider === "@vitest/eslint-plugin");
+    expect(eslintOnlyPlugin.length).toBeGreaterThan(0);
+    expect(eslintOnlyPlugin.every(({ selected }) => selected === true)).toBe(true);
+    const disabledV3 = compileAnalysisEvidence({ ...input, config: { ...v3Config,
+      tooling: { ...v3Config.tooling, rules: { "TEST-050": { enabled: false } } } } });
+    const disabledObligation = disabledV3.obligations.find((item) => item.ruleId === "TEST-050" && item.keys.includes(test));
+    expect(disabledObligation).toMatchObject({ selection: "RULE_DISABLED", controls: { enabled: false } });
+    expect(disabledV3.bindings.filter(({ obligationId }) => obligationId === disabledObligation?.obligationId)
+      .every(({ reason }) => reason === "RULE_DISABLED")).toBe(true);
+    const exceptedV3 = compileAnalysisEvidence({ ...input, config: { ...v3Config,
+      tooling: { ...v3Config.tooling, rules: { "TEST-051": { exceptions: [test] } } } } });
+    expect(exceptedV3.obligations.find((item) => item.ruleId === "TEST-051" && item.keys.includes(test))?.controls.exceptions)
+      .toContain(test);
     const disabled = { ...config.model.testingSystem, apiVersion: "monoatlas.testing-system/v2" as const, vitestPolicy: null };
     const inactive = compileAnalysisEvidence({ ...input, config: { ...config, model: { ...config.model, testingSystem: disabled } } });
     expect(inactive.obligations.some(item => ["VITEST-032", "TEST-038"].includes(item.ruleId))).toBe(false);

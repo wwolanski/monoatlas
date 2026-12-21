@@ -54,7 +54,7 @@ analyzer:
         decisions:
           portable: null
           ports-and-adapters-layout: null
-          public-entries: [ applications.ts, controls.ts, validation.ts ]
+          public-entries: [ applications.ts, controls.ts, executor-selectors.ts, validation.ts ]
       seed:
         extensions: { ports-and-adapters: true }
         decisions:

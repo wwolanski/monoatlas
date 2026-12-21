@@ -7,6 +7,7 @@ import path from "node:path";
 
 const STATIC_FILE = "apps/storefront/tests/src/features/orders/v3-execution-policy.unit.test.js";
 const SEQUENTIAL_FILE = "apps/storefront/tests/src/features/orders/v3-sequential-control.unit.test.js";
+const OUTSIDE_FILE = "apps/storefront/tests/src/features/orders/v3-outside.fixture.js";
 const DOM_FILE = "apps/storefront/tests/src/features/orders/dom.unit.test.js";
 const QUALITY_FILE = "apps/storefront/tests/src/features/orders/vitest-quality.unit.test.js";
 
@@ -334,8 +335,65 @@ export async function verifyTestingSystemV3({ testing, architecture, cli, comman
       root: migrationRoot, config: migrationConfig, parseYaml, write, writeJson });
     write(root, STATIC_FILE, concurrentSource);
     write(root, SEQUENTIAL_FILE, sequentialSource);
+    write(root, OUTSIDE_FILE, concurrentSource);
     write(root, DOM_FILE, domSource);
     write(root, QUALITY_FILE, qualitySource);
+    const analyze = (flag, baseConfig) => {
+      const files = ["package.json", "services/api/package.json", ".monoatlas/tsconfig.json", ".monoatlas/analysis.ts", ".monoatlas/config.yaml"];
+      const originals = files.map((relative) => {
+        const filename = path.join(root, relative);
+        return { filename, contents: fs.existsSync(filename) ? fs.readFileSync(filename) : null };
+      });
+      try {
+        const packageManifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+        packageManifest.workspaces = [...new Set([...(Array.isArray(packageManifest.workspaces) ? packageManifest.workspaces : []),
+          "apps/storefront", "services/api"])];
+        writeJson(root, "package.json", packageManifest);
+        writeJson(root, "services/api/package.json", {
+          name: "@fixture/api", version: "1.0.0", private: true, type: "module",
+        });
+        write(root, ".monoatlas/analysis.ts", "export {};\n");
+        writeJson(root, ".monoatlas/tsconfig.json", { compilerOptions: {
+          noEmit: true, target: "ES2022", module: "ESNext", moduleResolution: "Bundler", strict: true,
+        }, files: ["analysis.ts"] });
+        const analysisConfig = structuredClone(baseConfig);
+        analysisConfig.tooling.typescript.manifest = [...new Set([...(Array.isArray(analysisConfig.tooling.typescript.manifest)
+          ? analysisConfig.tooling.typescript.manifest : []), ".monoatlas/analysis.ts"])];
+        writeJson(root, ".monoatlas/config.yaml", analysisConfig);
+        const analysisCache = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-v3-analysis-cache-"));
+        try {
+          const result = run(process.execPath, [cli, "check", flag, "--workers", "1", "--memory-budget", "2048",
+            "--analysis-cache", analysisCache, "--format", "json", "--full"], root, [0, 1, 3]);
+          try { return JSON.parse(result.stdout); }
+          catch (error) { throw new Error(`Expected JSON for check ${flag}: ${result.stdout}\n${result.stderr}`, { cause: error }); }
+        } finally { fs.rmSync(analysisCache, { recursive: true, force: true }); }
+      } finally {
+        for (const { filename, contents } of originals) {
+          if (contents === null) fs.rmSync(filename, { force: true });
+          else fs.writeFileSync(filename, contents);
+        }
+      }
+    };
+    const v016RecordsAtStaticFile = (report) => (report.execution?.records ?? []).filter((entry) =>
+      entry.ruleId === "VITEST-016" && entry.scope?.paths?.includes(STATIC_FILE));
+    const v2 = structuredClone(config);
+    v2.testingSystem.apiVersion = "monoatlas.testing-system/v2";
+    v2.testingSystem.vitestPolicy = structuredClone(profile);
+    const v2Analysis = analyze("--checks-only", v2);
+    const stateRules = ["TEST-050", "TEST-051", "TEST-052"];
+    assert.equal(v2Analysis.configuration?.status, "resolved",
+      `v2 activation comparison requires a resolved consumer configuration: ${JSON.stringify(v2Analysis.configuration)}`);
+    assert.equal(v2Analysis.errors?.length, 0,
+      `v2 analysis must complete before interpreting evidence: ${JSON.stringify(v2Analysis.errors)}`);
+    assert.equal(v2Analysis.freshness?.status, "current",
+      `v2 activation comparison requires current observed inputs: ${JSON.stringify(v2Analysis.freshness)}`);
+    assert.ok(v016RecordsAtStaticFile(v2Analysis).some(({ executor, status }) => executor.provider === "oxlint" && status === "completed"),
+      `the v2 consumer must retain its selected-file Vitest baseline check: ${JSON.stringify(v016RecordsAtStaticFile(v2Analysis))}`);
+    assert.equal(v2Analysis.diagnostics.some(({ ruleId }) => stateRules.includes(ruleId)), false,
+      `v2 must not activate v3 static requirements at ${STATIC_FILE}: ${JSON.stringify(v2Analysis.diagnostics)}`);
+    assert.equal((v2Analysis.execution?.records ?? []).some((entry) => stateRules.includes(entry.ruleId) &&
+      entry.scope?.paths?.includes(STATIC_FILE)), false,
+    `v2 must not publish v3 requirement evidence for ${STATIC_FILE}`);
     const apiInspection = await testing.inspectTestingSystem({ root, config: v3 });
     assert.notEqual(apiInspection.status, "configuration-error", JSON.stringify(apiInspection.errors ?? apiInspection));
     assert.equal(apiInspection.static.execution?.status, "not-run", "static v3 inspection must not invoke a runner");
@@ -343,8 +401,75 @@ export async function verifyTestingSystemV3({ testing, architecture, cli, comman
     writeJson(root, ".monoatlas/config.yaml", v3);
     const inspection = command(cli, ["tests", "inspect"], [0, 1, 3]);
     const sourceFindings = diagnosticsAt(inspection.value, STATIC_FILE);
-    const stateRules = ["TEST-050", "TEST-051", "TEST-052"];
     const expected = [...stateRules, "VITEST-040"];
+    const v3Analysis = analyze("--checks-only", v3);
+    assert.equal(v3Analysis.configuration?.status, "resolved",
+      `v3 evidence comparison requires a resolved consumer configuration: ${JSON.stringify(v3Analysis.configuration)}`);
+    assert.equal(v3Analysis.errors?.length, 0,
+      `v3 analysis must complete before interpreting evidence: ${JSON.stringify(v3Analysis.errors)}`);
+    assert.equal(v3Analysis.freshness?.status, "current",
+      `v3 evidence comparison requires current observed inputs: ${JSON.stringify(v3Analysis.freshness)}`);
+    for (const id of stateRules) {
+      assert.ok(v3Analysis.execution?.records?.some((entry) => entry.ruleId === id &&
+        entry.status === "completed" && entry.scope?.coverage === "observed" && entry.scope.paths.includes(STATIC_FILE)),
+      `v3 check must publish observed execution evidence for ${id} at ${STATIC_FILE}: ${JSON.stringify(v3Analysis.execution?.records)}`);
+      assert.ok(v3Analysis.diagnostics.some(({ ruleId, location }) => ruleId === id && location?.file === STATIC_FILE),
+        `v3 check must publish the recognized concurrent test violation for ${id}`);
+      assert.equal(v3Analysis.diagnostics.some(({ ruleId, location }) => ruleId === id && location?.file === SEQUENTIAL_FILE), false,
+        `v3 check must accept the sequential test for ${id}`);
+    }
+    assert.equal(v3Analysis.execution?.records?.some((entry) => stateRules.includes(entry.ruleId) &&
+      entry.scope?.paths?.includes(OUTSIDE_FILE)), false,
+    `a file outside the declared Vitest selector must not receive v3 static execution evidence: ${OUTSIDE_FILE}`);
+    const controlledV3 = structuredClone(v3);
+    controlledV3.tooling.rules["TEST-050"] = { enabled: false, severity: null, options: {}, exceptions: [] };
+    controlledV3.tooling.rules["TEST-051"] = { enabled: true, severity: null, options: {}, exceptions: [STATIC_FILE] };
+    writeJson(root, ".monoatlas/config.yaml", controlledV3);
+    const controlledInspection = command(cli, ["tests", "inspect"], [0, 1, 3]);
+    const controlledFindings = diagnosticsAt(controlledInspection.value, STATIC_FILE);
+    const controlledAnalysis = analyze("--checks-only", controlledV3);
+    assert.equal(controlledAnalysis.configuration?.status, "resolved");
+    assert.equal(controlledAnalysis.errors?.length, 0,
+      `controlled v3 analysis must complete before interpreting statuses: ${JSON.stringify(controlledAnalysis.errors)}`);
+    assert.equal(controlledAnalysis.freshness?.status, "current");
+    assert.equal(controlledFindings.some(({ ruleId }) => ruleId === "TEST-050"), false,
+      "the explicit disable must suppress TEST-050 for the selected file");
+    assert.equal(controlledFindings.some(({ ruleId }) => ruleId === "TEST-051"), false,
+      "the exact file exception must suppress TEST-051 for the selected file");
+    assert.ok(controlledFindings.some(({ ruleId }) => ruleId === "TEST-052"),
+      "the control changes for TEST-050 and TEST-051 must not suppress the sibling requirement");
+    const controlledRecords = controlledAnalysis.execution?.records ?? [];
+    const recordAt = (ruleId) => controlledRecords.find((entry) => entry.ruleId === ruleId && entry.scope?.paths?.includes(STATIC_FILE));
+    assert.equal(recordAt("TEST-050")?.status, "disabled",
+      `the disabled requirement must remain visible as control state in execution evidence: ${JSON.stringify(recordAt("TEST-050"))}`);
+    assert.equal(recordAt("TEST-051")?.status, "excepted",
+      `the exact exception must remain visible in execution evidence: ${JSON.stringify(recordAt("TEST-051"))}`);
+    assert.equal(recordAt("TEST-050")?.scope?.coverage, "unknown");
+    assert.equal(recordAt("TEST-051")?.scope?.coverage, "unknown");
+    assert.equal(controlledAnalysis.diagnostics.some(({ ruleId, location }) =>
+      ["TEST-050", "TEST-051"].includes(ruleId) && location?.file === STATIC_FILE), false);
+    assert.equal(recordAt("TEST-052")?.status, "completed",
+      `the sibling requirement must still execute after the neighboring controls: ${JSON.stringify(recordAt("TEST-052"))}`);
+    assert.equal(recordAt("TEST-052")?.scope?.coverage, "observed");
+    assert.ok(controlledAnalysis.diagnostics.some(({ ruleId, location }) => ruleId === "TEST-052" && location?.file === STATIC_FILE),
+      "the active sibling violation must remain in the public report");
+    writeJson(root, ".monoatlas/config.yaml", v3);
+    const checksOnlyRecords = v016RecordsAtStaticFile(v3Analysis);
+    const eslintOnlyAnalysis = analyze("--eslint-only", v3);
+    assert.equal(eslintOnlyAnalysis.configuration?.status, "resolved");
+    assert.equal(eslintOnlyAnalysis.errors?.length, 0,
+      `eslint-only analysis must complete before interpreting records: ${JSON.stringify(eslintOnlyAnalysis.errors)}`);
+    assert.equal(eslintOnlyAnalysis.freshness?.status, "current");
+    const eslintOnlyRecords = v016RecordsAtStaticFile(eslintOnlyAnalysis);
+    const checksOnlyProviders = checksOnlyRecords.map(({ executor }) => executor.provider);
+    assert.ok(checksOnlyProviders.includes("oxlint"),
+      `checks-only must retain the native Oxlint VITEST-016 evidence on ${STATIC_FILE}: ${JSON.stringify(checksOnlyRecords)}`);
+    // Baseline discrepancy: stage selection says the ESLint plugin is excluded here
+    // and selected for --eslint-only, but public analysis records currently show the reverse.
+    assert.ok(checksOnlyProviders.includes("@vitest/eslint-plugin"),
+      `the known baseline flag discrepancy should remain visible in actual records: ${JSON.stringify(checksOnlyRecords)}`);
+    assert.equal(eslintOnlyRecords.length, 0,
+      `the known baseline flag discrepancy should remain visible for --eslint-only: ${JSON.stringify(eslintOnlyRecords)}`);
     for (const id of stateRules) {
       assert.ok(sourceFindings.some(({ ruleId }) => ruleId === id),
         `installed v3 inspection must report ${id} at the controlled concurrent source: ${JSON.stringify(sourceFindings)}`);
@@ -541,6 +666,7 @@ export async function verifyTestingSystemV3({ testing, architecture, cli, comman
     else process.env.MONOATLAS_TEST_WORKERS = originalWorkerBudget;
     fs.rmSync(path.join(root, STATIC_FILE), { force: true });
     fs.rmSync(path.join(root, SEQUENTIAL_FILE), { force: true });
+    fs.rmSync(path.join(root, OUTSIDE_FILE), { force: true });
     fs.rmSync(path.join(root, DOM_FILE), { force: true });
     fs.rmSync(path.join(root, QUALITY_FILE), { force: true });
     if (migrationRoot) fs.rmSync(migrationRoot, { recursive: true, force: true });

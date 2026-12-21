@@ -293,6 +293,12 @@ export const featureEntries = {
       "infrastructure/testing/repository", "public/extension",
     ],
   },
+  "rules/executor-selectors": {
+    environment: "browser",
+    consumers: [
+      "application/analysis",
+    ],
+  },
   "rules/index": {
     environment: "browser",
     consumers: [
