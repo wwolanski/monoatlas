@@ -1,7 +1,7 @@
 import type { AnalysisIssue, ConfigurationFailure } from "#src/features/analysis/application/analyze-repository.types.js";
-import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
 import type { TypeScriptValidationPort } from "#src/features/analysis/application/ports/out/types/typescript-validation-port.js";
 import type { WorkspaceConfig, WorkspaceContext } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { workspaceEslintArgumentError } from "#src/features/analysis/application/workspace-arguments.js";
 import { createExecutionEvidence } from "#src/features/analysis/domain/execution-evidence.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
 import { createPortAdapterGraph } from "#src/features/architecture/index.js";

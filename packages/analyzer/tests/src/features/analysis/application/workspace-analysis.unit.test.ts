@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { analyzeWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
-import type { WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { analyzeWorkspace, executeWorkspace, planWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
+import { finalizeWorkspace } from "#src/features/analysis/application/finalize-workspace.js";
+import type { PreparedProviders, ProviderOutput, WorkspaceConfig, WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations,
+  WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
@@ -26,16 +28,297 @@ function setup() {
   const node = { id: "api", workspaceId: "api", owner, root: "api", managed: true };
   const inventory: WorkspaceInventory = { nodes: [node],
     files: [{ path: "api/src/main.ts", workspaceId: "api", owner }], excluded: [], issues: [] };
-  const operations = { fingerprint: vi.fn(() => "stable"), discover: vi.fn(() => inventory),
-    discoverProjects: vi.fn(() => ({ projects: [], errors: [] })),
+  const operations = { fingerprint: vi.fn<WorkspaceOperations["fingerprint"]>(() => "stable"),
+    discover: vi.fn<WorkspaceOperations["discover"]>(() => inventory),
+    discoverProjects: vi.fn<WorkspaceOperations["discoverProjects"]>(() => ({ projects: [], errors: [] })),
     observe: vi.fn<WorkspaceOperations["observe"]>(() => ({ nodes: inventory.nodes, edges: [], manifests: [], projects: [], unknown: [], errors: [], prerequisites: [] })),
-    evaluate: vi.fn<WorkspaceOperations["evaluate"]>(() => []), runTools: vi.fn(() => Promise.resolve({ diagnostics: [], errors: [], execution: [] })),
-    runClients: vi.fn(() => Promise.resolve({ diagnostics: [], errors: [], execution: [] })) };
+    evaluate: vi.fn<WorkspaceOperations["evaluate"]>(() => []),
+    runTools: vi.fn<NonNullable<WorkspaceOperations["runTools"]>>(() => Promise.resolve({ diagnostics: [], errors: [], execution: [] })),
+    runClients: vi.fn<NonNullable<WorkspaceOperations["runClients"]>>(() => Promise.resolve({ diagnostics: [], errors: [], execution: [] })) };
   const context: WorkspaceContext = { root: "/repo", config, command: "repo" };
   return { operations, context, owner, inventory };
 }
 
 describe("R2 analysis orchestration", () => {
+  it("returns a read plan without invoking any execution operation", () => {
+    const { operations, context } = setup();
+    const runTesting = vi.fn<NonNullable<WorkspaceOperations["runTesting"]>>(() =>
+      Promise.resolve({ diagnostics: [], records: [], capabilities: {}, unknown: [] }));
+    const executePrepared = vi.fn<PreparedProviders["execute"]>(() => Promise.resolve([]));
+    const recordPrepared = vi.fn<PreparedProviders["record"]>(() => {});
+    const prepareProviders = vi.fn<NonNullable<WorkspaceOperations["prepareProviders"]>>(() => ({
+      execute: executePrepared,
+      record: recordPrepared,
+    }));
+    const runOwnerChecks = vi.fn<NonNullable<WorkspaceOperations["runOwnerChecks"]>>(() => ({ diagnostics: [], errors: [], execution: [] }));
+    const runExtensionChecks = vi.fn<NonNullable<WorkspaceOperations["runExtensionChecks"]>>(() =>
+      Promise.resolve({ diagnostics: [], errors: [], execution: [] }));
+    const runPackagePorts = vi.fn<NonNullable<WorkspaceOperations["runPackagePorts"]>>(() =>
+      ({ diagnostics: [], errors: [], execution: [], graph: {}, unknown: [] }));
+    context.config.testingSystem = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [], suites: [], gates: [], requirements: [], quarantine: [], deviations: [] };
+    const withTesting: WorkspaceOperations = { ...operations, prepareProviders, runTesting, runOwnerChecks, runExtensionChecks, runPackagePorts };
+
+    const planned = planWorkspace(withTesting, context);
+
+    expect(planned).toMatchObject({ kind: "ready", plan: { kind: "read" } });
+    expect(prepareProviders).toHaveBeenCalledOnce();
+    expect(planned.kind === "ready" ? planned.preparedProviders : undefined).toBeDefined();
+    expect(executePrepared).not.toHaveBeenCalled();
+    expect(recordPrepared).not.toHaveBeenCalled();
+    expect(operations.evaluate).not.toHaveBeenCalled();
+    expect(operations.runTools.mock.calls).toHaveLength(0);
+    expect(operations.runClients.mock.calls).toHaveLength(0);
+    expect(runOwnerChecks).not.toHaveBeenCalled();
+    expect(runExtensionChecks).not.toHaveBeenCalled();
+    expect(runPackagePorts).not.toHaveBeenCalled();
+    expect(runTesting).not.toHaveBeenCalled();
+  });
+
+  type FixtureOperations = ReturnType<typeof setup>["operations"];
+  const stoppedPlanCases: { label: string; decorate: (operations: FixtureOperations) => FixtureOperations; overrides: Partial<WorkspaceContext>;
+    message: string; calls: { fingerprint: number; discover: number; discoverProjects: number; observe: number } }[] = [
+    { label: "unsupported arguments", decorate: (operations) => operations, overrides: { command: "lint" as const, eslintArgs: ["--cache"] },
+      message: "Workspace analysis does not support forwarded ESLint arguments", calls: { fingerprint: 0, discover: 0, discoverProjects: 0, observe: 0 } },
+    { label: "workspace discovery failure", decorate: (operations) => ({ ...operations,
+      discover: vi.fn<WorkspaceOperations["discover"]>(() => { throw new Error("discovery failed"); }) }), overrides: {},
+      message: "discovery failed", calls: { fingerprint: 1, discover: 1, discoverProjects: 0, observe: 0 } },
+    { label: "project discovery failure", decorate: (operations) => ({ ...operations,
+      discoverProjects: vi.fn<WorkspaceOperations["discoverProjects"]>(() => { throw new Error("project discovery failed"); }) }), overrides: {},
+      message: "project discovery failed", calls: { fingerprint: 1, discover: 1, discoverProjects: 1, observe: 0 } },
+    { label: "observation failure", decorate: (operations) => ({ ...operations,
+      observe: vi.fn<WorkspaceOperations["observe"]>(() => { throw new Error("observation failed"); }) }), overrides: {},
+      message: "observation failed", calls: { fingerprint: 1, discover: 1, discoverProjects: 1, observe: 1 } },
+  ];
+
+  it.each(stoppedPlanCases)("stops planning after $label and does not invoke providers", ({ decorate, overrides, message, calls }) => {
+    const { operations: base, context: baseContext } = setup();
+    const operations = decorate(base);
+    const context: WorkspaceContext = { ...baseContext, ...overrides };
+
+    const planned = planWorkspace(operations, context);
+
+    expect(planned).toMatchObject({ kind: "stopped", report: { errors: [expect.objectContaining({ message: expect.stringContaining(message) })] } });
+    expect(operations.runTools.mock.calls).toHaveLength(0);
+    expect(operations.runClients.mock.calls).toHaveLength(0);
+    expect({ fingerprint: operations.fingerprint.mock.calls.length, discover: operations.discover.mock.calls.length,
+      discoverProjects: operations.discoverProjects.mock.calls.length, observe: operations.observe.mock.calls.length }).toEqual(calls);
+  });
+
+  it("keeps direct and pooled testing failures and provider records in the same logical order", async () => {
+    const makeRecord = (rule: string): WorkspaceRecord => ({
+      executor: { provider: "fixture", integration: "workspace", rule }, owner: { kind: "repository" }, status: "completed",
+      scope: { kind: "repository", paths: [], coverage: "observed", description: rule },
+    });
+    const providerOutput = (rule: string): ProviderOutput => ({ diagnostics: [], errors: [], execution: [makeRecord(rule)] });
+    const run = async (pooled: boolean) => {
+      const { operations, context } = setup();
+      const order: string[] = [];
+      context.config.testingSystem = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
+        owners: [], suites: [], gates: [], requirements: [], quarantine: [], deviations: [] };
+      const runTesting = vi.fn<NonNullable<WorkspaceOperations["runTesting"]>>().mockRejectedValue({ message: "static testing failure" });
+      const runTools = vi.fn<NonNullable<WorkspaceOperations["runTools"]>>(() => {
+        order.push("tools");
+        return Promise.resolve(providerOutput("tools"));
+      });
+      const runClients = vi.fn<NonNullable<WorkspaceOperations["runClients"]>>(() => {
+        order.push("clients");
+        return Promise.reject(new Error("client provider failure"));
+      });
+      let dispatchedTaskIds: string[] = [];
+      const runProviders = vi.fn<NonNullable<WorkspaceOperations["runProviders"]>>(({ tasks }) => {
+        order.push("runProviders");
+        dispatchedTaskIds = tasks.map(({ id }) => id);
+        return Promise.resolve(tasks.map(({ id }) => id === "testing-static"
+          ? { id, error: { message: "[object Object]" } }
+          : id === "clients" ? { id, error: { code: "provider-error", message: "client provider failure" } }
+            : { id, output: providerOutput(id) }));
+      });
+      const withProviders: WorkspaceOperations = { ...operations, runTesting, runTools, runClients,
+        ...(pooled ? { runProviders } : {}) };
+      if (pooled) context.execution = { concurrency: 1 };
+
+      const planned = planWorkspace(withProviders, context);
+      if (planned.kind !== "ready") throw new Error("Expected a read plan.");
+      expect(runTesting).not.toHaveBeenCalled();
+      expect(runTools).not.toHaveBeenCalled();
+      expect(runClients).not.toHaveBeenCalled();
+      expect(runProviders).not.toHaveBeenCalled();
+      const execution = await executeWorkspace(withProviders, context, planned);
+      const report = finalizeWorkspace(withProviders, execution);
+
+      const observations = { discover: operations.discover.mock.calls.length, projects: operations.discoverProjects.mock.calls.length,
+        graph: operations.observe.mock.calls.length, evaluate: operations.evaluate.mock.calls.length, fingerprint: operations.fingerprint.mock.calls.length };
+      return { report, order, runTesting, runTools, runClients, runProviders, dispatchedTaskIds, observations };
+    };
+
+    const direct = await run(false);
+    const pooled = await run(true);
+
+    expect(direct.order).toEqual(["tools", "clients"]);
+    expect(direct.runTesting.mock.invocationCallOrder[0]).toBeLessThan(direct.runTools.mock.invocationCallOrder[0]);
+    expect(pooled.order).toEqual(["runProviders"]);
+    expect(direct.runTesting).toHaveBeenCalledOnce();
+    expect(direct.runTools).toHaveBeenCalledOnce();
+    expect(direct.runClients).toHaveBeenCalledOnce();
+    expect(pooled.runTesting).not.toHaveBeenCalled();
+    expect(pooled.runTools).not.toHaveBeenCalled();
+    expect(pooled.runClients).not.toHaveBeenCalled();
+    expect(pooled.runProviders).toHaveBeenCalledOnce();
+    expect(pooled.dispatchedTaskIds).toEqual(["testing-static", "tools", "clients"]);
+    expect(direct.observations).toEqual({ discover: 1, projects: 1, graph: 1, evaluate: 1, fingerprint: 4 });
+    expect(pooled.observations).toEqual(direct.observations);
+    expect(direct.report.errors.map(({ stage, provider, message }) => [stage, provider, message]))
+      .toEqual(pooled.report.errors.map(({ stage, provider, message }) => [stage, provider, message]));
+    expect(direct.report.errors.map(({ message }) => message)).toContain("[object Object]");
+    expect(direct.report.execution.records.map(({ executor, ruleId, status }) => [executor.rule, ruleId, status]))
+      .toEqual(pooled.report.execution.records.map(({ executor, ruleId, status }) => [executor.rule, ruleId, status]));
+  });
+
+  it("keeps partial project discovery errors visible while continuing observation", () => {
+    const { operations, context } = setup();
+    const projectError = { stage: "workspace-projects", code: "project-input-error", message: "One project is unavailable." };
+    operations.discoverProjects.mockReturnValue({ projects: [], errors: [projectError] });
+
+    const planned = planWorkspace(operations, context);
+
+    expect(planned.kind).toBe("ready");
+    expect(operations.observe.mock.calls).toHaveLength(1);
+    expect(operations.observe.mock.calls[0]?.[0]).toMatchObject({ projectErrors: [projectError] });
+  });
+
+  it("defers lint writes until execution, runs each group once, and re-observes with a fresh resolver", async () => {
+    const { operations, context } = setup();
+    const resolver = { generation: "after-fix" };
+    const createResolverContext = vi.fn(() => resolver);
+    const order: string[] = [];
+    const withFix = {
+      ...operations,
+      createResolverContext,
+      runTools: vi.fn<NonNullable<WorkspaceOperations["runTools"]>>((input) => {
+        order.push(input.eslintArgs?.includes("--fix") ? "tools-fix" : "tools-read");
+        return Promise.resolve({ diagnostics: [], errors: [], execution: [] });
+      }),
+      runClients: vi.fn<NonNullable<WorkspaceOperations["runClients"]>>((input) => {
+        order.push(input.eslintArgs?.includes("--fix") ? "clients-fix" : "clients-read");
+        return Promise.resolve({ diagnostics: [], errors: [], execution: [] });
+      }),
+    } satisfies WorkspaceOperations;
+    const lintContext: WorkspaceContext = { ...context, command: "lint", eslintArgs: ["--fix"] };
+
+    const planned = planWorkspace(withFix, lintContext);
+
+    expect(planned).toMatchObject({ kind: "ready", plan: { kind: "fix" } });
+    expect(order).toEqual([]);
+    expect(withFix.runTools).not.toHaveBeenCalled();
+    expect(withFix.runClients).not.toHaveBeenCalled();
+    if (planned.kind !== "ready") throw new Error("Expected a fix plan.");
+
+    const execution = await executeWorkspace(withFix, lintContext, planned);
+    const report = finalizeWorkspace(withFix, execution);
+
+    expect(order).toEqual(["tools-fix", "clients-fix", "tools-read", "clients-read"]);
+    expect(withFix.runTools.mock.calls.filter(([input]) => input.eslintArgs?.includes("--fix"))).toHaveLength(1);
+    expect(withFix.runClients.mock.calls.filter(([input]) => input.eslintArgs?.includes("--fix"))).toHaveLength(1);
+    expect(createResolverContext).toHaveBeenCalledOnce();
+    expect(operations.discover).toHaveBeenCalledTimes(2);
+    expect(operations.discover.mock.calls[1]?.[0]).toMatchObject({ resolverContext: resolver });
+    expect(report.freshness.status).toBe("current");
+  });
+
+  it("retains an earlier write and merges a later write failure with the ordinary read report", async () => {
+    const { operations, context, inventory, owner } = setup();
+    let source = "before";
+    const observations: string[] = [];
+    operations.discover.mockImplementation(() => {
+      observations.push(source);
+      return inventory;
+    });
+    operations.fingerprint.mockImplementation(() => source);
+    const sharedError = { stage: "client-read", message: "Already visible", owner };
+    const writeError = { stage: "client-write", code: "fixture-write-error", message: "Second group failed", owner };
+    const evidenceFingerprint = vi.fn<NonNullable<WorkspaceOperations["evidenceFingerprint"]>>((report) =>
+      `${source}:${report.errors.length}`);
+    const withFix = {
+      ...operations,
+      createResolverContext: vi.fn(() => ({})),
+      evidenceFingerprint,
+      runTools: vi.fn<NonNullable<WorkspaceOperations["runTools"]>>((input) => {
+        if (input.eslintArgs?.includes("--fix")) source = "after";
+        return { diagnostics: [], errors: [], execution: [] };
+      }),
+      runClients: vi.fn<NonNullable<WorkspaceOperations["runClients"]>>((input) => ({
+        diagnostics: [], errors: input.eslintArgs?.includes("--fix") ? [writeError, sharedError] : [sharedError], execution: [],
+      })),
+    } satisfies WorkspaceOperations;
+    const report = await analyzeWorkspace(withFix, { ...context, command: "lint", eslintArgs: ["--fix"] });
+
+    expect(source).toBe("after");
+    expect(observations).toEqual(["before", "after"]);
+    expect(withFix.runTools.mock.calls.filter(([input]) => input.eslintArgs?.includes("--fix"))).toHaveLength(1);
+    expect(withFix.runClients.mock.calls.filter(([input]) => input.eslintArgs?.includes("--fix"))).toHaveLength(1);
+    expect(report.errors).toEqual([sharedError, { ...writeError, stage: "eslint-fix" }]);
+    expect(report).toMatchObject({ ok: false, status: "error", freshness: { status: "current" }, evidenceFingerprint: "after:2" });
+    expect(evidenceFingerprint).toHaveBeenCalledExactlyOnceWith(report);
+  });
+
+  it("stops the second write group when cancellation arrives between groups", async () => {
+    const { operations, context } = setup();
+    const controller = new AbortController();
+    const createResolverContext = vi.fn(() => ({}));
+    const runTesting = vi.fn<NonNullable<WorkspaceOperations["runTesting"]>>(() =>
+      Promise.resolve({ diagnostics: [], records: [], capabilities: {}, unknown: [] }));
+    const runOwnerChecks = vi.fn<NonNullable<WorkspaceOperations["runOwnerChecks"]>>(() => ({ diagnostics: [], errors: [], execution: [] }));
+    const runExtensionChecks = vi.fn<NonNullable<WorkspaceOperations["runExtensionChecks"]>>(() =>
+      Promise.resolve({ diagnostics: [], errors: [], execution: [] }));
+    const runPackagePorts = vi.fn<NonNullable<WorkspaceOperations["runPackagePorts"]>>(() =>
+      ({ diagnostics: [], errors: [], execution: [], graph: {}, unknown: [] }));
+    const evidenceFingerprint = vi.fn((report: Parameters<NonNullable<WorkspaceOperations["evidenceFingerprint"]>>[0]) =>
+      `errors-${report.errors.length}`);
+    const withFix = {
+      ...operations,
+      createResolverContext,
+      evidenceFingerprint,
+      runTesting,
+      runOwnerChecks,
+      runExtensionChecks,
+      runPackagePorts,
+      runTools: vi.fn<NonNullable<WorkspaceOperations["runTools"]>>((input) => {
+        void input;
+        controller.abort(new Error("cancel between write groups"));
+        return Promise.resolve({ diagnostics: [], errors: [], execution: [] });
+      }),
+      runClients: vi.fn<NonNullable<WorkspaceOperations["runClients"]>>((input) => {
+        void input;
+        return Promise.resolve({ diagnostics: [], errors: [], execution: [] });
+      }),
+    } satisfies WorkspaceOperations;
+    context.config.testingSystem = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [], suites: [], gates: [], requirements: [], quarantine: [], deviations: [] };
+    const lintContext: WorkspaceContext = { ...context, command: "lint", eslintArgs: ["--fix"], signal: controller.signal };
+    const planned = planWorkspace(withFix, lintContext);
+    if (planned.kind !== "ready") throw new Error("Expected a fix plan.");
+
+    const execution = await executeWorkspace(withFix, lintContext, planned);
+    const report = finalizeWorkspace(withFix, execution);
+
+    expect(withFix.runTools.mock.calls.filter(([input]) => input.eslintArgs?.includes("--fix"))).toHaveLength(1);
+    expect(withFix.runClients.mock.calls.filter(([input]) => input.eslintArgs?.includes("--fix"))).toHaveLength(0);
+    expect(createResolverContext).not.toHaveBeenCalled();
+    expect(operations.discover).toHaveBeenCalledOnce();
+    expect(operations.discoverProjects).toHaveBeenCalledOnce();
+    expect(operations.observe).not.toHaveBeenCalled();
+    expect(operations.evaluate).not.toHaveBeenCalled();
+    expect(runTesting).not.toHaveBeenCalled();
+    expect(runOwnerChecks).not.toHaveBeenCalled();
+    expect(runExtensionChecks).not.toHaveBeenCalled();
+    expect(runPackagePorts).not.toHaveBeenCalled();
+    expect(report.limitations).toContain("Autofix was interrupted. Earlier writes may have changed files.");
+    expect(report.errors).toContainEqual(expect.objectContaining({ stage: "eslint-fix", message: "cancel between write groups" }));
+    expect(report.evidenceFingerprint).toBe(`errors-${report.errors.length}`);
+    expect(evidenceFingerprint).toHaveBeenLastCalledWith(report);
+  });
+
   it("reports selected workspace checks without inventing a server executor when none is supplied", async () => {
     const { operations, context, owner } = setup();
     const result = await analyzeWorkspace(operations, context);

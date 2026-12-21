@@ -173,8 +173,6 @@ interface Coverage {
 }
 
 export interface WorkspaceReport extends AnalysisReport {
-  execute?: never;
-  finalize?: never;
   policy: { apiVersion: string; status: string; controls: { scope: {kind: string; id: string}; ruleId: string;
     enabled: boolean; severity: string | null; exceptions: string[] }[] };
   providerSummary: AnalysisReport["summary"];
@@ -196,11 +194,6 @@ export interface WorkspaceReport extends AnalysisReport {
   portsAndAdapters?: object;
   server?: object;
   system?: object;
-}
-
-export interface WorkspacePlan {
-  execute(): Promise<void>;
-  finalize(): WorkspaceReport;
 }
 
 interface Discovered extends WorkspaceContext {
@@ -252,7 +245,7 @@ interface TestingOutput {
   syntaxCache?: object;
 }
 
-export type WorkspaceProvider = ProviderOperation<ProviderContext, ProviderOutput>;
+type WorkspaceProvider = ProviderOperation<ProviderContext, ProviderOutput>;
 type ProviderResponse<T> = { error: Issue; output?: never } | { error?: never; output: T };
 export type TestingResponse = ProviderResponse<TestingOutput>;
 export type TestingReply = TestingResponse & { id: "testing-static"; performance?: Stage };
@@ -347,7 +340,7 @@ export interface WorkspaceOperations {
   evidenceFingerprint?(report: WorkspaceReport): string;
   describeToolchain?: (context: ProjectContext) => Toolchain;
   providerIdentity?(input: ProviderIdentity): string | null;
-  prepareProviders?: (input: Dispatch & ProviderIdentity & { graph: WorkspaceGraph; inventory: WorkspaceInventory; projects: WorkspaceProject[];
+  prepareProviders?: (input: Dispatch & ProviderIdentity & { context: WorkspaceContext; graph: WorkspaceGraph; inventory: WorkspaceInventory; projects: WorkspaceProject[];
     before: string; inputUnchanged: () => boolean }) => PreparedProviders;
   runProviders?: (input: Dispatch) => Promise<WorkspaceReply[]>;
   runTesting?: ProviderOperation<TestingContext, TestingOutput>;

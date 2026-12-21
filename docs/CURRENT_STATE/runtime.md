@@ -8,13 +8,44 @@ are covered in [rules](rules.md). See [usage](usage.md) for the CLI and
 
 ## Analyzer runs and incomplete evidence
 
-The [run machine](../../packages/analyzer/src/features/analysis/application/run-machine.ts)
-loads the configuration, plans work, executes it and finalizes one result.
-Cancellation or a failure can send the run through a draining phase before
-finalization. The [work scheduler](../../packages/analyzer/src/features/analysis/application/work-scheduler.ts)
-coordinates individual [work machines](../../packages/analyzer/src/features/analysis/application/work-machine.ts).
-A provider can finish normally and return findings. A timeout or a failed
-cleanup leaves a coverage gap even if other providers finish.
+The public `check` command enters the repository analysis lifecycle at
+[`analyzeRepository`](../../packages/analyzer/src/features/analysis/composition/analysis.ts).
+It calls [`loadRepository`](../../packages/analyzer/src/features/analysis/application/analyze-repository.ts)
+to resolve and validate repository configuration, then
+[`prepareRepositoryWorkspace`](../../packages/analyzer/src/features/analysis/composition/workspace-analysis.ts)
+to assemble workspace operations. The
+[run machine](../../packages/analyzer/src/features/analysis/application/state/workflows/run-machine.ts)
+owns lifecycle transitions; the
+[work scheduler](../../packages/analyzer/src/features/analysis/composition/workflow-state/work-scheduler.ts)
+coordinates individual
+[work machines](../../packages/analyzer/src/features/analysis/application/state/workflows/work-machine.ts),
+including draining after cancellation or failure.
+
+The application pipeline is explicit. [`observeWorkspace`](../../packages/analyzer/src/features/analysis/application/observe-workspace.ts)
+collects repository inventory, graph, scope, tool identity and input freshness.
+[`prepareWorkspacePlan`](../../packages/analyzer/src/features/analysis/application/workspace-plan.ts)
+uses those observations and the stage declarations to return a stopped result,
+a read plan or a write plan. Observation and planning may read repository
+inputs and prepare task descriptions; they do not execute code checks or write
+source files. [`executeWorkspace`](../../packages/analyzer/src/features/analysis/application/analyze-workspace.ts)
+dispatches the selected plan. [`executeReadPlan`](../../packages/analyzer/src/features/analysis/application/execute-workspace.ts)
+runs repository checks, extensions and provider work, keeping each result
+separate until replies settle. [`finalizeWorkspace`](../../packages/analyzer/src/features/analysis/application/finalize-workspace.ts)
+assembles the report, checks input freshness, derives summaries and coverage,
+and publishes the evidence fingerprint.
+
+For `lint --fix`, execution performs the write plan once, creates a fresh
+resolver context and prepares a new observation and ordinary read plan with
+`--fix` removed. The post-fix checks therefore use the same read path as
+`check`. If cancellation is accepted during the write phase, remaining writes
+and the reporting pass stop, and the report retains the possible-write warning.
+
+Repository facts and execution evidence answer different questions. Inventory,
+scope, graph and fingerprints describe what analysis observed. Execution
+records identify a rule and executor, owner, scope and outcome. A normal
+provider result can contain findings; a timeout, failed cleanup or unselected
+scope remains visible as an evidence or coverage gap even when other providers
+finish normally.
 
 For a local repository check, build the packages and save the full report
 outside the repository so the report itself cannot change the inputs.

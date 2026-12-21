@@ -90,6 +90,41 @@ When adding a provider, test selection with a fake function, implement the
 external integration in the owning outbound adapter, and wire both execution
 paths. Keep tool-specific facts in the adapter and the requirement in the domain.
 
+## Follow a repository check
+
+The public asynchronous entrypoint loads the Node composition lazily. Its
+[`analyzeRepository`](src/features/analysis/composition/analysis.ts) lifecycle
+calls [`loadRepository`](src/features/analysis/application/analyze-repository.ts)
+to resolve and validate configuration, then
+[`prepareRepositoryWorkspace`](src/features/analysis/composition/workspace-analysis.ts)
+builds the workspace context. The application prepares a plan in
+[`prepareWorkspacePlan`](src/features/analysis/application/workspace-plan.ts):
+[`observeWorkspace`](src/features/analysis/application/observe-workspace.ts)
+collects repository facts and scope, and the planner turns those observations
+into a read or write plan. Planning does not run code checks or write source
+files.
+
+[`executeWorkspace`](src/features/analysis/application/analyze-workspace.ts)
+handles a write plan by running the lint fix once, creating a fresh resolver
+context, and preparing the ordinary read plan again without `--fix`.
+An interrupted write returns an unsuccessful report with unknown freshness and
+the possible-write limitation. Read plans go through
+[`executeReadPlan`](src/features/analysis/application/execute-workspace.ts),
+which runs selected checks and extensions and retains their results.
+[`finalizeWorkspace`](src/features/analysis/application/finalize-workspace.ts)
+assembles those results, checks whether the observed inputs stayed current,
+computes the public report and its evidence fingerprint, and records the
+completed report.
+The existing run and work machines still own lifecycle transitions,
+cancellation, scheduling and cleanup around these operations.
+
+Keep repository observations separate from execution evidence. Inventory,
+scope, graph and fingerprints describe what was seen. Execution records
+describe which executor was selected, its owner and paths, and whether it
+completed, failed, was disabled, or was not selected. A discovered testing
+declaration or static test convention finding does not establish that a test
+suite ran; runner execution is a separate testing operation.
+
 ## Keeping the boundaries checked
 
 The [owner matrix](../../.monoatlas/rules/architecture/analyzer-layers.js)
@@ -102,7 +137,7 @@ needs an `index.ts` with a named export. Public entries can forward symbols
 from that feature. Import another feature through one of its declared entries.
 
 Analysis, inspection and testing enable directional ports and adapters.
-For example, the [inspection port](src/features/inspection/application/ports/out/inspection-port.ts)
+For example, the [inspection port](src/features/inspection/application/ports/out/types/inspection-port.ts)
 describes the operations provided by the outbound adapters. The local
 owner matrix adds checks for allowed peers, adapter groups and environments.
 

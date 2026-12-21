@@ -326,6 +326,22 @@ rules:
     expect(parseRunTrace(trace(foreign)).ok).toBe(false);
     expect(finals).toMatchObject([{ outcome: "completed", status: "error", seq: events.length,
       evidenceFingerprint: result.evidenceFingerprint }]);
+    const failingObservers = { events: 0, records: 0, finals: 0 };
+    const faulted = await analyzeRepository({ root, command: "repo", onRunEvent() {
+      failingObservers.events++;
+      throw new Error("Event observer failure");
+    }, onRunRecord() {
+      failingObservers.records++;
+      throw new Error("Record observer failure");
+    }, onRunFinal() {
+      failingObservers.finals++;
+      throw new Error("Final observer failure");
+    } });
+    expect(faulted.evidenceFingerprint).toBe(result.evidenceFingerprint);
+    expect(failingObservers.events).toBeGreaterThan(0);
+    expect(failingObservers.records).toBe(1);
+    expect(failingObservers.finals).toBe(1);
+    expect(snapshot(root)).toEqual(before);
   });
 
   it("returns runner failures as structured errors", async () => {

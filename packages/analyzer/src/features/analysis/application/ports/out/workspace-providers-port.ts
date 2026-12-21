@@ -2,7 +2,7 @@ import type { ProviderOperation, WorkspaceProviders } from "#src/features/analys
 /** Preserve dispatch order and omit providers that composition did not supply. */
 export function workspaceProviders<Context, Result>({
   runTools, runClients, runServers, runSystem,
-}: WorkspaceProviders<Context, Result>): [string, ProviderOperation<Context, Result>][] {
+}: Pick<WorkspaceProviders<Context, Result>, "runTools" | "runClients" | "runServers" | "runSystem">): [string, ProviderOperation<Context, Result>][] {
   type Entry = [string, ProviderOperation<Context, Result>];
   const entries: [string, Entry[1] | undefined][] = [
     ["tools", runTools],

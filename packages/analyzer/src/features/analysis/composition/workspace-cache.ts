@@ -1,5 +1,5 @@
-import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
 import type { WorkspaceContext, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { workspaceEslintArgumentError } from "#src/features/analysis/application/workspace-arguments.js";
 import { providerIdentity } from "#src/features/analysis/composition/provider-cache.js";
 import { cacheDigest, openAnalysisCache } from "#src/features/repository/cache.js";
 import { discoverCachedInventory } from "#src/features/repository/inventory.js";

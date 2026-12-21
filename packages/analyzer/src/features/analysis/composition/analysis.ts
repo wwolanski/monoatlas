@@ -1,11 +1,13 @@
 import { configurationFailure, loadRepository } from "#src/features/analysis/application/analyze-repository.js";
 import type { ConfigurationFailure } from "#src/features/analysis/application/analyze-repository.types.js";
-import type { WorkspaceContext, WorkspacePlan } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import type { WorkspaceContext } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import type { WorkspaceExecutionResult } from "#src/features/analysis/application/workspace-execution.types.js";
 import type { WorkspaceRuntime } from "#src/features/analysis/composition/analysis.types.js";
 import { loadWorkspaceCustomization } from "#src/features/analysis/composition/operations/extensions.js";
 import { createRunEmitter } from "#src/features/analysis/composition/run-emitter.js";
 import { runAnalysisLifecycle } from "#src/features/analysis/composition/workflow-state/run-runtime.js";
 import { prepareRepositoryWorkspace } from "#src/features/analysis/composition/workspace-analysis.js";
+import type { PreparedRepositoryWorkspace } from "#src/features/analysis/composition/workspace-analysis.types.js";
 import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
 import { validateTypeScriptAdapter } from "#src/features/analysis/infrastructure/adapters/out/typescript/typescript-validation-adapter.js";
@@ -57,8 +59,8 @@ export async function analyzeRepository(options: AnalysisOptions = {}): Promise<
     cleanupFailures: [],
   };
   let context: WorkspaceContext | undefined;
-  let workspace: WorkspacePlan | undefined;
-  let executionFinished = false;
+  let workspace: Extract<PreparedRepositoryWorkspace, { kind: "ready" }> | undefined;
+  let executionResult: WorkspaceExecutionResult | undefined;
   let report: AnalysisReport | undefined;
   let closed = false;
   const close = () => {
@@ -93,32 +95,31 @@ export async function analyzeRepository(options: AnalysisOptions = {}): Promise<
         context = input;
         return true;
       },
-      async plan() {
+      plan() {
         const loadedContext = context;
         if (!loadedContext) throw new TypeError("Workspace planning was requested before repository loading completed.");
-        const prepared = await prepareRepositoryWorkspace(loadedContext, options.onCheckResources, runtime);
-        if (!prepared.execute) { report = prepared; return false; }
+        const prepared = prepareRepositoryWorkspace(loadedContext, options.onCheckResources, runtime);
+        if (prepared.kind === "stopped") { report = prepared.report; return Promise.resolve(false); }
         workspace = prepared;
-        return true;
+        return Promise.resolve(true);
       },
       async execute() {
         const activeWorkspace = workspace;
         if (!activeWorkspace) throw new TypeError("Analysis execution was requested before workspace planning completed.");
-        await activeWorkspace.execute();
-        executionFinished = true;
+        executionResult = await activeWorkspace.execute();
         if (runtime.cleanupFailures.length) {
           throw Object.assign(new Error("Provider cleanup was not confirmed."), { name: "CleanupError" });
         }
       },
       commit(cancelled, errors) {
         observeCommit(options.onCommitStarted);
-        if (workspace && executionFinished) report = workspace.finalize();
+        if (workspace && executionResult) report = workspace.finalize(executionResult);
         if (!report || cancelled && !workspace) report = failed(cancelled ? "PROVIDER_CANCELLED" : "EXECUTION_FAILED", errors);
         close();
         return Promise.resolve();
       },
     });
-    if (terminal.reason === "COMMIT_FAILED" || terminal.reason === "CLEANUP_FAILED" && !executionFinished) {
+    if (terminal.reason === "COMMIT_FAILED" || terminal.reason === "CLEANUP_FAILED" && !executionResult) {
       report = failed(terminal.reason, [...terminal.failures, ...runtime.cleanupFailures]);
     }
     const completedReport = report;
