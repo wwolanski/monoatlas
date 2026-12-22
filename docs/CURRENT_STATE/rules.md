@@ -204,3 +204,32 @@ Repository-authored rules register through `.monoatlas/index.js`. The [installed
 Review a rule as one requirement with its activation and parameters. Validate both matching and non-matching cases, including nearby unsupported forms. Check that disabled rules and configured exceptions behave as declared, and that failures remain execution errors. Verify inspection and coverage separately from checker semantics.
 
 Use the registry and catalog validators to check contract completeness. Test the detector at the adapter boundary, the evaluator against recognized facts, and the public integration through the supported consumer entry point when the public contract changes. Include nearby valid cases to verify the checker's scope.
+
+### UI presentation and style requirements
+
+The optional UI decisions activate separate requirements; existing STYLE-001–006
+retain their meaning. See [UI decisions](architecture.md#ui-presentation-and-style-decisions)
+for where to declare them. Rule controls and path exceptions remain separate
+from activation.
+
+| ID | Requirement |
+| --- | --- |
+| STYLE-007 | Static CSS Module reads name a recognized export. |
+| STYLE-008 | Recognized custom-property references have a known supply or fallback. |
+| STYLE-009 | CSS Module exports are not behavioral DOM selectors. |
+| STYLE-010 / 011 / 012 | Reads of declared attributes, custom properties, or named containers are authorized. |
+| STYLE-013 / 014 / 015 | Writes of declared attributes, custom properties, or named containers are authorized. |
+| STYLE-016 | Private CSS Module exports have a statically observed consumer. |
+| STYLE-017 | Recognized co-applied classes do not conflict in the supported cascade subset. |
+| BOUNDARY-074 | Raw presentation signals are read only in declared allowed locations. |
+| BOUNDARY-075 | Reserved host preference keys are selected only in declared allowed locations. |
+| TYPESCRIPT-008 | Typed switches over finite unions explicitly handle their members. |
+
+These checks establish static facts, not browser behavior. Dynamic selectors,
+imports or values, unresolved files, and unsupported stylesheet syntax can
+leave facts unknown. STYLE-016 needs a sufficiently complete importer graph;
+STYLE-017 compares only its recognized co-application and cascade subset.
+TYPESCRIPT-008 needs an unambiguous owner TypeScript project and type-aware lint;
+a generic `default` does not replace explicit union cases. Inspect execution
+and unknown coverage rather than interpreting an empty diagnostic list as proof
+of complete analysis.

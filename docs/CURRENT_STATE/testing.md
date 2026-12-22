@@ -275,3 +275,16 @@ consumer projects where the feature requires a public integration boundary.
 The `npm run check` script is the repository's integrated quality gate and
 includes tests, contract and readiness checks, MonoAtlas checks, web tests and
 lifecycle acceptance. Run it when validating a complete change.
+
+### Verifying UI policy changes
+
+For each selected UI rule, exercise a passing and failing case, disabled
+controls and path exceptions, then inspect the selected owner, target, execution
+and unknown coverage. Include unsupported or dynamic forms and missing inputs
+so a clean diagnostic list is not mistaken for complete observation. Test
+native styles and lint channels separately, and test typed switches with a
+matched project and with unresolved project coverage. For cross-owner DOM
+contracts and host policies, include both allowed and denied consumers and
+scoped runs after provider changes. An installed consumer exercises the public
+configuration and command surface; static checks do not replace browser tests
+for presentation, portal inheritance, or runtime cascade behavior.

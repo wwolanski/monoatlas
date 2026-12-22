@@ -262,3 +262,68 @@ The public architecture entry point exports the supported decision, option, insp
 Keep shared resolution and evaluation in the analyzer when both CLI and web need the same semantics. Keep provider-specific parsing in its adapter. Keep UI presentation in the web client and command presentation in the CLI. Add supported package exports through `public/` and validate them from a consumer context when changing the public contract.
 
 For feature-level and server structure, follow the configured profile's declared layer and role model. In the analyzer, preserve the `domain/`, `application/`, `infrastructure/`, `composition/`, and `public/` dependency direction. Architecture checks are backed by the current `.monoatlas/config` and rule registry. This document describes the intended boundaries, while the checker and its evidence determine whether a concrete repository satisfies them.
+
+### UI presentation and style decisions
+
+UI policies are optional owner decisions in the existing version 3 architecture.
+For a React client, place them in `applications.<id>.architecture.decisions`
+or a feature's `architecture.features.<feature>.decisions`. For a package or
+package feature, place UI decisions in its `decisions.portable.decisions` and
+explicitly enable `portable.extensions.ui`. The separate
+`typed-switch-exhaustiveness` decision belongs to the owner's base decisions.
+An absent or null decision does not activate a requirement; enabling a rule
+control alone does not provide the missing decision. Each selected structured
+decision requires every field, including explicitly empty lists and false flags.
+
+For example, the following is a complete **decision value**, to be placed under
+`architecture.decisions.ui-style-integrity` on a React client. It selects CSS
+Module export checks and custom-property checks, and leaves the other options
+unselected:
+
+```yaml
+moduleExports:
+  semantics: css-modules
+  exportConvention: as-is
+  importBindings: default
+customProperties:
+  styleSources: []
+  externalSupplies: []
+behavioralSelectors: false
+unusedPrivateExports: false
+cascadeConflicts: false
+inventoryAudit: false
+```
+
+`moduleExports` or `customProperties` may instead be `null`; selecting unused
+exports or cascade conflicts requires `moduleExports`. The optional
+`ui-dom-contracts` decision has an `enforce` object with all six boolean fields
+`readAttributes`, `readCustomProperties`, `readContainers`, `writeAttributes`,
+`writeCustomProperties`, and `writeContainers`, plus `definitions` and
+`external` lists. `ui-presentation-policy` declares `affects` and `signals`;
+`ui-host-preferences` declares `affects`, `keys`, and `sinks`. Scope entries
+identify an existing qualified `owner` and nonempty `paths` relative to that
+owner's root. Qualified IDs are `application:<id>`,
+`business-unit:<application>:<unit>`, and `package:<id>[:<feature>]`. The
+declaration owner, target scope and affected consumers are separate concepts. Consult `matlas options <path> --format json --full` and inspection for the
+complete shapes and selected owner context before writing a declaration.
+
+For example, the following complete `ui-dom-contracts` value selects only
+attribute reads and writes for this owner. An empty catalog declares no shared
+contracts; add explicit definitions and permissions for names that cross owner
+boundaries:
+
+```yaml
+enforce:
+  readAttributes: true
+  readCustomProperties: false
+  readContainers: false
+  writeAttributes: true
+  writeCustomProperties: false
+  writeContainers: false
+definitions: []
+external: []
+```
+
+The analyzer exports `getUiPresentationDecisionOptions()` for the complete
+schemas and example values, including presentation signals and host preferences.
+Examples containing owner IDs must be adapted to the consumer repository.

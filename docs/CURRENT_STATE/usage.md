@@ -383,3 +383,28 @@ A request ID allows Operations to look up an admitted command after a lost respo
 For a standalone command, set `MONOATLAS_RUN_TRACE=1` for that invocation. Eligible commands write newline-delimited events in the user's state directory under `monoatlas/run-traces`. Each trace is limited to 10 MiB. The ten newest closed traces are retained. The trace contains opaque references. Gaps indicate missing history. Opening a trace locally displays historical observations without invoking repository tools.
 
 Programmatic callers can supply `onRunEvent` to `analyzeRepository`. Return promptly because callbacks share the event loop. The browser-safe `@monoatlas/analyzer/run-events` entry exposes parsers and filters for recorded events. Event delivery is optional and bounded, and the v2 report remains the source of the command result.
+
+### Inspect UI policy execution
+
+Declare the desired UI decisions explicitly as described in the
+[architecture guide](architecture.md#ui-presentation-and-style-decisions).
+Use `matlas inspect <path>`, `matlas inspect-rule STYLE-007`, and
+`matlas check --format json --full` to examine the application, rule metadata,
+findings, execution and unknown coverage. `matlas check --checks-only` selects native checks for the lint portion;
+`matlas lint --eslint-only` selects the lint channel. A scoped
+`--owner` or `--affected PATH` run has a narrower selection than a full run, so
+read its scope and coverage before drawing conclusions. A disabled rule, an
+exception, an unavailable executor, and an unrecognized fact are distinct
+states.
+
+Stylelint can be used as an optional consumer-owned stylesheet quality check
+alongside MonoAtlas. Configure and run it independently for the consumer's
+stylesheet syntax and conventions; it does not supply MonoAtlas owner, DOM
+contract, or execution evidence.
+
+Consumers may select conventions for `!important`, maximum selector specificity
+and duplicate selectors with their own thresholds and exceptions. See the
+[declaration-no-important](https://github.com/stylelint/stylelint/blob/main/lib/rules/declaration-no-important/README.md),
+[selector-max-specificity](https://github.com/stylelint/stylelint/blob/main/lib/rules/selector-max-specificity/README.md)
+and [no-duplicate-selectors](https://github.com/stylelint/stylelint/blob/main/lib/rules/no-duplicate-selectors/README.md)
+rule documentation for configuration and supported cases.

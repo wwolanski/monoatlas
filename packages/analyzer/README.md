@@ -154,3 +154,16 @@ Inspect the actual run with `inspectTestingSystem({ root, filename })`. Each
 matching suite has its own variants, gates, budget estimate and recorded
 observations. The versioned architecture schema and migration proposal are
 available through `@monoatlas/analyzer/architecture`.
+
+## UI style and presentation policies
+
+UI checks are opt-in decisions on a React client or an explicitly enabled
+portable UI package. A rule control alone does not activate a decision. See the
+[architecture guide](../../docs/CURRENT_STATE/architecture.md#ui-presentation-and-style-decisions)
+for a complete style decision and owner paths, and the
+[rule guide](../../docs/CURRENT_STATE/rules.md#ui-presentation-and-style-requirements)
+for the individual IDs and recognition limits. Use `matlas inspect <path>` and
+`matlas inspect-rule STYLE-007` to inspect configuration, and
+`matlas check --format json --full` to review findings and execution coverage.
+Dynamic or unresolved facts can remain unknown; a clean finding list is not a
+browser or complete coverage guarantee.
