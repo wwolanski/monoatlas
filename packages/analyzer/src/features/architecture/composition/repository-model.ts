@@ -3,6 +3,7 @@ import { projectHttpRuntimeOptionValues, projectHttpRuntimeOptionsDefinition, pr
 import { packagePortApplications, packagePortOptions } from "#src/features/architecture/composition/package-port-applications.js";
 import { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
 import { portableRuleApplications } from "#src/features/architecture/composition/portable-rule-applications.js";
+import { resolveUiPolicies } from "#src/features/architecture/composition/ui-policy.js";
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
 import { featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
@@ -401,11 +402,16 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
   const withSystemApplications = <T extends { workspaceId: string; ruleApplications?: readonly Pick<RepositoryRuleApplication, "id" | "ruleId">[] }>(entry: T, ownerId: string) => ({ ...entry,
     ruleApplications: [...(entry.ruleApplications ?? []),
       ...operationApplications.filter(({ repositoryOwner }) => "workspaceId" in repositoryOwner && repositoryOwner.workspaceId === entry.workspaceId),
+      ...uiApplications.filter((application) =>
+      application.repositoryScope.kind === "application" || application.repositoryScope.kind === "business-unit" ? application.repositoryScope.applicationId === ownerId
+        : application.repositoryScope.kind === "package" && application.repositoryScope.packageId === ownerId),
       ...systemRuleApplications.filter((application) =>
       application.repositoryScope.kind === "application" ? application.repositoryScope.applicationId === ownerId
         : application.repositoryScope.kind === "package" && application.repositoryScope.packageId === ownerId)] });
+  const uiPolicies = resolveUiPolicies(model);
+  const uiApplications = uiPolicies.applications;
   const rootOperations = operationApplications.filter(({ repositoryOwner }) => !("applicationId" in repositoryOwner) && !("packageId" in repositoryOwner));
-  const projection = { ...model, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
+  const projection = { ...model, uiContracts: uiPolicies.catalog, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
     packages: model.packages.map((pkg) => target && target.packageId !== pkg.id ? pkg : withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
       ruleApplications: [...packageApplications(model, pkg), ...portableRuleApplications(model, { pkg }), ...packagePortApplications(pkg, model.tooling.rules as Rules)] }, pkg.id)),
     applications: model.applications.map((app) => {
@@ -511,6 +517,10 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
       return { ...observed, ruleApplications: [...pkg.ruleApplications.filter(item => !updated.has(item.id)), ...resolved] };
     }) };
   const location = resolveRepositoryOwner(inspectionReference, path);
+  const inside = (root: string) => root === "." || path === root || path.startsWith(`${root}/`);
+  const uiContracts = (reference.uiContracts ?? resolveUiPolicies(reference).catalog).filter((contract) =>
+    contract.paths.some(inside) && !contract.excludedPaths?.some(inside) ||
+    contract.affects.some((scope) => scope.paths.some(inside) && !scope.excludedPaths?.some(inside)));
   const pkg = inspectionReference.packages.find(({ id }) => id === location.packageId);
   const feature = location.scope.kind === "package" ? location.scope.feature : undefined;
   const selectedPolicy = pkg && packageFeaturePolicy(pkg.policy, feature);
@@ -538,7 +548,7 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
       ? getPortableArchitectureOptions(serverApp.architecture.modules[location.unitId]?.portable ?? null, "node-server", "layered")
       : null;
     return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
-      ...location, path, role, guideRole: serverGuideRole(serverApp, path, serverLocation), boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
+      ...location, uiContracts, path, role, guideRole: serverGuideRole(serverApp, path, serverLocation), boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
       context: node ? getNodeInspection({ ...node, role: node.role ?? node.module }, [], [], [], []) : null,
       options: serverOptions(serverApp, { ...serverLocation, role, path: boundary }, ruleApplications, inspectionReference),
       portableOptions,
@@ -602,7 +612,7 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
   const portable = pkg ? selectedPolicy?.portable ?? null : null;
   const portableOptions = pkg && (pkg.policy.layout !== "feature-layered" || feature)
     ? getPortableArchitectureOptions(portable, "package", pkg.policy.layout) : null;
-  return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
+  return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, uiContracts, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
     context, options, policy, portableOptions,
     ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices, null, feature) : ownerChoicesFor(app?.ownerChoices, location.unitId),

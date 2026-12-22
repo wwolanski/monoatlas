@@ -108,6 +108,48 @@ describe("native style policy provider", () => {
     expect(observations.get("STYLE-002")).toMatchObject({ coverage: "observed" });
   });
 
+  it("keeps distinct global style entries for two React hosts while checking portable UI styles", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-multi-host-styles-"));
+    roots.push(root);
+    const portable = createPortableArchitecture({ ui: true });
+    const repository = repositoryModelConfig();
+    const off = { portsAndAdapters: false, portsAndAdaptersLayout: null };
+    Object.assign(repository.packages.domain.policy, {
+      layout: "feature-layered", layers: packageLayerDefaults(true),
+      features: { orders: { ...off, portable } },
+    });
+    repository.packages.domain.capabilities = ["browser"];
+    repository.packages.domain.contract = { kind: "browser", distribution: "source", entries: {
+      "./styles.css": { source: "src/features/orders/ui/styles.css", capabilities: ["browser"], kind: "asset" },
+    } };
+    const pkg = resolveRepositoryModel(repository).packages.find((entry) => entry.id === "domain");
+    const scopes = portableScopes({ pkg }).filter((scope) => scope.name === "orders");
+    const portableModule = `${scopes[0].layers.ui}/components/Button/Button.module.css`;
+    put(root, portableModule, ".button { color: blue; }\n");
+
+    const host = (name: "web" | "companion", color: "red" | "blue") => {
+      const source = `apps/${name}/src`;
+      const globalStyles = `${source}/shared/ui/styles/globals.css`;
+      const bootstrap = `${source}/app/main.tsx`;
+      put(root, bootstrap, 'import "../shared/ui/styles/globals.css";\n');
+      put(root, globalStyles, `:root { color: ${color}; }\n`);
+      put(root, `${source}/app/layout/extra.tsx`, 'import "../../shared/ui/styles/globals.css";\n');
+      const diagnostics = checkStyles({ root, architecture: { version: 2 }, paths: {
+        source, features: `${source}/features`, packages: null, tests: null,
+      }, portableScopes: scopes });
+      expect(violations(diagnostics, "STYLE-005")).toEqual([]);
+      expect(violations(diagnostics, "STYLE-006")).toMatchObject([
+        { location: { file: `${source}/app/layout/extra.tsx` } },
+      ]);
+      expect(violations(diagnostics, "STYLE-001").some(({ location }) => location?.file === portableModule)).toBe(false);
+      expect(violations(diagnostics, "STYLE-005").some(({ location }) => location?.file?.startsWith("packages/domain/"))).toBe(false);
+      expect(violations(diagnostics, "STYLE-006").some(({ location }) => location?.file?.startsWith("packages/domain/"))).toBe(false);
+    };
+
+    host("web", "red");
+    host("companion", "blue");
+  });
+
   it("STYLE-002 requires CSS Modules for feature, shared and app component styles", () => {
     const root = createRoot();
     put(root, "src/features/orders/ui/components/OrderCard.css", ".card { color: black; }\n");

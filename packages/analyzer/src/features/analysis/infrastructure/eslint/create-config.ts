@@ -4,7 +4,10 @@ import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/
 import { createExtensionPlugin } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
-import type { RepositoryModel, RepositoryModelConfig, PackageTestingOptions } from "#src/features/architecture/index.js";
+import {
+  hostPreferenceRule, presentationSignalRule, styleBehaviorSelectorRule,
+} from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-presentation-policy.js";
+import { type RepositoryModel, type RepositoryModelConfig, type PackageTestingOptions } from "#src/features/architecture/index.js";
 import {
   architectureDecisionCatalog, resolvePackageTesting, resolveRepositoryModel, resolveTestingSystem,
   validateArchitectureCatalog,
@@ -155,17 +158,116 @@ function projectOwnerContext(
 }
 
 /** A private, immutable input snapshot validates declarations once per worker. */
-export function createConfigSession({ config, extension = null, semanticPortTypes }: ConfigOptions & { config: object; semanticPortTypes?: SemanticPortTypes }) {
+export function createConfigSession({ config, extension = null, semanticPortTypes, uiPolicyApplications = [] }: ConfigOptions & { config: object; semanticPortTypes?: SemanticPortTypes; uiPolicyApplications?: UiPolicyApplications }) {
   const snapshot = structuredClone(config);
   const model = configurationModel(snapshot);
   const normalizedExtension = extension === null ? null : defineRepoExtension(extension);
   return ({ applicationId, packageId, typescriptProject, clientRuntime = true, packageRuntime = null }: OwnerOptions): Linter.Config[] =>
     ownerConfig({ effectiveConfig: ownerContext(snapshot, { applicationId, packageId, typescriptProject }, structuredClone(model)),
-      extension: normalizedExtension, clientRuntime, packageRuntime, semanticPortTypes });
+      extension: normalizedExtension, clientRuntime, packageRuntime, semanticPortTypes,
+      uiPolicyApplications, applicationId, packageId });
 }
 
-type OwnerConfig = OwnerOptions & { semanticPortTypes?: SemanticPortTypes; effectiveConfig: ReturnType<typeof ownerContext>; extension: ReturnType<typeof defineRepoExtension> | null };
-export function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime, semanticPortTypes }: OwnerConfig): Linter.Config[] {
+type UiPolicyApplications = {
+  ruleId: string;
+  target: { owner: string; paths: readonly string[]; excludedPaths?: readonly string[] };
+  parameters: unknown;
+  controls: { enabled: boolean; severity: string | null; exceptions?: readonly string[] };
+}[];
+type OwnerConfig = OwnerOptions & { semanticPortTypes?: SemanticPortTypes; effectiveConfig: ReturnType<typeof ownerContext>; extension: ReturnType<typeof defineRepoExtension> | null; uiPolicyApplications?: UiPolicyApplications };
+const presentationRules = {
+  "behavioral-selectors": styleBehaviorSelectorRule,
+  "raw-signals": presentationSignalRule,
+  "host-preference-keys": hostPreferenceRule,
+} as const;
+const presentationPlugin = { meta: { name: "monoatlas-presentation" }, rules: presentationRules } as never;
+const presentationRuleById = {
+  "STYLE-009": "monoatlas-presentation/behavioral-selectors",
+  "BOUNDARY-074": "monoatlas-presentation/raw-signals",
+  "BOUNDARY-075": "monoatlas-presentation/host-preference-keys",
+} as const;
+
+function ownerMatches(target: string, applicationId?: string, packageId?: string): boolean {
+  if (applicationId) return target === `application:${applicationId}` || target.startsWith(`business-unit:${applicationId}:`);
+  if (packageId) return target === `package:${packageId}` || target.startsWith(`package:${packageId}:`);
+  return false;
+}
+
+function policyFilePatterns(paths: readonly string[]): string[] {
+  return paths.flatMap((entry) => {
+    const normalized = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+    return normalized === "." ? ["**/*"] : [normalized, `${normalized}/**/*`];
+  });
+}
+
+function uiPolicyLintConfigs(applications: UiPolicyApplications = [], applicationId?: string, packageId?: string, ignored: readonly string[] = []): Linter.Config[] {
+  const selected = applications.filter(({ target }) => ownerMatches(target.owner, applicationId, packageId));
+  const configs = selected.flatMap(({ ruleId, parameters, target, controls }) => {
+    const rule = ruleId === "TYPESCRIPT-008"
+      ? "@typescript-eslint/switch-exhaustiveness-check"
+      : presentationRuleById[ruleId as keyof typeof presentationRuleById];
+    if (!rule || !target.paths.length) return [];
+    const files = ruleId === "TYPESCRIPT-008" ? typedPolicyFilePatterns(target.paths) : target.paths.flatMap((entry) => {
+      const normalized = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+      return normalized === "." ? ["**/*"] : [normalized, `${normalized}/**/*`];
+    });
+    const options = ruleId === "TYPESCRIPT-008" ? [{
+      allowDefaultCaseForExhaustiveSwitch: true,
+      considerDefaultExhaustiveForUnions: false,
+      requireDefaultForNonUnion: false,
+    }] : [parameters];
+    const severity = controls.enabled
+      ? controls.severity === "warning" || controls.severity === "info" ? "warn" : "error"
+      : "off";
+    const ignores = [...ignored, ...(target.excludedPaths ?? [])].flatMap((entry) => {
+      const normalized = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+      return normalized === "." ? ["**/*"] : [normalized, `${normalized}/**/*`];
+    }).concat(ruleId === "TYPESCRIPT-008" ? ["**/*.d.ts"] : []);
+    return [{ files, ...(ignores.length ? { ignores } : {}),
+      rules: { [rule]: [severity, ...options] as Linter.RuleEntry } }];
+  });
+  return selected.some(({ ruleId }) => ruleId !== "TYPESCRIPT-008")
+    ? [{ plugins: { "monoatlas-presentation": presentationPlugin } }, ...configs]
+    : configs;
+}
+
+function typedPolicyFilePatterns(paths: readonly string[]): string[] {
+  return paths.flatMap((entry) => {
+    const normalized = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+    if (/\.(?:[cm]?ts|tsx)$/u.test(normalized)) return [normalized];
+    return normalized === "." ? ["**/*.{cts,mts,ts,tsx}"] : [`${normalized}/**/*.{cts,mts,ts,tsx}`];
+  });
+}
+
+function uiPolicyControlConfigs(applications: UiPolicyApplications = [], applicationId?: string, packageId?: string, ignored: readonly string[] = []): Linter.Config[] {
+  return applications.filter(({ target }) => ownerMatches(target.owner, applicationId, packageId)).flatMap(({ ruleId, parameters, target, controls }) => {
+    const rule = ruleId === "TYPESCRIPT-008"
+      ? "@typescript-eslint/switch-exhaustiveness-check"
+      : presentationRuleById[ruleId as keyof typeof presentationRuleById];
+    if (!rule || !target.paths.length) return [];
+    const files = ruleId === "TYPESCRIPT-008" ? typedPolicyFilePatterns(target.paths) : policyFilePatterns(target.paths);
+    const options: unknown[] = [ruleId === "TYPESCRIPT-008" ? {
+      allowDefaultCaseForExhaustiveSwitch: true,
+      considerDefaultExhaustiveForUnions: false,
+      requireDefaultForNonUnion: false,
+    } : parameters];
+    const severity = controls.enabled
+      ? controls.severity === "warning" || controls.severity === "info" ? "warn" : "error"
+      : "off";
+    const ignores = [...ignored, ...(target.excludedPaths ?? [])].flatMap((entry) => {
+      const normalized = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+      return normalized === "." ? ["**/*"] : [normalized, `${normalized}/**/*`];
+    }).concat(ruleId === "TYPESCRIPT-008" ? ["**/*.d.ts"] : []);
+    const scoped = [{ files, ...(ignores.length ? { ignores } : {}), rules: { [rule]: [severity, ...options] as Linter.RuleEntry } }];
+    const exceptions = controls.enabled ? (controls.exceptions ?? []).map((exception) => ({
+      files: [exception], rules: { [rule]: "off" as const },
+    })) : [];
+    return [...scoped, ...exceptions];
+  });
+}
+
+export function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime, semanticPortTypes,
+  uiPolicyApplications = [], applicationId, packageId }: OwnerConfig): Linter.Config[] {
   const resolverContext = createResolverContext();
   resolverContext.cache("semantic-port-types", () => semanticPortTypes);
   const { baseConfig, extensionContext } = createBaseEslintConfig({
@@ -198,15 +300,28 @@ export function ownerConfig({ effectiveConfig, extension, clientRuntime, package
       }))
     : [];
   const extensionRuleConfig = createExtensionPlugin(extension?.rules ?? {});
-  const configBeforeExtension = [...baseConfig, ...portableConfig, ...extensionRuleConfig.config] as Linter.Config[];
+  const configBeforeExtension = [...baseConfig, ...portableConfig,
+    ...uiPolicyLintConfigs(uiPolicyApplications,
+      applicationId ?? (effectiveConfig.owner?.kind === "application" || effectiveConfig.owner?.kind === "business-unit"
+        ? effectiveConfig.owner.applicationId : undefined),
+      packageId ?? (effectiveConfig.owner?.kind === "package" ? effectiveConfig.owner.packageId : undefined),
+      [...effectiveConfig.ignores, ...extensionContext.testOnlyFilePatterns,
+        ...(packageRuntime ?? []).flatMap((scope) => scope.nonProduction ? scope.files : [])]),
+    ...extensionRuleConfig.config] as Linter.Config[];
   const registry = mergeRuleRegistries(lintMessageRegistry, extension?.registry ?? {});
   validateRuleConfiguration(registry, effectiveConfig.rules ?? {});
   const ruleControls = normalizeRuleControls(effectiveConfig.rules ?? {});
 
-  if (extension?.extendConfig === undefined) {
-    return applyRuleControls(configBeforeExtension, ruleControls, registry, extensionContext.repositoryRoot,
-      extensionRuleConfig.bindings);
-  }
+  const resolvedApplicationId = applicationId ?? (effectiveConfig.owner?.kind === "application" || effectiveConfig.owner?.kind === "business-unit"
+    ? effectiveConfig.owner.applicationId : undefined);
+  const resolvedPackageId = packageId ?? (effectiveConfig.owner?.kind === "package" ? effectiveConfig.owner.packageId : undefined);
+  const finalize = (config: Linter.Config[]) => [
+    ...applyRuleControls(config, ruleControls, registry, extensionContext.repositoryRoot, extensionRuleConfig.bindings),
+    ...uiPolicyControlConfigs(uiPolicyApplications, resolvedApplicationId, resolvedPackageId,
+      [...effectiveConfig.ignores, ...extensionContext.testOnlyFilePatterns,
+        ...(packageRuntime ?? []).flatMap((scope) => scope.nonProduction ? scope.files : [])]),
+  ];
+  if (extension?.extendConfig === undefined) return finalize(configBeforeExtension);
 
   const extendedConfig = extension.extendConfig({
     config: configBeforeExtension,
@@ -215,6 +330,5 @@ export function ownerConfig({ effectiveConfig, extension, clientRuntime, package
       lintMessageRegistry: registry, typescriptMessages: registry.typescript },
   });
   if (!Array.isArray(extendedConfig)) throw new TypeError("monoatlas extension.extendConfig must return an ESLint config array");
-  return applyRuleControls(extendedConfig as Linter.Config[], ruleControls, registry, extensionContext.repositoryRoot,
-    extensionRuleConfig.bindings);
+  return finalize(extendedConfig as Linter.Config[]);
 }

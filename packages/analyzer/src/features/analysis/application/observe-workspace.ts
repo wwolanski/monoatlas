@@ -39,7 +39,7 @@ function selectedForCodeGraph(command: WorkspaceContext["command"], selected: bo
 
 export function observeWorkspace(
   operations: Pick<WorkspaceOperations,
-    "fingerprint" | "discover" | "discoverProjects" | "observe" | "validateExtensionRegistry" | "describeToolchain">,
+    "fingerprint" | "discover" | "discoverProjects" | "observe" | "validateExtensionRegistry" | "describeToolchain" | "affectedPolicyContext">,
   context: WorkspaceContext,
   measure: Measure,
 ): WorkspaceObservationResult {
@@ -115,7 +115,8 @@ export function observeWorkspace(
 
   let scope: WorkspaceScope;
   try {
-    scope = resolveWorkspaceAnalysisScope({ request: context.scope, inventory: workspace, graph, model: config.model });
+    const policyContext = context.scope?.mode === "affected" ? operations.affectedPolicyContext?.(context) : undefined;
+    scope = resolveWorkspaceAnalysisScope({ request: context.scope, inventory: workspace, graph, model: config.model, ...policyContext });
     data.scope = scope;
   } catch (error) {
     data.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: errorMessage(error) });

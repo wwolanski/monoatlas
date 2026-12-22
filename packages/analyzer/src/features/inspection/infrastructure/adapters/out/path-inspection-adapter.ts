@@ -28,8 +28,8 @@ export const observeInspectionTarget: InspectTargetPort = (input: InspectionRequ
   if (configExistence.exists && configExistence.kind !== "file") {
     throw new TypeError(`Configuration path "${configPath}" must be a regular file.`);
   }
-  const { directory, parsed, authored } = readRepositoryConfig(repositoryRoot);
-  return { ...observed, directory, parsed: parsed as RepositoryModelConfig,
+  const { directory, parsed, authored, configurationMounts } = readRepositoryConfig(repositoryRoot);
+  return { ...observed, directory, parsed: parsed as RepositoryModelConfig, configurationMounts,
     ...(hasAuthoredArchitecture(authored) ? { ownerConfigurationVersion: authored.architectureVersion } : {}) };
 };
 

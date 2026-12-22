@@ -160,6 +160,29 @@
       ]
     },
     {
+      "description": "Installed UI presentation and style policy scenarios with real browser evidence.",
+      "evidence": "reference-only",
+      "id": "ui-presentation-style-policy",
+      "limitation": "Textual rule ID references identify a related corpus; this baseline does not run the suite or claim complete positive/negative semantic coverage.",
+      "path": "scripts/acceptance/ui-presentation-style-policy.mjs",
+      "ruleIds": [
+        "BOUNDARY-074",
+        "BOUNDARY-075",
+        "STYLE-007",
+        "STYLE-008",
+        "STYLE-009",
+        "STYLE-010",
+        "STYLE-011",
+        "STYLE-012",
+        "STYLE-013",
+        "STYLE-014",
+        "STYLE-015",
+        "STYLE-016",
+        "STYLE-017",
+        "TYPESCRIPT-008"
+      ]
+    },
+    {
       "description": "TanStack Query installed-consumer scenarios.",
       "evidence": "reference-only",
       "id": "query",
@@ -2658,6 +2681,64 @@
         "support": "spatial"
       }
     },
+    "host-preference-keys": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Static reserved key origins that reach a configured storage or component sink.",
+            "limitations": "Dynamic values and unrelated string occurrences remain unproven.",
+            "rule": "BOUNDARY-075"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Reserved preference keys are selected only in allowed owner locations.",
+        "establishedBy": "owner",
+        "id": "host-preference-keys",
+        "kind": "dependency-access",
+        "label": "Host preference key ownership",
+        "module": "ui",
+        "ownerDecisionId": "ui-host-preferences",
+        "parameters": {
+          "owner": {
+            "id": "ui",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "ui-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "BOUNDARY-075",
+        "scope": "repository",
+        "subject": "host-preference-key-selection",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
     "inbound-adapter-port-declaration": {
       "definition": {
         "area": {
@@ -3055,6 +3136,64 @@
         "support": "spatial"
       }
     },
+    "presentation-signals": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Configured global, imported signal, and recognized wrapper accesses with resolved owner paths.",
+            "limitations": "Dynamic wrappers and unrecognized APIs remain unproven.",
+            "rule": "BOUNDARY-074"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Raw presentation signal reads belong to allowed owner locations.",
+        "establishedBy": "owner",
+        "id": "presentation-signals",
+        "kind": "dependency-access",
+        "label": "Presentation signal ownership",
+        "module": "ui",
+        "ownerDecisionId": "ui-presentation-policy",
+        "parameters": {
+          "owner": {
+            "id": "ui",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "ui-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "BOUNDARY-074",
+        "scope": "repository",
+        "subject": "presentation-signal-read",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
     "provider-public-operation-signature": {
       "definition": {
         "area": {
@@ -3338,6 +3477,64 @@
         "support": "spatial"
       }
     },
+    "style-behavioral-selectors": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Static CSS Module binding flow into supported DOM selector operations.",
+            "limitations": "Dynamic flow and unsupported selector APIs remain unproven.",
+            "rule": "STYLE-009"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "CSS Module exports do not identify elements for behavioral DOM queries.",
+        "establishedBy": "owner",
+        "id": "style-behavioral-selectors",
+        "kind": "dependency-access",
+        "label": "Behavioral selector separation",
+        "module": "styling",
+        "ownerDecisionId": "ui-style-integrity",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-009",
+        "scope": "repository",
+        "subject": "behavioral-selector",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
     "style-bootstrap-global": {
       "definition": {
         "area": {
@@ -3391,6 +3588,470 @@
       },
       "runtimeProjection": {
         "reason": "Resolved style roles and affected modules are projected as conditional metadata; CSS facts and checker execution remain separate.",
+        "support": "spatial"
+      }
+    },
+    "style-cascade-conflicts": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Same-element class provenance and comparable longhand declarations across modules.",
+            "limitations": "Complex selectors, unknown conditions, priorities, and custom forwarding remain unproven.",
+            "rule": "STYLE-017"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Recognized classes on one native element do not compete in the supported cascade subset.",
+        "establishedBy": "owner",
+        "id": "style-cascade-conflicts",
+        "kind": "dependency-access",
+        "label": "CSS cascade conflict observation",
+        "module": "styling",
+        "ownerDecisionId": "ui-style-integrity",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-017",
+        "scope": "repository",
+        "subject": "css-cascade-conflict",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-contract-read-attributes": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Recognized selectors and static DOM attribute reads matched to declared contracts.",
+            "limitations": "Undeclared and ambiguous identities do not establish this contract.",
+            "rule": "STYLE-010"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Cross-owner reads of declared data attributes require consumer permission.",
+        "establishedBy": "owner",
+        "id": "style-contract-read-attributes",
+        "kind": "dependency-access",
+        "label": "DOM attribute contract reads",
+        "module": "styling",
+        "ownerDecisionId": "ui-dom-contracts",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-010",
+        "scope": "repository",
+        "subject": "attribute-read",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-contract-read-containers": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Recognized named @container queries matched to declared contracts.",
+            "limitations": "Unnamed, dynamic, and ambiguous container names remain unproven.",
+            "rule": "STYLE-012"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Cross-owner queries of declared named containers require consumer permission.",
+        "establishedBy": "owner",
+        "id": "style-contract-read-containers",
+        "kind": "dependency-access",
+        "label": "Named container contract reads",
+        "module": "styling",
+        "ownerDecisionId": "ui-dom-contracts",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-012",
+        "scope": "repository",
+        "subject": "container-read",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-contract-read-custom-properties": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Recognized CSS and DOM API reads matched to declared token contracts.",
+            "limitations": "Dynamic names and ambiguous owners remain unproven.",
+            "rule": "STYLE-011"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Cross-owner reads of declared custom properties require consumer permission.",
+        "establishedBy": "owner",
+        "id": "style-contract-read-custom-properties",
+        "kind": "dependency-access",
+        "label": "Custom property contract reads",
+        "module": "styling",
+        "ownerDecisionId": "ui-dom-contracts",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-011",
+        "scope": "repository",
+        "subject": "custom-property-read",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-contract-write-attributes": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Recognized JSX, DOM method, and dataset writes matched to declared contracts.",
+            "limitations": "Dynamic names and unrecognized mutation APIs remain unproven.",
+            "rule": "STYLE-013"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Cross-owner writes to declared data attributes require writer permission.",
+        "establishedBy": "owner",
+        "id": "style-contract-write-attributes",
+        "kind": "dependency-access",
+        "label": "DOM attribute contract writes",
+        "module": "styling",
+        "ownerDecisionId": "ui-dom-contracts",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-013",
+        "scope": "repository",
+        "subject": "attribute-write",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-contract-write-containers": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Recognized container-name and container shorthand declarations matched to declared contracts.",
+            "limitations": "Dynamic declarations and ambiguous contract names remain unproven.",
+            "rule": "STYLE-015"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Cross-owner declarations of named containers require writer permission.",
+        "establishedBy": "owner",
+        "id": "style-contract-write-containers",
+        "kind": "dependency-access",
+        "label": "Named container contract writes",
+        "module": "styling",
+        "ownerDecisionId": "ui-dom-contracts",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-015",
+        "scope": "repository",
+        "subject": "container-write",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-contract-write-custom-properties": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Recognized CSS declarations and DOM custom-property writes matched to declared contracts.",
+            "limitations": "Dynamic property names and runtime style objects remain unproven.",
+            "rule": "STYLE-014"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Cross-owner custom property declarations and mutations require writer permission.",
+        "establishedBy": "owner",
+        "id": "style-contract-write-custom-properties",
+        "kind": "dependency-access",
+        "label": "Custom property contract writes",
+        "module": "styling",
+        "ownerDecisionId": "ui-dom-contracts",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-014",
+        "scope": "repository",
+        "subject": "custom-property-write",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
+    "style-custom-properties": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Parsed var() references, fallback chains, and resolved owner-scoped supplies.",
+            "limitations": "Runtime conditions and cross-host rendering are not inferred.",
+            "rule": "STYLE-008"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Recognized custom property references have a known supply or complete fallback.",
+        "establishedBy": "owner",
+        "id": "style-custom-properties",
+        "kind": "dependency-access",
+        "label": "Custom property supply",
+        "module": "styling",
+        "ownerDecisionId": "ui-style-integrity",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-008",
+        "scope": "repository",
+        "subject": "custom-property-supply",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
         "support": "spatial"
       }
     },
@@ -3584,6 +4245,64 @@
         "support": "spatial"
       }
     },
+    "style-module-exports": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Resolved module export set and static TypeScript property reads.",
+            "limitations": "Dynamic keys, unresolved imports, and unsupported transforms remain unproven.",
+            "rule": "STYLE-007"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Static reads use keys exported by their resolved CSS Module.",
+        "establishedBy": "owner",
+        "id": "style-module-exports",
+        "kind": "dependency-access",
+        "label": "CSS Module export integrity",
+        "module": "styling",
+        "ownerDecisionId": "ui-style-integrity",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-007",
+        "scope": "repository",
+        "subject": "css-module-export",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
     "style-owner-import": {
       "definition": {
         "area": {
@@ -3726,6 +4445,64 @@
         "support": "spatial"
       }
     },
+    "style-unused-private-exports": {
+      "definition": {
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "Complete importer graph and recognized export reads/compositions.",
+            "limitations": "Public package consumers and incomplete graphs prevent a no-use conclusion.",
+            "rule": "STYLE-016"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Each private CSS Module export has a statically observed consumer in the complete importer scope.",
+        "establishedBy": "owner",
+        "id": "style-unused-private-exports",
+        "kind": "dependency-access",
+        "label": "Unused private CSS Module exports",
+        "module": "styling",
+        "ownerDecisionId": "ui-style-integrity",
+        "parameters": {
+          "owner": {
+            "id": "styling",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "style-ownership",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "STYLE-016",
+        "scope": "repository",
+        "subject": "css-module-export-use",
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
+        "support": "spatial"
+      }
+    },
     "technical-application-dependencies": {
       "definition": {
         "area": {
@@ -3778,6 +4555,76 @@
       },
       "runtimeProjection": {
         "reason": "The shared evaluator resolves owner-scoped ports, technical responsibilities and adapter boundaries; dependency recognition and executor evidence remain separate.",
+        "support": "spatial"
+      }
+    },
+    "typed-switch-exhaustiveness": {
+      "definition": {
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "state",
+            "infrastructure",
+            "ui",
+            "composition",
+            "entrypoint"
+          ]
+        },
+        "checks": [
+          {
+            "evidence": "A type-aware provider resolves the discriminant to a finite union and checks every member.",
+            "limitations": "Missing, ambiguous, or failed type projects do not prove exhaustiveness.",
+            "rule": "TYPESCRIPT-008"
+          }
+        ],
+        "combination": "all-constraints",
+        "conditions": [
+          {
+            "description": "The owning UI or TypeScript declaration explicitly selects this requirement and resolves its owner-scoped paths.",
+            "id": "resolved-owner-decision"
+          }
+        ],
+        "description": "Selected TypeScript owners handle each member of finite unions in switches.",
+        "establishedBy": "owner",
+        "id": "typed-switch-exhaustiveness",
+        "kind": "dependency-access",
+        "label": "Typed switch exhaustiveness",
+        "module": "core",
+        "ownerDecisionId": "typed-switch-exhaustiveness",
+        "parameters": {
+          "owner": {
+            "id": "core",
+            "influence": "scope",
+            "purposes": [
+              "establishment"
+            ],
+            "source": "catalog-contract"
+          }
+        },
+        "policy": "core-boundaries",
+        "projection": {
+          "reason": "The owning decision and selected paths are evaluated by the owner-policy resolver; standard catalog projections do not activate this requirement.",
+          "support": "metadata-only"
+        },
+        "registration": "owner-policy",
+        "rule": "TYPESCRIPT-008",
+        "scope": "repository",
+        "subject": "typed-switch",
+        "targets": {
+          "role": [
+            "domain",
+            "application",
+            "state",
+            "infrastructure",
+            "ui",
+            "composition",
+            "entrypoint"
+          ]
+        }
+      },
+      "runtimeProjection": {
+        "reason": "The owner-policy resolver binds this effect to the declared decision and selected owner paths.",
         "support": "spatial"
       }
     },
@@ -5630,8 +6477,8 @@
   },
   "counts": {
     "project-validation": 1,
-    "rule": 385,
-    "total": 386
+    "rule": 399,
+    "total": 400
   },
   "entries": [
     {"application":{"activation":{"unresolvedInputs":[{"path":"architecture","role":"architecture-profile"},{"path":"architecture.profile","role":"activation"},{}]},"applicability":"unknown","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0,1,2],"id":"[\"API-001\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":["backend-public-api-privacy","remote-cache-public-api-privacy"]}},"architecture":{"effectRefs":["backend-public-api-privacy","remote-cache-public-api-privacy"],"projection":"spatial"},"category":"architecture","contract":{"capability":null,"certainty":"deterministic","code":"API-001","configuration":{"architecture":{"effects":["backend-public-api-privacy","remote-cache-public-api-privacy"],"reason":"Feature backend and remote-cache policies keep infrastructure implementations private from the module public API.","status":"declared"},"examples":[],"inputs":[{"description":"Optional versioned feature-layered contract; layers maps architectural roles to directory names.","path":"architecture","role":"architecture-profile"},{"description":"Production source root analyzed by architecture rules.","path":"paths.source","role":"scope"},{"description":"Feature-module root and public API entrypoint scope.","path":"paths.features","role":"layout"},{"description":"Optional package source scope.","path":"paths.packages","role":"scope"},{"description":"Optional dedicated test-only scope.","path":"paths.tests","role":"classification"},{"description":"Canonical internal import alias used in dependency patterns.","path":"alias","role":"resolution"},{"description":"Client entry filenames are relative to each feature directory.","path":"rules.BOUNDARY-007.options.entrypoints","role":"public-api"},{"description":"Server module entry for the business API. HTTP registration and bootstrap have separate roles.","path":"applications.<id>.architecture.entries.public","role":"public-api"},{"description":"Enables public entry checks for this package.","path":"packages.<id>.architecture.extensions.package-policy","role":"package-toggle"},{"description":"Feature-layered packages have per-feature entries. Layered packages and resolved auto layouts use declared module entries.","path":"packages.<id>.architecture.decisions.layout","role":"layout"},{"description":"Feature-relative public files checked alongside the feature index.ts.","path":"packages.<id>.architecture.features.<name>.decisions.public-entries","role":"public-api"},{"description":"Source paths of distribution facades relative to their package root.","path":"packages.<id>.architecture.decisions.source-entrypoints","role":"public-api"},{"description":"Additional public source paths declared in the package contract.","path":"packages.<id>.architecture.decisions.contract.entries","role":"public-api"},{"description":"The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed.","path":"applications.<id>.architecture","role":"server-activation"},{"description":"Explicit package layers distinguish private infrastructure from operations assembled in composition.","path":"packages.<id>.architecture.decisions.layers","role":"layout"},{"description":"Follow resolved local exports and statically recognized value origins per resolver host, including aliases, direct delegation and object members. Computed or dynamic construction, cycles and ambiguous chains remain unknown.","path":"workspaceGraph.edges[]","role":"dependency-edge"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Checks package entry files themselves as well as export chains. A manifest subpath directed at a private infrastructure file exposes it even when the file has no imports.","Recognizes resolved public export origins, including identity-preserving aliases, transparent delegation, and statically exposed object members when their implementation is in a declared infrastructure layer.","Cycles, ambiguous origins, and computed or dynamic construction cannot establish that an export is private or safe. Review unknown coverage separately from findings."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/create-config.js","integration":"eslint-plugin","messageIds":["API-001"],"provider":"eslint-plugin-boundaries","rule":"boundaries/dependencies"},{"file":"src/features/analysis/composition/workspace-server-analysis.js","integration":"native","provider":"monoatlas","rule":"server-architecture"},{"file":"src/features/analysis/infrastructure/checks/workspace-graph.js","integration":"native","provider":"monoatlas","rule":"workspace-graph"}],"family":"API","fix":"Identify what callers need and remove unused exports. Keep pure calculations in their owning model and rendering in the UI when the profile supports it. Declare public types independently of private adapters, including types selected with typeof or ReturnType. When the owner requires an application operation, implement it in Application and wire its dependencies in Composition. Do not forward the adapter through a new name, wrapper, object, or factory. Pure domain functions and configured application operations may remain public when the owner's policy allows them.","kind":"rule","message":"API-001: Module public API must not expose private infrastructure implementations.\nReason: Infrastructure is a private implementation detail of its owner. Aliases, transparent wrappers, returned objects, and factory results still expose the implementation when their value or public type comes from infrastructure.\nChecks package entry files themselves as well as export chains. A manifest subpath directed at a private infrastructure file exposes it even when the file has no imports.\nRecognizes resolved public export origins, including identity-preserving aliases, transparent delegation, and statically exposed object members when their implementation is in a declared infrastructure layer.\nCycles, ambiguous origins, and computed or dynamic construction cannot establish that an export is private or safe. Review unknown coverage separately from findings.\nFix: Identify what callers need and remove unused exports. Keep pure calculations in their owning model and rendering in the UI when the profile supports it. Declare public types independently of private adapters, including types selected with typeof or ReturnType. When the owner requires an application operation, implement it in Application and wire its dependencies in Composition. Do not forward the adapter through a new name, wrapper, object, or factory. Pure domain functions and configured application operations may remain public when the owner's policy allows them.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"eslint-plugin-boundaries","reason":"Infrastructure is a private implementation detail of its owner. Aliases, transparent wrappers, returned objects, and factory results still expose the implementation when their value or public type comes from infrastructure.","subject":"export-declaration","summary":"Module public API must not expose private infrastructure implementations.","tags":["deterministic"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"publicInfrastructureExport","references":{"acceptanceCorpora":["rule-coverage","ports-and-adapters"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/analysis/inspect-repository-path.integration.test.ts","packages/analyzer/tests/integration/config/import-boundary-policies.integration.test.ts","packages/analyzer/tests/integration/config/new-rules-integration.integration.test.ts","packages/analyzer/tests/integration/config/reference-boundaries.integration.test.ts","packages/analyzer/tests/integration/providers/package-feature-boundaries.integration.test.ts","packages/analyzer/tests/src/features/architecture/domain/backend-policy-contract.unit.test.ts","packages/analyzer/tests/src/features/architecture/domain/package-feature-boundaries.unit.test.ts","packages/analyzer/tests/src/features/architecture/domain/server-boundaries.unit.test.ts","packages/analyzer/tests/src/features/architecture/domain/server-inspection.unit.test.ts","packages/analyzer/tests/src/features/changes/application/change-plan.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/public-infrastructure-export.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/executor-routing.unit.test.ts"]}},
@@ -5735,6 +6582,8 @@
     {"application":null,"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"architecture","contract":{"capability":"architecture.packages.features.boundary-071","certainty":"static-approximation","code":"BOUNDARY-071","configuration":{"architecture":{"effects":[],"reason":"The enabled feature-layered package layout activates this workspace requirement independently of application policies.","status":"unmapped"},"examples":[],"inputs":[{"description":"Enables package policy checks.","path":"packages.<id>.architecture.extensions.package-policy","role":"requirement-activation"},{"description":"Select feature-layered to activate package feature boundaries.","path":"packages.<id>.architecture.decisions.layout","role":"requirement-activation"},{"description":"The shared {feature} parent locates feature directories.","path":"packages.<id>.architecture.decisions.layers","role":"layout"},{"description":"Each key declares one feature with a required index.ts entry.","path":"packages.<id>.architecture.features","role":"ownership"},{"description":"Additional feature-relative public entries isolate runtime or layer dependencies.","path":"packages.<id>.architecture.features.<name>.decisions.public-entries","role":"public-api"},{"description":"Resolved local imports and re-exports from production source files.","path":"workspaceGraph.edges[]","role":"dependency-edge"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Checks resolved same-package source imports and re-exports, including type edges and recognized literal loads. Computed and unresolved targets cannot establish a violation."],"executors":[{"file":"src/features/analysis/infrastructure/checks/workspace-graph.js","integration":"native","provider":"monoatlas","rule":"workspace-graph"}],"family":"BOUNDARY","fix":"Import the defining module directly within this feature.","kind":"rule","message":"BOUNDARY-071: A package feature must avoid importing its own public entries.\nReason: Importing an entry from inside its owner can create cycles and load unrelated dependencies.\nChecks resolved same-package source imports and re-exports, including type edges and recognized literal loads. Computed and unresolved targets cannot establish a violation.\nFix: Import the defining module directly within this feature.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"monoatlas","reason":"Importing an entry from inside its owner can create cycles and load unrelated dependencies.","subject":"dependency-edge","summary":"A package feature must avoid importing its own public entries.","tags":["static-approximation","workspace","packages","features"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"ownPackageFeatureEntry","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/src/features/architecture/domain/package-feature-boundaries.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts"]}},
     {"application":null,"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"architecture","contract":{"capability":"architecture.packages.features.boundary-072","certainty":"static-approximation","code":"BOUNDARY-072","configuration":{"architecture":{"effects":[],"reason":"The enabled feature-layered package layout activates this workspace requirement independently of application policies.","status":"unmapped"},"examples":[],"inputs":[{"description":"Enables package policy checks.","path":"packages.<id>.architecture.extensions.package-policy","role":"requirement-activation"},{"description":"Select feature-layered to activate package feature boundaries.","path":"packages.<id>.architecture.decisions.layout","role":"requirement-activation"},{"description":"The shared {feature} parent locates feature directories.","path":"packages.<id>.architecture.decisions.layers","role":"layout"},{"description":"Each key declares one feature with a required index.ts entry.","path":"packages.<id>.architecture.features","role":"ownership"},{"description":"Additional feature-relative public entries isolate runtime or layer dependencies.","path":"packages.<id>.architecture.features.<name>.decisions.public-entries","role":"public-api"},{"description":"Resolved local imports and re-exports from production source files.","path":"workspaceGraph.edges[]","role":"dependency-edge"},{"description":"Explicit package facades.","path":"packages.<id>.architecture.decisions.source-entrypoints","role":"public-api"},{"description":"Sources exposed through the package contract.","path":"packages.<id>.architecture.decisions.contract.entries","role":"public-api"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Checks resolved same-package source imports and re-exports, including type edges and recognized literal loads. Computed and unresolved targets cannot establish a violation."],"executors":[{"file":"src/features/analysis/infrastructure/checks/workspace-graph.js","integration":"native","provider":"monoatlas","rule":"workspace-graph"}],"family":"BOUNDARY","fix":"Use the defining module in this feature or a declared entry of the owning feature.","kind":"rule","message":"BOUNDARY-072: A package feature must avoid importing its package facade.\nReason: Depending on the package export surface from inside a feature reverses ownership and risks cycles.\nChecks resolved same-package source imports and re-exports, including type edges and recognized literal loads. Computed and unresolved targets cannot establish a violation.\nFix: Use the defining module in this feature or a declared entry of the owning feature.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"monoatlas","reason":"Depending on the package export surface from inside a feature reverses ownership and risks cycles.","subject":"dependency-edge","summary":"A package feature must avoid importing its package facade.","tags":["static-approximation","workspace","packages","features"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"packageFeatureFacade","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/src/features/architecture/domain/package-feature-boundaries.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts"]}},
     {"application":null,"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"architecture","contract":{"capability":"architecture.packages.features.boundary-073","certainty":"static-approximation","code":"BOUNDARY-073","configuration":{"architecture":{"effects":[],"reason":"A package activates this check by requiring direct facade entries.","status":"unmapped"},"examples":[],"inputs":[{"description":"Disallow re-exports from peer distribution facades.","path":"packages.<id>.architecture.decisions.facade.directEntries","role":"requirement-activation"},{"description":"Enables package policy checks.","path":"packages.<id>.architecture.extensions.package-policy","role":"requirement-activation"},{"description":"Resolved local imports and re-exports from production source files.","path":"workspaceGraph.edges[]","role":"dependency-edge"},{"description":"Explicit package facades.","path":"packages.<id>.architecture.decisions.source-entrypoints","role":"public-api"},{"description":"Sources exposed through the package contract.","path":"packages.<id>.architecture.decisions.contract.entries","role":"public-api"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Checks resolved same-package source imports and re-exports, including type edges and recognized literal loads. Computed and unresolved targets cannot establish a violation."],"executors":[{"file":"src/features/analysis/infrastructure/checks/workspace-graph.js","integration":"native","provider":"monoatlas","rule":"workspace-graph"}],"family":"BOUNDARY","fix":"Export the symbol through its owning feature entry, or from the owning public module in a package without feature boundaries.","kind":"rule","message":"BOUNDARY-073: A package distribution facade must not re-export a peer facade.\nReason: Chaining distribution facades couples otherwise independent entry contracts and can load unrelated code.\nChecks resolved same-package source imports and re-exports, including type edges and recognized literal loads. Computed and unresolved targets cannot establish a violation.\nFix: Export the symbol through its owning feature entry, or from the owning public module in a package without feature boundaries.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"monoatlas","reason":"Chaining distribution facades couples otherwise independent entry contracts and can load unrelated code.","subject":"dependency-edge","summary":"A package distribution facade must not re-export a peer facade.","tags":["static-approximation","workspace","packages","features"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"directPackageFacade","references":{"acceptanceCorpora":["rule-coverage"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/src/features/architecture/domain/package-feature-boundaries.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["presentation-signals"],"projection":"spatial"},"category":"architecture","contract":{"capability":"architecture.ui.presentation-signals","certainty":"static-approximation","code":"BOUNDARY-074","configuration":{"architecture":{"effects":["presentation-signals"],"reason":"This requirement assigns raw presentation signal access to explicit owner locations.","status":"declared"},"examples":[],"inputs":[{"description":"Declares raw presentation signals, affected owner paths, and explicitly allowed locations that may read each signal.","path":"architecture.decisions.ui-presentation-policy","role":"presentation-policy"},{"description":"Binds each recognized signal operation to the owner and selected path that establish its applicability.","path":"resolved owner and source path","role":"checker-facts"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Recognizes configured global reads, calls, subscriptions, and statically traced wrappers. It does not claim that arbitrary dynamic wrappers read a particular signal."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/rules/architecture/ui-presentation-policy.js","integration":"native","messageIds":["signal"],"provider":"oxlint","rule":"monoatlas-presentation/raw-signals"}],"family":"BOUNDARY","fix":"Move the signal read into an allowed owner location and pass its resolved presentation value across the UI boundary.","kind":"rule","message":"BOUNDARY-074: Raw presentation signals may be read only in their declared owner locations.\nReason: A designated owner should resolve host presentation signals and pass a presentation decision to other UI owners.\nRecognizes configured global reads, calls, subscriptions, and statically traced wrappers. It does not claim that arbitrary dynamic wrappers read a particular signal.\nFix: Move the signal read into an allowed owner location and pass its resolved presentation value across the UI boundary.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"oxlint","reason":"A designated owner should resolve host presentation signals and pass a presentation decision to other UI owners.","subject":"dependency-edge","summary":"Raw presentation signals may be read only in their declared owner locations.","tags":["static-approximation","architecture","ui","presentation","boundaries"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"rawSignals","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/config/create-config.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/architecture/ui-presentation-policy.integration.test.ts","packages/analyzer/tests/src/features/analysis/domain/ui-policy-execution.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/presentation-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["host-preference-keys"],"projection":"spatial"},"category":"architecture","contract":{"capability":"architecture.ui.host-preference-keys","certainty":"static-approximation","code":"BOUNDARY-075","configuration":{"architecture":{"effects":["host-preference-keys"],"reason":"This requirement assigns reserved preference key selection to explicit host locations.","status":"declared"},"examples":[],"inputs":[{"description":"Declares reserved preference keys, owner scopes, allowed selection locations, and recognized sinks.","path":"architecture.decisions.ui-host-preferences","role":"host-preference-policy"},{"description":"Connects statically selected key values to configured sinks and their owning source paths.","path":"resolved owner, source path, key origin, and sink","role":"checker-facts"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Recognizes reserved static key values only when they reach a declared storage or component option sink. Dynamic and unresolved values remain unknown."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/rules/architecture/ui-presentation-policy.js","integration":"native","messageIds":["preference"],"provider":"oxlint","rule":"monoatlas-presentation/host-preference-keys"}],"family":"BOUNDARY","fix":"Select the reserved key in an allowed host location and pass it to the shared component or helper as a required option.","kind":"rule","message":"BOUNDARY-075: Reserved host preference keys may be selected only in allowed owner locations.\nReason: A host owns the identity of its persisted preference keys, while shared UI consumers should receive the selected key as an input.\nRecognizes reserved static key values only when they reach a declared storage or component option sink. Dynamic and unresolved values remain unknown.\nFix: Select the reserved key in an allowed host location and pass it to the shared component or helper as a required option.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"oxlint","reason":"A host owns the identity of its persisted preference keys, while shared UI consumers should receive the selected key as an input.","subject":"dependency-edge","summary":"Reserved host preference keys may be selected only in allowed owner locations.","tags":["static-approximation","architecture","ui","preferences","boundaries"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"hostPreferenceKeys","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/config/create-config.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/architecture/ui-presentation-policy.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/presentation-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"warning"},"execution":"not-run","executorRefs":[0],"id":"[\"DEAD-001\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"project","contract":{"capability":"project.dead-code.files","certainty":"static-approximation","code":"DEAD-001","configuration":{"architecture":{"effects":[],"reason":"This rule reports one Knip issue type from the configured dependency and export graph. Its scope comes from Knip inputs and repository exclusions; it has no spatial architecture projection.","status":"unmapped"},"examples":[],"inputs":[{"description":"Knip configuration defining entry points and project analysis.","path":"tools.knip.config","role":"provider-config"},{"description":"Use auto for per-workspace TypeScript discovery; an explicit path selects one project.","path":"tools.knip.project","role":"analysis-project"},{"description":"Per-workspace entry and project patterns generated by init; customize them for nonstandard layouts.","path":".monoatlas/knip.json#workspaces","role":"workspace-scope"},{"description":"Optional package directory from which Knip resolves dependencies.","path":"tools.knip.directory","role":"working-directory"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"warning","details":[],"diagnosticSummary":"Knip reports an unused file.","executors":[{"integration":"cli","provider":"knip","rule":"files"}],"family":"DEAD","fix":"If the file is required, add its real entry point or consumer to the project configuration Knip uses; otherwise remove the file.","kind":"rule","message":"DEAD-001: Knip reports an unused file.\nReason: Knip could not reach this file from the configured project entry points using its static analysis. Runtime loading, generated entry points or external consumers may not be represented in that graph.\nFix: If the file is required, add its real entry point or consumer to the project configuration Knip uses; otherwise remove the file.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"knip","reason":"Knip could not reach this file from the configured project entry points using its static analysis. Runtime loading, generated entry points or external consumers may not be represented in that graph.","subject":"source-code","summary":"Source files must be reachable from a configured entry point.","tags":["static-approximation","knip"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"unusedFiles","references":{"acceptanceCorpora":["ports-and-adapters"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/changes/application-feature-plan.integration.test.ts","packages/analyzer/tests/integration/providers/knip.integration.test.ts","packages/analyzer/tests/integration/providers/r7-knip.integration.test.ts","packages/analyzer/tests/integration/workspace/apply-change-plan.integration.test.ts","packages/analyzer/tests/src/features/inspection/composition/control-coverage.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/project/unused-files.unit.test.ts","packages/analyzer/tests/src/public/single-repository-model.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"warning"},"execution":"not-run","executorRefs":[0],"id":"[\"DEAD-002\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"project","contract":{"capability":"project.dead-code.exports","certainty":"static-approximation","code":"DEAD-002","configuration":{"architecture":{"effects":[],"reason":"This rule reports one Knip issue type from the configured dependency and export graph. Its scope comes from Knip inputs and repository exclusions; it has no spatial architecture projection.","status":"unmapped"},"examples":[],"inputs":[{"description":"Knip configuration defining entry points and project analysis.","path":"tools.knip.config","role":"provider-config"},{"description":"Use auto for per-workspace TypeScript discovery; an explicit path selects one project.","path":"tools.knip.project","role":"analysis-project"},{"description":"Per-workspace entry and project patterns generated by init; customize them for nonstandard layouts.","path":".monoatlas/knip.json#workspaces","role":"workspace-scope"},{"description":"Optional package directory from which Knip resolves dependencies.","path":"tools.knip.directory","role":"working-directory"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"warning","details":[],"diagnosticSummary":"Knip reports an unused export.","executors":[{"integration":"cli","provider":"knip","rule":"exports"}],"family":"DEAD","fix":"If consumers need this export, connect it through a configured entry point or statically visible import; otherwise remove the export.","kind":"rule","message":"DEAD-002: Knip reports an unused export.\nReason: Knip found no path from the configured project entry points to this export in its static project graph. Dynamic access or consumers outside that graph may not be visible.\nFix: If consumers need this export, connect it through a configured entry point or statically visible import; otherwise remove the export.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"knip","reason":"Knip found no path from the configured project entry points to this export in its static project graph. Dynamic access or consumers outside that graph may not be visible.","subject":"source-code","summary":"Exports must have a consumer visible in the configured project graph.","tags":["static-approximation","knip"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"unusedExports","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/knip.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/project/unused-exports.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"warning"},"execution":"not-run","executorRefs":[0],"id":"[\"DEAD-003\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"project","contract":{"capability":"project.dead-code.types","certainty":"static-approximation","code":"DEAD-003","configuration":{"architecture":{"effects":[],"reason":"This rule reports one Knip issue type from the configured dependency and export graph. Its scope comes from Knip inputs and repository exclusions; it has no spatial architecture projection.","status":"unmapped"},"examples":[],"inputs":[{"description":"Knip configuration defining entry points and project analysis.","path":"tools.knip.config","role":"provider-config"},{"description":"Use auto for per-workspace TypeScript discovery; an explicit path selects one project.","path":"tools.knip.project","role":"analysis-project"},{"description":"Per-workspace entry and project patterns generated by init; customize them for nonstandard layouts.","path":".monoatlas/knip.json#workspaces","role":"workspace-scope"},{"description":"Optional package directory from which Knip resolves dependencies.","path":"tools.knip.directory","role":"working-directory"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"warning","details":[],"diagnosticSummary":"Knip reports an unused exported type.","executors":[{"integration":"cli","provider":"knip","rule":"types"}],"family":"DEAD","fix":"If consumers need this type, expose it through a configured entry point and a statically visible type reference; otherwise remove the export.","kind":"rule","message":"DEAD-003: Knip reports an unused exported type.\nReason: Knip found no type reference from the configured project entry points to this exported type in its static project graph. Type use by generated declarations or external consumers may not be visible.\nFix: If consumers need this type, expose it through a configured entry point and a statically visible type reference; otherwise remove the export.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"knip","reason":"Knip found no type reference from the configured project entry points to this exported type in its static project graph. Type use by generated declarations or external consumers may not be visible.","subject":"source-code","summary":"Exported types must have a consumer visible in the configured project graph.","tags":["static-approximation","knip"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"unusedTypes","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/knip.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/project/unused-types.unit.test.ts"]}},
@@ -5889,6 +6738,17 @@
     {"application":{"activation":{"unresolvedInputs":[{"path":"architecture","role":"architecture-profile"},{"path":"architecture.profile","role":"activation"},{}]},"applicability":"unknown","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"STYLE-004\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":["style-owner-import"]}},"architecture":{"effectRefs":["style-owner-import"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-004","configuration":{"architecture":{"effects":["style-owner-import"],"reason":"This requirement is established by the repository styling contract (style-owner-import).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Enables component style analysis only for a package that explicitly declares a UI role.","path":"packagePolicy.packages.<package>.portable.extensions.ui","role":"portable-ui-activation"},{"description":"Enables component style analysis for this package feature's own UI scope.","path":"packagePolicy.packages.<package>.features.<feature>.portable.extensions.ui","role":"portable-feature-ui-activation"},{"description":"Restricts portable stylesheet checks to the owning UI scope and its resolved component directories.","path":"resolved portable UI root and component owner","role":"checker-facts"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Import the owning component through its public API and keep the stylesheet import inside its owning feature, shared UI, or app layout.","kind":"rule","message":"STYLE-004: Local stylesheets may be imported only within their owning UI area.\nReason: A feature, shared UI area, or application layout owns its local stylesheet and other areas should depend on its public component contract instead.\nFix: Import the owning component through its public API and keep the stylesheet import inside its owning feature, shared UI, or app layout.","parametersSchema":{"additionalProperties":false,"properties":{"activation":{"minLength":1,"type":"string"}},"required":["activation"],"type":"object"},"provider":"monoatlas","reason":"A feature, shared UI area, or application layout owns its local stylesheet and other areas should depend on its public component contract instead.","subject":"dependency-edge","summary":"Local stylesheets may be imported only within their owning UI area.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-004","references":{"acceptanceCorpora":["styles"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/architecture/policy-projection.integration.test.ts","packages/analyzer/tests/integration/providers/styles.integration.test.ts","packages/analyzer/tests/src/features/architecture/domain/style-architecture.unit.test.ts","packages/analyzer/tests/src/features/inspection/composition/control-coverage.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[{"path":"architecture","role":"architecture-profile"},{"path":"architecture.decisions.global-style-organization","role":"style-organization"},{"path":"architecture.profile","role":"activation"},{}]},"applicability":"unknown","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"STYLE-005\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":["style-bootstrap-global"]}},"architecture":{"effectRefs":["style-bootstrap-global"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-005","configuration":{"architecture":{"effects":["style-bootstrap-global"],"reason":"This requirement is established by the repository styling contract (style-bootstrap-global).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Selects whether the global style entry is one file or may import split global styles.","path":"architecture.decisions.global-style-organization","role":"style-organization"},{"description":"Identifies the configured application bootstrap that loads repository-global styles.","path":"resolved application bootstrap","role":"entrypoint"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Import `shared/ui/styles/globals.css` from the configured application bootstrap.","kind":"rule","message":"STYLE-005: The application bootstrap must load the declared global style entry.\nReason: Global document styles and theme setup take effect only when the application entry imports them.\nFix: Import `shared/ui/styles/globals.css` from the configured application bootstrap.","parametersSchema":{"additionalProperties":false,"properties":{"activation":{"minLength":1,"type":"string"}},"required":["activation"],"type":"object"},"provider":"monoatlas","reason":"Global document styles and theme setup take effect only when the application entry imports them.","subject":"dependency-edge","summary":"The application bootstrap must load the declared global style entry.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-005","references":{"acceptanceCorpora":["styles"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/styles.integration.test.ts","packages/analyzer/tests/integration/workspace/client-analysis.integration.test.ts","packages/analyzer/tests/src/features/architecture/domain/node-inspection.unit.test.ts","packages/analyzer/tests/src/features/inspection/composition/control-coverage.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[{"path":"architecture","role":"architecture-profile"},{"path":"architecture.decisions.global-style-organization","role":"style-organization"},{"path":"architecture.profile","role":"activation"},{}]},"applicability":"unknown","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"STYLE-006\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":["style-global-import"]}},"architecture":{"effectRefs":["style-global-import"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-006","configuration":{"architecture":{"effects":["style-global-import"],"reason":"This requirement is established by the repository styling contract (style-global-import).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Selects whether the global style entry is one file or may import split global styles.","path":"architecture.decisions.global-style-organization","role":"style-organization"},{"description":"Identifies the configured application bootstrap that loads repository-global styles.","path":"resolved application bootstrap","role":"entrypoint"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Load global stylesheet files through `shared/ui/styles/globals.css` and keep local stylesheet imports within their owning UI area.","kind":"rule","message":"STYLE-006: Global stylesheets must be loaded only through the declared global style entry.\nReason: One declared entry keeps global CSS loading predictable and prevents unrelated modules from injecting document-wide styles.\nFix: Load global stylesheet files through `shared/ui/styles/globals.css` and keep local stylesheet imports within their owning UI area.","parametersSchema":{"additionalProperties":false,"properties":{"activation":{"minLength":1,"type":"string"}},"required":["activation"],"type":"object"},"provider":"monoatlas","reason":"One declared entry keeps global CSS loading predictable and prevents unrelated modules from injecting document-wide styles.","subject":"dependency-edge","summary":"Global stylesheets must be loaded only through the declared global style entry.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-006","references":{"acceptanceCorpora":["styles"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/architecture/policy-projection.integration.test.ts","packages/analyzer/tests/integration/providers/styles.integration.test.ts","packages/analyzer/tests/integration/workspace/client-analysis.integration.test.ts","packages/analyzer/tests/src/features/architecture/domain/node-inspection.unit.test.ts","packages/analyzer/tests/src/features/architecture/domain/style-architecture.unit.test.ts","packages/analyzer/tests/src/features/inspection/composition/control-coverage.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-module-exports"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-007","configuration":{"architecture":{"effects":["style-module-exports"],"reason":"This requirement is established by the repository styling contract (style-module-exports).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Selects the supported CSS Modules semantics, export convention, and import binding forms used to resolve exported keys.","path":"ui-style-integrity.moduleExports","role":"css-module-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Correct the key or add the intended local class to the resolved CSS Module using the configured export convention.","kind":"rule","message":"STYLE-007: Static CSS Module reads must name an export from the resolved stylesheet.\nReason: A stylesheet import is a contract whose exported keys must exist for every statically recognized property read.\nFix: Correct the key or add the intended local class to the resolved CSS Module using the configured export convention.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A stylesheet import is a contract whose exported keys must exist for every statically recognized property read.","subject":"source-code","summary":"Static CSS Module reads must name an export from the resolved stylesheet.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-007","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/architecture/composition/ui-policy.unit.test.ts","packages/analyzer/tests/src/features/changes/composition/ui-policy-comparison.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-custom-properties"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-008","configuration":{"architecture":{"effects":["style-custom-properties"],"reason":"This requirement is established by the repository styling contract (style-custom-properties).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares additional owner-scoped stylesheet sources and named external providers for custom properties.","path":"ui-style-integrity.customProperties","role":"custom-property-supplies"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Define the custom property in an applicable stylesheet, declare its external provider, or add a fallback that is itself supplied.","kind":"rule","message":"STYLE-008: Every recognized CSS custom property reference must have a known supply or fallback.\nReason: A resolved token supply or complete fallback is required for a statically recognized custom property reference.\nFix: Define the custom property in an applicable stylesheet, declare its external provider, or add a fallback that is itself supplied.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A resolved token supply or complete fallback is required for a statically recognized custom property reference.","subject":"source-code","summary":"Every recognized CSS custom property reference must have a known supply or fallback.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-008","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-behavioral-selectors"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.behavioral-selectors","certainty":"static-approximation","code":"STYLE-009","configuration":{"architecture":{"effects":["style-behavioral-selectors"],"reason":"This requirement separates private style identity from behavioral DOM identity.","status":"declared"},"examples":[],"inputs":[{"description":"Selects this independent source-level check for the owning UI scope.","path":"architecture.decisions.ui-style-integrity.behavioralSelectors","role":"requirement-activation"},{"description":"Tracks only statically resolved exported class values and supported DOM selector operations.","path":"resolved CSS Module bindings and DOM selector calls","role":"checker-facts"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Recognizes static CSS Module export values passed to supported DOM selector APIs. Dynamic flows, ambiguous aliases, and unsupported APIs remain unproven."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/rules/architecture/ui-presentation-policy.js","integration":"native","messageIds":["selector"],"provider":"oxlint","rule":"monoatlas-presentation/behavioral-selectors"}],"family":"STYLE","fix":"Use an element ref or a stable, explicitly contracted DOM role marker for behavioral lookup.","kind":"rule","message":"STYLE-009: CSS Module exports must not serve as selectors for behavioral DOM operations.\nReason: Private style classes can change during visual refactoring and should not identify DOM elements for behavior.\nRecognizes static CSS Module export values passed to supported DOM selector APIs. Dynamic flows, ambiguous aliases, and unsupported APIs remain unproven.\nFix: Use an element ref or a stable, explicitly contracted DOM role marker for behavioral lookup.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"oxlint","reason":"Private style classes can change during visual refactoring and should not identify DOM elements for behavior.","subject":"source-code","summary":"CSS Module exports must not serve as selectors for behavioral DOM operations.","tags":["static-approximation","architecture","styles","css","ui"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"behavioralSelectors","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/config/create-config.integration.test.ts","packages/analyzer/tests/src/features/analysis/domain/ui-policy-execution.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/presentation-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-contract-read-attributes"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-010","configuration":{"architecture":{"effects":["style-contract-read-attributes"],"reason":"This requirement is established by the repository styling contract (style-contract-read-attributes).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares exact data-attribute identities, owner paths, affected paths, and authorized consumers.","path":"ui-dom-contracts.definitions[]","role":"dom-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Remove the cross-owner selector or read, or grant the reading owner an explicit consumer scope in the contract.","kind":"rule","message":"STYLE-010: Reads of declared DOM attributes must be allowed by the contract owner.\nReason: A declared data attribute is a cross-owner contract, and only its owner or an authorized consumer may read it.\nFix: Remove the cross-owner selector or read, or grant the reading owner an explicit consumer scope in the contract.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A declared data attribute is a cross-owner contract, and only its owner or an authorized consumer may read it.","subject":"dependency-edge","summary":"Reads of declared DOM attributes must be allowed by the contract owner.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-010","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-contract-read-custom-properties"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-011","configuration":{"architecture":{"effects":["style-contract-read-custom-properties"],"reason":"This requirement is established by the repository styling contract (style-contract-read-custom-properties).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares exact custom-property identities, owner paths, affected paths, and authorized consumers.","path":"ui-dom-contracts.definitions[]","role":"dom-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Use an owned token or grant the reading owner an explicit consumer scope in the custom-property contract.","kind":"rule","message":"STYLE-011: Reads of declared CSS custom properties must be allowed by the contract owner.\nReason: A declared custom property is a cross-owner contract, and only its owner or an authorized consumer may read it.\nFix: Use an owned token or grant the reading owner an explicit consumer scope in the custom-property contract.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A declared custom property is a cross-owner contract, and only its owner or an authorized consumer may read it.","subject":"dependency-edge","summary":"Reads of declared CSS custom properties must be allowed by the contract owner.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-011","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-contract-read-containers"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-012","configuration":{"architecture":{"effects":["style-contract-read-containers"],"reason":"This requirement is established by the repository styling contract (style-contract-read-containers).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares exact named-container identities, owner paths, affected paths, and authorized consumers.","path":"ui-dom-contracts.definitions[]","role":"dom-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Keep the query in the owning scope or grant the reading owner an explicit consumer scope in the container contract.","kind":"rule","message":"STYLE-012: Reads of declared named containers must be allowed by the contract owner.\nReason: A named CSS container is a cross-owner contract, and only its owner or an authorized consumer may query it.\nFix: Keep the query in the owning scope or grant the reading owner an explicit consumer scope in the container contract.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A named CSS container is a cross-owner contract, and only its owner or an authorized consumer may query it.","subject":"dependency-edge","summary":"Reads of declared named containers must be allowed by the contract owner.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-012","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-contract-write-attributes"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-013","configuration":{"architecture":{"effects":["style-contract-write-attributes"],"reason":"This requirement is established by the repository styling contract (style-contract-write-attributes).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares exact data-attribute identities, owner paths, affected paths, and authorized writers.","path":"ui-dom-contracts.definitions[]","role":"dom-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Move the write to the owner or grant the writing owner an explicit writer scope in the contract.","kind":"rule","message":"STYLE-013: Writes to declared DOM attributes must be allowed by the contract owner.\nReason: A declared data attribute is a cross-owner contract, and only its owner or an authorized writer may change it.\nFix: Move the write to the owner or grant the writing owner an explicit writer scope in the contract.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A declared data attribute is a cross-owner contract, and only its owner or an authorized writer may change it.","subject":"dependency-edge","summary":"Writes to declared DOM attributes must be allowed by the contract owner.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-013","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-contract-write-custom-properties"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-014","configuration":{"architecture":{"effects":["style-contract-write-custom-properties"],"reason":"This requirement is established by the repository styling contract (style-contract-write-custom-properties).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares exact custom-property identities, owner paths, affected paths, and authorized writers.","path":"ui-dom-contracts.definitions[]","role":"dom-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Move the declaration or mutation to the owner, or grant the writing owner an explicit writer scope in the contract.","kind":"rule","message":"STYLE-014: Writes to declared CSS custom properties must be allowed by the contract owner.\nReason: A declared custom property is a cross-owner contract, and only its owner or an authorized writer may set it.\nFix: Move the declaration or mutation to the owner, or grant the writing owner an explicit writer scope in the contract.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A declared custom property is a cross-owner contract, and only its owner or an authorized writer may set it.","subject":"dependency-edge","summary":"Writes to declared CSS custom properties must be allowed by the contract owner.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-014","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-contract-write-containers"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"deterministic","code":"STYLE-015","configuration":{"architecture":{"effects":["style-contract-write-containers"],"reason":"This requirement is established by the repository styling contract (style-contract-write-containers).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Declares exact named-container identities, owner paths, affected paths, and authorized writers.","path":"ui-dom-contracts.definitions[]","role":"dom-contract"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Declare the named container in its owning scope or grant the declaring owner an explicit writer scope in the contract.","kind":"rule","message":"STYLE-015: Declarations of named containers must be allowed by the contract owner.\nReason: A named CSS container is a cross-owner contract, and only its owner or an authorized writer may declare it.\nFix: Declare the named container in its owning scope or grant the declaring owner an explicit writer scope in the contract.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"A named CSS container is a cross-owner contract, and only its owner or an authorized writer may declare it.","subject":"dependency-edge","summary":"Declarations of named containers must be allowed by the contract owner.","tags":["deterministic","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-015","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-unused-private-exports"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"static-approximation","code":"STYLE-016","configuration":{"architecture":{"effects":["style-unused-private-exports"],"reason":"This requirement is established by the repository styling contract (style-unused-private-exports).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Selects the warning check for unused private CSS Module exports when module export configuration and importer coverage are complete.","path":"ui-style-integrity.unusedPrivateExports","role":"optional-style-analysis"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"warning","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Remove the unused private export after reviewing its complete importer scope, or add a recognized consumer if it is required.","kind":"rule","message":"STYLE-016: Private CSS Module exports should have a statically observed consumer.\nReason: Unused private exports can leave dead local style contracts, but the analyzer must have a complete recognized importer graph before warning.\nFix: Remove the unused private export after reviewing its complete importer scope, or add a recognized consumer if it is required.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"Unused private exports can leave dead local style contracts, but the analyzer must have a complete recognized importer graph before warning.","subject":"source-code","summary":"Private CSS Module exports should have a statically observed consumer.","tags":["static-approximation","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-016","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["style-cascade-conflicts"],"projection":"spatial"},"category":"architecture","contract":{"capability":"repository.styles.architecture","certainty":"static-approximation","code":"STYLE-017","configuration":{"architecture":{"effects":["style-cascade-conflicts"],"reason":"This requirement is established by the repository styling contract (style-cascade-conflicts).","status":"declared"},"examples":[],"inputs":[{"description":"Declares the repository styling contract and its resolved roles.","path":"architecture","role":"architecture-profile"},{"description":"Locates the source tree whose styles are checked.","path":"paths.source","role":"source-root"},{"description":"The checker resolves stylesheet ownership and recognized import edges before evaluating each fixed requirement.","path":"resolved style ownership and CSS imports","role":"checker-facts"},{"description":"Selects warnings for proven conflicts within the supported CSS cascade subset; unsupported selectors and conditions remain outside proof.","path":"ui-style-integrity.cascadeConflicts","role":"optional-style-analysis"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"warning","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/styles.js","integration":"native","provider":"monoatlas","rule":"style-policy"}],"family":"STYLE","fix":"Remove the competing declaration or make its layer, condition, property, or value unambiguous for the intended element.","kind":"rule","message":"STYLE-017: Recognized classes on the same element should not compete in the supported CSS cascade subset.\nReason: Conflicting declarations from different modules can make layout depend on stylesheet order when the analyzer proves identical layer and conditions.\nFix: Remove the competing declaration or make its layer, condition, property, or value unambiguous for the intended element.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":"monoatlas","reason":"Conflicting declarations from different modules can make layout depend on stylesheet order when the analyzer proves identical layer and conditions.","subject":"source-code","summary":"Recognized classes on the same element should not compete in the supported CSS cascade subset.","tags":["static-approximation","architecture","styles","css"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"STYLE-017","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/ui-styles.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture/style-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0,1,2],"id":"[\"TEST-001\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"tests","contract":{"capability":"tests.boundaries.owned-module-only","certainty":"deterministic","code":"TEST-001","configuration":{"architecture":{"effects":[],"reason":"This requirement uses the shared testing-system ownership, scenario, runner, and evidence model. The spatial client architecture projection does not render testing-system contracts; inspect testing-system facts and execution separately.","status":"unmapped"},"examples":[],"inputs":[{"description":"Declared test owners, subjects and suites used by the shared test scope resolver.","path":"testingSystem","role":"test-contract"},{"description":"Feature roots used to determine which module owns a test.","path":"paths.features","role":"ownership-scope"},{"description":"Configured roots containing module-owned tests.","path":"testing.roots","role":"test-scope"},{"description":"Patterns identifying tests that are outside module ownership checks.","path":"testing.externalPatterns","role":"exclusion"},{"description":"Public entrypoints shared with BOUNDARY-007 when evaluating foreign-module imports.","path":"rules.BOUNDARY-007.options.entrypoints","role":"public-api"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/eslint/rules/tests/test-module-boundary.js","integration":"custom-eslint-rule","provider":"monoatlas","rule":"local/test-module-boundary"},{"file":"src/features/testing/infrastructure/repository/testing-system.js","integration":"native","provider":"monoatlas","rule":"testing-system"},{"file":"src/features/analysis/composition/workspace-server-analysis.js","integration":"native","provider":"monoatlas","rule":"server-architecture"}],"family":"TEST","fix":"Do not publish the private symbol merely to satisfy this rule. Test through the target module's existing public behavior, or move the white-box test under the module that owns the implementation. If neither is appropriate, stop and request a separate API-design decision; do not change the public API as a lint fix.","kind":"rule","message":"TEST-001: A module-owned test must not deep-import another module's private implementation.\nReason: Tests may use private implementation details of their owning module, but cross-module private imports bypass the target module's contract and couple tests to internals.\nFix: Do not publish the private symbol merely to satisfy this rule. Test through the target module's existing public behavior, or move the white-box test under the module that owns the implementation. If neither is appropriate, stop and request a separate API-design decision; do not change the public API as a lint fix.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"monoatlas","reason":"Tests may use private implementation details of their owning module, but cross-module private imports bypass the target module's contract and couple tests to internals.","subject":"dependency-edge","summary":"A module-owned test must not deep-import another module's private implementation.","tags":["deterministic","tests","boundaries","imports"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"crossModulePrivateImport","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/config/module-alias-boundaries.integration.test.ts","packages/analyzer/tests/integration/config/new-rules-integration.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/tests/test-module-boundary.integration.test.ts","packages/analyzer/tests/integration/eslint/r7-plugin-matrix.integration.test.ts","packages/analyzer/tests/integration/workspace/server-test-ownership.integration.test.ts","packages/analyzer/tests/src/features/analysis/domain/execution-evidence.unit.test.ts","packages/analyzer/tests/src/features/architecture/domain/server-boundaries.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/define-message.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/tests/cross-module-private-import.unit.test.ts","packages/analyzer/tests/src/features/testing/infrastructure/repository/testing-system.unit.test.ts","tests/scripts/acceptance/seed-provider-outcome.unit.test.js"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"warning"},"execution":"not-run","executorRefs":[0],"id":"[\"TEST-002\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"tests","contract":{"capability":"tests.public-api.test-only-export","certainty":"static-approximation","code":"TEST-002","configuration":{"architecture":{"effects":[],"reason":"Only internal entrypoints with a complete repository consumer graph are checked. Published package surfaces and unresolved consumers cannot establish exclusive test use.","status":"unmapped"},"examples":[],"inputs":[{"description":"Declared test owners, subjects and suites used by the shared test scope resolver.","path":"testingSystem","role":"test-contract"},{"description":"Feature roots used to determine which module owns a test.","path":"paths.features","role":"ownership-scope"},{"description":"Configured roots containing module-owned tests.","path":"testing.roots","role":"test-scope"},{"description":"Patterns identifying tests that are outside module ownership checks.","path":"testing.externalPatterns","role":"exclusion"},{"description":"Public entrypoints shared with BOUNDARY-007 when evaluating foreign-module imports.","path":"rules.BOUNDARY-007.options.entrypoints","role":"public-api"},{"description":"Patterns used to distinguish tests from production consumers.","path":"testing.filePatterns","role":"test-scope"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"warning","details":[],"diagnosticSummary":"A feature public export is consumed only by module-owned tests.","executors":[{"file":"src/features/analysis/infrastructure/checks/test-only-public-exports.js","integration":"native","provider":"monoatlas","rule":"test-only-public-export"}],"family":"TEST","fix":"Remove the test-only public re-export and test existing public behavior, or move the white-box test under the owning module. Retain the export only when a documented external production contract requires it; a scoped exception requires that evidence and must not be added merely to silence this rule.","kind":"rule","message":"TEST-002: A feature public export is consumed only by module-owned tests.\nReason: A symbol promoted to a feature entrypoint only for a white-box test enlarges the production API and hides incorrect test ownership. Contract and external tests are intentionally excluded from this signal.\nFix: Remove the test-only public re-export and test existing public behavior, or move the white-box test under the owning module. Retain the export only when a documented external production contract requires it; a scoped exception requires that evidence and must not be added merely to silence this rule.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"monoatlas","reason":"A symbol promoted to a feature entrypoint only for a white-box test enlarges the production API and hides incorrect test ownership. Contract and external tests are intentionally excluded from this signal.","subject":"export-declaration","summary":"Feature public exports must not be consumed only by module-owned tests.","tags":["static-approximation","tests","boundaries","exports"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"testOnlyPublicExport","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/test-only-public-exports.integration.test.ts","packages/analyzer/tests/integration/workspace/migration-executor.integration.test.ts","packages/analyzer/tests/integration/workspace/owner-testing.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/define-message.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/tests/client-testing.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/tests/test-only-public-export.unit.test.ts","packages/cli/tests/integration/analysis-outcome.integration.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0,1],"id":"[\"TEST-005\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"tests","contract":{"capability":"tests.client.layout","certainty":"deterministic","code":"TEST-005","configuration":{"architecture":{"effects":[],"reason":"This requirement uses the shared testing-system ownership, scenario, runner, and evidence model. The spatial client architecture projection does not render testing-system contracts; inspect testing-system facts and execution separately.","status":"unmapped"},"examples":[],"inputs":[{"description":"Test suites supply explicit runner configurations, test roots, and coverage plans.","path":"testingSystem","role":"test-contract"},{"description":"The owner's source tree inspected for misplaced tests.","path":"paths.source","role":"source-root"},{"description":"Existing feature responsibilities mirrored beneath the owner's test root.","path":"paths.features","role":"feature-root"},{"description":"The owner's test root for local tests and scenarios.","path":"paths.tests","role":"test-root"},{"description":"Selects required test files, packages, environment, and coverage.","path":"testing","role":"test-plan"},{"description":"Declares the testing packages required by the runner.","path":"package.json","role":"test-dependencies"},{"description":"Resolves installed versions for the selected test plan.","path":"node_modules","role":"installed-dependencies"},{"description":"Repository-relative ignore patterns skip matching test paths.","path":"ignores","role":"scan-scope"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/checks/client-testing.js","integration":"native","provider":"monoatlas","rule":"client-test-layout"},{"file":"src/features/testing/infrastructure/repository/testing-system.js","integration":"native","provider":"monoatlas","rule":"testing-system"}],"family":"TEST","fix":"Move each test file to the configured test root, preserving its owner-relative responsibility path.","kind":"rule","message":"TEST-005: Tests must live outside production source when their profile declares separate test roots.\nReason: Keeping tests outside production source preserves a clear boundary between shipped code and its tests.\nFix: Move each test file to the configured test root, preserving its owner-relative responsibility path.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"monoatlas","reason":"Keeping tests outside production source preserves a clear boundary between shipped code and its tests.","subject":"file-presence","summary":"Tests must live outside production source when their profile declares separate test roots.","tags":["deterministic","tests","repository-structure"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"testsOutsideSource","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/providers/client-testing.integration.test.ts","packages/analyzer/tests/src/features/repository/infrastructure/observation/testing-system-inventory.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture-metadata.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/define-message.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/tests/client-testing.unit.test.ts"]}},
@@ -5955,6 +6815,7 @@
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"TYPESCRIPT-005\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"typescript","contract":{"capability":"code.async.no-misused-promises.typescript-005","certainty":"static-approximation","code":"TYPESCRIPT-005","configuration":{"architecture":{"effects":[],"reason":"This rule checks a specific TypeScript assertion or Promise operation in the configured source and type-aware project scope. It is independent of optional architecture decisions and has no spatial policy projection.","status":"unmapped"},"examples":[],"inputs":[{"description":"Globs selecting files for TypeScript ESLint rules.","path":"typescript.manifest","role":"scope"},{"description":"Selects the TypeScript project that provides parser services for type-aware ESLint rules.","path":"typescript.lintProject","role":"analysis-project"},{"description":"Provides the configured project set from which the lint project is derived when no explicit lintProject is set.","path":"typescript.projects","role":"analysis-project"},{"description":"Provides the fallback TypeScript project when no TypeScript projects or lintProject override is configured.","path":"paths.tsconfig","role":"analysis-project"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"integration":"eslint-plugin","messageIds":["TYPESCRIPT-005::predicate"],"provider":"typescript-eslint","rule":"@typescript-eslint/no-misused-promises"}],"family":"TYPESCRIPT","fix":"Keep the predicate synchronous, or move the asynchronous check into a caller that awaits it.","kind":"rule","message":"TYPESCRIPT-005: A synchronous predicate must not return a Promise.\nReason: Predicate consumers expect an immediate boolean and do not wait for a Promise result.\nFix: Keep the predicate synchronous, or move the asynchronous check into a caller that awaits it.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"typescript-eslint","reason":"Predicate consumers expect an immediate boolean and do not wait for a Promise result.","subject":"source-code","summary":"A synchronous predicate must not return a Promise.","tags":["static-approximation","typescript","type-aware"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"predicate","references":{"acceptanceCorpora":["rule-coverage"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/analysis/r7-eslint-integrity.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/common-typescript-config.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture-metadata.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/typescript/no-misused-promises.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"TYPESCRIPT-006\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"typescript","contract":{"capability":"code.async.no-misused-promises.typescript-006","certainty":"static-approximation","code":"TYPESCRIPT-006","configuration":{"architecture":{"effects":[],"reason":"This rule checks a specific TypeScript assertion or Promise operation in the configured source and type-aware project scope. It is independent of optional architecture decisions and has no spatial policy projection.","status":"unmapped"},"examples":[],"inputs":[{"description":"Globs selecting files for TypeScript ESLint rules.","path":"typescript.manifest","role":"scope"},{"description":"Selects the TypeScript project that provides parser services for type-aware ESLint rules.","path":"typescript.lintProject","role":"analysis-project"},{"description":"Provides the configured project set from which the lint project is derived when no explicit lintProject is set.","path":"typescript.projects","role":"analysis-project"},{"description":"Provides the fallback TypeScript project when no TypeScript projects or lintProject override is configured.","path":"paths.tsconfig","role":"analysis-project"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"integration":"eslint-plugin","messageIds":["TYPESCRIPT-006::spread"],"provider":"typescript-eslint","rule":"@typescript-eslint/no-misused-promises"}],"family":"TYPESCRIPT","fix":"Await the Promise first, then spread the resolved object value.","kind":"rule","message":"TYPESCRIPT-006: Do not spread a Promise as an object value.\nReason: Spreading a Promise reads the Promise object rather than the value produced when it resolves.\nFix: Await the Promise first, then spread the resolved object value.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"typescript-eslint","reason":"Spreading a Promise reads the Promise object rather than the value produced when it resolves.","subject":"source-code","summary":"Do not spread a Promise as an object value.","tags":["static-approximation","typescript","type-aware"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"spread","references":{"acceptanceCorpora":["rule-coverage"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/analysis/r7-eslint-integrity.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/common-typescript-config.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/oxlint-type-aware.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture-metadata.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/typescript/no-misused-promises.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"TYPESCRIPT-007\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"typescript","contract":{"capability":"code.async.no-misused-promises.typescript-007","certainty":"static-approximation","code":"TYPESCRIPT-007","configuration":{"architecture":{"effects":[],"reason":"This rule checks a specific TypeScript assertion or Promise operation in the configured source and type-aware project scope. It is independent of optional architecture decisions and has no spatial policy projection.","status":"unmapped"},"examples":[],"inputs":[{"description":"Globs selecting files for TypeScript ESLint rules.","path":"typescript.manifest","role":"scope"},{"description":"Selects the TypeScript project that provides parser services for type-aware ESLint rules.","path":"typescript.lintProject","role":"analysis-project"},{"description":"Provides the configured project set from which the lint project is derived when no explicit lintProject is set.","path":"typescript.projects","role":"analysis-project"},{"description":"Provides the fallback TypeScript project when no TypeScript projects or lintProject override is configured.","path":"paths.tsconfig","role":"analysis-project"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"integration":"eslint-plugin","messageIds":["TYPESCRIPT-007::voidReturnArgument","TYPESCRIPT-007::voidReturnAttribute","TYPESCRIPT-007::voidReturnInheritedMethod","TYPESCRIPT-007::voidReturnProperty","TYPESCRIPT-007::voidReturnReturnValue","TYPESCRIPT-007::voidReturnVariable"],"provider":"typescript-eslint","rule":"@typescript-eslint/no-misused-promises"}],"family":"TYPESCRIPT","fix":"Handle the asynchronous result explicitly, or pass a synchronous callback that starts work through an API designed to observe it.","kind":"rule","message":"TYPESCRIPT-007: Do not pass a Promise-returning callback to a contract that ignores its result.\nReason: A void callback contract does not await the returned Promise, so asynchronous failures can go unobserved.\nFix: Handle the asynchronous result explicitly, or pass a synchronous callback that starts work through an API designed to observe it.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"typescript-eslint","reason":"A void callback contract does not await the returned Promise, so asynchronous failures can go unobserved.","subject":"source-code","summary":"Do not pass a Promise-returning callback to a contract that ignores its result.","tags":["static-approximation","typescript","type-aware"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"voidReturn","references":{"acceptanceCorpora":["rule-coverage"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/analysis/r7-eslint-integrity.integration.test.ts","packages/analyzer/tests/integration/eslint-rules/common-typescript-config.integration.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture-metadata.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/executor-routing.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/typescript/no-misused-promises.unit.test.ts"]}},
+    {"application":null,"architecture":{"effectRefs":["typed-switch-exhaustiveness"],"projection":"spatial"},"category":"typescript","contract":{"capability":"code.typescript.switch-exhaustiveness","certainty":"static-approximation","code":"TYPESCRIPT-008","configuration":{"architecture":{"effects":["typed-switch-exhaustiveness"],"reason":"This optional typed lint requirement is selected independently by the TypeScript owner.","status":"declared"},"examples":[],"inputs":[{"description":"Globs selecting files for TypeScript ESLint rules.","path":"typescript.manifest","role":"scope"},{"description":"Selects the TypeScript project that provides parser services for type-aware ESLint rules.","path":"typescript.lintProject","role":"analysis-project"},{"description":"Provides the configured project set from which the lint project is derived when no explicit lintProject is set.","path":"typescript.projects","role":"analysis-project"},{"description":"Provides the fallback TypeScript project when no TypeScript projects or lintProject override is configured.","path":"paths.tsconfig","role":"analysis-project"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["Uses the upstream type-aware switch exhaustiveness rule with default treated as non-exhaustive for unions. Files without a resolved owner TypeScript project have no typed coverage."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/workspace-client-lint.js","integration":"native","provider":"oxlint","rule":"typescript/switch-exhaustiveness-check"},{"file":"src/features/analysis/infrastructure/eslint/workspace-client-lint.js","integration":"eslint-plugin","provider":"typescript-eslint","rule":"@typescript-eslint/switch-exhaustiveness-check"}],"family":"TYPESCRIPT","fix":"Add an explicit case for each missing union member; a default branch may remain after the union is exhaustive.","kind":"rule","message":"TYPESCRIPT-008: Typed switches over finite unions must handle every union member explicitly.\nReason: An unhandled union member can silently select a generic default branch after the type gains a new variant.\nUses the upstream type-aware switch exhaustiveness rule with default treated as non-exhaustive for unions. Files without a resolved owner TypeScript project have no typed coverage.\nFix: Add an explicit case for each missing union member; a default branch may remain after the union is exhaustive.","parametersSchema":{"additionalProperties":false,"properties":{"decision":{"type":"object"},"scope":{"items":{"additionalProperties":false,"properties":{"excludedPaths":{"items":{"minLength":1,"type":"string"},"type":"array"},"owner":{"minLength":1,"type":"string"},"paths":{"items":{"minLength":1,"type":"string"},"type":"array"}},"required":["owner","paths"],"type":"object"},"type":"array"}},"required":["decision","scope"],"type":"object"},"provider":null,"reason":"An unhandled union member can silently select a generic default branch after the type gains a new variant.","subject":"source-code","summary":"Typed switches over finite unions must handle every union member explicitly.","tags":["static-approximation","typescript","type-aware","switch"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"switchExhaustiveness","references":{"acceptanceCorpora":["ui-presentation-style-policy"],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/analysis/r7-eslint-integrity.integration.test.ts","packages/analyzer/tests/integration/analysis/workspace-package-analysis.integration.test.ts","packages/analyzer/tests/src/features/architecture/composition/ui-policy.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/typescript/switch-exhaustiveness.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/rule-applications.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0,1,2],"id":"[\"VITEST-001\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"vitest","contract":{"capability":"tests.quality.vitest-001","certainty":"static-approximation","code":"VITEST-001","configuration":{"architecture":{"effects":[],"reason":"This rule evaluates one runner-independent test quality requirement for explicitly managed suites. Its AST adapter recognizes bounded official APIs; custom wrappers and dynamic generation remain partial.","status":"unmapped"},"examples":[],"inputs":[{"description":"Selects the supported test runner profile whose test declarations are checked.","path":"testingSystem.suites[].runner","role":"runner-selection"},{"description":"The bounded AST adapter maps recognized declarations and assertions to runner-independent test quality requirements.","path":"recognized test declarations, assertion calls and control flow","role":"checker-facts"},{"description":"Selects the supported test runner profile whose test declarations are checked.","path":"testingSystem.suites[].runner","role":"runner-selection"},{"description":"The bounded AST adapter maps recognized declarations and assertions to runner-independent test quality requirements.","path":"recognized test declarations, assertion calls and control flow","role":"checker-facts"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["The Node recognizer follows supported same-file helper calls and callback invocations, including observed async calls and subtests. Arbitrary imported wrappers and dynamic dispatch are outside the bounded static analysis."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/vitest-eslint-config.js","integration":"eslint-plugin","provider":"@vitest/eslint-plugin","rule":"vitest/expect-expect"},{"file":"src/features/testing/infrastructure/repository/testing-quality.js","integration":"native","provider":"monoatlas","rule":"testing-quality/node-test"},{"file":"src/features/testing/infrastructure/repository/testing-quality.js","integration":"native","provider":"monoatlas","rule":"testing-quality/playwright"}],"family":"VITEST","fix":"Add an assertion for the observable result the test is responsible for.","kind":"rule","message":"VITEST-001: Tests must assert the behavior they exercise.\nReason: A test without an assertion can pass without checking its intended result.\nThe Node recognizer follows supported same-file helper calls and callback invocations, including observed async calls and subtests. Arbitrary imported wrappers and dynamic dispatch are outside the bounded static analysis.\nFix: Add an assertion for the observable result the test is responsible for.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":null,"reason":"A test without an assertion can pass without checking its intended result.","subject":"api-call","summary":"Tests must assert the behavior they exercise.","tags":["static-approximation","tests","quality"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"VITEST-001","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/integration/config/vitest-assertion-helpers.integration.test.ts","packages/analyzer/tests/src/features/analysis/composition/analysis-evidence.unit.test.ts","packages/analyzer/tests/src/features/analysis/infrastructure/eslint/testing-system-vitest.integration.test.ts","packages/analyzer/tests/src/features/architecture/domain/testing-system.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/architecture-metadata.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/tests/runner-quality.unit.test.ts","packages/analyzer/tests/src/features/testing/infrastructure/repository/node-assertion-helpers.unit.test.ts","packages/analyzer/tests/src/features/testing/infrastructure/repository/testing-system.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0],"id":"[\"VITEST-002\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"vitest","contract":{"capability":"tests.vitest.no-commented-out-tests","certainty":"static-approximation","code":"VITEST-002","configuration":{"architecture":{"effects":[],"reason":"This rule validates Vitest test declarations in files selected by the configured Vitest suites. It is test-code quality analysis, not a spatial architecture effect, so the rule remains explicitly unmapped.","status":"unmapped"},"examples":[],"inputs":[{"description":"Selects Vitest as the client test runner whose ESLint rules are enabled.","path":"testing.client.runner","role":"runner-selection"},{"description":"Configured test roots used to classify files analyzed by Vitest rules.","path":"testing.roots","role":"test-scope"},{"description":"Repository test root used when deriving the client test plan.","path":"paths.tests","role":"test-root"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":[],"executors":[{"file":"src/features/analysis/infrastructure/eslint/vitest-eslint-config.js","integration":"eslint-plugin","provider":"@vitest/eslint-plugin","rule":"vitest/no-commented-out-tests"}],"family":"VITEST","fix":"Delete the obsolete test or restore it as an active test with a clear purpose.","kind":"rule","message":"VITEST-002: Remove commented-out test code.\nReason: Inactive test code is not executed and can mislead readers about current coverage.\nFix: Delete the obsolete test or restore it as an active test with a clear purpose.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":"@vitest/eslint-plugin","reason":"Inactive test code is not executed and can mislead readers about current coverage.","subject":"api-call","summary":"Remove commented-out test code.","tags":["static-approximation","tests","vitest","quality"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"VITEST-002","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts"]}},
     {"application":{"activation":{"unresolvedInputs":[]},"applicability":"applicable","controls":{"enabled":true,"exceptions":[],"severity":"error"},"execution":"not-run","executorRefs":[0,1,2],"id":"[\"VITEST-003\",\"repository\",\"repository\",\"repository\",\"repository\"]","limitations":{"contractReason":"contract.configuration.architecture.reason","effectRefs":[]}},"architecture":{"effectRefs":[],"projection":"unsupported"},"category":"vitest","contract":{"capability":"tests.quality.vitest-003","certainty":"static-approximation","code":"VITEST-003","configuration":{"architecture":{"effects":[],"reason":"This rule evaluates one runner-independent test quality requirement for explicitly managed suites. Its AST adapter recognizes bounded official APIs; custom wrappers and dynamic generation remain partial.","status":"unmapped"},"examples":[],"inputs":[{"description":"Selects the supported test runner profile whose test declarations are checked.","path":"testingSystem.suites[].runner","role":"runner-selection"},{"description":"The bounded AST adapter maps recognized declarations and assertions to runner-independent test quality requirements.","path":"recognized test declarations, assertion calls and control flow","role":"checker-facts"},{"description":"Selects the supported test runner profile whose test declarations are checked.","path":"testingSystem.suites[].runner","role":"runner-selection"},{"description":"The bounded AST adapter maps recognized declarations and assertions to runner-independent test quality requirements.","path":"recognized test declarations, assertion calls and control flow","role":"checker-facts"}],"optionsSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"default":{},"properties":{},"type":"object"},"providerOptions":{"exposed":false,"reason":"Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration."}},"defaultSeverity":"error","details":["The Playwright recognizer can evaluate a guard separately for each test registered directly in a const for-of loop over an inline literal array. It follows primitive bindings and preceding local constants. Runtime values and unsupported control flow remain subject to the conditional assertion check."],"executors":[{"file":"src/features/analysis/infrastructure/eslint/vitest-eslint-config.js","integration":"eslint-plugin","provider":"@vitest/eslint-plugin","rule":"vitest/no-conditional-expect"},{"file":"src/features/testing/infrastructure/repository/testing-quality.js","integration":"native","provider":"monoatlas","rule":"testing-quality/node-test"},{"file":"src/features/testing/infrastructure/repository/testing-quality.js","integration":"native","provider":"monoatlas","rule":"testing-quality/playwright"}],"family":"VITEST","fix":"Make the expected condition part of the test setup, then assert the result unconditionally.","kind":"rule","message":"VITEST-003: Keep assertions out of conditional branches.\nReason: A conditional assertion may not run, so the test can pass without checking the expected behavior.\nThe Playwright recognizer can evaluate a guard separately for each test registered directly in a const for-of loop over an inline literal array. It follows primitive bindings and preceding local constants. Runtime values and unsupported control flow remain subject to the conditional assertion check.\nFix: Make the expected condition part of the test setup, then assert the result unconditionally.","parametersSchema":{"additionalProperties":false,"properties":{},"type":"object"},"provider":null,"reason":"A conditional assertion may not run, so the test can pass without checking the expected behavior.","subject":"api-call","summary":"Keep assertions out of conditional branches.","tags":["static-approximation","tests","quality"],"templateDataSchema":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"name":"VITEST-003","references":{"acceptanceCorpora":[],"semanticCheck":{"negative":[],"positive":[],"status":"not-asserted"},"sourceTests":["packages/analyzer/tests/src/features/rules/domain/registry/message-registry.unit.test.ts","packages/analyzer/tests/src/features/rules/domain/registry/tests/runner-quality.unit.test.ts"]}},

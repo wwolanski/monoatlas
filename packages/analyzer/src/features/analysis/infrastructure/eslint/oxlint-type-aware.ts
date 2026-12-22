@@ -11,11 +11,12 @@ const nativeTypeAwareRules = new Set([
   "no-unsafe-type-assertion", "no-unsafe-unary-minus", "only-throw-error",
   "prefer-promise-reject-errors", "prefer-readonly-parameter-types", "related-getter-setter-pairs",
   "require-array-sort-compare", "restrict-plus-operands", "restrict-template-expressions",
+  "switch-exhaustiveness-check",
 ]);
 const verifyThroughEslint = new Set([
   "await-thenable", "consistent-type-exports", "no-array-delete", "no-duplicate-type-constituents",
   "no-floating-promises", "no-misused-promises", "no-unsafe-assignment", "no-unsafe-enum-comparison",
-  "no-unnecessary-type-assertion", "require-await", "unbound-method",
+  "no-unnecessary-type-assertion", "require-await", "switch-exhaustiveness-check", "unbound-method",
 ]);
 const misusedPromises = "@typescript-eslint/no-misused-promises";
 const misusedPromisesChannels = [misusedPromises, `${misusedPromises}--monoatlas-error`, `${misusedPromises}--monoatlas-warning`];
@@ -39,6 +40,7 @@ const matchingNativeOptions: Record<string, readonly string[]> = {
   "restrict-plus-operands": ["allowAny", "allowBoolean", "allowNullish", "allowNumberAndString", "allowRegExp", "skipCompoundAssignments"],
   "restrict-template-expressions": ["allow", "allowAny", "allowArray", "allowBoolean", "allowNever", "allowNullish", "allowNumber", "allowRegExp"],
   "unbound-method": ["ignoreStatic"],
+  "switch-exhaustiveness-check": ["allowDefaultCaseForExhaustiveSwitch", "considerDefaultExhaustiveForUnions", "requireDefaultForNonUnion"],
 };
 interface TypeAwareConfig extends OxlintParserConfig {
   plugins?: Record<string, unknown>;
@@ -83,7 +85,12 @@ function optionKeysMatch(name: string, options: Record<string, unknown>): boolea
 }
 
 function hasCompatibleOptions(config: TypeAwareConfig, id: string, name: string): boolean {
-  return optionKeysMatch(name, configuredOptions(config, id));
+  const options = configuredOptions(config, id);
+  if (!optionKeysMatch(name, options)) return false;
+  if (name !== "switch-exhaustiveness-check") return true;
+  return options.allowDefaultCaseForExhaustiveSwitch === true &&
+    options.considerDefaultExhaustiveForUnions === false &&
+    options.requireDefaultForNonUnion === false;
 }
 
 function compatibleMisusedPromisesChannels(config: TypeAwareConfig): { compatible: boolean; channels: string[] } {

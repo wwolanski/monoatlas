@@ -107,7 +107,8 @@ function selectRule(config: EffectiveLintConfig, id: string, setting: RuleSettin
     return { id, reason: reason("nonportable-rule-context",
       "The rule options or JavaScript rule context contain runtime values that cannot cross the Oxlint process boundary.") };
   }
-  if (target) return { id, target, setting, typeAware: Boolean(typed.route),
+  const publicId = target === "typescript/switch-exhaustiveness-check" ? "TYPESCRIPT-008" : id;
+  if (target) return { id: publicId, target, setting, typeAware: Boolean(typed.route),
     verificationReason: route && "verificationReason" in route ? route.verificationReason : undefined };
   return { id, reason: typed.reason ?? imports.reason ?? unsupportedRuleReason(config, id, executor, runtimeExtension) };
 }

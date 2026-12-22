@@ -1,4 +1,4 @@
-import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope, ResolvedPolicyEffect } from "#src/features/architecture/index.js";
+import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope, ResolvedPolicyEffect, RepositoryModel } from "#src/features/architecture/index.js";
 export interface ApplicationIdentity {
   readonly ruleId: string;
   readonly kind: "rule" | "project-validation";
@@ -48,6 +48,7 @@ export interface DomainArchitectureContractComparison<A extends ApplicationIdent
     readonly structure: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
     readonly dependencies: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
     readonly reviews: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+    readonly uiContracts?: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
   };
   readonly execution: { readonly status: "not-run" };
   readonly limitations: readonly string[];
@@ -122,6 +123,8 @@ export interface DomainArchitectureDecisionPreview<A extends ApplicationIdentity
 
 
 export interface ContractComparisonInput {
+  /** Full repository models permit comparison of qualified cross-owner UI policies. */
+  readonly repositoryModels?: { readonly before: RepositoryModel; readonly after: RepositoryModel };
   readonly before: { readonly architecture: ArchitectureInput; readonly rules?: Readonly<Record<string, unknown>> };
   readonly after: { readonly architecture: ArchitectureInput; readonly rules?: Readonly<Record<string, unknown>> };
   readonly paths?: Partial<ReferenceArchitecturePaths>;

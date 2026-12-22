@@ -1,7 +1,7 @@
 import {
   type ArchitecturePolicyModel, collectLibraryIntegrationDependencies, compareConfigurationChanges,
   createReferenceArchitecture, normalizeArchitecture, type NormalizedArchitecture,
-  type ReferenceArchitecture, type ResolvedPolicyEffect,
+  type ReferenceArchitecture, type ResolvedPolicyEffect, type RepositoryModel, type StyleIntegrityContract,
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import type {
@@ -16,6 +16,7 @@ interface ComparisonServices {
   compareRuleApplications(this: void, before: RuleApplicationModel, after: RuleApplicationModel): ApplicationChanges;
   resolveArchitecturePolicyModel(this: void, input: { references: ReferenceArchitecture[] }): ArchitecturePolicyModel;
   comparePolicyEffects: typeof comparePolicyEffects;
+  resolveUiPolicies(this: void, model: RepositoryModel): { applications: readonly ApplicationIdentity[]; catalog: readonly StyleIntegrityContract[] };
 }
 
 function compareRecords(before: Record<string, unknown>, after: Record<string, unknown>) {
@@ -48,9 +49,9 @@ function referencesFor(architecture: NormalizedArchitecture, paths: ContractComp
 /** Compare complete effective contracts; observations and execution remain separate. */
 export function compareArchitectureContracts({ before: previous, after: candidate, paths = {}, featureName,
   featureNames = [], beforeFeatureNames = featureNames, afterFeatureNames = featureNames,
-  includeCandidateModel = false,
+  includeCandidateModel = false, repositoryModels,
   configurationChanges = compareConfigurationChanges(previous, candidate, undefined, new Map(), []) }: ContractComparisonInput, {
-  resolveRuleApplications, compareRuleApplications, resolveArchitecturePolicyModel, comparePolicyEffects,
+  resolveRuleApplications, compareRuleApplications, resolveArchitecturePolicyModel, comparePolicyEffects, resolveUiPolicies,
 }: ComparisonServices): DomainArchitectureContractComparison {
   const beforeReferences = referencesFor(normalizeArchitecture(previous.architecture), paths, featureName, beforeFeatureNames);
   const afterReferences = referencesFor(normalizeArchitecture(candidate.architecture), paths, featureName, afterFeatureNames);
@@ -58,7 +59,11 @@ export function compareArchitectureContracts({ before: previous, after: candidat
   const afterRules = candidate.rules ?? {};
   const before = resolveRuleApplications({ references: beforeReferences, rules: beforeRules });
   const after = resolveRuleApplications({ references: afterReferences, rules: afterRules });
-  const applications = compareRuleApplications(before, after);
+  const uiBefore = repositoryModels ? resolveUiPolicies(repositoryModels.before) : null;
+  const uiAfter = repositoryModels ? resolveUiPolicies(repositoryModels.after) : null;
+  const applications = compareRuleApplications(
+    { ...before, applications: [...before.applications, ...(uiBefore?.applications ?? [])] },
+    { ...after, applications: [...after.applications, ...(uiAfter?.applications ?? [])] });
   const forKind = (kind: ApplicationIdentity["kind"]): ApplicationChanges => {
     const matches = (entry: ApplicationChanges["change"][number]) => (entry.after ?? entry.before)?.kind === kind;
     return {
@@ -91,10 +96,13 @@ export function compareArchitectureContracts({ before: previous, after: candidat
     structure: compareRecords(structureRecords(beforeReferences), structureRecords(afterReferences)),
     dependencies: compareRecords(collectLibraryIntegrationDependencies(beforeReferences), collectLibraryIntegrationDependencies(afterReferences)),
     reviews: compareRecords(reviewRecords(beforeReferences), reviewRecords(afterReferences)),
+    ...(uiBefore && uiAfter && (uiBefore.catalog.length || uiAfter.catalog.length) ? { uiContracts: compareRecords(
+      Object.fromEntries(uiBefore.catalog.map((item) => [JSON.stringify([item.owner, item.kind, item.name]), item])),
+      Object.fromEntries(uiAfter.catalog.map((item) => [JSON.stringify([item.owner, item.kind, item.name]), item]))) } : {}),
   };
   const comparedOwners = [...new Set([...beforeReferences, ...afterReferences].flatMap(({ nodes }) => nodes.map(({ owner }) => owner)))].sort();
   return { apiVersion: "monoatlas.architecture-contract-comparison/v1", outcome, configurationChanges,
     applications, requirements, validations, counts, comparedOwners, effects, consequences,
-    ...(includeCandidateModel ? { candidateModel: { applications: after.applications, effects: candidatePolicy.effects } } : {}),
+    ...(includeCandidateModel ? { candidateModel: { applications: [...after.applications, ...(uiAfter?.applications ?? [])], effects: candidatePolicy.effects } } : {}),
     execution: { status: "not-run" }, limitations: ["The comparison describes configuration requirements, not violations in source."] };
 }

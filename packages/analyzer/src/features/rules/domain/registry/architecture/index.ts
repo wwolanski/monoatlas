@@ -50,6 +50,7 @@ import {
   portFilename,
   adapterFilename,
 } from "#src/features/rules/domain/registry/architecture/port-adapter-rules.js";
+import { presentationPolicyMessages } from "#src/features/rules/domain/registry/architecture/presentation-policy.js";
 import { privateInfrastructure } from "#src/features/rules/domain/registry/architecture/private-infrastructure.js";
 import { privatePackageImport } from "#src/features/rules/domain/registry/architecture/private-package-import.js";
 import { productionToTests } from "#src/features/rules/domain/registry/architecture/production-to-tests.js";
@@ -152,6 +153,7 @@ export const architectureMessages: Record<string, RuleDefinition> = {
   ...architectureOperations,
   packageExportCatalog,
   ...serverBoundaryMessages,
+  ...presentationPolicyMessages,
   ...systemMessages,
   domainToApplication: configured(domainToApplication),
   domainToInfrastructure: configured(domainToInfrastructure),

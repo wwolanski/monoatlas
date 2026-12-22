@@ -133,6 +133,7 @@ function groupOverrides<T, U extends Record<string, unknown>>(plan: Iterable<[st
 
 function oxlintConfig(plan: Map<string, OxlintFileScope>, plugin: string): { aliases: Record<string, string>; config: Record<string, unknown> } {
   const aliases = new Map<string, string>();
+  const typeAware = [...plan.values()].some(({ rules }) => rules.some(({ typeAware: selected }) => selected));
   const overrides = groupOverrides(plan, oxlintFilePattern, ({ rules, globals }) => ({
     globals,
     rules: {
@@ -152,7 +153,7 @@ function oxlintConfig(plan: Map<string, OxlintFileScope>, plugin: string): { ali
     config: {
       plugins: ["eslint", "typescript", "react"],
       categories: { correctness: "off" },
-      options: { respectEslintDisableDirectives: false },
+      options: { respectEslintDisableDirectives: false, ...(typeAware ? { typeAware: true } : {}) },
       jsPlugins: [plugin],
       overrides,
     },

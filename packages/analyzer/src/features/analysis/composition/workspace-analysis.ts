@@ -20,6 +20,7 @@ import { workspaceCache } from "#src/features/analysis/composition/workspace-cac
 import { runWorkspaceClientAnalysis } from "#src/features/analysis/composition/workspace-client-analysis.js";
 import { runWorkspaceExtensionChecks } from "#src/features/analysis/composition/workspace-extension-checks.js";
 import { runWorkspaceOwnerChecks } from "#src/features/analysis/composition/workspace-owner-checks.js";
+import { uiAffectedPolicyContext } from "#src/features/analysis/composition/workspace-owner-ui-styles.js";
 import { runWorkspacePackagePorts } from "#src/features/analysis/composition/workspace-package-ports.js";
 import { buildProviderWorkPlan, partitionProviders } from "#src/features/analysis/composition/workspace-provider-plan.js";
 import { runWorkspaceServerAnalysis } from "#src/features/analysis/composition/workspace-server-analysis.js";
@@ -228,7 +229,7 @@ export function prepareRepositoryWorkspace(context: WorkspaceContext, onCheckRes
   }
   const operations: WorkspaceOperations = { discover, createResolverContext, finish, providerIdentity, cleanupFailures: runtime.cleanupFailures,
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config, fingerprintMemo),
-    discoverProjects: discoverWorkspaceProjects, observeSemanticPortTypes, observe, evaluate: checkWorkspaceGraph, runOwnerChecks: runWorkspaceOwnerChecks,
+    discoverProjects: discoverWorkspaceProjects, observeSemanticPortTypes, observe, evaluate: checkWorkspaceGraph, runOwnerChecks: runWorkspaceOwnerChecks, affectedPolicyContext: uiAffectedPolicyContext,
     readCodeGraphGitignore, createOperationCollector,
     ...providerOperations,
     prepareProviders: (request) => prepareProviders(request, cache, plan?.resources, runtime),

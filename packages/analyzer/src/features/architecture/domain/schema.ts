@@ -1,17 +1,18 @@
 import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
 import { FEATURE_NAME_PATTERN, RESERVED_FEATURE_NAMES } from "#src/features/architecture/domain/feature-name.js";
+import { uiPresentationDecisionSchemas } from "#src/features/architecture/domain/ui-presentation-policy.js";
 
 function decisionSchema(feature = false) {
   const definitions = Object.entries(architectureDecisionCatalog.decisions)
     .filter(([id]) => !feature || architectureDecisionCatalog.blueprints["feature-layered"].featureOverrides.includes(id));
-  return { type: "object", additionalProperties: false, required: definitions.map(([id]) => id), properties: Object.fromEntries(
+  return { type: "object", additionalProperties: false, required: definitions.map(([id]) => id), properties: { ...Object.fromEntries<{ type: string[]; enum: (string | null)[]; description: string }>(
     definitions.map(([id, definition]) => [id, { type: ["string", "null"], enum: [...Object.keys(definition.options), null], description: definition.description }]),
-  ) };
+  ), ...uiPresentationDecisionSchemas } };
 }
 
 function extensionSchema(feature = false) {
   const definitions = Object.entries(architectureDecisionCatalog.extensions).filter(([id]) => !feature || architectureDecisionCatalog.blueprints["feature-layered"].extensionOverrides.includes(id));
-  return { type: "object", additionalProperties: false, required: definitions.map(([id]) => id), properties: Object.fromEntries(
+  return { type: "object", additionalProperties: false, required: definitions.map(([id]) => id), properties: Object.fromEntries<{ type: string; description: string }>(
     definitions.map(([id, definition]) => [id, { type: "boolean", description: definition.description }]),
   ) };
 }

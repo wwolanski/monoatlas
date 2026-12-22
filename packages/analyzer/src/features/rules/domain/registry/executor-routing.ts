@@ -10,10 +10,20 @@ type Workspace = keyof typeof workspaceProfiles;
 type Producer = "clients" | "servers" | "tools" | "system" | "repository" | "extensions" | "typecheck-project" | "testing-static";
 type Executor = Pick<RuleExecutor, "provider" | "integration" | "rule">;
 const clientChecks = new Set(Object.values(clientStageExecutors).flat().map(({ rule }) => rule));
+const nativeStyleRuleIds = new Set([
+  "STYLE-007", "STYLE-008", "STYLE-010", "STYLE-011", "STYLE-012", "STYLE-013", "STYLE-014", "STYLE-015", "STYLE-016", "STYLE-017",
+]);
+const oxlintClientRuleIds = new Set(["STYLE-009", "BOUNDARY-074", "BOUNDARY-075"]);
+const oxlintTypedRuleIds = new Set(["TYPESCRIPT-008"]);
 
 /** Resolve the element inspected by the registration before considering any worker. */
 export function inspectedElement(code: string, executor: Executor): ArchitectureElement | undefined {
   const { provider, integration, rule } = executor;
+  if (provider === "oxlint" && integration === "native") {
+    if (nativeStyleRuleIds.has(code)) return "browserModule";
+    if (oxlintClientRuleIds.has(code)) return "browserModule";
+    if (oxlintTypedRuleIds.has(code)) return "typedExpression";
+  }
   if (lintToolForRuleExecutor(executor)) {
     const element = lintElement(executor);
     // The local and graph implementations of a package import inspect the same edge.
@@ -32,7 +42,7 @@ export function inspectedElement(code: string, executor: Executor): Architecture
       case "react-platform": return "browserModule";
       case "repository-symlink": case "source-directory": return "declaredPath";
       case "reference-structure": return code === "STRUCTURE-005" ? "application" : "declaredPath";
-      case "style-policy": return ["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004"].includes(code) ? "browserModule" : "clientModule";
+      case "style-policy": return nativeStyleRuleIds.has(code) || ["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004"].includes(code) ? "browserModule" : "clientModule";
       default: return "clientModule";
     }
   }
@@ -54,6 +64,20 @@ export function executorProducer(code: string, executor: Executor, profile: stri
   const element = inspectedElement(code, executor);
   if (!element || !elementSupportsOwner(element, profile)) return;
   const { provider, integration, rule } = executor;
+  if (provider === "monoatlas" && integration === "native" && rule === "style-policy" && nativeStyleRuleIds.has(code)) return "repository";
+  if (provider === "oxlint" && integration === "native") {
+    if (nativeStyleRuleIds.has(code)) return "repository";
+    if (oxlintClientRuleIds.has(code)) {
+      if (profile === workspaceProfiles.client) return "clients";
+      if (profile === workspaceProfiles.package) return "tools";
+      return;
+    }
+    if (oxlintTypedRuleIds.has(code)) {
+      if (profile === workspaceProfiles.client) return "clients";
+      if (profile === workspaceProfiles.package || profile === workspaceProfiles.server) return "tools";
+      return;
+    }
+  }
   if (provider === "typescript") return "typecheck-project";
   if (provider === "knip") return "tools";
   if (provider === "oxlint" && integration === "native") return testing ? "testing-static" : undefined;

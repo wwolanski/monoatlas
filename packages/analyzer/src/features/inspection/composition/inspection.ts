@@ -1,5 +1,5 @@
 import type { RepositoryModelInspection, RepositoryModelConfig } from "#src/features/architecture/index.js";
-import { resolveRepositoryOwner } from "#src/features/architecture/index.js";
+import { authoredConfigurationPath, resolveRepositoryOwner } from "#src/features/architecture/index.js";
 import { inspectRepositoryModelReference, projectModelReference } from "#src/features/architecture/inspection.js";
 import { previewArchitectureDecision } from "#src/features/changes/preview.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
@@ -37,13 +37,34 @@ function inspectRepositoryPathAtTarget({ root = process.cwd(), target }: Inspect
 }
 export { inspectRepositoryPathAtTarget as inspectRepositoryPath };
 
+function sourceForUiOwner(owner: string, entry: { section: "definitions" | "external"; index: number } | undefined, authored: boolean, mounts: NonNullable<ReturnType<typeof observeInspectionTarget>["configurationMounts"]>) {
+  const [kind, id, feature] = owner.split(":");
+  if (!id) return null;
+  let keys: readonly string[];
+  if (kind === "application") keys = ["applications", id, "architecture", "decisions", "ui-dom-contracts"];
+  else if (kind === "business-unit" && feature) keys = ["applications", id, "architecture", "features", feature, "decisions", "ui-dom-contracts"];
+  else if (kind === "package") keys = ["packages", id, "policy", ...(feature ? ["features", feature] : []), "portable", "decisions", "ui-dom-contracts"];
+  else return null;
+  if (authored) keys = authoredConfigurationPath(keys);
+  const declarationPath: readonly (string | number)[] = entry ? [...keys, entry.section, entry.index] : keys;
+  const mount = [...mounts].filter((entry) => entry.keys.length <= declarationPath.length && entry.keys.every((key, index) => key === declarationPath[index])).sort((a, b) => b.keys.length - a.keys.length)[0];
+  return mount ? { file: mount.file, path: declarationPath.slice(mount.keys.length) } : null;
+}
+
 /** A symbol lookup can select another path under the same validated configuration. */
 export function inspectResolvedPath(initial: ReturnType<typeof observeInspectionTarget>, config: ReturnType<typeof resolveRepositoryConfig>, selectedPath = initial.relativePath): PathInspection {
   const observed = selectedPath === initial.relativePath ? initial
     : { ...initial, ...observeInspectionPath({ root: initial.repositoryRoot, target: selectedPath }) };
-  return inspectRepositoryPath({ observed, model: config.model }, {
+  const result = inspectRepositoryPath({ observed, model: config.model }, {
     observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
   });
+  if (!observed.configurationMounts) return result;
+  return { ...result, uiContracts: result.uiContracts?.map((contract) => {
+    if (!contract.origin) return contract;
+    const source = sourceForUiOwner(contract.origin.owner, contract.origin.entry, observed.ownerConfigurationVersion !== undefined, observed.configurationMounts!);
+    return source ? { ...contract, origin: { ...contract.origin, ...source } } : contract;
+  }) };
+
 }
 
 /** Resolve the actual application before previewing its catalog decision.

@@ -20,12 +20,12 @@
   code: "require(path.join(providerRoot, \"Rules/Support/DependencyRule.js\"))"
   reason: "Load an internal adapter from the installed eslint-plugin-boundaries distribution selected by Node resolution."
 - path: packages/analyzer/src/features/analysis/infrastructure/eslint/oxlint-plugin.ts
-  line: 102
+  line: 111
   column: 37
   code: "import(pathToFileURL(location).href)"
   reason: "Load the custom rule implementation mapped from the analyzed repository extension."
 - path: packages/analyzer/src/features/analysis/infrastructure/eslint/workspace-client-lint-worker.ts
-  line: 37
+  line: 43
   column: 35
   code: "import(pathToFileURL(filename).href)"
   reason: "Load the extension rule file resolved from the analyzed repository configuration."
@@ -369,3 +369,23 @@
   column: 42
   code: "import(pathToFileURL(fixture).href)"
   reason: *installed-consumer
+- path: scripts/acceptance/ui-presentation-style-policy.mjs
+  line: 48
+  column: 30
+  code: "import(pathToFileURL(architectureEntry).href)"
+  reason: *installed-consumer
+- path: scripts/acceptance/ui-presentation-style-policy.mjs
+  line: 53
+  column: 26
+  code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer\")).href)"
+  reason: *installed-consumer
+- path: scripts/acceptance/fixtures/ui-presentation-cascade.mjs
+  line: 18
+  column: 34
+  code: "import(pathToFileURL(viteEntry).href)"
+  reason: "Load the workspace-pinned Vite API used by this installed consumer's real CSS Modules and browser build probe."
+- path: scripts/acceptance/fixtures/ui-presentation-cascade.mjs
+  line: 19
+  column: 28
+  code: "import(pathToFileURL(playwrightEntry).href)"
+  reason: "Load the workspace-pinned Playwright browser API to verify computed styles and host behavior in Chromium."

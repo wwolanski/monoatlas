@@ -193,9 +193,8 @@ describe("decision-composed reference architecture v2", () => {
       expect(architectureConfigSchema).toHaveProperty(["properties", "decisions", "properties", id, "enum"], [...Object.keys(definition.options), null]);
     }
     const overrides = architectureDecisionCatalog.blueprints["feature-layered"].featureOverrides;
-    expect(architectureConfigSchema).toHaveProperty(
-      ["properties", "features", "patternProperties", "^[a-zA-Z][a-zA-Z0-9_-]*$", "properties", "decisions", "properties"],
-      Object.fromEntries(overrides.map(id => [id, expect.anything()])),
+    for (const id of overrides) expect(architectureConfigSchema, id).toHaveProperty(
+      ["properties", "features", "patternProperties", "^[a-zA-Z][a-zA-Z0-9_-]*$", "properties", "decisions", "properties", id],
     );
     expect(validate({ version: 2, decisions: { "api-operations": "unknown" } })).toBe(false);
     const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code)));

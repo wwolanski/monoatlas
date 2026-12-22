@@ -9,9 +9,18 @@ const ruleHosts = new Map<string, "eslint">([
 
 export const LINT_RULE_EXECUTOR_INTEGRATIONS = Object.freeze([...ruleHosts.keys()]);
 
+const oxlintNativeLintRules = new Set([
+  "monoatlas-presentation/behavioral-selectors",
+  "monoatlas-presentation/raw-signals",
+  "monoatlas-presentation/host-preference-keys",
+  "typescript/switch-exhaustiveness-check",
+]);
+
 /** Return the command tool that hosts a rule executor, when one is known. */
-export function lintToolForRuleExecutor(executor: { integration: string } | null | undefined): "eslint" | null {
-  return executor ? ruleHosts.get(executor.integration) ?? null : null;
+export function lintToolForRuleExecutor(executor: { provider?: string; integration: string; rule?: string } | null | undefined): "eslint" | null {
+  if (!executor) return null;
+  if (executor.provider === "oxlint" && executor.integration === "native" && executor.rule && oxlintNativeLintRules.has(executor.rule)) return "eslint";
+  return ruleHosts.get(executor.integration) ?? null;
 }
 
 // These are the ESLint config blocks shared by client and package source globs.
@@ -199,6 +208,7 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     rules: [
       "@typescript-eslint/no-floating-promises",
       "@typescript-eslint/no-misused-promises",
+      "@typescript-eslint/switch-exhaustiveness-check",
     ],
   },
   {
@@ -222,6 +232,18 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
       "vitest/valid-expect-in-promise",
       "vitest/valid-title",
     ],
+  },
+  {
+    provider: "oxlint", integration: "native", element: "browserModule",
+    rules: [
+      "monoatlas-presentation/behavioral-selectors",
+      "monoatlas-presentation/raw-signals",
+      "monoatlas-presentation/host-preference-keys",
+    ],
+  },
+  {
+    provider: "oxlint", integration: "native", element: "typedExpression",
+    rules: ["typescript/switch-exhaustiveness-check"],
   },
 ]);
 

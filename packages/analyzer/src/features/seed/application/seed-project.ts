@@ -9,7 +9,7 @@ import type {
   Applications, ArchitectureInput, ArchitectureReferenceNode, ArchitectureSeedEntry,
   AuthoredClientArchitecture, AuthoredRepositoryConfig, ExplicitArchitecture,
   NormalizedDecisionArchitecture, SeedDesign, SeedDesignOptions, SeedPaths, SeedProject,
-  SeedProjectEntry, SeedRuntime, SeedSelection,
+  SeedProjectEntry, SeedRuntime, SeedSelection, UiArchitectureInput,
 } from "#src/features/architecture/index.js";
 import { canonicalJson, seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
 import type { SeedProjectOperations, SeedProjectRenderDesign } from "#src/features/seed/application/ports/out/types/seed-project-operations-port.js";
@@ -108,7 +108,7 @@ export function createSeedDesign(options: SeedDesignOptions = {}, operations: Pi
   mapping(rawOptions, "seed design options", ["architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
 
   let transport: { readonly api: string; readonly mode: "proxy" | "cors" } | undefined;
-  let architectureInput: ArchitectureInput | ExplicitArchitecture | undefined;
+  let architectureInput: ArchitectureInput | UiArchitectureInput | ExplicitArchitecture | undefined;
   if (isAuthoredReactArchitecture(options.architecture)) {
     const canonicalOwner = projectOwnerArchitecture("react-client", options.architecture);
     architectureInput = canonicalOwner.architecture;

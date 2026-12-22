@@ -1,5 +1,5 @@
 export { compareArchitectureChange, compareArchitectureTransitions } from "#src/features/changes/composition/change-comparison.js";
-export { previewArchitectureDecision } from "#src/features/changes/composition/decision-preview.js";
+export { compareArchitectureContracts, previewArchitectureDecision } from "#src/features/changes/composition/decision-preview.js";
 export type { ArchitectureContractComparison, ArchitectureDecisionPreview } from "#src/features/changes/composition/decision-preview.types.js";
 export type {
   ArchitectureDecisionCandidate,

@@ -11,6 +11,7 @@ import {
   architectureDecisionCatalog,
   getRuleArchitectureMetadata,
   resolveRuleApplications,
+  uiPresentationPolicyEffects,
   validatePolicyEffectRegistry,
 } from "@monoatlas/analyzer/architecture";
 
@@ -23,6 +24,7 @@ const acceptanceCorpusFiles = [
   ["package-core", "scripts/acceptance/package-core.mjs", "Package core-boundary installed-consumer scenarios."],
   ["react", "scripts/acceptance/react.mjs", "React installed-consumer scenarios."],
   ["styles", "scripts/acceptance/styles.mjs", "Styles installed-consumer scenarios."],
+  ["ui-presentation-style-policy", "scripts/acceptance/ui-presentation-style-policy.mjs", "Installed UI presentation and style policy scenarios with real browser evidence."],
   ["query", "scripts/acceptance/query.mjs", "TanStack Query installed-consumer scenarios."],
   ["state", "scripts/acceptance/state.mjs", "State architecture installed-consumer scenarios."],
   ["zustand", "scripts/acceptance/zustand.mjs", "Zustand installed-consumer scenarios."],
@@ -156,7 +158,7 @@ export function buildRegistrySnapshot({ expectedCounts: expectedSnapshotCounts, 
   });
 
   const architectureEffects = Object.fromEntries([...effects.keys()].sort().map((id) => {
-    const definition = architectureDecisionCatalog.policyEffects.definitions.find((effect) => effect.id === id);
+    const definition = [...architectureDecisionCatalog.policyEffects.definitions, ...uiPresentationPolicyEffects].find((effect) => effect.id === id);
     if (!definition) throw new Error(`Public architecture catalog is missing referenced effect ${id}.`);
     return [id, { definition, runtimeProjection: effectProjections.get(id) }];
   }));
@@ -205,7 +207,7 @@ export function serializeRegistrySnapshot(value) {
 
 export function checkRegistrySnapshot({ write = false } = {}) {
   const destination = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/registry-baselines/testing-system-registry-baseline.json");
-  const expectedCounts = { total: 386, rule: 385, "project-validation": 1 };
+  const expectedCounts = { total: 400, rule: 399, "project-validation": 1 };
   const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts,
     apiVersion: "monoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
       ["testing-system", "scripts/acceptance/testing-system.mjs", "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."],

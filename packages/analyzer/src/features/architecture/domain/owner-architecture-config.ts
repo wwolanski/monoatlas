@@ -84,13 +84,14 @@ const serverOwner = object({ ...select(serverProperties, ["profile", "version", 
   directories: object({ ...serverDirectorySchemas, modules: moduleDirectorySchema }),
   extensions: object({ ...Object.fromEntries(Object.entries(serverExtensionKeys).map(([id, field]) => [id, nullable(serverProperties[field])])),
     http: nullable(serverHttp) }),
-  decisions: object({ "named-exports": applicationProperties.namedExports }, []), modules: { ...serverProperties.modules, additionalProperties: serverUnit },
+  decisions: object({ "named-exports": applicationProperties.namedExports, "typed-switch-exhaustiveness": serverProperties.typedSwitchExhaustiveness }, []), modules: { ...serverProperties.modules, additionalProperties: serverUnit },
 });
 
 const packageFeature = object({
   extensions: object({ "ports-and-adapters": packagePolicy.portsAndAdapters }),
   decisions: object({ [layoutDecisionId]: packagePolicy.portsAndAdaptersLayout,
     "public-entries": packagePolicy.features.additionalProperties.properties.publicEntries,
+    "typed-switch-exhaustiveness": packagePolicy.features.additionalProperties.properties.typedSwitchExhaustiveness,
     portable: nullable(portableArchitectureSchema) }, [layoutDecisionId, "portable"]),
 });
 packageFeature.if = { properties: { extensions: { properties: { "ports-and-adapters": { const: true } } } } };
@@ -102,6 +103,7 @@ const packageOwner = object({
   Object.keys(packageExtensionKeys).filter((id: string) => id !== "ports-and-adapters")),
   decisions: object({ ...keyed(packagePolicy, packageDecisionKeys), facade: nullable(packagePolicy.facade),
     portable: nullable(portableArchitectureSchema),
+    "typed-switch-exhaustiveness": packagePolicy.typedSwitchExhaustiveness,
     "shared-layers": nullable(packagePolicy.sharedLayers),
     contract: nullable(packageProperties.contract) },
     [...Object.keys(packageDecisionKeys).filter((id: string) => !["ports-and-adapters-layout", "shared-layers"].includes(id)), "facade", "portable", "contract"]) }, ["extensions", "decisions"]);
@@ -215,7 +217,7 @@ function authoredApplication(input: ApplicationInput): AuthoredInput {
     const client = architecture as ExplicitArchitecture;
     return { ...application, architecture: { ...client, decisions: { ...client.decisions, ...entryDecision, ...(transport ? { transport } : {}) } } };
   }
-  const { fastify, logging, schedule, workers, modules, directories, ...owner } = architecture as ServerArchitectureConfig;
+  const { fastify, logging, schedule, workers, modules, directories, typedSwitchExhaustiveness, ...owner } = architecture as ServerArchitectureConfig;
   const { units: moduleDirectory, ...otherDirectories } = directories;
   const authoredModules = Object.fromEntries(Object.entries(modules).map(([id, { portsAndAdapters, portsAndAdaptersLayout, storage }]) => [id,
     { extensions: { "ports-and-adapters": portsAndAdapters }, decisions: {
@@ -223,7 +225,7 @@ function authoredApplication(input: ApplicationInput): AuthoredInput {
       ...(portsAndAdaptersLayout === undefined ? {} : { "ports-and-adapters-layout": portsAndAdaptersLayout }),
       portable: modules[id].portable ?? null,
     } }]));
-  return { ...application, architecture: { ...owner, directories: { ...otherDirectories, modules: moduleDirectory }, modules: authoredModules, decisions: entryDecision,
+  return { ...application, architecture: { ...owner, directories: { ...otherDirectories, modules: moduleDirectory }, modules: authoredModules, decisions: { ...entryDecision, ...(typedSwitchExhaustiveness === undefined ? {} : { "typed-switch-exhaustiveness": typedSwitchExhaustiveness }) },
     extensions: { http: fastify ? authoredHttpArchitecture(fastify) : null, logging: logging ?? null, schedule: schedule ?? null, workers: workers ?? null } } };
 }
 
@@ -265,7 +267,7 @@ function projectApplication({ architecture: input, ...application }: AuthoredInp
       ...(module.decisions.portable === null ? {} : { portable: module.decisions.portable }),
     }]));
   return { ...application, ...entryDecision, units: Object.keys(modules).sort(),
-    architecture: { ...owner, directories: { ...otherDirectories, units: moduleDirectory }, modules,
+    architecture: { ...owner, ...((input as AuthoredServerArchitecture).decisions["typed-switch-exhaustiveness"] === undefined ? {} : { typedSwitchExhaustiveness: (input as AuthoredServerArchitecture).decisions["typed-switch-exhaustiveness"] }), directories: { ...otherDirectories, units: moduleDirectory }, modules,
       ...Object.fromEntries(Object.entries(runtime).filter(([, value]) => value !== null)) } };
 }
 
@@ -299,10 +301,11 @@ function authoredPackage({ contract, policy, ...owner }: RepositoryPackage): Aut
   const features = policy.features && mapOwners(policy.features, (item) => ({
     extensions: { "ports-and-adapters": item.portsAndAdapters },
     decisions: { [layoutDecisionId]: item.portsAndAdaptersLayout,
-      ...(item.publicEntries ? { "public-entries": item.publicEntries } : {}), portable: item.portable ?? null },
+      ...(item.publicEntries ? { "public-entries": item.publicEntries } : {}),
+      ...(item.typedSwitchExhaustiveness === undefined ? {} : { "typed-switch-exhaustiveness": item.typedSwitchExhaustiveness }), portable: item.portable ?? null },
   }));
   return { ...owner, architecture: { extensions, ...(features ? { features } : {}),
-    decisions: { ...decisions, facade: policy.facade ?? null,
+    decisions: { ...decisions, ...(policy.typedSwitchExhaustiveness === undefined ? {} : { "typed-switch-exhaustiveness": policy.typedSwitchExhaustiveness }), facade: policy.facade ?? null,
       portable: policy.portable ?? null,
       contract: contract ?? null } } as AuthoredPackageArchitecture };
 }
@@ -317,11 +320,13 @@ export function projectPackageArchitecture(architecture: AuthoredPackageArchitec
   if (!Object.hasOwn(extensions, "ports-and-adapters")) delete policy.portsAndAdapters;
   if (!Object.hasOwn(decisions, "ports-and-adapters-layout")) delete policy.portsAndAdaptersLayout;
   if (!Object.hasOwn(decisions, "shared-layers")) delete policy.sharedLayers;
+  if (decisions["typed-switch-exhaustiveness"] !== undefined) policy.typedSwitchExhaustiveness = decisions["typed-switch-exhaustiveness"];
   if (decisions.facade !== null) policy.facade = decisions.facade;
   if (decisions.portable !== null) policy.portable = decisions.portable;
   if (architecture.features) policy.features = mapOwners(architecture.features, (item) => ({
     portsAndAdapters: item.extensions["ports-and-adapters"], portsAndAdaptersLayout: item.decisions[layoutDecisionId],
     ...(item.decisions["public-entries"] ? { publicEntries: item.decisions["public-entries"] } : {}),
+    ...(item.decisions["typed-switch-exhaustiveness"] === undefined ? {} : { typedSwitchExhaustiveness: item.decisions["typed-switch-exhaustiveness"] }),
     ...(item.decisions.portable === null ? {} : { portable: item.decisions.portable }),
   }));
   return { policy: policy as RepositoryPackage["policy"],

@@ -111,6 +111,8 @@ interface ScopeInput {
   inventory?: Inventory;
   graph?: Graph;
   model?: ScopeModel;
+  relationships?: readonly { provider: string; consumer: string }[];
+  additionalAffectedReasons?: readonly string[];
 }
 
 interface Scope {
@@ -487,7 +489,7 @@ function systemContractSources(model: ScopeModel | undefined) {
 }
 
 /** Resolve a conservative owner scope from explicit selection or changed paths. */
-export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model }: ScopeInput = {}): Scope {
+export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model, relationships = [], additionalAffectedReasons = [] }: ScopeInput = {}): Scope {
   const parsed = validateRequest(request);
   const nodes = managedNodes(inventory);
   const all = allManagedIds(nodes);
@@ -518,6 +520,7 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
   const roots = nodeRoots((inventory?.nodes ?? []).filter((node) => typeof node?.id === "string"));
   const seeds = new Set<string>();
   const reasons = new Set<string>();
+  for (const reason of additionalAffectedReasons) reasons.add(reason);
   const normalizedPaths = parsed.paths;
   for (const filename of normalizedPaths) {
     const trigger = triggerReason(filename);
@@ -543,6 +546,9 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
   }
 
   const observedEdges = localWorkspaceEdges(graph, roots);
+  for (const { provider, consumer } of relationships) {
+    if (observedEdges.has(consumer)) observedEdges.get(provider)?.add(consumer);
+  }
   const systemEdges = systemRelationshipEdges(model, roots);
   for (const [owner, consumers] of systemEdges) for (const consumer of consumers) observedEdges.get(owner)?.add(consumer);
   // A public entry or declared system contract includes every registered consumer,

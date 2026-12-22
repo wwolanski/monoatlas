@@ -7,9 +7,11 @@ import type {
 import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.types.js";
 import type { PortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.types.js";
+import type { StyleIntegrityContract } from "#src/features/architecture/domain/style-integrity-policy.types.js";
 import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.types.js";
 
 export interface ServerArchitectureConfig {
+  readonly typedSwitchExhaustiveness?: true | null;
   readonly profile: "module-layered"; readonly version: 1;
   readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>;
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
@@ -146,13 +148,13 @@ export interface RepositoryPackage {
     readonly sourceEntrypoints: readonly string[]; readonly allowedDependencies: readonly string[] | null;
     readonly enforcePublicImports: boolean;
     readonly portsAndAdapters?: boolean; readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
-    readonly sourceLint?: boolean;
+    readonly sourceLint?: boolean; readonly typedSwitchExhaustiveness?: true | null;
     readonly facade?: { readonly explicitExports: boolean; readonly stableNames: boolean; readonly directEntries: boolean } | null;
     readonly portable?: PortableArchitecture | null;
     readonly sharedLayers?: { readonly shared: string | null; readonly ui: string | null;
       readonly transport: string | null; readonly composition: string | null } | null;
     readonly features?: Readonly<Record<string, {
-      readonly publicEntries?: readonly string[];
+      readonly publicEntries?: readonly string[]; readonly typedSwitchExhaustiveness?: true | null;
       readonly portsAndAdapters: boolean; readonly portsAndAdaptersLayout: "flat" | "directional" | null;
       readonly portable?: PortableArchitecture | null;
     }>>;
@@ -291,6 +293,7 @@ export interface OwnerHttpRuntimeOptionsDefinition {
 }
 
 export interface RepositoryModelReference extends Omit<RepositoryModel, "applications" | "system"> {
+  readonly uiContracts?: readonly StyleIntegrityContract[];
   readonly system?: RepositorySystemConfig & { readonly ruleApplications: readonly RepositoryRuleApplication[] };
   readonly packages: readonly (RepositoryModel["packages"][number] & { readonly ownerChoices: OwnerArchitectureChoiceProjection; readonly ruleApplications: readonly RepositoryRuleApplication[] })[];
   readonly applications: readonly (ResolvedRepositoryApplication & {
@@ -368,6 +371,7 @@ export interface RepositoryLocation {
 }
 
 export interface RepositoryModelInspection extends RepositoryLocation {
+  readonly uiContracts?: readonly StyleIntegrityContract[];
   readonly guideRole?: string | null;
   readonly apiVersion: "monoatlas.repository-path-inspection/v1";
   readonly fingerprint: string; readonly boundaryPath: string;

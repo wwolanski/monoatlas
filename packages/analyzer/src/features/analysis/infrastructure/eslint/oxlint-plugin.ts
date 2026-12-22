@@ -88,6 +88,15 @@ const pluginFactories: Record<string, Factory> = {
   "react-refresh": async () => (await import("eslint-plugin-react-refresh")).default,
   "monoatlas-react-hooks": async (options) =>
     (await import("#src/features/analysis/infrastructure/eslint/react-provider-adapter.js")).createReactProviderAdapter(options),
+  "monoatlas-presentation": async () => {
+    const { styleBehaviorSelectorRule, presentationSignalRule, hostPreferenceRule } =
+      await import("#src/features/analysis/infrastructure/eslint/rules/architecture/ui-presentation-policy.js");
+    return { rules: {
+      "behavioral-selectors": styleBehaviorSelectorRule,
+      "raw-signals": presentationSignalRule,
+      "host-preference-keys": hostPreferenceRule,
+    } };
+  },
   "import-x": async ({ settings }) =>
     (await import("#src/features/analysis/infrastructure/eslint/oxlint-import-x-plugin.js")).createOxlintImportXPlugin(settings),
   "monoatlas-boundaries": async ({ root, ruleControls, settings }) => {

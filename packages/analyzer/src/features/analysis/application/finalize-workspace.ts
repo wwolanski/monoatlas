@@ -120,6 +120,8 @@ function appendProviderOutput(result: WorkspaceReport, output: ProviderOutput) {
   if (output.projects && result.graph) result.graph = { ...result.graph, typecheckProjects: output.projects };
   if (output.server) result.server = output.server;
   if (output.system) result.system = output.system;
+  if (output.styles) (result.styles ??= []).push(...output.styles);
+  if (output.styleEvidence) (result.styleEvidence ??= []).push(...output.styleEvidence);
   result.unknown.push(...(output.unknown ?? []));
 }
 

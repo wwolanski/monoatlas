@@ -5,6 +5,7 @@ import type { ProviderContext, ProviderOutput } from "#src/features/analysis/app
 import { checkFileLines } from "#src/features/analysis/composition/operations/file-lines.js";
 import { checkWorkspaceDependencies } from "#src/features/analysis/composition/workspace-dependencies.js";
 import { checkWorkspaceStyles } from "#src/features/analysis/composition/workspace-owner-styles.js";
+import { checkWorkspaceUiStyles } from "#src/features/analysis/composition/workspace-owner-ui-styles.js";
 import { checkWorkspaceStructure } from "#src/features/analysis/composition/workspace-structure.js";
 import { checkWorkspaceTests } from "#src/features/analysis/composition/workspace-tests.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
@@ -47,14 +48,18 @@ function checkWorkspaceFileLines({ root, config, inventory, analysisScope }: Pro
 /** Run owner-scoped repository stages once on the same inventory and consumer graph. */
 export function runWorkspaceOwnerChecks(input: ProviderContext): ProviderOutput {
   const output: ProviderOutput = { diagnostics: [], errors: [], execution: [], unknown: [] };
-  if (!isOwnerNativeCheckSelected(input.command, input.eslintArgs)) return output;
-  for (const check of [checkWorkspaceFileLines, checkWorkspaceTests, checkWorkspaceStructure, checkWorkspaceDependencies, checkWorkspaceStyles]) {
+  const checks = isOwnerNativeCheckSelected(input.command, input.eslintArgs)
+    ? [checkWorkspaceFileLines, checkWorkspaceTests, checkWorkspaceStructure, checkWorkspaceDependencies, checkWorkspaceStyles, checkWorkspaceUiStyles]
+    : [checkWorkspaceUiStyles];
+  for (const check of checks) {
     try {
       const result: ProviderOutput = check(input);
       output.diagnostics.push(...result.diagnostics);
       output.execution.push(...result.execution);
       output.errors.push(...result.errors);
       output.unknown?.push(...(result.unknown ?? []));
+      if (result.styles) (output.styles ??= []).push(...result.styles);
+      if (result.styleEvidence) (output.styleEvidence ??= []).push(...result.styleEvidence);
     } catch (error) {
       output.errors.push({ stage: check.name, code: "input-error", message: error instanceof Error ? error.message : String(error) });
     }

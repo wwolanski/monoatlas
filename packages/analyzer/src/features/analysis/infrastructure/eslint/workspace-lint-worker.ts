@@ -39,13 +39,18 @@ interface WorkerInput {
   typescriptProject?: string | null;
   workspacePackages?: { name: string; root: string }[];
   application?: RepositoryModel["applications"][number];
+  uiPolicyApplications?: {
+    ruleId: string;
+    target: { owner: string; paths: string[]; excludedPaths?: string[] };
+    controls: { enabled: boolean; severity: string | null; exceptions?: string[] };
+  }[];
   sourceRoot?: string | null;
   modulesRoot?: string | null;
 }
 
 async function createConfig({ root, patterns, typedPatterns, ignored, ruleControls,
   importAlias = null, importSourceFiles = null, typescriptProject = null,
-  application, workspacePackages, sourceRoot = null, modulesRoot = null, environment }: WorkerInput) {
+  application, uiPolicyApplications = [], workspacePackages, sourceRoot = null, modulesRoot = null, environment }: WorkerInput) {
   const extension = application
     ? (await loadExtensionAt(workspaceCustomizationEntry(root))).extension
     : defineRepoExtension({ name: "repository-custom-rules" });
@@ -84,6 +89,25 @@ async function createConfig({ root, patterns, typedPatterns, ignored, ruleContro
       rules: { ...moduleEntryRules, ...moduleSourceRules, ...productionTypeRules },
     });
     configs.push(...createPortableEslintConfigs({ root, application, ruleControls, manifest: typedPatterns, ignores: ignored }));
+  }
+  for (const policy of uiPolicyApplications) {
+    if (policy.ruleId !== "TYPESCRIPT-008" || policy.target.owner !== `application:${application?.id}` || !policy.target.paths.length) continue;
+    const files = policy.target.paths.flatMap((entry) => {
+      const base = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+      return base === "." ? ["**/*.{cts,mts,ts,tsx}"] : [`${base}/**/*.{cts,mts,ts,tsx}`];
+    });
+    const ignores = [...ignored, ...(policy.target.excludedPaths ?? [])]
+      .flatMap((entry) => {
+        const base = entry.replaceAll("\\", "/").replace(/\/$/u, "");
+        return /[*?{}[\]]/u.test(base) ? [base] : [base, `${base}/**/*`];
+      }).concat(policy.controls.exceptions ?? [], ["**/*.d.ts", "**/*.{spec,test}.{ts,tsx,mts,cts}", "**/{__tests__,__mocks__,fixtures,mocks,test,tests,testing}/**"]);
+    const severity = !policy.controls.enabled ? "off"
+      : policy.controls.severity === "warning" || policy.controls.severity === "info" ? "warn" : "error";
+    configs.push({ files, ignores, rules: { "@typescript-eslint/switch-exhaustiveness-check": [severity, {
+      allowDefaultCaseForExhaustiveSwitch: true,
+      considerDefaultExhaustiveForUnions: false,
+      requireDefaultForNonUnion: false,
+    }] } });
   }
   if (typeof importAlias === "string" && typeof importSourceFiles === "string") {
     configs.push(noRelativeInternalImportsConfig({ alias: importAlias, sourceFiles: importSourceFiles, ruleControls }));

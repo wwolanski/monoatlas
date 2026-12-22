@@ -1,5 +1,6 @@
 import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-run.types.js";
 import type { RunEvent, RunFinal } from "#src/features/analysis/domain/run-types.types.js";
+import type { UiStyleEvidence, UiStyleObservation } from "#src/features/analysis/domain/ui-style-report.types.js";
 import type { createDiagnostic } from "#src/features/diagnostics/index.js";
 
 type AnalysisCommand = "check" | "lint" | "repo" | "typecheck" | "dead-code";
@@ -42,6 +43,8 @@ export interface AnalysisReport {
   execution: { apiVersion: "monoatlas.execution/v2"; records: unknown[] };
   coverage: { apiVersion: "monoatlas.workspace-coverage/v1"; repoWide: false; owners: unknown[] } | null;
   unknown: unknown[];
+  styles?: UiStyleObservation[];
+  styleEvidence?: UiStyleEvidence[];
   limitations: (string | { owner: object; code: string; message: string } |
     { owner: object; ruleId: string; reason: string })[];
   freshness: { status: "current" | "stale" | "unknown"; fingerprint: string | null };

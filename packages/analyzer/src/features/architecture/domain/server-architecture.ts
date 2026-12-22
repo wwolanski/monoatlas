@@ -47,6 +47,7 @@ export const serverArchitectureSchema = object({ profile: { const: "module-layer
   modules: { type: "object", additionalProperties: moduleSchema },
   entries: paths(["public"]),
 });
+serverArchitectureSchema.properties.typedSwitchExhaustiveness = { enum: [true, null] };
 serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
 const loggingSchema = object({ requests: { type: "boolean" }, redact: { type: "array", uniqueItems: true, items: text } });
 loggingSchema.properties.bootstrap = text;

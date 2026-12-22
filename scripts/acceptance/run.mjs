@@ -7,6 +7,7 @@ const suites = [
   "policy-projection-consumer",
   "react",
   "styles",
+  "ui-presentation-style-policy",
   "query",
   "state",
   "zustand",

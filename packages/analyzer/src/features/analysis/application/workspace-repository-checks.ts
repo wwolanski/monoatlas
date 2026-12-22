@@ -167,6 +167,8 @@ export function runRepositoryChecks(
       result.errors.push(...checks.errors);
       result.unknown.push(...(checks.unknown ?? []));
       result.execution.push(...checks.execution);
+      if (checks.styles) result.styles = checks.styles;
+      if (checks.styleEvidence) result.styleEvidence = checks.styleEvidence;
     } catch (error) {
       result.errors.push({ stage: "owner-checks", code: "input-error", message: errorMessage(error) });
     }

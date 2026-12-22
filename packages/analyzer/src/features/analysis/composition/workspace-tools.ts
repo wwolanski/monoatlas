@@ -11,6 +11,7 @@ import { measureAnalysisStage } from "#src/features/analysis/infrastructure/repo
 import { discoverWorkspaceLintProject } from "#src/features/analysis/infrastructure/typescript/workspace-projects.js";
 import { prepareWorkspaceTypecheck, runWorkspaceTypecheck } from "#src/features/analysis/infrastructure/typescript/workspace-typecheck.js";
 import { providerCompatibilityIssue } from "#src/features/architecture/index.js";
+import { resolveUiPolicies } from "#src/features/architecture/inspection.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/features/repository/observations.js";
 
 export const WORKSPACE_TOOL_PARTS = Object.freeze([
@@ -96,6 +97,8 @@ export async function runWorkspaceTools({
   if (typeof root !== "string" || !Array.isArray(inventory?.nodes)) throw new TypeError("Workspace tools require a root and resolved inventory nodes.");
   const absoluteRoot = path.resolve(root);
   const tooling = workspaceToolConfig(config);
+  const uiPolicyApplications = config.model?.apiVersion === "monoatlas.repository-model/v1"
+    ? resolveUiPolicies(config.model).applications : [];
   const effectiveTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS;
   const selected = selectWorkspaceTools(command, eslintArgs);
   const selectionFlags = workspaceCommandFlags(eslintArgs);
@@ -150,6 +153,7 @@ export async function runWorkspaceTools({
         return runWorkspaceEslint({ root: absoluteRoot, tooling,
           inventory: { ...scopedInventory, applications: config.model?.applications ?? [],
             workspacePackages: (config.model?.packages ?? []).map(({ name, root }) => ({ name, root })) },
+          uiPolicyApplications,
           projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") });
       });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
@@ -157,7 +161,7 @@ export async function runWorkspaceTools({
     }
   }
   if (runs("packages")) {
-    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, ownerWorkspaceIds, consumerProjectsIndex, projects: discovered.projects,
+    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, uiPolicyApplications, ownerWorkspaceIds, consumerProjectsIndex, projects: discovered.projects,
       command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain, extensionPath, semanticPortTypes }));
     diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
     execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);

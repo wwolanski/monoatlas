@@ -45,8 +45,22 @@ export function createStylePolicyModel(references: readonly ReferenceArchitectur
   const globalDirectory = nodes.find((node) => node.nodeId === "repository.shared-ui-styles")?.path ?? null;
   const components = nodes.filter((node) => node.kind === "directory" && node.role === "ui" && node.uiRole === "components");
   const organization = references[0].decisionRecord.find((entry) => entry.id === "global-style-organization")?.value ?? null;
-  const importModel = resolveArchitectureImportModel({ references, nodes: files.map((file) => ({ path: file, kind: "file" })) });
-  const contexts = new Map(importModel.nodes.map((node) => [node.path, node.targetContexts[0] ?? null]));
+  // References can describe separate applications or portable package owners.
+  // Resolve each file against its owning reference: policy effect identities are
+  // repository scoped, so combining references with different application roots
+  // would report a false identity collision before import contexts are produced.
+  const contexts = new Map<string, ArchitectureImportContext | null>();
+  const filesByReference = new Map<ReferenceArchitecture, string[]>();
+  for (const file of files) {
+    const reference = references.find((entry) => within(file,
+      entry.nodes.find((node) => node.nodeId === "feature.boundary")?.path)) ??
+      references.find((entry) => within(file, entry.nodes.find((node) => node.role === "source")?.path)) ?? references[0];
+    filesByReference.set(reference, [...(filesByReference.get(reference) ?? []), file]);
+  }
+  for (const [reference, paths] of filesByReference) {
+    const importModel = resolveArchitectureImportModel({ references: [reference], nodes: paths.map((path) => ({ path, kind: "file" })) });
+    for (const node of importModel.nodes) contexts.set(node.path, node.targetContexts[0] ?? null);
+  }
   const boundary = createImportBoundaryEvaluator();
   const classify = (file: string) => {
     const component = components.find((node) => within(file, node.path));

@@ -181,7 +181,7 @@ export function planApplicationArchitectureChange(input: ChangeInput, operations
     internalChange.scope = { kind: "repository" };
   }
   const comparison = compareArchitectureChange({ contract: config, change: internalChange,
-    paths: config.paths, featureNames: application.units.map((unit) => unit.id) }, {
+    paths: config.paths, featureNames: application.units.map((unit) => unit.id), repositoryOwner: { model: context.config.model, applicationId } }, {
     getArchitectureSeedPlan: operations.getArchitectureSeedPlan,
     compareArchitectureContracts: operations.compareArchitectureContracts,
   });

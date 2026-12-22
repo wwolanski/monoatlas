@@ -10,6 +10,7 @@ describe("typescriptMessages", () => {
       "noFloatingPromises",
       "predicate",
       "spread",
+      "switchExhaustiveness",
       "voidReturn",
     ]);
   });

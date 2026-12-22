@@ -4,3 +4,4 @@ export {
 export {
   isStylesheet,
 } from "#src/features/repository/domain/style-source.js";
+export { parseStyleIntegrityFacts } from "#src/features/repository/composition/operations/styles.js";

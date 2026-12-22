@@ -27,8 +27,14 @@ interface RunnerInput extends LintRequest {
   config: { model: RepositoryModel; tooling: { rules?: Record<string, unknown> } };
   requests?: LintRequest[];
   semanticPortTypes?: SemanticPortTypes;
+  uiPolicyApplications?: {
+    ruleId: string;
+    target: { owner: string; paths: readonly string[]; excludedPaths?: readonly string[] };
+    parameters: unknown;
+    controls: { enabled: boolean; severity: string | null; exceptions?: readonly string[] };
+  }[];
 }
-async function createRunner({ root, config, semanticPortTypes }: RunnerInput) {
+async function createRunner({ root, config, semanticPortTypes, uiPolicyApplications = [] }: RunnerInput) {
   const { extension, entryPath } = await loadExtensionAt(workspaceCustomizationEntry(root));
   const extensionModules: Record<string, string> = {};
   for (const [name, { rule, oxlintModule }] of Object.entries(extension.rules)) {
@@ -40,7 +46,7 @@ async function createRunner({ root, config, semanticPortTypes }: RunnerInput) {
     }
     extensionModules[name] = filename;
   }
-  const createOwnerConfig = createConfigSession({ config, extension, semanticPortTypes });
+  const createOwnerConfig = createConfigSession({ config, extension, semanticPortTypes, uiPolicyApplications });
   const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
   const reusable = parser.parseForESLint === tseslint.parser.parseForESLint && !fs.existsSync(entryPath);
   const prepare = (input: LintRequest, signal: AbortSignal) => {

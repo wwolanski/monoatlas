@@ -11,12 +11,16 @@ import type { ProviderOutput, WorkspaceProject, WorkspaceRecord } from "#src/fea
 import { isTypeLocalitySource, TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import { attachUiPolicyExecutionRecords } from "#src/features/analysis/domain/ui-policy-execution.js";
 import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
 import { packagePortEntrypoints, packagePortReferences, providerCompatibilityIssue, type RepositoryModel, type RepositoryModelConfig } from "#src/features/architecture/index.js";
+import type { resolveUiPolicies } from "#src/features/architecture/inspection.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import type { SemanticPortTypes } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
+import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 type ConsumerIndex = NonNullable<NonNullable<Parameters<typeof runWorkspaceTypeLocality>[0]>["consumerIndex"]>;
 type Package = RepositoryModel["packages"][number];
@@ -52,6 +56,7 @@ interface Input {
   toolchain?: Parameters<typeof providerCompatibilityIssue>[0];
   extensionPath?: string | null;
   semanticPortTypes?: object;
+  uiPolicyApplications?: ReturnType<typeof resolveUiPolicies>["applications"];
 }
 type Owner = { kind: "package"; packageId: string; workspaceId: string };
 type Project = Omit<WorkspaceProject, "fileNames"> & { files?: string[]; fileNames?: string[] };
@@ -74,6 +79,8 @@ interface LintOutput extends Pick<Output, "diagnostics"> {
   paths: string[];
 }
 interface Plan extends Output {
+  owner: Owner;
+  files: string[];
   requests: Request[];
   finish?: (responses: (LintOutput | Error)[]) => void;
 }
@@ -82,6 +89,8 @@ const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts"
 const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);
 const ESLINT_EXECUTOR = { provider: "eslint", integration: "command", rule: "eslint" };
 const TYPESCRIPT_PROJECT_EXECUTOR = { provider: "typescript", integration: "project", rule: "typescript-project-membership" };
+const ruleDefinitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
+const uiPolicyExecutor = (ruleId: string) => ruleDefinitions.get(ruleId)?.executors.find(({ provider, integration }) => provider === "oxlint" && integration === "native");
 const relative = (root: string, file: string) => path.relative(root, file).split(path.sep).join("/");
 const inside = (parent: string, child: string) => parent === child || child.startsWith(`${parent}${path.sep}`);
 
@@ -291,6 +300,7 @@ export async function runWorkspacePackageAnalysis({
   toolchain,
   extensionPath,
   semanticPortTypes,
+  uiPolicyApplications = [],
 }: Input): Promise<Output & { limitations: string[] }> {
   if (typeof root !== "string") {
     throw new TypeError("Package analysis requires a repository root.");
@@ -315,11 +325,13 @@ export async function runWorkspacePackageAnalysis({
       .map((file) => path.resolve(repositoryRoot, file.path))),
     projects: consumerProjectsIndex ?? new Map<string, Map<string, Set<string>>>(),
   };
+  const supportFiles = new Set((inventory.files ?? []).filter(({ testOnly, toolingConfig }) => testOnly || toolingConfig)
+    .map(({ path: file }) => path.resolve(repositoryRoot, file)));
   const planPackage = (pkg: Package): Plan => {
-    const output: Plan = { diagnostics: [], errors: [], execution: [], requests: [] };
-    const { diagnostics, errors, execution, requests } = output;
     const owner = ownerFor(pkg);
     const files = packageFiles({ root: repositoryRoot, inventory, pkg, owner, ignores: tooling.ignores ?? [] });
+    const output: Plan = { owner, files: files.filter((file) => !supportFiles.has(file)), diagnostics: [], errors: [], execution: [], requests: [] };
+    const { diagnostics, errors, execution, requests } = output;
     const relativeFiles = files.map((file) => relative(repositoryRoot, file));
     packageTypeLocality({ consumerIndex, root: repositoryRoot, config, pkg, owner, files, inventory, projects, command, eslintArgs,
       diagnostics, errors, execution });
@@ -336,7 +348,9 @@ export async function runWorkspacePackageAnalysis({
         description: `ESLint is disabled for package ${owner.packageId}.` }));
       return output;
     }
-    if (pkg.policy?.enabled === false && pkg.policy.sourceLint !== true) {
+    const explicitLint = uiPolicyApplications.some((policy) => policy.repositoryOwner.kind === "package" &&
+      policy.repositoryOwner.packageId === pkg.id && uiPolicyExecutor(policy.ruleId) !== undefined && policy.controls.enabled);
+    if (pkg.policy?.enabled === false && pkg.policy.sourceLint !== true && !explicitLint) {
       execution.push(record({ owner, status: "disabled", paths: relativeFiles,
         description: `Package architecture and source lint are disabled for package ${owner.packageId}.` }));
       return output;
@@ -458,7 +472,8 @@ export async function runWorkspacePackageAnalysis({
     return { ...output, finish };
   };
 
-  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs });
+  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, uiPolicyApplications,
+    semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs });
   const results: Plan[] = [];
   try {
     if (command === "check" && !fix && !selectionFlags.eslintOnly && lintSession.canBatch()) {
@@ -493,5 +508,8 @@ export async function runWorkspacePackageAnalysis({
     limitations.push("Package ESLint checks source files in each enabled package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");
   }
   return { diagnostics: results.flatMap(({ diagnostics }) => diagnostics), errors: results.flatMap(({ errors }) => errors),
-    execution: results.flatMap(({ execution }) => execution), limitations };
+    execution: results.flatMap(({ execution, owner, files }) => attachUiPolicyExecutionRecords({ records: execution,
+      owner, ownerIdentity: { kind: "package", packageId: owner.packageId }, files, root: repositoryRoot, policies: uiPolicyApplications,
+      ownerStatus: execution.find(({ executor }) => executor.provider === ESLINT_EXECUTOR.provider && executor.rule === ESLINT_EXECUTOR.rule)?.status,
+      executorForRule: uiPolicyExecutor })), limitations };
 }

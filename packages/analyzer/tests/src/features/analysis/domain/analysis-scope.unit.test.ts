@@ -63,6 +63,14 @@ const incompleteGraphCases: Array<[Partial<TestGraph>, string]> = [
 ];
 
 describe("workspace analysis scope", () => {
+  it("includes declared style consumers in affected analysis and preserves a reason for unobserved stylesheets", () => {
+    const request = { mode: "affected", paths: ["packages/other/src/theme.css"] };
+    const selected = resolveWorkspaceAnalysisScope({ request, inventory, graph, relationships: [{ provider: "other", consumer: "web" }] });
+    expect(selected.selectedWorkspaceIds).toEqual(["$root", "other", "shell", "web"]);
+    const conservative = resolveWorkspaceAnalysisScope({ request, inventory, graph, additionalAffectedReasons: ["style graph incomplete"] });
+    expect(conservative.full).toBe(true);
+    expect(conservative.fallbackReasons).toContain("style graph incomplete");
+  });
   it("defaults to full and keeps the repository owner selected separately", () => {
     const scope = resolveWorkspaceAnalysisScope({ inventory, graph });
     expect(scope).toMatchObject({

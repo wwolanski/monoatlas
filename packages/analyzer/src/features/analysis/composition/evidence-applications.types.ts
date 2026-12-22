@@ -9,6 +9,7 @@ export interface EvidenceConfig {
 
 export interface Inventory {
   directories?: readonly string[];
+  assetFiles?: readonly string[];
   nodes: Workspace[];
   files: { workspaceId: string; path: string; testOnly?: boolean; toolingConfig?: boolean }[];
 }

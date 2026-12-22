@@ -14,6 +14,7 @@ export interface Scope {
 export interface ExecutionRecord {
   executor: Executor;
   ruleId?: string;
+  ruleApplicationId?: string;
   status: ExecutionStatus;
   scope: Scope;
   error?: { message: string; kind?: string } | string;

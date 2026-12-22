@@ -1,11 +1,12 @@
 import type { ProviderContext, ProviderOutput, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { checkStyles } from "#src/features/analysis/infrastructure/checks/styles.js";
-import { portableScopes } from "#src/features/architecture/index.js";
+import { portableScopes, STYLE_RULE_IDS } from "#src/features/architecture/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
+import { executorProducer } from "#src/features/rules/index.js";
 
-const STYLE_RULES = ["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004"] as const;
 const executor = { provider: "monoatlas", integration: "native", rule: "style-policy" };
+const STYLE_RULES = STYLE_RULE_IDS.filter((ruleId) => executorProducer(ruleId, executor, "package") === "repository");
 
 function packageOwner(pkg: ProviderContext["config"]["model"]["packages"][number]) {
   return pkg.owner?.kind === "package" ? pkg.owner : { kind: "package" as const, packageId: pkg.id, workspaceId: pkg.workspaceId };

@@ -134,7 +134,7 @@ describe("rule inspection API", () => {
   it("gives every public rule an explicit and valid configuration contract", () => {
     expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
     const definitions = collectRuleDefinitions(lintMessageRegistry);
-    expect(definitions).toHaveLength(386);
+    expect(definitions).toHaveLength(400);
     for (const { definition } of definitions) {
       expect(definition.configuration).toMatchObject({
         optionsSchema: {

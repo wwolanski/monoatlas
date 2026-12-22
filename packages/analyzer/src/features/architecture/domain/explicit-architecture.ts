@@ -2,6 +2,7 @@ import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import { resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 import type { ArchitectureInput, ExplicitArchitecture, ExplicitArchitectureOptions, ArchitecturePresetSelection } from "#src/features/architecture/domain/model.types.js";
 import { normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
+import { uiPresentationDecisionSchemas } from "#src/features/architecture/domain/ui-presentation-policy.js";
 
 const layerIds = ["domain", "application", "infrastructure", "ui", "composition"] as const;
 const decisionIds = Object.keys(catalog.decisions);
@@ -60,6 +61,9 @@ export function materializeArchitecture(
   const architecture = normalizeArchitecture(reviveActivatedNullChoices(input ?? {}));
   const root = resolveArchitectureSelections(architecture);
   const decisions = Object.fromEntries(root.decisionRecord.map(({ id, value, active }) => [id, active ? value : null]));
+  for (const id of Object.keys(uiPresentationDecisionSchemas)) {
+    if (Object.hasOwn(architecture.decisions, id)) decisions[id] = architecture.decisions[id];
+  }
   const extensions = Object.fromEntries(root.extensionRecord.map(({ id, enabled }) => [id, enabled]));
   const names = [...new Set([...Object.keys(architecture.features), ...featureNames])].sort();
   const features = Object.fromEntries(names.map((name) => {
@@ -68,6 +72,10 @@ export function materializeArchitecture(
       const entry = resolved.decisionRecord.find((record) => record.id === id);
       return [id, entry!.active ? entry!.value : null];
     }));
+    for (const id of Object.keys(uiPresentationDecisionSchemas)) {
+      const selected = architecture.features[name]?.decisions;
+      if (selected && Object.hasOwn(selected, id)) featureDecisions[id] = selected[id];
+    }
     const featureExtensions = Object.fromEntries(featureExtensionIds.map((id) => [id,
       resolved.extensionRecord.find((record) => record.id === id)!.enabled]));
     return [name, { decisions: featureDecisions, extensions: featureExtensions,
@@ -106,7 +114,7 @@ export function validateExplicitArchitecture(
     for (const id of decisionIds) if (!legacyOptionalDecisionIds.has(id) && !Object.hasOwn(value.decisions, id)) {
       issues.push(issue(`architecture.decisions.${id}`, "required", `Architecture must declare decision ${id}.`, "Set a catalog option or explicit null when the decision is inactive."));
     }
-    for (const id of Object.keys(value.decisions)) if (!Object.hasOwn(catalog.decisions, id)) {
+    for (const id of Object.keys(value.decisions)) if (!Object.hasOwn(catalog.decisions, id) && !Object.hasOwn(uiPresentationDecisionSchemas, id)) {
       issues.push(issue(`architecture.decisions.${id}`, "unknown", `Unknown architecture decision ${id}.`, "Use a decision declared in MonoAtlas's architecture catalog."));
     }
   }
@@ -148,7 +156,7 @@ export function validateExplicitArchitecture(
         for (const id of featureDecisionIds) if (!legacyOptionalDecisionIds.has(id) && !Object.hasOwn(feature.decisions, id)) {
           issues.push(issue(`${field}.decisions.${id}`, "required", `Feature ${name} must declare decision ${id}.`, "Set a catalog option or null when inactive."));
         }
-        for (const id of Object.keys(feature.decisions)) if (!featureDecisionIds.includes(id)) {
+        for (const id of Object.keys(feature.decisions)) if (!featureDecisionIds.includes(id) && !Object.hasOwn(uiPresentationDecisionSchemas, id)) {
           issues.push(issue(`${field}.decisions.${id}`, "unexpected", `Decision ${id} cannot be overridden by a feature.`, "Use only the feature decisions allowed by the selected blueprint."));
         }
       } else if (Object.hasOwn(feature, "decisions")) {

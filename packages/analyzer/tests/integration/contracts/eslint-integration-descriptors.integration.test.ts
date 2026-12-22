@@ -19,28 +19,39 @@ import { collectRuleDefinitions } from "#src/features/rules/domain/registry/insp
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 const integrations = new Set(["core-rule", "eslint-plugin", "custom-eslint-rule"]);
+const nativeIntegrations = new Set(["native"]);
+const registeredIntegrations = new Set([...integrations, ...nativeIntegrations]);
 const key = ({ provider, integration, rule }: { provider: string; integration: string; rule: string }) => `${provider}:${integration}:${rule}`;
 const shipped = lintIntegrations.flatMap(({ provider, integration, rules }) =>
   rules.map((rule) => ({ provider, integration, rule })));
+const shippedEslint = shipped.filter(({ integration }) => integrations.has(integration));
+const shippedNative = shipped.filter(({ integration }) => nativeIntegrations.has(integration));
 const registered = collectRuleDefinitions(lintMessageRegistry).flatMap(({ definition }) =>
-  definition.executors.filter((executor) => integrations.has(executor.integration)));
+  definition.executors.filter((executor) => registeredIntegrations.has(executor.integration)));
+const registeredEslint = registered.filter(({ integration }) => integrations.has(integration));
 
 describe("shipped ESLint integration descriptors", () => {
   it("confirms descriptors against real plugin implementations and registered identities", () => {
     const identities = new Set(registered.map(key));
-    expect(shipped.length).toBeGreaterThan(40);
-    expect(new Set(shipped.map(key)).size).toBe(shipped.length);
-    const shippedResults = shipped.map((executor) => ({
+    expect(shippedEslint.length).toBeGreaterThan(40);
+    expect(new Set(shippedEslint.map(key)).size).toBe(shippedEslint.length);
+    const shippedResults = shippedEslint.map((executor) => ({
       identityRegistered: identities.has(key(executor)),
       builtin: hasBuiltinEslintExecutor(executor),
       availability: builtinEslintExecutorAvailability(executor),
       coreRuleLoads: executor.integration !== "core-rule"
         || !new Linter().verify("", [{ rules: { [executor.rule]: "error" } }]).some(({ fatal }) => fatal),
     }));
-    expect(shippedResults).toEqual(shipped.map(() => ({
+    expect(shippedResults).toEqual(shippedEslint.map(() => ({
       identityRegistered: true, builtin: true, availability: "available", coreRuleLoads: true,
     })));
-    for (const executor of registered) {
+    expect(shippedNative).toHaveLength(4);
+    for (const executor of shippedNative) {
+      expect(identities.has(key(executor)), key(executor)).toBe(true);
+      expect(hasBuiltinEslintExecutor(executor), key(executor)).toBe(false);
+      expect(builtinEslintExecutorAvailability(executor), key(executor)).toBe("available");
+    }
+    for (const executor of registeredEslint) {
       expect(builtinEslintExecutorAvailability(executor), key(executor)).toBe(
         hasBuiltinEslintExecutor(executor) ? "available" : "unknown",
       );

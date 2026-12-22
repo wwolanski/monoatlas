@@ -46,8 +46,24 @@ function records(value: unknown): value is Data[] {
 
 function execution(value: unknown): value is Data {
   return record(value) && record(value.executor) && text(value.executor.provider) && text(value.status) &&
+    (value.ruleApplicationId === undefined || text(value.ruleApplicationId)) &&
     record(value.scope) && text(value.scope.kind) && text(value.scope.coverage) &&
     Array.isArray(value.scope.paths) && value.scope.paths.every(text);
+}
+
+function styleEvidence(value: unknown): boolean {
+  return record(value) && text(value.applicationId) && text(value.ruleId) && text(value.owner) &&
+    Array.isArray(value.paths) && value.paths.every(text) && styleCoverage(value);
+}
+
+function styleCoverage(value: Data): boolean {
+  return (value.coverage === "observed" || value.coverage === "unknown") &&
+    Array.isArray(value.unknown) && value.unknown.every(text);
+}
+
+function styleObservation(value: unknown): boolean {
+  return record(value) && text(value.kind) && ["stylesheet-importers", "contract-candidate", "repeated-declaration"].includes(value.kind) &&
+    styleCoverage(value) && (value.importers === undefined || Array.isArray(value.importers) && value.importers.every(text));
 }
 
 function projectReply(context: Data, output: Data) {
@@ -100,6 +116,8 @@ export function isProviderOutput(id: string, context: unknown, output: unknown):
       Array.isArray(output.unknown) && record(output.capabilities);
   }
   if (!records(output.errors) || !records(output.execution) || !output.execution.every(execution)) return false;
+  if (output.styles !== undefined && (!records(output.styles) || !output.styles.every(styleObservation))) return false;
+  if (output.styleEvidence !== undefined && (!records(output.styleEvidence) || !output.styleEvidence.every(styleEvidence))) return false;
   if (id === "system") {
     return output.apiVersion === "monoatlas.system-analysis/v1" && text(output.status) &&
       Array.isArray(output.unknown) && Array.isArray(output.limitations) &&

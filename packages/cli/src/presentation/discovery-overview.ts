@@ -1,3 +1,5 @@
+import { getUiPresentationDecisionOptions } from "@monoatlas/analyzer/architecture";
+
 import { isRecord } from "#cli/presentation/json-view.js";
 
 type Fields = Record<string, unknown>;
@@ -62,6 +64,7 @@ function projectInspectionOverview(value: Fields) {
     node: value.node ? { path: node.path, role: node.role, presence: node.presence } : value.node == null ? value.node : undefined,
     module: value.module, analysis: value.analysis,
     decisions: sample(context.decisions, decision, 16),
+    uiContracts: sample(value.uiContracts, (contract) => contract, 32),
     presets: sample(context.presets, ({ module, preset, version, status }) => ({ module, preset, version, status })),
     ruleCount: relatedRules.length, rules: relatedRules.slice(0, 16),
   };
@@ -73,6 +76,12 @@ export function optionsOverview(value: Fields): ReturnType<typeof projectOptions
 
 function projectOptionsOverview(value: Fields) {
   const options = fields(value.options);
+  const structuredDecisions = getUiPresentationDecisionOptions()
+    .filter(({ id }) => options.apiVersion !== "monoatlas.server-architecture-options/v1" || id === "typed-switch-exhaustiveness")
+    .map(({ id, label, description, schema, example }) => ({
+      id, label, description, schema, example,
+      selection: "explicit structured declaration; example must be adapted to this owner and scope",
+    }));
   return {
     status: value.status, path: value.path, owner: value.owner, scope: value.scope, analysis: value.analysis,
     decisionCount: list(options.decisions).length,
@@ -87,6 +96,7 @@ function projectOptionsOverview(value: Fields) {
       current: entry.current ? `${displayValue(fields(entry.current).preset)}@${displayValue(fields(entry.current).version)}` : null,
       available: sample(choices(entry), ({ value, version }) => `${displayValue(value)}@${displayValue(version)}`),
     })),
+    structuredDecisions,
   };
 }
 

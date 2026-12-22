@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getRuleArchitectureMetadata } from "#src/features/architecture/composition/policy-effects.js";
 import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
+import { getUiPresentationDecisionOptions } from "#src/features/architecture/domain/ui-presentation-policy.js";
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import { inspectRule } from "#src/features/rules/domain/registry/inspect-rule.js";
@@ -33,6 +34,7 @@ describe("M5 architecture inventory declarations", () => {
     if (!catalog || typeof catalog !== "object" || !("decisions" in catalog)
         || !catalog.decisions || typeof catalog.decisions !== "object") throw new Error("Missing architecture decisions");
     const decisions = catalog.decisions;
+    const decisionIds = new Set([...Object.keys(decisions), ...getUiPresentationDecisionOptions().map(({ id }) => id)]);
     for (const id of inventoryRuleIds) {
       const metadata = inspection(id).configuration.architecture;
       expect(metadata.reason, id).not.toMatch(/No architecture effects are mapped yet/);
@@ -43,7 +45,7 @@ describe("M5 architecture inventory declarations", () => {
       expect(inputs.length, id).toBeGreaterThan(id.startsWith("REACT-") ? -1 : 0);
       const referencedDecisions = inputs.map(({ path }) =>
         path.match(/^architecture(?:\.features\.<feature>)?\.decisions\.([^.]+)$/)?.[1]).filter((decision) => decision !== undefined);
-      expect(referencedDecisions.every((decision) => Object.hasOwn(decisions, decision)), id).toBe(true);
+      expect(referencedDecisions.every((decision) => decisionIds.has(decision)), id).toBe(true);
       expect(inputs.some(({ path }) => path.includes(".units.")), id).toBe(false);
     }
   });

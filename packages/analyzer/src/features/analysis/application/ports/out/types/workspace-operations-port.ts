@@ -141,6 +141,7 @@ export interface WorkspaceGraph {
 export interface WorkspaceRecord {
   executor: Executor & { project?: string };
   ruleId?: string;
+  ruleApplicationId?: string;
   owner?: Owner | string | null;
   status: string;
   scope: { kind: string; paths: string[]; coverage: string; description: string; projects?: string[]; exceptions?: string[] };
@@ -231,6 +232,8 @@ export interface ProviderOutput {
   projects?: object | null;
   server?: object;
   system?: object;
+  styles?: AnalysisReport["styles"];
+  styleEvidence?: AnalysisReport["styleEvidence"];
 }
 
 type TestingLimitation = string | { capability: string; path: string; reason: string; unknown?: boolean };
@@ -333,6 +336,7 @@ export interface WorkspaceOperations {
   observeSemanticPortTypes?(root: string, projects: WorkspaceProject[]): { types: object; fingerprint: string; paths: string[]; current(): boolean };
   discoverProjects(context: Discovered): { projects: WorkspaceProject[]; errors: WorkspaceError[]; observedPaths?: string[] };
   observe(context: ProjectContext & { projectErrors: WorkspaceError[] }): WorkspaceGraph;
+  affectedPolicyContext?(context: WorkspaceContext): Pick<NonNullable<Parameters<typeof resolveWorkspaceAnalysisScope>[0]>, "relationships" | "additionalAffectedReasons">;
   evaluate(input: { graph: WorkspaceGraph; root: string; rulesForPath: RulesForPath }): Diagnostics;
   validateExtensionRegistry?(registry: ReturnType<typeof mergeRuleRegistries>): void;
   createResolverContext?(): NonNullable<WorkspaceContext["resolverContext"]>;

@@ -4,6 +4,7 @@ import type { RuleDefinition } from "#src/features/rules/domain/registry/model.t
 import { doubleAssertion } from "#src/features/rules/domain/registry/typescript/double-assertion.js";
 import { noFloatingPromises } from "#src/features/rules/domain/registry/typescript/no-floating-promises.js";
 import { misusedPromiseMessages } from "#src/features/rules/domain/registry/typescript/no-misused-promises.js";
+import { switchExhaustiveness } from "#src/features/rules/domain/registry/typescript/switch-exhaustiveness.js";
 
 const typescriptInputs = [
   {
@@ -35,5 +36,6 @@ const configured = (definition: RuleDefinition) =>
 export const typescriptMessages = {
   doubleAssertion: configured(doubleAssertion),
   noFloatingPromises: configured(noFloatingPromises),
+  switchExhaustiveness: withConfigurationInputs(switchExhaustiveness, typescriptInputs),
   ...Object.fromEntries(Object.entries(misusedPromiseMessages).map(([key, definition]) => [key, configured(definition)])),
 };

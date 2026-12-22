@@ -16,7 +16,7 @@ export interface AuthoredClientArchitecture extends Omit<ExplicitArchitecture, "
   readonly decisions: Readonly<Record<string, string | boolean | null | RepositoryApplication["transport"]>> & { readonly "named-exports"?: boolean } & Pick<RepositoryApplication, "transport">;
 }
 
-export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfig, "directories" | "modules" | "fastify" | "logging" | "schedule" | "workers"> {
+export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfig, "directories" | "modules" | "fastify" | "logging" | "schedule" | "workers" | "typedSwitchExhaustiveness"> {
   readonly directories: Omit<ServerArchitectureConfig["directories"], "units"> & { readonly modules: string };
   readonly extensions: {
     readonly http: AuthoredHttpArchitecture | null;
@@ -24,7 +24,7 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
     readonly schedule: NonNullable<ServerArchitectureConfig["schedule"]> | null;
     readonly workers: NonNullable<ServerArchitectureConfig["workers"]> | null;
   };
-  readonly decisions: { readonly "named-exports"?: boolean };
+  readonly decisions: { readonly "named-exports"?: boolean; readonly "typed-switch-exhaustiveness"?: true | null };
   readonly modules: Readonly<Record<string, {
     readonly extensions: { readonly "ports-and-adapters": boolean };
     readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "ports-and-adapters-layout"?: "flat" | "directional"; readonly portable: PortableArchitecture | null };
@@ -44,13 +44,14 @@ export interface AuthoredPackageArchitecture {
     readonly "ports-and-adapters-layout"?: "flat" | "directional" | null;
     readonly facade: RepositoryPackage["policy"]["facade"];
     readonly portable: PortableArchitecture | null;
+    readonly "typed-switch-exhaustiveness"?: true | null;
     readonly "shared-layers"?: NonNullable<RepositoryPackage["policy"]["sharedLayers"]> | null;
     readonly contract: PackageContract | null;
   };
   readonly features?: Readonly<Record<string, {
     readonly extensions: { readonly "ports-and-adapters": boolean };
     readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" | null;
-      readonly "public-entries"?: readonly string[]; readonly portable: PortableArchitecture | null };
+      readonly "public-entries"?: readonly string[]; readonly portable: PortableArchitecture | null; readonly "typed-switch-exhaustiveness"?: true | null };
   }>>;
 }
 

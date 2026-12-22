@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { resolveUiPolicies } from "#src/features/architecture/inspection.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -342,6 +343,39 @@ describe("workspace package policy analysis", () => {
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
     expect(excepted.execution.find(({ owner, ruleId }) => packageIdOf(owner) === "typed" && ruleId === "TYPE-003"))
       .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
+  });
+
+  it("executes explicitly selected typed switch lint in a package with source lint disabled", async () => {
+    const root = makeRoot();
+    const { config, inventory } = setup([{ id: "typed", root: "packages/typed", packagePolicy: {
+      layout: "flat", enabled: false, sourceLint: false, typedSwitchExhaustiveness: true,
+    } }]);
+    writePackageManifest(root, "typed");
+    const source = "packages/typed/src/model.ts";
+    const absoluteSource = write(root, source, 'export function choose(value: "a" | "b"): number { switch (value) { case "a": return 1; default: return 0; } }');
+    const tsconfig = "packages/typed/tsconfig.json";
+    write(root, tsconfig, JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
+    config.tooling.typescript.projects = [tsconfig];
+    config.tooling.typescript.manifest = ["packages/typed/**/*.ts"];
+    config.model = resolveAuthoredConfig(config);
+    const owner = config.model.packages[0].owner;
+    addFile(inventory, config.model, "typed", source);
+    const project = { path: tsconfig, workspaceId: "typed", owner, fileNames: [absoluteSource] };
+    const applications = resolveUiPolicies(config.model).applications;
+    const result = await runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "lint", uiPolicyApplications: applications });
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "TYPESCRIPT-008")).toEqual([
+      expect.objectContaining({ location: expect.objectContaining({ file: source }) }),
+    ]);
+    expect(result.execution).toContainEqual(expect.objectContaining({ ruleId: "TYPESCRIPT-008", ruleApplicationId: applications[0].id,
+      owner, status: "completed", scope: expect.objectContaining({ coverage: "observed", paths: [source] }) }));
+    config.tooling.rules["TYPESCRIPT-008"] = { enabled: false, severity: null, options: {}, exceptions: [] };
+    config.model = resolveAuthoredConfig(config);
+    const disabledApplications = resolveUiPolicies(config.model).applications;
+    const disabled = await runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "lint", uiPolicyApplications: disabledApplications });
+    expect(disabled.diagnostics.some(({ ruleId }) => ruleId === "TYPESCRIPT-008")).toBe(false);
+    expect(disabled.execution).toContainEqual(expect.objectContaining({ ruleId: "TYPESCRIPT-008", ruleApplicationId: disabledApplications[0].id,
+      owner, status: "disabled", scope: expect.objectContaining({ paths: [source] }) }));
   });
 
   it("counts external package consumers without claiming their files for the declaring package", async () => {

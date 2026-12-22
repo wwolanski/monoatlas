@@ -121,6 +121,7 @@ import {
   createSystemSeedDesign,
 } from "#src/features/architecture/domain/system-seed.js";
 import type { SystemSeedDesign } from "#src/features/architecture/domain/system-seed.types.js";
+import type { UiArchitectureInput, UiExplicitArchitecture, UiNormalizedArchitecture, UiPackagePolicy } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 import {
   validateArchitectureCatalog,
 } from "#src/features/architecture/domain/validate-catalog.js";
@@ -146,20 +147,25 @@ export const publicPackageArchitecturePaths: (policy: RepositoryPackage["policy"
 
 export const publicPackageLayerDefaults: (featureFirst?: boolean) => RepositoryPackage["policy"]["layers"] = packageLayerDefaults;
 
-export const publicRenderPackageBlueprint: (input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">) => {
+type PackageBlueprintResult<TPolicy> = {
   readonly capabilities: readonly PackageCapability[];
   readonly contract: PackageContract;
-  readonly policy: RepositoryPackage["policy"];
+  readonly policy: TPolicy;
   readonly files: readonly { readonly path: string; readonly contents: string; readonly contentKind: ArchitectureContentKind }[];
-} = renderPackageBlueprint;
+};
+type PackageBlueprintOptions = Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">;
+export const publicRenderPackageBlueprint = renderPackageBlueprint as {
+  (input: PackageBlueprintOptions): PackageBlueprintResult<RepositoryPackage["policy"]>;
+  (input: Omit<PackageBlueprintOptions, "policy"> & { readonly policy: UiPackagePolicy }): PackageBlueprintResult<UiPackagePolicy>;
+};
 
 export const publicGetDeclaredPortAdapterRelations: (reference: ReferenceArchitecture,
   options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }) => PortAdapterGraph = getDeclaredPortAdapterRelations;
 
-export const publicMaterializeArchitecture: (
-  input: ArchitectureInput | ExplicitArchitecture | null,
-  options?: ExplicitArchitectureOptions,
-) => ExplicitArchitecture | null = materializeArchitecture;
+export const publicMaterializeArchitecture = materializeArchitecture as {
+  (input: ArchitectureInput | ExplicitArchitecture | null, options?: ExplicitArchitectureOptions): ExplicitArchitecture | null;
+  (input: UiArchitectureInput | UiExplicitArchitecture, options?: ExplicitArchitectureOptions): UiExplicitArchitecture;
+};
 
 export const publicValidateExplicitArchitecture: (
   value: unknown,
@@ -203,9 +209,15 @@ export const publicNormalizeSeedSelection: (selection?: Partial<SeedSelection>) 
 
 export const publicNormalizeScaffolding: (value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }) => { readonly version: 1; readonly selection: SeedSelection; readonly runtime: SeedRuntime } = normalizeScaffolding;
 
-export const publicCreateReferenceArchitecture: (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>) => DecisionReferenceArchitecture = createReferenceArchitecture;
+export const publicCreateReferenceArchitecture = createReferenceArchitecture as {
+  (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>): DecisionReferenceArchitecture;
+  (options: Omit<ReferenceArchitectureOptions<ArchitectureInput>, "architecture"> & { readonly architecture: UiArchitectureInput | UiExplicitArchitecture }): DecisionReferenceArchitecture;
+};
 
-export const publicNormalizeArchitecture: (value?: ArchitectureInput | ExplicitArchitecture | null) => NormalizedArchitecture | null = normalizeArchitecture;
+export const publicNormalizeArchitecture = normalizeArchitecture as {
+  (value?: ArchitectureInput | ExplicitArchitecture | null): NormalizedArchitecture | null;
+  (value: UiArchitectureInput | UiExplicitArchitecture): UiNormalizedArchitecture;
+};
 
 export const publicSetArchitectureExtension: <T extends ArchitectureSelections>(
   choices: T,

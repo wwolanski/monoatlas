@@ -49,6 +49,11 @@ jobs:
       - run: npm test -- --project web --project server --project workspace-routes
       - run: npx playwright install --with-deps chromium
       - run: npm run test:web
+      - name: Verify installed UI policy consumer and browser cascade
+        env:
+          MONOATLAS_ACCEPTANCE_OFFLINE: "0"
+          MONOATLAS_TEST_WORKERS: "1"
+        run: npm run test:acceptance -- ui-presentation-style-policy
 
   packages:
     name: Analyzer and CLI (${{ matrix.shard }}/4)

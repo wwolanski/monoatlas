@@ -30,7 +30,7 @@ const nativeReact = new Set([
   "no-unsafe", "react-in-jsx-scope", "require-render-return",
 ]);
 
-const jsNamespaces = new Set(["internal-import-alias", "local", "monoatlas-boundaries", "monoatlas-react-hooks", "monoatlas-xstate", "react-refresh", "vitest"]);
+const jsNamespaces = new Set(["internal-import-alias", "local", "monoatlas-boundaries", "monoatlas-presentation", "monoatlas-react-hooks", "monoatlas-xstate", "react-refresh", "vitest"]);
 const jsCore = new Set([...Object.keys(js.configs.recommended.rules), "no-restricted-syntax", "no-var", "prefer-const"]);
 const sharedLiveness = new Set(["no-unused-vars", "@typescript-eslint/no-unused-vars", "react/jsx-uses-vars", "react/jsx-uses-react"]);
 const knownProviders = new Set([

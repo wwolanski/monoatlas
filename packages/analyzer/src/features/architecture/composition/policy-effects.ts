@@ -8,6 +8,7 @@ import { getPolicyEffectProjection } from "#src/features/architecture/domain/pol
 import { validatePolicyEffectDefinitions } from "#src/features/architecture/domain/policy-effect-definitions.js";
 import { describePolicyEffect, resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
 import { resolvePolicyModel } from "#src/features/architecture/domain/policy-model.js";
+import { uiPresentationPolicyEffects, uiPresentationPolicyEffectsById } from "#src/features/architecture/domain/ui-presentation-policy-effects.js";
 import { lintMessageRegistry, normalizeRuleArchitectureMapping } from "#src/features/rules/index.js";
 
 type Registry = Record<string, Record<string, (typeof lintMessageRegistry)["architecture"][string]>>;
@@ -27,6 +28,11 @@ function validateRuleEffectMappings(catalog: ArchitectureDecisionCatalog, regist
     if (!descriptor) throw new TypeError(`Rule ${definition.code} must declare architecture metadata support`);
     normalizeRuleArchitectureMapping(descriptor);
     for (const id of descriptor.effects) {
+      const ownerEffect = uiPresentationPolicyEffectsById.get(id);
+      if (ownerEffect) {
+        if (ownerEffect.rule !== definition.code) throw new TypeError(`Owner policy effect ${id} does not reference rule ${definition.code}`);
+        continue;
+      }
       const effect = definitions.find((candidate) => candidate.id === id);
       if (!effect) throw new TypeError(`Rule ${definition.code} references unknown effect ${id}`);
       if (!effect.checks.some(({ rule }) => rule === definition.code)) throw new TypeError(`Effect ${id} does not reference rule ${definition.code}`);
@@ -40,6 +46,15 @@ function validateRuleEffectMappings(catalog: ArchitectureDecisionCatalog, regist
     }
     const descriptor = definition.configuration.architecture;
     if (descriptor.status !== "declared" || !descriptor.effects.includes(effect.id)) throw new TypeError(`Rule ${rule} does not declare effect ${effect.id}`);
+  }
+  for (const effect of uiPresentationPolicyEffects) {
+    const definition = rules.get(effect.rule);
+    if (!definition) {
+      if (complete) throw new TypeError(`Unknown owner policy rule ${effect.rule}`);
+      continue;
+    }
+    const descriptor = definition.configuration.architecture;
+    if (descriptor.status !== "declared" || !descriptor.effects.includes(effect.id)) throw new TypeError(`Rule ${effect.rule} does not declare owner policy effect ${effect.id}`);
   }
   return catalog.policyEffects;
 }
@@ -68,9 +83,13 @@ export function getRuleArchitectureMetadata(ruleId: string): RuleArchitectureMet
   if (!rule) throw new TypeError(`Unknown rule ${ruleId}`);
   const descriptor = rule.configuration.architecture;
   const effects = descriptor.effects.map((id) => ({
-    ...describePolicyEffect(architectureDecisionCatalog,
-      architectureDecisionCatalog.policyEffects.definitions.find((definition) => definition.id === id)!),
-    projection: getPolicyEffectProjection(id),
+    ...(uiPresentationPolicyEffectsById.has(id)
+      ? describePolicyEffect(architectureDecisionCatalog, uiPresentationPolicyEffectsById.get(id)!)
+      : describePolicyEffect(architectureDecisionCatalog,
+        architectureDecisionCatalog.policyEffects.definitions.find((definition) => definition.id === id)!)),
+    projection: uiPresentationPolicyEffectsById.has(id)
+      ? { support: "spatial" as const, reason: "The owner-policy resolver binds this effect to the declared decision and selected owner paths." }
+      : getPolicyEffectProjection(id),
   }));
   const supported = effects.length > 0 && effects.every(({ projection }) => projection.support === "spatial");
   const httpOption = getHttpRuntimeRuleOption(rule.code);

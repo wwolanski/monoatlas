@@ -4,7 +4,7 @@ import {
   type ArchitectureSeedPlan, compareConfigurationChanges, createReferenceArchitecture,
   getDeclaredPortAdapterRelations, libraryIntegrationCatalog, normalizeScaffolding,
   type ReferenceArchitecture, type ReferenceArchitecturePaths, resolveApplicationPaths, type SeedSelection,
-  selectActiveSeedSelection
+  selectActiveSeedSelection, type RepositoryModel
 } from "#src/features/architecture/index.js";
 import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
 import { recordContractTransitionObservation } from "#src/features/changes/application/contract-transition.js";
@@ -24,6 +24,7 @@ interface Services<C extends DomainArchitectureContractComparison> {
 interface ComparisonOptions {
   paths?: ReferenceArchitecturePaths;
   featureNames?: readonly string[];
+  repositoryOwner?: { model: RepositoryModel; applicationId: string };
 }
 
 const within = (parent: string, target: string) => target === parent || target.startsWith(`${parent}/`);
@@ -49,7 +50,7 @@ export function recordPortTransitionObservation<T extends Pick<Comparison, "scop
 }
 
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
-export function compareArchitectureChange<C extends DomainArchitectureContractComparison>({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths, featureNames = [] }: ComparisonOptions & { contract: Contract; change: ChangeRequest; observation?: ArchitectureChangeObservation }, { getArchitectureSeedPlan, compareArchitectureContracts }: Services<C>): Comparison<C> {
+export function compareArchitectureChange<C extends DomainArchitectureContractComparison>({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths, featureNames = [], repositoryOwner }: ComparisonOptions & { contract: Contract; change: ChangeRequest; observation?: ArchitectureChangeObservation }, { getArchitectureSeedPlan, compareArchitectureContracts }: Services<C>): Comparison<C> {
   const capability = getArchitectureChangeCapability(change);
   const proposal = proposeArchitectureContract(contract, change);
   const paths = requestedPaths ?? (contract?.applications
@@ -174,6 +175,7 @@ export function compareArchitectureChange<C extends DomainArchitectureContractCo
   const result: Comparison<C> = {
     apiVersion: "monoatlas.architecture-change/v3",
     comparison: compareArchitectureContracts({ before: contract, after: proposal.contract, paths,
+      ...(repositoryOwner ? { repositoryModels: { before: repositoryOwner.model, after: { ...repositoryOwner.model, applications: repositoryOwner.model.applications.map((app) => app.id === repositoryOwner.applicationId ? { ...app, architecture: proposal.contract.architecture as typeof app.architecture, rules: proposal.contract.rules ?? app.rules } : app) } } } : {}),
       beforeFeatureNames: [...featureNames, ...(change.kind === "add-feature" ? [] : change.feature ? [change.feature] : [])],
       afterFeatureNames: [...featureNames, ...(change.feature ? [change.feature] : [])],
       configurationChanges: compareConfigurationChanges(contract, proposal.contract, undefined, new Map(), []).map((entry) => {

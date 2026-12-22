@@ -7,16 +7,16 @@ import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 /** Read the configured contract without interpreting an unsupported architecture. */
 export function readConfiguration(cwd: string): {
   files: ReturnType<typeof loadConfigurationFiles>["files"];
-  state: { directory: string; parsed: unknown; authored?: unknown };
+  state: { directory: string; parsed: unknown; authored?: unknown; configurationMounts?: readonly { file: string; keys: readonly (string | number)[] }[] };
 } {
   const directory = resolveRepositoryRoot(cwd);
   const { files, parsed, authored: canonicalAuthored } = loadConfigurationFiles(directory);
   const projected = hasOpenApiProjection(parsed);
-  return { files, state: { directory, parsed, ...(canonicalAuthored ? { authored: canonicalAuthored }
+  return { files, state: { directory, parsed, configurationMounts: [...files].map(([file, entry]) => ({ file, keys: entry.keys })), ...(canonicalAuthored ? { authored: canonicalAuthored }
     : projected ? { authored: stripOpenApiProjection(parsed) } : {}) } };
 }
 
-export function readRepositoryConfigWith(useReadConfiguration: typeof readConfiguration, cwd = process.cwd()): { directory: string; parsed: unknown; authored?: unknown } {
+export function readRepositoryConfigWith(useReadConfiguration: typeof readConfiguration, cwd = process.cwd()): { directory: string; parsed: unknown; authored?: unknown; configurationMounts?: readonly { file: string; keys: readonly (string | number)[] }[] } {
   return useReadConfiguration(cwd).state;
 }
 

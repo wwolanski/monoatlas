@@ -105,7 +105,7 @@ const publicEntries = {
 };
 const packageFeatureSchema = {
   type: "object", additionalProperties: false, required: ["portsAndAdapters", "portsAndAdaptersLayout"],
-  properties: { publicEntries, portable, portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout },
+  properties: { publicEntries, portable, typedSwitchExhaustiveness: { enum: [true, null] }, portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout },
   if: { properties: { portsAndAdapters: { const: true } } },
   then: { properties: { portsAndAdaptersLayout: { enum: ["flat", "directional"] } } },
   else: { properties: { portsAndAdaptersLayout: { type: "null" } } },
@@ -126,7 +126,7 @@ export const packageEntrySchema = {
     sourceEntrypoints: stringArray, allowedDependencies: { anyOf: [{ type: "null" }, stringArray] },
     enforcePublicImports: { type: "boolean" },
     portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout,
-    sourceLint: { type: "boolean" }, facade: nullableFacade, portable,
+    sourceLint: { type: "boolean" }, typedSwitchExhaustiveness: { enum: [true, null] }, facade: nullableFacade, portable,
     sharedLayers: nullableSharedLayers,
     features: packageFeaturesSchema,
   },

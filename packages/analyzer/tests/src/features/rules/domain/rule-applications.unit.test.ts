@@ -41,6 +41,13 @@ const extensionRegistry = (architecture: { status: "unmapped" | "declared"; effe
 };
 
 describe("rule applications", () => {
+  it("keeps new UI policies inactive without an explicit owner decision", () => {
+    const ids = ["STYLE-007", "STYLE-008", "STYLE-009", "STYLE-010", "STYLE-011", "STYLE-012", "STYLE-013", "STYLE-014", "STYLE-015", "STYLE-016", "STYLE-017", "BOUNDARY-074", "BOUNDARY-075", "TYPESCRIPT-008"];
+    for (const model of [resolveRuleApplications(), resolveRuleApplications({ rules: Object.fromEntries(ids.map((id) => [id, true])) })]) {
+      expect(model.applications.map(({ ruleId }) => ruleId).filter((ruleId) => ids.includes(ruleId))).toEqual([]);
+    }
+  });
+
   it("accepts the warn alias in raw overrides and projects canonical severity", () => {
     const rules = { "PURITY-002": { severity: "warn" as const, enabled: false } };
     expect(resolve([source()], readApplicationControls(rules)).applications[0].controls)

@@ -7,7 +7,7 @@ import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 import type { parseArguments } from "#cli/arguments.js";
 import type { CliOptions, CliResult } from "#cli/cli-contract.types.js";
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
-import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { configurationFailure, outputDiagnosticSummary, outputDiagnostics, outputStyleObservations } from "#cli/presentation/diagnostics.js";
 import { isExecutionRecord, isWorkspace, outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
 import { isRecord } from "#cli/presentation/json-view.js";
 import { writeJson } from "#cli/presentation/write-json.js";
@@ -219,6 +219,7 @@ export async function runAnalysisCommand({
     write(`Reviewed dynamic load facts: ${reviewedUnknowns.length} across ${sites.size} call site${sites.size === 1 ? "" : "s"}. See --select /unknown for review reasons.`);
   }
   outputExecutionSummary({ records, write });
+  outputStyleObservations({ styles: result.styles, styleEvidence: result.styleEvidence, limit: detailLimit, write });
   if (command === "check" && detailed) {
     outputAnalysisExecution({ records, workspace: isWorkspace(result.workspace) ? result.workspace : undefined, limit: detailLimit, write });
   }

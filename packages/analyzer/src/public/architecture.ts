@@ -3,7 +3,7 @@ export {
   publicApplicationsConfigSchema as applicationsConfigSchema,
   publicArchitectureConfigSchema as architectureConfigSchema,
   publicArchitectureConfigSchemas as architectureConfigSchemas,
-  architectureDecisionCatalog, authorOwnerArchitecture,
+  architectureDecisionCatalog, authorOwnerArchitecture, uiPresentationPolicyEffects,
   authorRepositoryConfiguration, authoredRepositoryConfigSchema,
   repositoryConfigSchema,
   changeExploration, choiceLocation,
@@ -80,6 +80,7 @@ export type { TestingSystemMigrationChange, TestingSystemMigrationChoice, Testin
 export {
   publicReconcileArchitectureDecision as reconcileArchitectureDecision,
   compareArchitectureChange,
+  compareArchitectureContracts,
   compareArchitectureTransitions,
   previewArchitectureDecision,
 } from "#src/features/changes/preview.js";
@@ -229,3 +230,8 @@ export type {
 export type {
   AnalysisReportChanges, AnalysisReportComparison,
 } from "#src/features/analysis/comparison.js";
+export type { UiPolicyScope, UiStyleIntegrity, UiDomContractDefinition, UiDomContracts, UiPresentationPolicy, UiHostPreferences, UiPresentationDecisions } from "#src/features/architecture/index.js";
+export { getUiPresentationDecisionOptions } from "#src/features/architecture/index.js";
+export type { UiDecisionValue, UiDecisionSelections, UiArchitectureFeatureInput, UiArchitectureInput, UiExplicitArchitecture, UiPortableArchitecture } from "#src/features/architecture/index.js";
+export type { UiNormalizedArchitecture, UiReferenceArchitecture } from "#src/features/architecture/index.js";
+export type { UiPackagePolicy } from "#src/features/architecture/index.js";

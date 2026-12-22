@@ -26,6 +26,10 @@ interface RuleResolution {
 }
 
 const vitestPolicyRuleIdSet = new Set<string>(vitestPolicyRuleIds);
+const uiPolicyOptInRuleIds = new Set([
+  "STYLE-007", "STYLE-008", "STYLE-009", "STYLE-010", "STYLE-011", "STYLE-012", "STYLE-013", "STYLE-014", "STYLE-015", "STYLE-016", "STYLE-017",
+  "BOUNDARY-074", "BOUNDARY-075", "TYPESCRIPT-008",
+]);
 
 function ruleParameters(parametersSchema: RuleSchema, parameters: Readonly<Record<string, unknown>>) {
   if (parametersSchema.additionalProperties !== false) return parameters;
@@ -134,6 +138,9 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     // Vitest profile. A repository registry fallback must not make them appear
     // active or unknown for a v1 declaration.
     if (vitestPolicyRuleIdSet.has(definition.code)) continue;
+    // UI presentation/style policies require explicit owner decisions. The
+    // registry alone must not activate them for legacy architecture profiles.
+    if (uiPolicyOptInRuleIds.has(definition.code)) continue;
     // Concrete operation declarations, package manifests and YAML documents have
     // file-specific targets. The registry alone never applies them to a client.
     if (packageFeatureRuleIds.includes(definition.code) || ["API-015", "TEST-037", "BOUNDARY-073"].includes(definition.code) || definition.executors.some(({ rule }) =>

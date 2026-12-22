@@ -1,10 +1,12 @@
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
+import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { assertFeatureName } from "#src/features/architecture/domain/feature-name.js";
 import type {
   ArchitectureFeatureSelections, ArchitectureLayerPaths, ArchitectureRecordScope, ArchitectureScope,
   ArchitectureSelections, NormalizedArchitecture, ReferenceArchitecture,
 } from "#src/features/architecture/domain/model.types.js";
 import { normalizeArchitecturePresets, resolveArchitecturePresets } from "#src/features/architecture/domain/presets.js";
+import { uiPresentationDecisionIssue, uiPresentationDecisionSchemas } from "#src/features/architecture/domain/ui-presentation-policy.js";
 import { extensionRequirements, validateArchitectureCatalog } from "#src/features/architecture/domain/validate-catalog.js";
 
 const { extensionOrder } = validateArchitectureCatalog(catalog);
@@ -31,8 +33,16 @@ function knownKeys(value: unknown, keys: readonly string[], field: string): asse
 }
 
 function selections(value: unknown = {}, field: string, feature = false) {
-  knownKeys(value, Object.keys(catalog.decisions), field);
+  knownKeys(value, [...Object.keys(catalog.decisions), ...Object.keys(uiPresentationDecisionSchemas)], field);
   for (const [id, option] of Object.entries(value)) {
+    if (Object.hasOwn(uiPresentationDecisionSchemas, id)) {
+      const schema = uiPresentationDecisionSchemas[id as keyof typeof uiPresentationDecisionSchemas];
+      const issue = validateDeclarations(schema, option, `${field}.${id}`)[0];
+      if (issue) throw new TypeError(`${issue.field}: ${issue.message}`);
+      const semantic = uiPresentationDecisionIssue(id, option);
+      if (semantic) throw new TypeError(`${field}.${id}: ${semantic}`);
+      continue;
+    }
     const definition = catalog.decisions[id];
     if (feature && definition.scope !== "feature") throw new TypeError(`${field}.${id} is repository-scoped and cannot be overridden by a feature`);
     if (option !== null && (typeof option !== "string" || !Object.hasOwn(definition.options, option))) {
@@ -156,6 +166,7 @@ export function setArchitectureExtension<T extends Partial<ArchitectureSelection
   for (const [key, value] of Object.entries(nextDecisions)) {
     if (value === null) continue;
     const definition = catalog.decisions[key];
+    if (!definition) continue;
     const requirements = [...extensionRequirements(definition), ...extensionRequirements(definition.options[value])];
     if (requirements.some((dependency) => !effective(dependency))) delete nextDecisions[key];
   }

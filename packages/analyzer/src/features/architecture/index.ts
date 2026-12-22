@@ -20,6 +20,7 @@ export {
   compareConfigurationChanges, decisionPreviewFingerprint, reconcileArchitectureDecision,
 } from "#src/features/architecture/domain/decision-preview.js";
 export { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
+export { uiPresentationPolicyEffects } from "#src/features/architecture/domain/ui-presentation-policy-effects.js";
 export { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 export { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
 export { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
@@ -253,3 +254,11 @@ export type { PortableArchitecture, PortableScope } from "#src/features/architec
 export { getPortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.js";
 export type { PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/domain/portable-options.types.js";
 export { browserValueClosure } from "#src/features/architecture/domain/package-contract-graph.js";
+
+export { evaluateStyleIntegrity } from "#src/features/architecture/domain/style-integrity-policy.js";
+export type { StyleIntegrityContract, StyleIntegrityScope } from "#src/features/architecture/domain/style-integrity-policy.types.js";
+export type { UiPolicyScope, UiStyleIntegrity, UiDomContractDefinition, UiDomContracts, UiPresentationPolicy, UiHostPreferences, UiPresentationDecisions } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
+export { getUiPresentationDecisionOptions } from "#src/features/architecture/domain/ui-presentation-policy.js";
+export type { UiDecisionValue, UiDecisionSelections, UiArchitectureFeatureInput, UiArchitectureInput, UiExplicitArchitecture, UiPortableArchitecture } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
+export type { UiNormalizedArchitecture, UiReferenceArchitecture } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
+export type { UiPackagePolicy } from "#src/features/architecture/domain/ui-presentation-policy.types.js";

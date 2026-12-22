@@ -16,6 +16,8 @@ import { describe, expect, it } from "vitest";
 
 
 import passThroughRule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
+import { runWorkspaceClientLint } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
+import { resolveUiPolicies } from "#src/features/architecture/inspection.js";
 import { createServerArchitecture, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 import { createConfig } from "@monoatlas/analyzer/eslint";
@@ -24,6 +26,107 @@ import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fix
 import { createFixtureConfig } from "../../support/create-config.js";
 
 describe("config paths", () => {
+  it("projects UI lint scopes, nested exclusions, severity, disablement, and path exceptions to the selected owner", () => {
+    const config = explicitFixtureConfig({ applicationRoot: "client" });
+    const style = {
+      moduleExports: null, customProperties: null, behavioralSelectors: true,
+      unusedPrivateExports: false, cascadeConflicts: false, inventoryAudit: false,
+    };
+    const architecture = config.applications.client.architecture;
+    if (!architecture || !("decisions" in architecture)) throw new Error("Expected the fixture client architecture to expose decisions.");
+    Object.assign(architecture.decisions, {
+      "ui-style-integrity": style,
+      "ui-presentation-policy": { affects: [{ owner: "application:client", paths: ["src"] }], signals: [{
+        source: { kind: "global", name: "matchMedia" }, operation: "call", firstArgument: ["(orientation: landscape)"], allowed: [],
+      }] },
+      "ui-host-preferences": { affects: [{ owner: "application:client", paths: ["src"] }],
+        keys: [{ match: { kind: "exact", value: "host:key" }, allowed: [] }],
+        sinks: [{ source: { kind: "web-storage", method: "getItem" }, argument: 0, propertyPath: [] }] },
+    });
+    config.tooling.rules["STYLE-009"] = {
+      enabled: true, severity: "warning", options: {}, exceptions: ["client/src/Except.tsx", "client/src/widgets/**"],
+    };
+    for (const id of ["BOUNDARY-074", "BOUNDARY-075"]) {
+      config.tooling.rules[id] = { enabled: true, severity: "error", options: {}, exceptions: [] };
+    }
+    const selected = createConfig({ config, applicationId: "client" });
+    const behavioral = selected.find((entry) => entry.rules?.["monoatlas-presentation/behavioral-selectors"]);
+    expect(behavioral).toMatchObject({
+      rules: { "monoatlas-presentation/behavioral-selectors": ["warn", expect.objectContaining({ decision: expect.any(Object), scope: expect.any(Array) })] },
+    });
+    expect(behavioral?.ignores).toContain("client/src/features/orders/**/*");
+    expect(selected).toContainEqual(expect.objectContaining({
+      files: ["client/src/Except.tsx"],
+      rules: { "monoatlas-presentation/behavioral-selectors": "off" },
+    }));
+    expect(selected).toContainEqual(expect.objectContaining({
+      files: ["client/src/widgets/**"],
+      rules: { "monoatlas-presentation/behavioral-selectors": "off" },
+    }));
+    expect(selected.filter((entry) => entry.plugins?.["monoatlas-presentation"])).toHaveLength(1);
+    const linter = new Linter({ cwd: process.cwd() });
+    const findings = linter.verify([
+      'import styles from "./screen.module.css";',
+      'document.querySelector("." + styles.mediaLayout);',
+      'window.matchMedia("(orientation: landscape)");',
+      'localStorage.getItem("host:key");',
+    ].join("\n"), selected, { filename: path.resolve("client/src/Probe.jsx") });
+    expect(findings.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining([
+      "monoatlas-presentation/behavioral-selectors",
+      "monoatlas-presentation/host-preference-keys",
+      "monoatlas-presentation/raw-signals",
+    ]));
+
+    config.applications.client.rules = { "STYLE-009": false };
+    const disabled = createConfig({ config, applicationId: "client" })
+      .find((entry) => entry.rules?.["monoatlas-presentation/behavioral-selectors"]);
+    expect(disabled?.rules?.["monoatlas-presentation/behavioral-selectors"]).toBe("off");
+  });
+
+  it("routes STYLE-009 and both presentation boundaries through the real Oxlint worker", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-owner-config-"));
+    const config = explicitFixtureConfig({ applicationRoot: "." });
+    const architecture = config.applications.client.architecture;
+    if (!architecture || !("decisions" in architecture)) throw new Error("Expected the fixture client architecture to expose decisions.");
+    Object.assign(architecture.decisions, {
+      "ui-style-integrity": { moduleExports: null, customProperties: null, behavioralSelectors: true,
+        unusedPrivateExports: false, cascadeConflicts: false, inventoryAudit: false },
+      "ui-presentation-policy": { affects: [{ owner: "application:client", paths: ["src"] }], signals: [{
+        source: { kind: "global", name: "matchMedia" }, operation: "call", firstArgument: ["(orientation: landscape)"], allowed: [],
+      }] },
+      "ui-host-preferences": { affects: [{ owner: "application:client", paths: ["src"] }],
+        keys: [{ match: { kind: "exact", value: "host:key" }, allowed: [] }],
+        sinks: [{ source: { kind: "web-storage", method: "getItem" }, argument: 0, propertyPath: [] }] },
+    });
+    for (const id of ["STYLE-009", "BOUNDARY-074", "BOUNDARY-075"]) {
+      config.tooling.rules[id] = { enabled: true, severity: "error", options: {}, exceptions: [] };
+    }
+    const source = path.join(root, "src/Probe.jsx");
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.writeFileSync(source, [
+      'import styles from "./screen.module.css";',
+      'document.querySelector("." + styles.mediaLayout);',
+      'window.matchMedia("(orientation: landscape)");',
+      'localStorage.getItem("host:key");',
+    ].join("\n"));
+    fs.writeFileSync(path.join(root, "src/screen.module.css"), ".mediaLayout { display: block; }\n");
+    try {
+      const resolved = resolveRepositoryConfig(config, root);
+      const result = runWorkspaceClientLint({ root, files: [source], applicationId: "client", config: resolved,
+        uiPolicyApplications: resolveUiPolicies(resolved.model).applications, timeoutMs: 30_000 });
+      expect(result.errors).toEqual([]);
+      expect(result.diagnostics.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["STYLE-009", "BOUNDARY-074", "BOUNDARY-075"]));
+      expect(result.execution.filter(({ ruleId }) => ["STYLE-009", "BOUNDARY-074", "BOUNDARY-075"].includes(ruleId ?? "")))
+        .toEqual(expect.arrayContaining([
+          expect.objectContaining({ ruleId: "STYLE-009", status: "completed", executor: expect.objectContaining({ provider: "oxlint", integration: "native" }) }),
+          expect.objectContaining({ ruleId: "BOUNDARY-074", status: "completed", executor: expect.objectContaining({ provider: "oxlint", integration: "native" }) }),
+          expect.objectContaining({ ruleId: "BOUNDARY-075", status: "completed", executor: expect.objectContaining({ provider: "oxlint", integration: "native" }) }),
+        ]));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("explains the supported ESLint projection when a server application is selected", () => {
     const config = explicitFixtureConfig();
     config.workspaces.api = { root: "api", manifest: "api/package.json" };

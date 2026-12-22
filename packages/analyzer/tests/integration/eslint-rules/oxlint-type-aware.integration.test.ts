@@ -217,6 +217,41 @@ describe("Oxlint type-aware routing", () => {
     }
   });
 
+  it("routes the fixed switch exhaustiveness contract to Oxlint's typed engine and reports missing union cases", async () => {
+    const { root, project, file } = fixture();
+    const options = {
+      allowDefaultCaseForExhaustiveSwitch: true,
+      considerDefaultExhaustiveForUnions: false,
+      requireDefaultForNonUnion: false,
+    };
+    fs.writeFileSync(file, [
+      'type Layout = "wide" | "compact";',
+      "export function label(layout: Layout): string {",
+      "  switch (layout) {",
+      '    case "wide": return "wide";',
+      "  }",
+      "}",
+    ].join("\n"));
+    const typed = config(project, root);
+    typed.files = ["**/*.ts"];
+    typed.rules = { "@typescript-eslint/switch-exhaustiveness-check": ["error", options] };
+    expect(oxlintTypeAwareRoute(typed, "@typescript-eslint/switch-exhaustiveness-check", {
+      file, root, registered: false, projectForFile: createOxlintProjectLookup(),
+    })).toMatchObject({ route: {
+      target: "typescript/switch-exhaustiveness-check", verifyWithEslintOnFinding: true,
+    }, reason: null });
+
+    const eslint = await lintOwnerFiles({ root, files: [file], config: [typed], registry: {}, eslintOnly: true });
+    expect(eslint.results.flatMap(({ messages }) => messages)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ message: expect.stringMatching(/compact/u) }),
+    ]));
+    const result = await lintOwnerFiles({ root, files: [file], config: [typed], registry: {}, timeoutMs: 30_000 });
+    expect(result.errors).toEqual([]);
+    expect(result.results.flatMap(({ messages }) => messages)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ message: expect.stringMatching(/compact/u) }),
+    ]));
+  });
+
   it("routes default no-misused-promises findings through ESLint enrichment and rejects mismatched options", async () => {
     const { root, project, file } = fixture();
     expect(oxlintTypeAwareRule(config(project, root), "@typescript-eslint/no-misused-promises",

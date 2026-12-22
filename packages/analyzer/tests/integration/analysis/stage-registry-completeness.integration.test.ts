@@ -52,7 +52,7 @@ function auditStages(stages: typeof analysisStages, registry: RuleRegistry) {
   const operationExecutors = new Set(testingOperationExecutors.map(({ provider, integration, rule }) =>
     JSON.stringify([provider, integration, rule])));
   const expected = registeredPairs(registry).filter(({ provider, integration, rule }) =>
-    !lintToolForRuleExecutor({ integration }) && !operationExecutors.has(JSON.stringify([provider, integration, rule])));
+    !lintToolForRuleExecutor({ provider, integration, rule }) && !operationExecutors.has(JSON.stringify([provider, integration, rule])));
   const actual = stages.flatMap(({ id, executors }) => executors
     .map(({ provider, integration, rule, ruleId }) => ({ stage: id, ruleId, provider, integration, rule })));
   const expectedCounts = new Map<string, number>();
@@ -128,6 +128,18 @@ describe("analysis stage registry completeness", () => {
     expect(stageExecutorState(extension, { config, command: "lint", eslintArgs: ["--eslint-only"] })).toEqual({ enabled: true, selected: false });
     expect(stageExecutorState(typeLocality, { config, command: "lint", eslintArgs: ["--checks-only"] })).toEqual({ enabled: true, selected: true });
     expect(stageExecutorState(typeLocality, { config, command: "lint", eslintArgs: ["--eslint-only"] })).toEqual({ enabled: true, selected: false });
+  });
+
+  it("routes UI plugin and typed Oxlint executors through the lint channel and style facts through native selection", () => {
+    const config = { tools: { eslint: { enabled: true }, typecheck: { enabled: true }, knip: { enabled: true } } };
+    for (const rule of ["monoatlas-presentation/behavioral-selectors", "monoatlas-presentation/raw-signals", "monoatlas-presentation/host-preference-keys", "typescript/switch-exhaustiveness-check"]) {
+      const executor = { provider: "oxlint", integration: "native", rule };
+      expect(stageExecutorState(executor, { config, command: "check", eslintArgs: ["--checks-only"] })).toEqual({ enabled: true, selected: false });
+      expect(stageExecutorState(executor, { config, command: "check", eslintArgs: ["--eslint-only"] })).toEqual({ enabled: true, selected: true });
+    }
+    const native = { provider: "monoatlas", integration: "native", rule: "style-policy" };
+    expect(stageExecutorState(native, { config, command: "check", eslintArgs: ["--checks-only"] })).toEqual({ enabled: true, selected: true });
+    expect(stageExecutorState(native, { config, command: "check", eslintArgs: ["--eslint-only"] })).toEqual({ enabled: true, selected: false });
   });
 
   it("detects missing pairs, a missing executor group, extras, duplicates and reassigned stages in copied declarations", () => {

@@ -21,6 +21,7 @@ import { runWorkspaceTypeLocality } from "#src/features/analysis/composition/wor
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import { attachUiPolicyExecutionRecords } from "#src/features/analysis/domain/ui-policy-execution.js";
 import { checkStyles } from "#src/features/analysis/infrastructure/checks/styles.js";
 import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
@@ -29,6 +30,7 @@ import {
   providerCompatibilityIssue,
 } from "#src/features/architecture/index.js";
 import type { ArchitectureInput, ReferenceArchitecture, ResolvedRepositoryApplication } from "#src/features/architecture/index.js";
+import { resolveUiPolicies } from "#src/features/architecture/inspection.js";
 import { deriveApplicationTestingRoots, isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
@@ -107,7 +109,7 @@ interface StageContext {
   resolveTypeSpecifier?: NonNullable<Parameters<typeof collectPortAdapterFacts>[0]>["resolveTypeSpecifier"];
 }
 interface RecordInput {
-  executor: CheckExecutor; ruleId?: string; application: Application; status: ExecutionRecord["status"];
+  executor: CheckExecutor; ruleId?: string; ruleApplicationId?: string; application: Application; status: ExecutionRecord["status"];
   paths?: string[]; coverage?: string; description: string; error?: string;
 }
 
@@ -227,12 +229,30 @@ function matchesManifest(repositoryRoot: string, file: string, patterns: string[
   return patterns.some((pattern) => minimatch(relativeFile, pattern, { dot: true }));
 }
 
-function record({ executor, ruleId, application, status, paths = [], coverage = "unknown", description, error }: RecordInput) {
+function record({ executor, ruleId, ruleApplicationId, application, status, paths = [], coverage = "unknown", description, error }: RecordInput) {
   return {
-    ...createExecutionRecord({ executor, ruleId, status,
+    ...createExecutionRecord({ executor, ruleId, ruleApplicationId, status,
       scope: { kind: "paths", paths, coverage: coverage === "observed" ? coverage : "unknown", description }, ...(error ? { error } : {}) }),
     owner: structuredClone(application.owner),
   };
+}
+
+function attachUiPolicyExecution({ application, policies, files, execution, repositoryRoot }: {
+  application: Application;
+  policies: ReturnType<typeof resolveUiPolicies>["applications"];
+  files: readonly string[];
+  execution: WorkspaceRecord[];
+  repositoryRoot: string;
+}) {
+  const ownerIdentity = { kind: "application" as const, applicationId: application.id };
+  const ownerStatus = [...execution].reverse().find((entry) => entry.executor?.provider === "eslint" && entry.owner &&
+    typeof entry.owner === "object" && "applicationId" in entry.owner && entry.owner.applicationId === application.id)?.status;
+  const linked = attachUiPolicyExecutionRecords({ records: execution, policies,
+    owner: application.owner ?? { kind: "application", applicationId: application.id, workspaceId: application.workspaceId }, ownerIdentity,
+    files, root: repositoryRoot, ownerStatus,
+    executorForRule: (ruleId) => ruleDefinitions.get(ruleId)?.executors.find(({ provider, integration }) =>
+      provider === "oxlint" && integration === "native") });
+  execution.splice(0, execution.length, ...linked);
 }
 
 function cleanExecutor({ control, ...executor }: CheckExecutor & {control: unknown}) {
@@ -401,7 +421,9 @@ export async function runWorkspaceClientAnalysis({
   const lintGroups: LintGroups = new Map();
   const runsNative = clientPart !== "lint";
   const runsLint = clientPart !== "native";
-  const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs: timeout }) : null;
+  const uiPolicyApplications = config.model ? resolveUiPolicies(config.model).applications : [];
+  const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config,
+    uiPolicyApplications, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs: timeout }) : null;
   try {
   for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
     if (batchOwners && !batchOwners.has(application.workspaceId)) continue;
@@ -441,7 +463,9 @@ export async function runWorkspaceClientAnalysis({
       executor.ruleId && executorProducer(executor.ruleId, executor, "react-client") === "clients"));
 
     if (nativeSelected || typeLocalitySelected) {
-      for (const stage of stages) {
+      for (const registeredStage of stages) {
+        const stage = { ...registeredStage, executors: registeredStage.executors.filter((executor) =>
+          executor.ruleId && executorProducer(executor.ruleId, executor, "react-client") === "clients") };
         if (!nativeSelected && !["type-locality", "port-adapter-bindings"].includes(stage.id)) continue;
         if (["type-locality", "port-adapter-bindings"].includes(stage.id) && !typeLocalitySelected) continue;
         if (["reference-structure", "style-policy", "library-dependencies"].includes(stage.id) && !scopedConfig.architecture) {
@@ -607,6 +631,10 @@ export async function runWorkspaceClientAnalysis({
           ...((allErrors.length || scopeMessages.length) ? { error: [...allErrors, ...scopeMessages].join("\n") } : {}) }));
       }
     }
+
+    if (eslintSelected) attachUiPolicyExecution({ application: { ...application, owner }, policies: uiPolicyApplications,
+      files: clientFiles.filter((file) => !isIgnoredPath(relative(ownerRoot, file), scopedConfig.ignores) &&
+        !classifyTestFile(file, scopedConfig, ownerRoot)), execution, repositoryRoot });
 
     // The resolved TS project graph supplies exact typed-file membership without invoking tsc.
   }

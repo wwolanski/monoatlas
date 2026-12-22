@@ -4,6 +4,8 @@ import { packageFeaturePolicy, packageFeatureRoot } from "#src/features/architec
 import type { Extension, PortableArchitecture, PortableScope } from "#src/features/architecture/domain/portable-architecture.types.js";
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/features/architecture/domain/reference.js";
 import type { RepositoryModel, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
+import { uiPresentationDecisionIssue, uiPresentationDecisionSchemas } from "#src/features/architecture/domain/ui-presentation-policy.js";
+import type { UiDecisionSelections, UiDecisionValue, UiPortableArchitecture } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 
 const extensions = ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"] as const;
 export { extensions as portableExtensions };
@@ -14,7 +16,9 @@ export const portableArchitectureSchema = {
     extensions: { type: "object", required: extensions, additionalProperties: false,
       properties: Object.fromEntries(extensions.map((id) => [id, { type: "boolean" }])) },
     decisions: { type: "object", additionalProperties: false,
-      properties: Object.fromEntries(choices.map(([id, choice]) => [id, { enum: Object.keys(choice.options) }])) },
+      properties: { ...Object.fromEntries<{ enum: string[] }>(choices.map(([id, choice]) => [id, { enum: Object.keys(choice.options) }])),
+        "ui-style-integrity": uiPresentationDecisionSchemas["ui-style-integrity"], "ui-dom-contracts": uiPresentationDecisionSchemas["ui-dom-contracts"],
+        "ui-presentation-policy": uiPresentationDecisionSchemas["ui-presentation-policy"], "ui-host-preferences": uiPresentationDecisionSchemas["ui-host-preferences"] } },
     assets: { type: "string", pattern: "^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$" },
     sourceRoots: { type: "array", uniqueItems: true, items: { type: "string", pattern: "^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$" } },
   },
@@ -26,15 +30,25 @@ function activeDecision(id: string, module: string, enabled: PortableArchitectur
 
 /** Proposals only. Never complete persisted choices during validation. */
 export function createPortableArchitecture(
-  enabled: Partial<PortableArchitecture["extensions"]>, decisions: Record<string, string> = {}, sourceRoots: readonly string[] = [],
-): PortableArchitecture {
+  enabled: Partial<PortableArchitecture["extensions"]>, decisions?: Record<string, string>, sourceRoots?: readonly string[],
+): PortableArchitecture;
+export function createPortableArchitecture(
+  enabled: Partial<PortableArchitecture["extensions"]>, decisions: UiDecisionSelections, sourceRoots?: readonly string[],
+): UiPortableArchitecture;
+export function createPortableArchitecture(
+  enabled: Partial<PortableArchitecture["extensions"]>, decisions: Readonly<Record<string, UiDecisionValue>> = {}, sourceRoots: readonly string[] = [],
+): PortableArchitecture | UiPortableArchitecture {
   const values = Object.fromEntries(extensions.map((id) => [id, enabled[id] ?? false])) as PortableArchitecture["extensions"];
   const active = choices.filter(([id, choice]) => activeDecision(id, choice.module, values));
   const proposal: Record<string, string> = { ...catalog.blueprints["feature-layered"].decisions,
     ...(!values.react ? { "ui-state-engine": "custom", "ui-state-binding": "direct" } : {}),
     ...(sourceRoots.length ? { "workflow-engine": "xstate" } : {}) };
-  return { extensions: values, sourceRoots, decisions: Object.fromEntries(active.map(([id]) =>
-    [id, decisions[id] ?? proposal[id]])) };
+  const selected: Record<string, UiDecisionValue> = Object.fromEntries(active.map(([id]) => [id, decisions[id] ?? proposal[id]]));
+  for (const id of Object.keys(uiPresentationDecisionSchemas)) {
+    if (id !== "typed-switch-exhaustiveness" && Object.hasOwn(decisions, id)) selected[id] = decisions[id];
+  }
+  return { extensions: values, sourceRoots, decisions: selected };
+
 }
 
 function selections(portable: PortableArchitecture) {
@@ -46,6 +60,12 @@ export function portableArchitectureIssue(portable: PortableArchitecture, profil
   const issue = validateDeclarations(portableArchitectureSchema, portable)[0];
   if (issue) return issue.field + ": " + issue.message;
   const { extensions: enabled, decisions, sourceRoots } = portable;
+  for (const [id, value] of Object.entries(decisions)) {
+    if (!Object.hasOwn(uiPresentationDecisionSchemas, id)) continue;
+    if (value !== null && !enabled.ui) return `${id} requires portable UI.`;
+    const semantic = uiPresentationDecisionIssue(id, value);
+    if (semantic) return `${id}: ${semantic}`;
+  }
   const flat = layout === "flat" || layout === "auto";
   if (flat && portable.assets) return "Declare a layered module before assigning its static asset tree.";
   if (flat !== Boolean(sourceRoots.length)) return flat

@@ -11,10 +11,11 @@ export function createExecutionEvidence(records: ExecutionRecord[] = []): {
   return { apiVersion: "monoatlas.execution/v1", records };
 }
 
-export function createExecutionRecord({ executor, ruleId, status, scope, error }: RecordInput): ExecutionRecord {
+export function createExecutionRecord({ executor, ruleId, ruleApplicationId, status, scope, error }: RecordInput): ExecutionRecord {
   return {
     executor: { ...executor },
     ...(ruleId === undefined ? {} : { ruleId }),
+    ...(ruleApplicationId === undefined ? {} : { ruleApplicationId }),
     status,
     scope: {
       kind: scope.kind,

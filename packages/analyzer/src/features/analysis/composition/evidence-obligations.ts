@@ -4,6 +4,7 @@ import type { PlanningInput } from "#src/features/analysis/composition/evidence-
 import { isTypeLocalitySource } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { executorKey, freezeEvidencePlan, subjectKey } from "#src/features/analysis/domain/evidence-plan.js";
 import type { EvidencePlan, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { isProductionStyleAsset } from "#src/features/analysis/domain/ui-style-scope.js";
 import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
 import { fingerprintEvidenceTuple } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
 import { packageBoundaryRuleIds, packageFeatureRulePaths, resolvePackageRoles } from "#src/features/architecture/index.js";
@@ -26,6 +27,9 @@ if (entries.length !== definitions.length) throw new TypeError("Invalid rule def
 const executors = new Map(definitions.map(({ code, executors }) => [code,
   [...new Map(executors.map((executor) => [executorKey(executor), executor])).values()]]));
 
+const uiPolicyRule = /^(?:STYLE-0(?:0[789]|1[0-7])|BOUNDARY-07[45]|TYPESCRIPT-008)$/;
+const uiNativeStyleRule = /^STYLE-0(?:0[78]|1[0-7])$/;
+
 function fileMatchesElement(ruleId: string, file: string): boolean {
   const registrations = executors.get(ruleId) ?? [];
   if (!registrations.length) return true;
@@ -39,7 +43,7 @@ function fileMatchesElement(ruleId: string, file: string): boolean {
 type Slice = Pick<Obligation, "kind" | "keys"> & { node?: Workspace };
 
 function slices(application: RuleApplication, input: PlanningInput, owners: Workspace[], ownerId: string | null,
-  files: Map<string, string[]>, nonProduction: ReadonlySet<string>, overrides: Set<string>): Slice[] {
+  files: Map<string, string[]>, styleFiles: ReadonlyMap<string, string[]>, nonProduction: ReadonlySet<string>, overrides: Set<string>): Slice[] {
   if (application.kind === "project-validation") {
     const seen = new Map<string, Slice>();
     for (const project of input.projects) {
@@ -60,7 +64,11 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   const locality = candidates.some((executor) => executor.rule === "type-locality");
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
-    const declared = files.get(node.id) ?? [];
+    let declared = files.get(node.id) ?? [];
+    if (uiNativeStyleRule.test(application.ruleId)) {
+      declared = [...declared, ...(styleFiles.get(node.id) ?? [])];
+    }
+    if (uiPolicyRule.test(application.ruleId)) declared = declared.filter((file) => !nonProduction.has(file) && !/\.d\.[cm]?ts$/.test(file));
     if (application.target.selector?.["files.include"]) {
       const keys = declared.filter((file) => matchesVitestPolicyPath(application, file));
       return { node, kind: keys.length ? "paths" : "empty", keys };
@@ -96,6 +104,17 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
     throw new TypeError("Duplicate workspace or work identity");
   }
   const nonProduction = new Set<string>();
+  const ownerRoots = [...owners].sort((left, right) => right.root.length - left.root.length);
+  const styleFiles = new Map<string, string[]>();
+  const testRoots = config.model.applications.flatMap(({ paths }) => paths.tests ? [paths.tests] : []);
+  for (const asset of input.inventory.assetFiles ?? []) {
+    if (!isProductionStyleAsset(asset, testRoots)) continue;
+    const owner = ownerRoots.find(({ root }) => contains(root, asset));
+    if (!owner) continue;
+    const paths = styleFiles.get(owner.id) ?? [];
+    paths.push(subjectKey(asset));
+    styleFiles.set(owner.id, paths);
+  }
   for (const file of inventory.files) {
     const key = subjectKey(file.path);
     files.get(file.workspaceId)?.push(key);
@@ -122,7 +141,7 @@ export function compileAnalysisEvidence(input: PlanningInput): EvidencePlan {
   const plan: EvidencePlan = { fingerprint, applications, owners, bindings: [], obligations: [] };
   for (const application of applications) {
     const { id: applicationId, ruleId } = application;
-    const targets = slices(application, input, owners, ownerIds.get(applicationId) ?? null, files, nonProduction, overrides.get(ruleId) ?? new Set());
+    const targets = slices(application, input, owners, ownerIds.get(applicationId) ?? null, files, styleFiles, nonProduction, overrides.get(ruleId) ?? new Set());
     for (const { kind, keys, node } of targets) {
       const workspaceId = node?.id ?? null;
       const owner = config.model.applications.find((app) => app.workspaceId === workspaceId);

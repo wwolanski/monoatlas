@@ -17,6 +17,7 @@ export interface InspectionTargetObservation extends PathObservation {
   readonly directory: string;
   readonly parsed: RepositoryModelConfig;
   readonly ownerConfigurationVersion?: number;
+  readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
 }
 
 export type InspectPathPort = (input: InspectionRequest) => PathObservation;

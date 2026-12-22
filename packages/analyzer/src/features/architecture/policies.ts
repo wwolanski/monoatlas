@@ -8,3 +8,5 @@ export {
   publicGetRuleArchitectureMetadata,
   publicValidatePolicyEffectRegistry,
 } from "#src/features/architecture/composition/policies-public-contract.js";
+
+export { resolveUiPolicies } from "#src/features/architecture/composition/ui-policy.js";

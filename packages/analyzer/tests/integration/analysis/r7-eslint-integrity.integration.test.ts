@@ -377,7 +377,7 @@ describe("canonical ESLint suppression evidence", () => {
 });
 
 describe("server source rules", () => {
-  function serverFixture() {
+  function serverFixture(typedSwitch = false) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-source-"));
     roots.push(root);
     const configSource = repositoryModelConfig({
@@ -413,6 +413,24 @@ describe("server source rules", () => {
       [source + "/domain/types/types.ts"]: "export const value = 1;",
       [source + "/domain/types/id.ts"]: "export type Id = string;",
       [source + "/domain/id.ts"]: "export const id = 1;",
+      ...(typedSwitch ? {
+        [source + "/application/missing-case.ts"]: [
+          'type View = "loading" | "ready";',
+          "export function render(view: View) {",
+          "  switch (view) {",
+          '    case "loading": return 0;',
+          "  }",
+          "}",
+        ].join("\n"),
+        [source + "/application/test/ignored.test.ts"]: [
+          'type View = "loading" | "ready";',
+          "export function render(view: View) {",
+          "  switch (view) {",
+          '    case "loading": return 0;',
+          "  }",
+          "}",
+        ].join("\n"),
+      } : {}),
     };
     for (const [file, contents] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -425,6 +443,7 @@ describe("server source rules", () => {
     configSource.tooling.typescript.manifest = ["services/api/src/**/*.{cts,mts,ts,tsx}"];
     configSource.tooling.typescript.projects = [project];
     configSource.tooling.typescript.lintProject = null;
+    if (typedSwitch) Object.assign(configSource.applications.api.architecture, { typedSwitchExhaustiveness: true });
     const model = resolveRepositoryModel(configSource);
     const app = model.applications[0];
     const { owner, workspaceId } = app;
@@ -435,8 +454,26 @@ describe("server source rules", () => {
     };
     const input: WorkspaceEslintInput = { root, inventory, tooling: configSource.tooling,
       projects: [{ path: project, workspaceId, files: Object.keys(files) }], timeoutMs: 30_000 };
-    return { input, source, project };
+    return { input, source, project, configSource, model };
   }
+
+  it("routes the declared server typed-switch policy through the actual workspace worker", async () => {
+    const { input, source, project, configSource, model } = serverFixture(true);
+    const config: WorkspaceToolsInput["config"] = { ...configSource, model };
+    const projects: WorkspaceToolsInput["projects"] = [{ path: project, workspaceId: "api",
+      fileNames: input.projects![0].files.map((file) => path.resolve(input.root, file)) }];
+    const result = await runWorkspaceTools({ root: input.root,
+      inventory: { ...input.inventory, files: input.inventory.files ?? [], issues: [], excluded: [] }, config, projects,
+      toolPart: "lint", command: "lint", timeoutMs: 30_000 });
+    const findings = result.diagnostics.filter(({ ruleId }) => ruleId === "TYPESCRIPT-008");
+    expect(result.errors).toEqual([]);
+    expect(findings).toEqual([expect.objectContaining({
+      location: expect.objectContaining({ file: source + "/application/missing-case.ts" }),
+    })]);
+    expect(result.execution).toContainEqual(expect.objectContaining({ ruleId: "TYPESCRIPT-008", status: "completed",
+      executor: expect.objectContaining({ provider: "typescript-eslint", integration: "eslint-plugin", rule: "@typescript-eslint/switch-exhaustiveness-check" }),
+      scope: expect.objectContaining({ coverage: "observed", paths: expect.not.arrayContaining([source + "/application/test/ignored.test.ts"]) }) }));
+  });
 
   it.each([false, true])("attests independent Promise and contract checks (eslintOnly=%s)", (eslintOnly) => {
     const { input, source } = serverFixture();

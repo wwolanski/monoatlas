@@ -49,6 +49,8 @@ export function analysisOverview(result: {
   execution?: { records?: ExecutionRecord[] };
   errors?: object[];
   diagnostics?: Diagnostic[];
+  styles?: readonly unknown[];
+  styleEvidence?: readonly unknown[];
   unknown?: unknown[];
   summary?: Summary;
   freshness?: object;
@@ -76,6 +78,8 @@ export function analysisOverview(result: {
       ...(diagnostic.location ? { location: previewFields(diagnostic.location, ["file", "line", "column"], 120) } : {}),
       provider: previewFields(diagnostic.provider, ["id", "rule"], 60),
     }), 2100),
+    ...(result.styles ? { styles: previewRows(result.styles, (observation) => observation, 4500) } : {}),
+    ...(result.styleEvidence ? { styleEvidence: previewRows(result.styleEvidence, (evidence) => evidence, 4500) } : {}),
     execution: { count: records.length, outcomes: Object.fromEntries(executionOutcomeCounts(records)) },
     unknownCount: unknown.length,
     ...(scope ? {
@@ -90,6 +94,61 @@ export function analysisOverview(result: {
     ...(result.freshness ? { freshness: previewFields(result.freshness, ["status"]) } : {}),
     ...(result.configuration ? { configuration: previewFields(result.configuration, ["status"]) } : {}),
   };
+}
+
+function displayField(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return undefined;
+}
+
+function styleObservationText(observation: unknown): string {
+  if (!observation || typeof observation !== "object" || Array.isArray(observation)) return `Style observation: ${JSON.stringify(observation)}`;
+  const record = observation as Record<string, unknown>;
+  const kind = displayField(record.kind) ?? "unknown kind";
+  const parts = [kind, displayField(record.path), displayField(record.owner) ? `owner ${displayField(record.owner)}` : undefined];
+  if (kind === "stylesheet-importers") {
+    const importers = Array.isArray(record.importers) ? record.importers.filter((item): item is string => typeof item === "string") : [];
+    const count = displayField(record.importEdges);
+    parts.push(`${count ?? String(importers.length)} import edge${count === "1" ? "" : "s"}`);
+    if (importers.length) parts.push(`importers: ${importers.join(", ")}`);
+  }
+  if (kind === "contract-candidate") {
+    const contract = [displayField(record.contractKind), displayField(record.name)].filter(Boolean).join(" ");
+    if (contract) parts.push(contract);
+  }
+  if (kind === "repeated-declaration") {
+    const declaration = [displayField(record.selector), displayField(record.property), displayField(record.value)].filter(Boolean).join(" ");
+    if (declaration) parts.push(declaration);
+    if (displayField(record.firstLine)) parts.push(`first at line ${displayField(record.firstLine)}`);
+  }
+  if (record.publicStyle === true) parts.push("public style");
+  const coverage = displayField(record.coverage);
+  if (coverage) parts.push(`coverage ${coverage}`);
+  const unknown = Array.isArray(record.unknown) ? record.unknown.map((item) => typeof item === "string" ? item : JSON.stringify(item)).filter(Boolean) : [];
+  if (unknown.length) parts.push(`unknown: ${unknown.join("; ")}`);
+  return parts.filter(Boolean).join(" — ");
+}
+
+function styleEvidenceText(evidence: unknown): string {
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return `Style evidence: ${JSON.stringify(evidence)}`;
+  const record = evidence as Record<string, unknown>;
+  const paths = Array.isArray(record.paths) ? record.paths.filter((item): item is string => typeof item === "string") : [];
+  const unknown = Array.isArray(record.unknown) ? record.unknown.map((item) => typeof item === "string" ? item : JSON.stringify(item)).filter(Boolean) : [];
+  return ["Style evidence", displayField(record.ruleId), displayField(record.owner), `coverage ${displayField(record.coverage) ?? "unknown"}`,
+    paths.length ? `paths: ${paths.join(", ")}` : undefined, unknown.length ? `unknown: ${unknown.join("; ")}` : undefined].filter(Boolean).join(" — ");
+}
+
+export function outputStyleObservations({ styles = [], styleEvidence = [], limit, write }: {
+  styles?: readonly unknown[];
+  styleEvidence?: readonly unknown[];
+  limit: number;
+  write: Write;
+}): void {
+  if (!styles.length && !styleEvidence.length) return;
+  write(`Style inventory observations: ${styles.length} observation${styles.length === 1 ? "" : "s"}; informational, not rule results.`);
+  writeAnalysisRows({ items: styles, limit, label: "style observations", pointer: "/styles", render: styleObservationText, write });
+  writeAnalysisRows({ items: styleEvidence, limit, label: "style evidence records", pointer: "/styleEvidence", render: styleEvidenceText, write });
 }
 
 export function outputDiagnosticSummary({ diagnostics, summary, write }: { diagnostics: readonly Diagnostic[]; summary?: Summary; write: Write }): void {

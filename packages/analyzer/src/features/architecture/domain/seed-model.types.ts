@@ -3,6 +3,7 @@ import type {
   DecisionReferenceArchitecture, Applications,
 } from "#src/features/architecture/domain/model.types.js";
 import type { AuthoredClientArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import type { UiArchitectureInput } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 
 export interface ArchitectureSeedEntry extends ArchitectureReferenceNode {
   readonly content?: string;
@@ -81,7 +82,7 @@ export interface SeedProject {
 }
 export interface SeedDesignOptions {
   readonly runtime?: SeedRuntime;
-  readonly architecture?: ArchitectureInput | AuthoredClientArchitecture;
+  readonly architecture?: ArchitectureInput | UiArchitectureInput | AuthoredClientArchitecture;
   readonly applications?: Applications;
   readonly paths?: { readonly packages?: string | null };
   readonly featureNames?: readonly string[];

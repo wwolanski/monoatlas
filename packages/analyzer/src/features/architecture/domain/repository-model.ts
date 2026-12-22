@@ -14,6 +14,7 @@ import { seedDataFingerprint } from "#src/features/architecture/domain/seed-fing
 import { validateServerArchitecture, resolveServerLocation } from "#src/features/architecture/domain/server-architecture.js";
 import { validateRepositorySystemConfig } from "#src/features/architecture/domain/system-model.js";
 import { validateTestingSystemConfig } from "#src/features/architecture/domain/testing-system.js";
+import { resolveUiPolicyDeclarations } from "#src/features/architecture/domain/ui-policy-resolution.js";
 
 type RepositoryCatalog = { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelCatalog = catalog as RepositoryCatalog;
@@ -45,19 +46,25 @@ function missingClientProfile(field: string): RepositoryModelIssue {
 }
 
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[] {
-  if (!hasAuthoredArchitecture(config)) return validateProfileConfig(config);
-  const issues = validateAuthoredArchitecture(config);
-  if (issues.length) {
-    // The base and conditional schemas both require an object at this path.
-    const missing = new Set(Object.entries(config.applications ?? {})
-      .filter(([, app]) => app?.profile?.id === "react-client" && app.architecture === null)
-      .map(([id]) => `applications.${id}.architecture`));
-    return [...issues.filter(({ field }) => !missing.has(field)), ...Array.from(missing, missingClientProfile)];
+  const authored = hasAuthoredArchitecture(config);
+  if (authored) {
+    const issues = validateAuthoredArchitecture(config);
+    if (issues.length) {
+      const missing = new Set(Object.entries(config.applications ?? {})
+        .filter(([, app]) => app?.profile?.id === "react-client" && app.architecture === null)
+        .map(([id]) => `applications.${id}.architecture`));
+      return [...issues.filter(({ field }) => !missing.has(field)), ...Array.from(missing, missingClientProfile)];
+    }
   }
-  return validateProfileConfig(projectRepositoryArchitecture(migrateAuthoredRepositoryConfiguration(config))).map(({ field, relatedFields, ...issue }) => ({
+  const projected = authored ? projectRepositoryArchitecture(migrateAuthoredRepositoryConfiguration(config)) : config;
+  const issues = validateProfileConfig(projected);
+  if (issues.length) return authored ? issues.map(({ field, relatedFields, ...issue }) => ({
     ...issue, field: authoredConfigurationPath(field.split(".")).join("."),
     ...(relatedFields === undefined ? {} : { relatedFields: relatedFields.map((related) => authoredConfigurationPath(related.split(".")).join(".")) }),
-  }));
+  })) : issues;
+  try { resolveUiPolicyDeclarations(buildRepositoryModel(projected as RepositoryModelConfig)); }
+  catch (error) { return [{ field: "architecture", code: "invalid-ui-policy", message: error instanceof Error ? error.message : String(error) }]; }
+  return [];
 }
 
 /** Validate public configuration before supplying its isolated profile projections to a consumer. */
@@ -256,7 +263,10 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
 
 /** Identity is independent of root; catalog module is never a business unit ID. */
 export function resolveRepositoryModel(declaration: unknown): RepositoryModel {
-  const input = readRepositoryConfiguration(declaration);
+  return buildRepositoryModel(readRepositoryConfiguration(declaration));
+}
+
+function buildRepositoryModel(input: RepositoryModelConfig): RepositoryModel {
   // Preserve the effective source-lint choice and model fingerprint through a
   // legacy profile → authored configuration → resolved model round trip.
   const config = { ...input, packages: Object.fromEntries(Object.entries(input.packages).map(([id, pkg]) => [
