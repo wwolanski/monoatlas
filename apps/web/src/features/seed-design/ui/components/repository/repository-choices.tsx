@@ -1,5 +1,5 @@
-import { createPortableArchitecture, type PortableArchitecture, type ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
-import { type ReactElement } from "react";
+import { createPortableArchitecture, getUiPresentationDecisionOptions, type PortableArchitecture, type ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
+import { useState, type ReactElement } from "react";
 
 import { updateRepositoryChoice } from "@web/features/seed-design/domain/repository-draft.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
@@ -7,14 +7,143 @@ import styles from "@web/features/seed-design/ui/components/repository/repositor
 import type { RepositoryModelConfig, RepositoryModelInspection } from "@monoatlas/analyzer/architecture";
 
 interface RepositoryChoicesProps {
+  config: RepositoryModelConfig;
   inspection: RepositoryModelInspection;
-  onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => void;
+  onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => string | null;
 }
 
-export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps): ReactElement | null {
+const uiDecisionIds = ["ui-style-integrity", "ui-dom-contracts", "ui-presentation-policy", "ui-host-preferences"] as const;
+type UiDecisionId = typeof uiDecisionIds[number];
+const uiDecisionOptions = getUiPresentationDecisionOptions();
+const uiDecisionOptionById = new Map(uiDecisionOptions.map((option) => [option.id, option]));
+const uiDecisionLabels: Record<UiDecisionId, string> = {
+  "ui-style-integrity": "UI style integrity",
+  "ui-dom-contracts": "DOM and CSS contracts",
+  "ui-presentation-policy": "Presentation signal policy",
+  "ui-host-preferences": "Host preference policy",
+};
+const uiDecisionExamples = Object.fromEntries(uiDecisionIds.map((id) => [id, uiDecisionOptionById.get(id)?.example ?? {}])) as Record<UiDecisionId, object>;
+
+function exampleForOwner(value: unknown, owner: string): unknown {
+  if (value === "application:web") return owner;
+  if (Array.isArray(value)) return value.map((item) => exampleForOwner(item, owner));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, exampleForOwner(item, owner)]));
+  return value;
+}
+
+function decisionRecord(current: Record<string, unknown>, id: string, value: unknown): Record<string, unknown> {
+  const next = { ...current };
+  if (value === null && id !== "typed-switch-exhaustiveness") delete next[id];
+  else next[id] = value;
+  return next;
+}
+
+function updateUiDecision(config: RepositoryModelConfig, inspection: RepositoryModelInspection, id: UiDecisionId | "typed-switch-exhaustiveness", value: unknown): RepositoryModelConfig {
+  const applicationId = inspection.applicationId;
+  if (applicationId) {
+    const application = config.applications[applicationId];
+    if (!application?.architecture || application.profile.id !== "react-client") return config;
+    const architecture = application.architecture as { decisions: Record<string, unknown>; features?: Record<string, { decisions: Record<string, unknown> }> };
+    if (inspection.unitId && architecture.features?.[inspection.unitId]) {
+      const current = architecture.features[inspection.unitId];
+      return { ...config, applications: { ...config.applications, [applicationId]: { ...application,
+        architecture: { ...architecture, features: { ...architecture.features, [inspection.unitId]: {
+          ...current, decisions: decisionRecord(current.decisions, id, value),
+        } } } as typeof application.architecture } } };
+    }
+    return { ...config, applications: { ...config.applications, [applicationId]: { ...application,
+      architecture: { ...architecture, decisions: decisionRecord(architecture.decisions, id, value) } as typeof application.architecture } } };
+  }
+  const packageId = inspection.packageId;
+  if (!packageId) return config;
+  const pkg = config.packages[packageId];
+  if (!pkg) return config;
+  const feature = inspection.scope.kind === "package" ? inspection.scope.feature : undefined;
+  if (id === "typed-switch-exhaustiveness") {
+    const policy = feature && pkg.policy.features?.[feature]
+      ? { ...pkg.policy, features: { ...pkg.policy.features, [feature]: { ...pkg.policy.features[feature], typedSwitchExhaustiveness: value as true | null } } }
+      : { ...pkg.policy, typedSwitchExhaustiveness: value as true | null };
+    return { ...config, packages: { ...config.packages, [packageId]: { ...pkg, policy } } };
+  }
+  const portable = feature ? pkg.policy.features?.[feature]?.portable : pkg.policy.portable;
+  const startingPortable = portable ?? createPortableArchitecture({ ui: true });
+  const nextPortable = { ...startingPortable, extensions: { ...startingPortable.extensions, ui: true },
+    decisions: decisionRecord(startingPortable.decisions, id, value) as typeof startingPortable.decisions };
+  const policy = feature && pkg.policy.features?.[feature]
+    ? { ...pkg.policy, features: { ...pkg.policy.features, [feature]: { ...pkg.policy.features[feature], portable: nextPortable } } }
+    : { ...pkg.policy, portable: nextPortable };
+  return { ...config, packages: { ...config.packages, [packageId]: { ...pkg, policy } } };
+}
+
+function UiPresentationChoices({ config, inspection, onEdit }: RepositoryChoicesProps): ReactElement | null {
+  const application = inspection.applicationId ? config.applications[inspection.applicationId] : undefined;
+  const pkg = inspection.packageId ? config.packages[inspection.packageId] : undefined;
+  const feature = inspection.scope.kind === "package" ? inspection.scope.feature : undefined;
+  const uiContracts = (inspection as RepositoryModelInspection & { uiContracts?: readonly unknown[] }).uiContracts ?? [];
+  const portable = feature ? pkg?.policy.features?.[feature]?.portable : pkg?.policy.portable;
+  const architecture = application?.architecture as { decisions?: Record<string, unknown>; features?: Record<string, { decisions: Record<string, unknown> }> } | undefined;
+  const decisions = application ? inspection.unitId && architecture?.features?.[inspection.unitId]
+    ? architecture.features[inspection.unitId].decisions : architecture?.decisions ?? {} : portable?.decisions ?? {};
+  const typedSwitch = application ? decisions["typed-switch-exhaustiveness"] : feature
+    ? pkg?.policy.features?.[feature]?.typedSwitchExhaustiveness : pkg?.policy.typedSwitchExhaustiveness;
+  const exampleOwner = application
+    ? feature ? `business-unit:${inspection.applicationId}:${feature}` : `application:${inspection.applicationId}`
+    : feature ? `package:${inspection.packageId}:${feature}` : `package:${inspection.packageId}`;
+  const [drafts, setDrafts] = useState<Partial<Record<UiDecisionId, string>>>({});
+  const [notice, setNotice] = useState("");
+  const save = (id: UiDecisionId): void => {
+    try {
+      const example = exampleForOwner(uiDecisionExamples[id], exampleOwner);
+      const value: unknown = JSON.parse(drafts[id] ?? JSON.stringify(decisions[id] ?? example, null, 2));
+      const issue = onEdit((current) => updateUiDecision(current, inspection, id, value));
+      setNotice(issue ?? `${uiDecisionLabels[id]} saved.`);
+    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+  };
+  const selected = uiDecisionIds.filter((id) => decisions[id] !== undefined && decisions[id] !== null);
+  const eligible = Boolean(application?.profile.id === "react-client" || pkg);
+  if (!eligible) return null;
+  const ownerScope = feature ? `scope: ${feature}` : pkg ? "scope: package" : "scope: application";
+  return <section className={styles.stack} aria-label="UI presentation decisions">
+    <p className={styles.note}>These declarations are opt-in and belong to this owner. The shared architecture validator checks every saved value.</p>
+    {notice && <p role="status" className={styles.note}>{notice}</p>}
+    {uiDecisionIds.map((id) => {
+      const current = decisions[id];
+      const value = current ?? exampleForOwner(uiDecisionExamples[id], exampleOwner);
+      const source = drafts[id] ?? JSON.stringify(value, null, 2);
+      return <details className={styles.disclosure} key={id}>
+        <summary>{uiDecisionLabels[id]} · {current === undefined || current === null ? "not selected" : "configured"}</summary>
+        <label className={styles.field}>{uiDecisionLabels[id]} JSON<textarea aria-label={`${uiDecisionLabels[id]} JSON`} rows={10} spellCheck={false} value={source}
+          onChange={(event) => setDrafts((existing) => ({ ...existing, [id]: event.target.value }))} /></label>
+        <small>{uiDecisionOptionById.get(id)?.description} Owner: {inspection.packageId ?? inspection.applicationId} · {ownerScope}.</small>
+        <details><summary>Expected JSON shape</summary><pre>{JSON.stringify(uiDecisionOptionById.get(id)?.schema, null, 2)}</pre></details>
+        <button type="button" onClick={() => save(id)}>Save {uiDecisionLabels[id]}</button>
+        {current !== undefined && current !== null && <button type="button" onClick={() => {
+          const issue = onEdit((configValue) => updateUiDecision(configValue, inspection, id, null));
+          setNotice(issue ?? `${uiDecisionLabels[id]} removed.`);
+        }}>Remove declaration</button>}
+      </details>;
+    })}
+    {(pkg || application) && <label className={styles.field}>Typed switch exhaustiveness
+      <select aria-label="Typed switch exhaustiveness" value={typedSwitch === true ? "true" : "inherit"} onChange={(event) => {
+        const value = event.target.value === "inherit" ? null : event.target.value === "true";
+        const issue = onEdit((current) => updateUiDecision(current, inspection, "typed-switch-exhaustiveness", value));
+        setNotice(issue ?? "Typed switch setting saved.");
+      }}><option value="inherit">Not selected</option><option value="true">Enabled</option></select>
+      <small>Owner: {inspection.packageId ?? inspection.applicationId} · {ownerScope}. This is independent from UI style and DOM declarations.</small>
+    </label>}
+    {selected.length > 0 && <small>Configured here: {selected.map((id) => uiDecisionLabels[id]).join(", ")}.</small>}
+    <details><summary>Inspected DOM and CSS contracts ({uiContracts.length})</summary>
+      {uiContracts.length ? <pre>{JSON.stringify(uiContracts, null, 2)}</pre> : <p className={styles.note}>No declared contracts apply to this path.</p>}
+    </details>
+  </section>;
+}
+
+export function RepositoryChoices({ config, inspection, onEdit }: RepositoryChoicesProps): ReactElement | null {
   const options = inspection.options;
   const applicationId = inspection.applicationId;
-  if ((!options || options.apiVersion === "monoatlas.server-architecture-options/v1") && !inspection.portableOptions) return null;
+  const app = applicationId ? config.applications[applicationId] : undefined;
+  const hasUiOwner = app?.profile.id === "react-client" || Boolean(inspection.packageId);
+  if ((!options || options.apiVersion === "monoatlas.server-architecture-options/v1") && !inspection.portableOptions && !hasUiOwner) return null;
   const portableOptions = inspection.portableOptions;
   const portable = portableOptions?.current ?? createPortableArchitecture({});
   const packageFeature = inspection.scope.kind === "package" ? inspection.scope.feature : undefined;
@@ -81,7 +210,10 @@ export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps
     {portableOptions.current && <button type="button" onClick={() => changePortable(() => null)}>Remove portable choices</button>}
     {portableOptions.issue && <p role="status" className={styles.note}>Current selection needs attention: {portableOptions.issue}</p>}
   </section>;
-  if (!options || options.apiVersion === "monoatlas.server-architecture-options/v1") return portableSection ?? null;
+  if (!options || options.apiVersion === "monoatlas.server-architecture-options/v1") return <>
+    {portableSection}
+    <UiPresentationChoices config={config} inspection={inspection} onEdit={onEdit} />
+  </>;
   if (options.apiVersion === "monoatlas.package-architecture-options/v1") {
     const packageId = inspection.packageId;
     const { feature } = options.options.scope;
@@ -117,8 +249,9 @@ export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps
             title={option.reasons.map((reason) => reason.message).join(" ")}>{decision.id === "ports-and-adapters" ? option.value ? "Enabled" : "Disabled"
               : option.value === "flat" ? "Flat" : "Directional"}{!option.available ? ` — ${option.reasons.map((reason) => reason.message).join(" ")}` : ""}</option>)}
         </select>
-        <small>{decision.description} Affects: {decision.affects.join(", ")}.</small>
+      <small>{decision.description} Affects: {decision.affects.join(", ")}.</small>
       </label>)}
+      <UiPresentationChoices config={config} inspection={inspection} onEdit={onEdit} />
     </section>;
   }
   if (!applicationId) return null;
@@ -147,5 +280,6 @@ export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps
         if (selected) onEdit((config) => updateRepositoryChoice(config, applicationId, inspection.unitId, "presets", preset.module, { preset: selected.value, version: selected.version }));
       }}><option value="">No preset</option>{preset.options.map((option) => <option key={option.value} value={option.value} disabled={!option.available}>{option.label}</option>)}</select>
     </label>)}
+    <UiPresentationChoices config={config} inspection={inspection} onEdit={onEdit} />
   </section>;
 }

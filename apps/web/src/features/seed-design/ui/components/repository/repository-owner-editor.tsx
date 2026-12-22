@@ -87,9 +87,9 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
     return <RepositorySystemIntegrations system={config.system} applicationId={id} profile="server" />;
   }
   if (app?.profile.id === "react-client" && section === "decisions") {
-    return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
+    return <RepositoryChoices config={config} inspection={inspection} onEdit={onEdit} />;
   }
-  if (pkg && section === "decisions") return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
+  if (pkg && section === "decisions") return <RepositoryChoices config={config} inspection={inspection} onEdit={onEdit} />;
   return <div className={styles.editor} data-owner-kind={owner.kind} data-tone={workspacePresentation[owner.kind].tone}>
     <header className={styles.ownerHeader}><span className={styles.ownerIcon}><Icon size={20} aria-hidden="true" /></span><div>
       <h2>{workspaceKindLabels[owner.kind]}</h2>

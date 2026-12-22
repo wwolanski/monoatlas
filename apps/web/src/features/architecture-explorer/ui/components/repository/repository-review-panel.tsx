@@ -91,6 +91,23 @@ function AnalysisProblems({ projection }: { projection: AnalysisReviewProjection
   </section>;
 }
 
+function StyleObservations({ projection }: { projection: AnalysisReviewProjection }): ReactElement {
+  const report = isRecord(projection.report) ? projection.report : {};
+  const observations = list(report.styles);
+  const evidence = list(report.styleEvidence);
+  return <section className={styles.section} aria-label="Style inventory observations">
+    <div className={styles.sectionHeading}><h3>Style inventory observations</h3><small>{observations.length} observations · {evidence.length} evidence records</small></div>
+    <p className={styles.legend}>These inventory observations are informational. Coverage and unknown reasons describe what the analyzer could recognize; they are not rule results.</p>
+    {observations.map((observation, index) => <article className={styles.finding} key={`style-${index}`}>
+      <div className={styles.findingHeading}><strong>{isRecord(observation) ? text(observation.kind) || "Style observation" : "Style observation"}</strong>
+        {isRecord(observation) && <span>{text(observation.coverage) || "unknown"}</span>}</div>
+      <pre>{pretty(observation)}</pre>
+    </article>)}
+    {evidence.length > 0 && <details className={styles.disclosure}><summary>Style evidence ({evidence.length})</summary><pre>{pretty(evidence)}</pre></details>}
+    {observations.length === 0 && <p className={styles.empty}>This report has no style inventory observations.</p>}
+  </section>;
+}
+
 function EvidenceCard({ view, projection, designGraphs, model, filters, onFilterChange }: { view: EvidenceView; projection: AnalysisReviewProjection | null; designGraphs: ReturnType<typeof getRepositoryDesignGraphs>; model: unknown; filters: Filters; onFilterChange: (next: Filters) => void }): ReactElement {
   const values = edgeValues(view, projection, designGraphs);
   const ownerOf = (entry: unknown): string => edgeOwner(entry, model);
@@ -219,6 +236,7 @@ export function RepositoryReviewPanel({ config, baseline, children }: Repository
     {projection && <>
       {projection.validation.status === "invalid" && <section className={styles.error} role="alert">{projection.validation.issues.map((issue) => issue.message).join(" ")}</section>}
       <AnalysisProblems projection={projection} />
+      <StyleObservations projection={projection} />
       <section className={styles.section} aria-label="Findings"><div className={styles.sectionHeading}><h3>Findings</h3><small>{visibleFindings.length} / {allFindings.length}</small></div>
         <label className={styles.diagnosticSearch}>Search diagnostics<input aria-label="Search diagnostics" value={diagnosticQuery} onChange={(event) => { setDiagnosticQuery(event.target.value); setFindingsLimit(PAGE_SIZE); }} /></label>
         {visibleFindings.slice(0, findingsLimit).map((item, index) => <Finding key={index} value={item} />)}

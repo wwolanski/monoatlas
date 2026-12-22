@@ -17,6 +17,8 @@ const report = {
   apiVersion: "monoatlas.analysis/v2", analyzerVersion: "2.0.0",
   configuration: { fingerprint: "cfg-1" }, freshness: { status: "current", fingerprint: "input-1" },
   graph: { status: "error", edges: [], unknown: [], errors: [] },
+  styles: [{ kind: "stylesheet-importers", path: "apps/store/src/ui.module.css", importers: 2, coverage: "unknown", unknown: ["dynamic import" ] }],
+  styleEvidence: [{ owner: "application:store", coverage: "unknown", reason: "dynamic stylesheet loading" }],
   diagnostics: [{
     ruleId: "IMPORT-001", capability: "architecture", provider: { id: "tsserver", rule: "dependency-boundary" }, severity: "warning",
     certainty: "confirmed", location: { file: "apps/store/src/features/orders/ui.ts", line: 7 }, message: "Import crosses a boundary.",
@@ -246,6 +248,16 @@ describe("RepositoryReview", () => {
     fireEvent.change(openReportInput(), { target: { value: JSON.stringify(reportWithFilePath) } });
 
     expect(screen.getByText(/actual\.ts:7/)).toBeTruthy();
+  });
+
+  it("renders style inventory observations and keeps their limits visible", () => {
+    const { config, baseline } = setup();
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
+
+    expect(screen.getByRole("region", { name: "Style inventory observations" })).toBeTruthy();
+    expect(screen.getByText(/informational/)).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Style inventory observations" }).textContent).toContain("dynamic stylesheet loading");
   });
 
   it("accepts only the R8 change-plan v3 envelope and presents it as review-only", () => {
