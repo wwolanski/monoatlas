@@ -13,7 +13,7 @@
     "check": "npm run typecheck:packages && npm run check:contract && npm run check:readiness && npm test && npm run check:monoatlas && npm run test:web && npm run test:acceptance -- lifecycle",
     "check:contract": "node scripts/build-packages.mjs && node scripts/check-contracts.mjs",
     "check:distribution": "node scripts/build-packages.mjs && node scripts/release/distribution.mjs",
-    "check:monoatlas": "node scripts/build-packages.mjs && node packages/cli/bin/matlas.js check",
+    "check:monoatlas": "node scripts/build-packages.mjs && node packages/cli/bin/matlas.js check --worker-memory 1536",
     "check:readiness": "node scripts/release/readiness.mjs",
     "dev": "node scripts/build-packages.mjs && npm run dev --workspace @monoatlas/web",
     "test": "node scripts/build-packages.mjs && vitest run --config vitest.config.js",
