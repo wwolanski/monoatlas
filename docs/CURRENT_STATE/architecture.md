@@ -2,6 +2,46 @@
 
 This document describes the current repository structure and the architecture model MonoAtlas analyzes. For consumer commands and configuration, see [Usage](usage.md). For system and server runtime behavior, see [Runtime](runtime.md). For the rule model, see [Rules and policies](rules.md).
 
+## Repository discovery configuration
+
+`tooling.respectGitignore` controls whether automatic repository discovery uses
+the repository's `.gitignore` rules. New generated configurations declare
+`true`; configurations that omit the optional field retain compatibility and
+use an effective `true`. Set it to `false` to restore the prior discovery
+scope. `tooling.ignores` remains a separate MonoAtlas exclusion list.
+
+Repository selection uses the index of the actual Git worktree and applicable
+`.gitignore` files, including ancestor and nested rules. Tracked files remain
+candidates when a rule matches them. Local `.git/info/exclude` and user-global
+excludes are outside the repository policy. A directory without Git metadata
+uses the same case-sensitive pattern matcher with unavailable tracking facts.
+Failed or inconsistent observations retain a conservative discovery scope and
+prevent publication of current cached evidence.
+
+Automatic discovery qualifies file subjects and directory candidates. Exact
+declared entries, manifests, system artifacts and test inputs retain their
+existence checks. Import and style resolution may observe additional ignored
+dependencies, and TypeScript validates the full compiler projects and their
+references. ESLint and Oxlint receive the selected file scope. Knip uses its
+declared project and entry graph with `--no-gitignore` in the active selection
+mode, filters file findings against repository selection, and retains unknown
+graph coverage. Extensions can consume the optional selection context, and
+runner-discovered tests retain their actual execution evidence.
+
+Analysis reports expose `workspace.selection` and `coverage.selection`, with
+policy and membership digests, status, rule and index paths, and counts of
+observed candidates. `workspace.excluded` can represent a directory exclusion
+without listing every descendant. `matlas inspect PATH` and `matlas context
+PATH` provide an exact path decision, including applicable rule provenance.
+Review uses selection evidence alongside execution coverage, and change plans
+record both current selection freshness and predicted target visibility.
+
+The repository cache incorporates selection identity at every freshness
+checkpoint. Resolver, compiler, extension and runner inputs retain conservative
+fingerprinting where their actual dependency scope is incomplete. Watch
+refreshes rule and worktree index observations in batches and continues to
+observe ignored paths that may supply real dependencies.
+
 ## Repository structure
 
 The repository contains the following applications and packages.
