@@ -133,7 +133,7 @@ export function notesStorageBehaviorRequirement(storage: string): BehaviorRequir
   };
 }
 
-export function renderNotesTestsSource(selection: SystemSelection, publicEntry = "index.ts"): string {
+export function renderNotesTestsSource(selection: SystemSelection, adapters: string): string {
   const { cors, jwt, multipart, rateLimit, openapiPublication } = selection.httpOptions;
   const covered = notesHttpBehaviorRequirements(selection.httpOptions).map(({ id }) => id);
   if (selection.persistence === "memory") covered.push(notesStorageBehaviorRequirement("memory").id);
@@ -155,7 +155,7 @@ export function renderNotesTestsSource(selection: SystemSelection, publicEntry =
   const imports = [
     "/*",
     " * @scenario-id system-server-notes-api",
-    " * @targets application:api",
+    " * @targets application:api#unit:notes#responsibility:src/modules/notes",
     ...(covered.length ? [` * @covers ${covered.join(", ")}`] : []),
     " * @scenario API serwera zapisuje, odczytuje i izoluje notatki dla dzierżawców.",
     " * @flow Żądanie HTTP → trasy Fastify → repozytorium pamięciowe → odpowiedź API.",
@@ -167,9 +167,9 @@ export function renderNotesTestsSource(selection: SystemSelection, publicEntry =
     "import test from \"node:test\";",
     `import type { FastifyInstance${rateLimit ? ", InjectOptions" : ""} } from "fastify";`,
     "",
-    "import { buildApp } from \"../../src/app/assembly/build-app.ts\";",
-    `import { createMemoryNotesRepository } from "../../src/modules/notes/${publicEntry}";`,
-    "import { registerNotesRepositoryContract } from \"../support/notes-repository-contract.ts\";",
+    "import { buildApp } from \"../../../../src/app/assembly/build-app.ts\";",
+    `import { createMemoryNotesRepository } from "../../../../src/modules/notes/infrastructure/${adapters}in-memory-notes-repository-adapter.ts";`,
+    "import { registerNotesRepositoryContract } from \"../../../support/notes-repository-contract.ts\";",
   ];
   const environment = [
     "const environment: NodeJS.ProcessEnv = {",
@@ -317,7 +317,7 @@ export function renderNotesTestsSource(selection: SystemSelection, publicEntry =
     "}",
     "",
     `async function createApp(${selection.integrations.openapi ? "routeObserver?: (route: unknown) => void" : ""}): Promise<FastifyInstance> {`,
-    `  return buildApp({ repository: createMemoryNotesRepository(), environment${selection.integrations.openapi ? ", ...(routeObserver ? { routeObserver } : {})" : ""} });`,
+    `  return buildApp({ ${selection.persistence === "postgres" ? 'notesStorage: "memory", ' : ""}environment${selection.integrations.openapi ? ", ...(routeObserver ? { routeObserver } : {})" : ""} });`,
     "}",
     "",
     ...(rateLimit ? httpNewClientTestHelper : []),
@@ -329,6 +329,9 @@ export function renderNotesTestsSource(selection: SystemSelection, publicEntry =
     "    const health = await app.inject({ method: \"GET\", url: \"/health\" });",
     "    assert.equal(health.statusCode, 200);",
     "    assert.deepEqual(health.json(), { status: \"ok\" });",
+    "    const ready = await app.inject({ method: \"GET\", url: \"/ready\" });",
+    "    assert.equal(ready.statusCode, 200);",
+    "    assert.deepEqual(ready.json(), { status: \"ready\" });",
     "    const headers = { ...tenantHeaders(\"tenant-a\"), \"idempotency-key\": \"app-request-1\" };",
     "    const created = await app.inject({ method: \"POST\", url: \"/api/v1/notes\", headers, payload: { title: \"  Keep title  \", tag: \"demo\" } });",
     "    assert.equal(created.statusCode, 201);",
@@ -409,11 +412,11 @@ export function renderNotesTestsSource(selection: SystemSelection, publicEntry =
 }
 
 
-export function renderPostgresContractTestsSource(publicEntry = "index.ts"): string {
+export function renderPostgresContractTestsSource(publicEntry: string, adapters: string): string {
   return source([
     "/*",
     " * @scenario-id system-server-postgres-repository",
-    " * @targets application:api",
+    " * @targets application:api#unit:notes#responsibility:src/modules/notes",
     ` * @covers ${notesStorageBehaviorRequirement("postgres").id}`,
     " * @scenario PostgreSQL realizuje kontrakt repozytorium notatek.",
     " * @flow Żądanie repozytorium → adapter PostgreSQL → baza danych.",
@@ -421,9 +424,10 @@ export function renderPostgresContractTestsSource(publicEntry = "index.ts"): str
     " */",
     "import assert from \"node:assert/strict\";",
     "import test from \"node:test\";",
-    `import { createPostgresNotesRepository, IdempotencyConflictError, RequestAbortedError } from "../../src/modules/notes/${publicEntry}";`,
-    `import type { Note, NotesRepository } from "../../src/modules/notes/${publicEntry}";`,
-    "import { createRecord, tenant } from \"../support/notes-repository-contract.ts\";",
+    `import { createPostgresNotesRepository } from "../../../../src/modules/notes/infrastructure/${adapters}postgres-notes-repository-adapter.ts";`,
+    `import { IdempotencyConflictError, RequestAbortedError } from "../../../../src/modules/notes/${publicEntry}";`,
+    `import type { Note, NotesRepository } from "../../../../src/modules/notes/${publicEntry}";`,
+    "import { createRecord, tenant } from \"../../../support/notes-repository-contract.ts\";",
     "",
     "function requiredConnectionString(): string {",
     "  const value = process.env.DATABASE_URL;",

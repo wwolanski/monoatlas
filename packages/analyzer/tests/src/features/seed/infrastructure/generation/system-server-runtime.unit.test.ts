@@ -91,7 +91,7 @@ describe("system server runtime renderer", () => {
     expect(files.has("apps/api/src/modules/notes/module-api.ts")).toBe(true);
     expect(files.has("apps/api/src/modules/notes/index.ts")).toBe(false);
     expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain("../../modules/notes/register-http.ts");
-    expect(files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("../../src/modules/notes/module-api.ts");
+    expect(files.get("apps/api/tests/support/notes-repository-contract.ts")).toContain("../../src/modules/notes/module-api.ts");
     expect(files.has("apps/api/src/modules/notes/register-http.ts")).toBe(true);
     expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
     expect(objectAt(config, "applications", "api", "architecture", "extensions", "http", "modules").notes).toBe("src/modules/notes/register-http.ts");
@@ -134,7 +134,6 @@ describe("system server runtime renderer", () => {
       ["apps/api/src/app/plugins/health.ts", "HealthPluginOptions"],
       ["apps/api/src/modules/notes/presentation/http/notes-routes.ts", "NotesRoutesOptions"],
       ["apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository-adapter.ts", "MemoryNotesRepositoryOptions"],
-      ["apps/api/src/modules/notes/composition/repository.ts", "MemoryNotesRepositoryOptions"],
     ]) {
       expect(files.get(filename), filename).toContain(`interface ${typeName} {`);
       expect(files.get(filename), filename).not.toContain(`export interface ${typeName} {`);
@@ -160,18 +159,24 @@ describe("system server runtime renderer", () => {
     expect(output.entries.map(({ path }) => path)).toContain("apps/api/src/app/assembly/fastify.types.d.ts");
     expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).not.toContain("fastify.types.ts");
     expect(output.files.get("apps/api/src/app/assembly/fastify.types.d.ts")).toContain('declare module "fastify"');
-    expect(output.files.get("apps/api/src/modules/notes/index.ts")).toContain("./composition/repository.ts");
+    expect(output.files.get("apps/api/src/modules/notes/index.ts")).not.toContain("createMemoryNotesRepository");
     expect(output.files.get("apps/api/src/modules/notes/index.ts")).not.toContain("./infrastructure/adapters/");
-    expect(output.files.get("apps/api/src/modules/notes/composition/repository.ts")).toContain("createMemoryAdapter");
+    expect(output.files.get("apps/api/src/modules/notes/composition/fastify-plugin.ts")).toContain(
+      'const repository = options.repository ?? createMemoryNotesRepository();',
+    );
+    expect(output.files.get("apps/api/src/modules/notes/composition/fastify-plugin.ts")).toContain(
+      'app.addHook("onClose", async () => repository.close());',
+    );
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).not.toContain("createMemoryNotesRepository");
     expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain(
       'from "../../modules/notes/index.ts"',
     );
     expect(output.files.get("apps/api/src/app/plugins/health.ts")).toContain(
-      'from "../../modules/notes/index.ts"',
+      "await Promise.all(options.readinessChecks.map((check) => check()));",
     );
     expect(output.files.get("apps/api/src/modules/notes/domain/note.ts")).not.toContain("statusCode");
     expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).not.toContain("@fastify/jwt");
-    const notesTests = output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")!;
+    const notesTests = output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")!;
     const repositoryContract = output.files.get("apps/api/tests/support/notes-repository-contract.ts")!;
     expect(notesTests).toContain("registerNotesRepositoryContract");
     expect(repositoryContract).toContain("interface RepositoryFactoryOptions {");
@@ -182,8 +187,8 @@ describe("system server runtime renderer", () => {
     expect(repositoryContract).toContain("assert.ok(created.note.createdAt instanceof Date);");
     expect(repositoryContract).toContain("assert.deepEqual(await repository.listByTenant(secondTenant, new AbortController().signal), []);");
     expect(notesTests).toContain("@scenario-id system-server-notes-api");
-    expect(notesTests).toContain("@targets application:api");
-    expect(notesTests).toContain('from "../../src/app/assembly/build-app.ts"');
+    expect(notesTests).toContain("@targets application:api#unit:notes#responsibility:src/modules/notes");
+    expect(notesTests).toContain('from "../../../../src/app/assembly/build-app.ts"');
     expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository-adapter.ts")).toContain("withKeyLock");
     expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository-adapter.ts")).toContain("IdempotencyConflictError");
     const routes = output.files.get("apps/api/src/modules/notes/presentation/http/notes-routes.ts")!;
@@ -194,7 +199,7 @@ describe("system server runtime renderer", () => {
     expect(routes).toContain("body: createNoteBodySchema");
     expect(routes).not.toContain("schema: listSchema");
     expect(routes).not.toContain("...errorResponses");
-    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain(
+    expect(output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")).toContain(
       "aborts in-flight writes when a client disconnects after its body is received",
     );
   });
@@ -212,7 +217,7 @@ describe("system server runtime renderer", () => {
         logger: true,
       },
     }));
-    const notesTests = output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")!;
+    const notesTests = output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")!;
     const parsed = ts.createSourceFile("notes-api.integration.test.ts", notesTests, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const testCallbacks: TestCallback[] = [];
     const findTests = (node: ts.Node) => {
@@ -253,16 +258,16 @@ describe("system server runtime renderer", () => {
     expect(output.dependencies.pg).toBe("8.23.1");
     expect(output.devDependencies["@types/pg"]).toBe("8.23.1");
     expect(output.entries.map(({ path }) => path)).toContain("apps/api/migrations/001-notes.sql");
-    expect(output.entries.map(({ path }) => path)).toContain("apps/api/tests/integration/postgres-repository.integration.test.ts");
+    expect(output.entries.map(({ path }) => path)).toContain("apps/api/tests/src/modules/notes/postgres-repository.integration.test.ts");
     const migration = output.files.get("apps/api/scripts/migrate.ts")!;
     expect(migration).toContain('import { Pool, type PoolClient } from "pg"');
     expect(migration).toContain("let client: PoolClient | undefined;");
     expect(migration).toContain("connectionTimeoutMillis: 1500");
     expect(migration).not.toContain("ReturnType<typeof pool.connect>");
-    const postgresTests = output.files.get("apps/api/tests/integration/postgres-repository.integration.test.ts")!;
+    const postgresTests = output.files.get("apps/api/tests/src/modules/notes/postgres-repository.integration.test.ts")!;
     expect(postgresTests).toContain("DATABASE_URL is required");
     expect(postgresTests).toContain("@scenario-id system-server-postgres-repository");
-    expect(postgresTests).toContain("@targets application:api");
+    expect(postgresTests).toContain("@targets application:api#unit:notes#responsibility:src/modules/notes");
     expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain("statement_timeout: 5000");
     expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain("lock_timeout: 1000");
     const postgresAdapter = output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")!;
@@ -281,8 +286,14 @@ describe("system server runtime renderer", () => {
     expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain(
       "void pending.then((lateClient) => lateClient.release(), () => undefined);\n        throw error;\n      }\n      throw new PersistenceUnavailableError();",
     );
-    expect(output.files.get("apps/api/src/modules/notes/composition/repository.ts")).toContain("createPostgresNotesRepository");
-    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain("createPostgresNotesRepository");
+    const composition = output.files.get("apps/api/src/modules/notes/composition/fastify-plugin.ts")!;
+    expect(composition).toContain("return createPostgresNotesRepository({ connectionString: databaseUrl });");
+    expect(composition).toContain('if (options.storage === "memory") return createMemoryNotesRepository();');
+    expect(composition).toContain("options.registerReadinessCheck(() => repository.ready());");
+    expect(output.files.get("apps/api/src/modules/notes/index.ts")).not.toMatch(/create(?:Memory|Postgres)NotesRepository/);
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).not.toMatch(/create(?:Memory|Postgres)NotesRepository/);
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain("app.register(registerNotesModule, notesOptions)");
+    expect(postgresTests).toContain('from "../../../../src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts"');
     expect(output.files.get("apps/api/src/app/bootstrap/main.ts")).not.toContain("migrate");
   });
 
@@ -295,16 +306,16 @@ describe("system server runtime renderer", () => {
     const apiEntries = objectAt(knip, "workspaces", "apps/api").entry;
 
     expect(objectAt(apiManifest, "scripts").test).toBe(
-      "npm run build && node --test tests/integration/notes-api.integration.test.ts",
+      "npm run build && node --test tests/src/modules/notes/notes-api.integration.test.ts",
     );
     expect(objectAt(apiManifest, "scripts")["test:postgres"]).toBe(
-      "npm run build && node --test tests/integration/postgres-repository.integration.test.ts",
+      "npm run build && node --test tests/src/modules/notes/postgres-repository.integration.test.ts",
     );
     expect(apiBuildConfig.include).toEqual(["src/**/*.ts"]);
     expect(apiBuildConfig.exclude).toContain("tests");
-    expect(files.has("apps/api/tests/integration/postgres-repository.integration.test.ts")).toBe(true);
-    expect(apiEntries).toContain("tests/integration/notes-api.integration.test.ts");
-    expect(apiEntries).toContain("tests/integration/postgres-repository.integration.test.ts");
+    expect(files.has("apps/api/tests/src/modules/notes/postgres-repository.integration.test.ts")).toBe(true);
+    expect(apiEntries).toContain("tests/src/modules/notes/notes-api.integration.test.ts");
+    expect(apiEntries).toContain("tests/src/modules/notes/postgres-repository.integration.test.ts");
     expect(apiEntries).toContain("scripts/migrate.ts");
     expect(apiEntries).not.toContain("tests/postgres.contract.ts");
     expect(objectAt(apiManifest, "scripts")["test:postgres"]).not.toContain("postgres.contract");
@@ -312,7 +323,7 @@ describe("system server runtime renderer", () => {
 
   it("renders PostgreSQL contract scenarios as native Node tests with visible assertions", () => {
     const output = render(design({ persistence: "postgres" }));
-    const postgresTests = output.files.get("apps/api/tests/integration/postgres-repository.integration.test.ts")!;
+    const postgresTests = output.files.get("apps/api/tests/src/modules/notes/postgres-repository.integration.test.ts")!;
     const parsed = ts.createSourceFile("postgres-repository.integration.test.ts", postgresTests,
       ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const callbacks: TestCallback[] = [];
@@ -364,7 +375,7 @@ describe("system server runtime renderer", () => {
     expect([...byId.keys()]).toEqual(["api-integration", "client-unit", "contracts-unit", "core-unit"]);
     expect(byId.get("api-integration")).toMatchObject({
       owner: "application:api",
-      files: { include: ["apps/api/tests/integration/notes-api.integration.test.ts"] },
+      files: { include: ["apps/api/tests/src/modules/notes/notes-api.integration.test.ts"] },
       prerequisites: buildPackages,
     });
     expect(byId.get("client-unit")).toMatchObject({
@@ -399,8 +410,8 @@ describe("system server runtime renderer", () => {
       expect(compilerOptions).toMatchObject({ allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true });
     }
     expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain('from "../../modules/notes/index.ts"');
-    expect(files.get("apps/api/tests/integration/notes-api.integration.test.ts"))
-      .toContain('from "../../src/app/assembly/build-app.ts"');
+    expect(files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts"))
+      .toContain('from "../../../../src/app/assembly/build-app.ts"');
     expect(files.get("apps/client/tests/src/features/notes/infrastructure/api/notes-http.unit.test.ts"))
       .toContain('from "../../../../../../src/features/notes/infrastructure/api/notes-http.ts"');
     expect(files.get("packages/contracts/tests/src/v1.unit.test.ts")).toContain('from "@example/contracts/v1"');
@@ -442,11 +453,11 @@ describe("system server runtime renderer", () => {
     const suites = new Map(runtime.config.testingSystem!.suites.map((suite) => [suite.id, suite]));
 
     expect(suites.get("api-integration")!.files.include).toEqual([
-      "apps/api/tests/integration/notes-api.integration.test.ts",
+      "apps/api/tests/src/modules/notes/notes-api.integration.test.ts",
     ]);
     expect(suites.get("api-postgres-integration")).toMatchObject({
       owner: "application:api",
-      files: { include: ["apps/api/tests/integration/postgres-repository.integration.test.ts"] },
+      files: { include: ["apps/api/tests/src/modules/notes/postgres-repository.integration.test.ts"] },
       prerequisites: [{ argv: ["npm", "run", "build:packages"], cwd: ".", timeoutMs: 120_000 }],
       environmentVariables: { DATABASE_URL: { classification: "secret", required: true } },
     });
@@ -496,16 +507,16 @@ describe("system server runtime renderer", () => {
     expect(objectAt(rootPackage, "scripts")["openapi:export"]).toBe("npm run build:packages && npm run build --workspace @example/api");
     expect(objectAt(apiPackage, "scripts").postbuild).toBe("npm run openapi:export");
     expect(objectAt(apiPackage, "scripts")["openapi:export"]).toBe("node dist/src/scripts/export-openapi.js");
-    expect(exporter).toContain("createMemoryNotesRepository");
+    expect(exporter).toContain('buildApp({ notesStorage: "memory", environment })');
     expect(exporter).not.toContain("process.env");
     expect(exporter).toContain("await app.ready()");
     expect(exporter).toContain("app.swagger()");
     expect(exporter).toContain('"openapi.json"');
     expect(exporter).toContain("await app.close()");
-    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("registers bounded multipart parsing");
-    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("onRoute");
-    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("Fastify's automatic HEAD sibling by default");
-    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("unknownField.statusCode, 400");
+    expect(output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")).toContain("registers bounded multipart parsing");
+    expect(output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")).toContain("onRoute");
+    expect(output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")).toContain("Fastify's automatic HEAD sibling by default");
+    expect(output.files.get("apps/api/tests/src/modules/notes/notes-api.integration.test.ts")).toContain("unknownField.statusCode, 400");
   });
 
   it("enables the CORS plugin when the client transport uses CORS", () => {
@@ -562,7 +573,7 @@ describe("system server runtime renderer", () => {
 
   it("keeps the PostgreSQL in-flight abort hook in its native test and uses a valid abort listener", () => {
     const postgresTests = render(design({ persistence: "postgres" })).files.get(
-      "apps/api/tests/integration/postgres-repository.integration.test.ts",
+      "apps/api/tests/src/modules/notes/postgres-repository.integration.test.ts",
     )!;
     const testStart = postgresTests.indexOf('test("PostgreSQL aborts an in-flight pre-commit operation and leaves no write", async () => {');
     const repositorySetup = postgresTests.indexOf("const repository = createRepository({ beforeCommit: async (_note, signal) => {");

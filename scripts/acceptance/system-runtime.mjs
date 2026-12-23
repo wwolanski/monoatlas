@@ -473,7 +473,7 @@ function expectedRuntimeUnknown(item, externalDependencies, fixture) {
       ["createCreateNote", "apps/api/src/modules/notes/application/use-cases/create-note.ts#createCreateNote"],
       ["createListNotes", "apps/api/src/modules/notes/application/use-cases/list-notes.ts#createListNotes"],
     ]);
-    const match = line?.match(/^(?:createNote|listNotes): (createCreateNote|createListNotes)\(options\.repository\),$/);
+    const match = line?.match(/^(?:createNote|listNotes): (createCreateNote|createListNotes)\(repository\),$/);
     const target = match && bindings.get(match[1]);
     if (target && typeof item.targetId === "string" && item.targetId.endsWith(`::${target}`)) {
       return { category: "curried-notes-composition-binding", path: sourcePath, binding: match[1], parameter: 0 };
@@ -1229,8 +1229,8 @@ function verifyPostgresResourceProbes(fixture, cluster) {
     import { createRequire } from "node:module";
     import { setTimeout as delay } from "node:timers/promises";
 
+    import { createPostgresNotesRepository } from "../apps/api/dist/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.js";
     import {
-      createPostgresNotesRepository,
       PersistenceUnavailableError,
       RequestAbortedError,
     } from "../apps/api/dist/src/modules/notes/index.js";

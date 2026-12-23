@@ -76,15 +76,11 @@ function dependencyContributions(selection: SystemSelection) {
   };
 }
 
-function fastifyTypes(auth: boolean, publicEntry: string) {
+function fastifyTypes(auth: boolean) {
   const lines = [
     "import \"fastify\";",
-    `import type { NotesRepository } from "../../modules/notes/${publicEntry}";`,
     "",
     "declare module \"fastify\" {",
-    "  interface FastifyInstance {",
-    "    notesRepository: NotesRepository;",
-    "  }",
     "  interface FastifyRequest {",
     "    tenantId: string | null;",
     "  }",
@@ -247,20 +243,39 @@ function notesRoutes(auth: boolean, ports: string) {
   ]);
 }
 
-function notesComposition(ports: string) {
+function notesComposition(postgres: boolean, adapters: string) {
+  const repositorySetup = postgres ? [
+    "  const repository = options.repository ?? (() => {",
+    '    if (options.storage === "memory") return createMemoryNotesRepository();',
+    "    const databaseUrl = options.databaseUrl;",
+    '    if (typeof databaseUrl !== "string" || databaseUrl.length === 0) {',
+    '      throw new TypeError("DATABASE_URL is required for PostgreSQL persistence.");',
+    "    }",
+    "    let parsedDatabaseUrl: URL;",
+    '    try { parsedDatabaseUrl = new URL(databaseUrl); } catch { throw new TypeError("DATABASE_URL must be a valid PostgreSQL URL."); }',
+    '    if (!["postgres:", "postgresql:"].includes(parsedDatabaseUrl.protocol)) {',
+    '      throw new TypeError("DATABASE_URL must use the PostgreSQL protocol.");',
+    "    }",
+    "    return createPostgresNotesRepository({ connectionString: databaseUrl });",
+    "  })();",
+  ] : ["  const repository = options.repository ?? createMemoryNotesRepository();"];
   return source([
     "import type { FastifyPluginAsync } from \"fastify\";",
     "",
     "import { createCreateNote } from \"../application/use-cases/create-note.ts\";",
     "import { createListNotes } from \"../application/use-cases/list-notes.ts\";",
-    `import type { NotesRepository } from "../application/${ports}notes-repository-port.types.ts";`,
+    `import { createMemoryNotesRepository } from "../infrastructure/${adapters}in-memory-notes-repository-adapter.ts";`,
+    ...(postgres ? [`import { createPostgresNotesRepository } from "../infrastructure/${adapters}postgres-notes-repository-adapter.ts";`] : []),
     "import type { NotesModuleOptions } from \"../notes-module.types.ts\";",
     "import { registerNotesRoutes } from \"../presentation/http/notes-routes.ts\";",
     "",
     "const registerNotesModule: FastifyPluginAsync<NotesModuleOptions> = async (app, options) => {",
+    ...repositorySetup,
+    '  app.addHook("onClose", async () => repository.close());',
+    "  options.registerReadinessCheck(() => repository.ready());",
     "  await app.register(registerNotesRoutes, {",
-    "    createNote: createCreateNote(options.repository),",
-    "    listNotes: createListNotes(options.repository),",
+    "    createNote: createCreateNote(repository),",
+    "    listNotes: createListNotes(repository),",
     "  });",
     "};",
     "",
@@ -268,59 +283,26 @@ function notesComposition(ports: string) {
   ]);
 }
 
-function notesModuleTypes(ports: string) {
+function notesModuleTypes(postgres: boolean, ports: string) {
   return source([
     `import type { NotesRepository } from "./application/${ports}notes-repository-port.types.ts";`,
     "",
     "export interface NotesModuleOptions {",
-    "  repository: NotesRepository;",
+    "  repository?: NotesRepository;",
+    `  storage?: ${postgres ? '"memory" | "postgres"' : '"memory"'};`,
+    ...(postgres ? ["  databaseUrl?: string;"] : []),
+    "  registerReadinessCheck: (check: () => Promise<void>) => void;",
     "}",
   ]);
 }
 
-function notesRepositoryFactory(postgres: boolean, ports: string, adapters: string) {
-  const imports = [
-    "import type { Note } from \"../domain/note.types.ts\";",
-    `import type { NotesRepository } from "../application/${ports}notes-repository-port.types.ts";`,
-    `import { createMemoryNotesRepository as createMemoryAdapter } from "../infrastructure/${adapters}in-memory-notes-repository-adapter.ts";`,
-  ];
-  if (postgres) imports.push(`import { createPostgresNotesRepository as createPostgresAdapter } from "../infrastructure/${adapters}postgres-notes-repository-adapter.ts";`);
-  const lines = [
-    ...imports,
-    "",
-    "interface MemoryNotesRepositoryOptions {",
-    "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
-    "}",
-    "",
-    "export function createMemoryNotesRepository(options: MemoryNotesRepositoryOptions = {}): NotesRepository {",
-    "  return createMemoryAdapter(options);",
-    "}",
-  ];
-  if (postgres) {
-    lines.push(
-      "",
-      "interface PostgresNotesRepositoryOptions {",
-      "  connectionString: string;",
-      "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
-      "}",
-      "",
-      "export function createPostgresNotesRepository(options: PostgresNotesRepositoryOptions): NotesRepository {",
-      "  return createPostgresAdapter(options);",
-      "}",
-    );
-  }
-  return source(lines);
-}
-
-function notesModuleFacade(postgres: boolean, ports: string, runtimeExports: RuntimeExports) {
+function notesModuleFacade(ports: string, runtimeExports: RuntimeExports) {
   return source([
     "export type { NotesModuleOptions } from \"./notes-module.types.ts\";",
     `export type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "./application/${ports}notes-repository-port.types.ts";`,
     "export type { Note } from \"./domain/note.types.ts\";",
     `export { PersistenceUnavailableError } from "./application/${ports}notes-repository-port.ts";`,
     "export { IdempotencyConflictError, InvalidNoteError, RequestAbortedError } from \"./domain/note.ts\";",
-    "export { createMemoryNotesRepository } from \"./composition/repository.ts\";",
-    ...(postgres ? ["export { createPostgresNotesRepository } from \"./composition/repository.ts\";"] : []),
     ...runtimeHandlerFacadeExports(runtimeExports),
   ]);
 }
@@ -329,14 +311,13 @@ function notesModuleHttpEntry() {
   return source(["export { default } from \"./composition/fastify-plugin.ts\";"]);
 }
 
-function healthPlugin(publicEntry: string) {
+function healthPlugin() {
   return source([
     "import type { FastifyPluginAsync } from \"fastify\";",
     "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
-    `import type { NotesRepository } from "../../modules/notes/${publicEntry}";`,
     "",
     "interface HealthPluginOptions {",
-    "  repository: Pick<NotesRepository, \"ready\">;",
+    "  readinessChecks: readonly (() => Promise<void>)[];",
     "}",
     "",
     "const healthResponse = {",
@@ -365,7 +346,7 @@ function healthPlugin(publicEntry: string) {
     "  typedApp.get(\"/health\", { schema: { response: { 200: healthResponse } } }, async () => ({ status: \"ok\" as const }));",
     "  typedApp.get(\"/ready\", { schema: { response: { 200: readyResponse, 503: errorResponse } } }, async (_request, reply) => {",
     "    try {",
-    "      await options.repository.ready();",
+    "      await Promise.all(options.readinessChecks.map((check) => check()));",
     "      return { status: \"ready\" as const };",
     "    } catch {",
     "      return reply.code(503).send({ code: \"DEPENDENCY_UNAVAILABLE\", message: \"The service is not ready.\" });",
@@ -387,12 +368,9 @@ function buildAppSource(selection: SystemSelection, extraModules: readonly strin
     "import type { ErrorDto } from \"@example/contracts/v1\";",
     ...extraModules.map((id, index) => `import registerModule${index} from "../../modules/${id}/register-http.ts";`),
     `import registerNotesModule from "../../modules/notes/register-http.ts";`,
-    `import { createMemoryNotesRepository, IdempotencyConflictError, InvalidNoteError, PersistenceUnavailableError, type NotesRepository } from "../../modules/notes/${publicEntry}";`,
+    `import { IdempotencyConflictError, InvalidNoteError, PersistenceUnavailableError, type NotesModuleOptions, type NotesRepository } from "../../modules/notes/${publicEntry}";`,
     "import healthPlugin from \"../plugins/health.ts\";",
   ];
-  if (selection.persistence === "postgres") {
-    imports.push(`import { createPostgresNotesRepository } from "../../modules/notes/${publicEntry}";`);
-  }
   imports.push(...httpProjection.imports);
 
   const pluginRegistration = [...httpProjection.registrations];
@@ -400,6 +378,7 @@ function buildAppSource(selection: SystemSelection, extraModules: readonly strin
   const options = [
     "interface AppOptions {",
     "  repository?: NotesRepository;",
+    '  notesStorage?: NotesModuleOptions["storage"];',
     ...(httpProjection.openapiExport ? ["  routeObserver?: (route: unknown) => void;"] : []),
     "  environment?: NodeJS.ProcessEnv;",
     "  logger?: FastifyServerOptions[\"logger\"];",
@@ -467,26 +446,11 @@ function buildAppSource(selection: SystemSelection, extraModules: readonly strin
     "      }",
     "      request.tenantId = request.user.tenantId;",
     "    });",
-    "    await scope.register(registerNotesModule, { repository });",
+    "    await scope.register(registerNotesModule, notesOptions);",
     "  });",
   ] : [
-    "  app.register(registerNotesModule, { repository });",
+    "  app.register(registerNotesModule, notesOptions);",
   ];
-  const repositorySetup = selection.persistence === "postgres" ? [
-    "  const repository = options.repository ?? (() => {",
-    "    const databaseUrl = environment.DATABASE_URL;",
-    "    if (typeof databaseUrl !== \"string\" || databaseUrl.length === 0) {",
-    "      throw new TypeError(\"DATABASE_URL is required for PostgreSQL persistence.\");",
-    "    }",
-    "    let parsedDatabaseUrl: URL;",
-    "    try { parsedDatabaseUrl = new URL(databaseUrl); } catch { throw new TypeError(\"DATABASE_URL must be a valid PostgreSQL URL.\"); }",
-    "    if (![\"postgres:\", \"postgresql:\"].includes(parsedDatabaseUrl.protocol)) {",
-    "      throw new TypeError(\"DATABASE_URL must use the PostgreSQL protocol.\");",
-    "    }",
-    "    return createPostgresNotesRepository({ connectionString: databaseUrl });",
-    "  })();",
-  ] : ["  const repository = options.repository ?? createMemoryNotesRepository();"];
-
   return source([
     ...imports,
     "",
@@ -506,10 +470,14 @@ function buildAppSource(selection: SystemSelection, extraModules: readonly strin
     ].join("\n") : "  const logger = false;",
     `  const app = Fastify({ bodyLimit, logger,${selection.exposeHeadRoutes ? "" : " exposeHeadRoutes: false,"} ajv: { customOptions: { removeAdditional: false } } }).withTypeProvider<JsonSchemaToTsProvider>();`,
     ...(httpProjection.openapiExport ? ["  app.addHook(\"onRoute\", (route) => options.routeObserver?.(route));"] : []),
-    ...repositorySetup,
-    "  app.decorate(\"notesRepository\", repository);",
+    "  const readinessChecks: Array<() => Promise<void>> = [];",
+    "  const notesOptions: NotesModuleOptions = {",
+    "    ...(options.repository ? { repository: options.repository } : {}),",
+    "    ...(options.notesStorage ? { storage: options.notesStorage } : {}),",
+    ...(selection.persistence === "postgres" ? ["    ...(environment.DATABASE_URL !== undefined ? { databaseUrl: environment.DATABASE_URL } : {}),"] : []),
+    "    registerReadinessCheck: (check) => { readinessChecks.push(check); },",
+    "  };",
     "  app.decorateRequest(\"tenantId\", null);",
-    "  app.addHook(\"onClose\", async () => repository.close());",
     "  app.addHook(\"onRequest\", async (request) => {",
     "    const header = request.headers[\"x-tenant-id\"];",
     "    request.tenantId = header === undefined ? \"public\" : validTenantId(header) ? header : null;",
@@ -529,7 +497,7 @@ function buildAppSource(selection: SystemSelection, extraModules: readonly strin
     ...pluginRegistration,
     ...openApiRoute,
     "  // monoatlas:managed-http-options:v1:end",
-    "  app.register(healthPlugin, { repository });",
+    "  app.register(healthPlugin, { readinessChecks });",
     ...notesRegistration,
     ...extraModules.map((_, index) => `  app.register(registerModule${index});`),
     "  return app;",
@@ -621,19 +589,18 @@ function bootstrapSource(architecture: ServerArchitectureConfig, filename: strin
   ]);
 }
 
-function openApiExportSource(selection: SystemSelection, publicEntry: string) {
+function openApiExportSource(selection: SystemSelection) {
   return source([
     'import { mkdir, writeFile } from "node:fs/promises";',
     'import { dirname, resolve } from "node:path";',
     '',
     'import { buildApp } from "../app/assembly/build-app.js";',
-    `import { createMemoryNotesRepository } from "../modules/notes/${publicEntry.replace(/\.ts$/, ".js")}";`,
     '',
     'const environment = {',
     ...(selection.httpOptions.jwt ? [`  ${selection.httpOptions.jwt.secretEnv}: "monoatlas-openapi-export-placeholder-secret-32-bytes",`] : []),
     ...(selection.httpOptions.cors && "env" in selection.httpOptions.cors.origin && selection.httpOptions.cors.origin.env ? [`  ${selection.httpOptions.cors.origin.env}: "http://localhost:3000",`] : []),
     '};',
-    'const app = buildApp({ repository: createMemoryNotesRepository(), environment });',
+    'const app = buildApp({ notesStorage: "memory", environment });',
     `const outputPath = resolve(process.cwd(), ${JSON.stringify(selection.httpOptions.openapiExport!.artifact)});`,
     '',
     'try {',
@@ -680,29 +647,28 @@ export function createSystemServerRuntime(
     file(`${NOTE_MODULE}/presentation/mappers/note-dto-mapper.ts`, renderNoteDtoMapperSource()),
     file(`${NOTE_MODULE}/presentation/http/notes-routes.ts`, notesRoutes(selection.integrations.auth, ports)),
     file(`${NOTE_MODULE}/infrastructure/${adapters}in-memory-notes-repository-adapter.ts`, renderMemoryRepositorySource(layout)),
-    file(`${NOTE_MODULE}/composition/fastify-plugin.ts`, notesComposition(ports)),
-    file(`${NOTE_MODULE}/notes-module.types.ts`, notesModuleTypes(ports)),
-    file(`${NOTE_MODULE}/composition/repository.ts`, notesRepositoryFactory(selection.persistence === "postgres", ports, adapters)),
-    file(`${NOTE_MODULE}/${publicEntry}`, notesModuleFacade(selection.persistence === "postgres", ports, notesRuntime)),
+    file(`${NOTE_MODULE}/composition/fastify-plugin.ts`, notesComposition(selection.persistence === "postgres", adapters)),
+    file(`${NOTE_MODULE}/notes-module.types.ts`, notesModuleTypes(selection.persistence === "postgres", ports)),
+    file(`${NOTE_MODULE}/${publicEntry}`, notesModuleFacade(ports, notesRuntime)),
     file(`${NOTE_MODULE}/register-http.ts`, notesModuleHttpEntry()),
-    file(`${API_ROOT}/src/app/assembly/fastify.types.d.ts`, fastifyTypes(selection.integrations.auth, publicEntry)),
-    file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin(publicEntry)),
+    file(`${API_ROOT}/src/app/assembly/fastify.types.d.ts`, fastifyTypes(selection.integrations.auth)),
+    file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin()),
     file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection, httpModules, publicEntry)),
     file(`${API_ROOT}/${main}`, bootstrapSource(architecture, main)),
-    ...(selection.httpOptions.openapiExport ? [file(`${API_ROOT}/src/scripts/export-openapi.ts`, openApiExportSource(selection, publicEntry))] : []),
+    ...(selection.httpOptions.openapiExport ? [file(`${API_ROOT}/src/scripts/export-openapi.ts`, openApiExportSource(selection))] : []),
     ...backgroundProcessFiles(architecture).filter((file) => file !== main)
       .map((filename) => file(`${API_ROOT}/${filename}`, renderBackgroundProcess(architecture, filename))),
     ...createBackgroundRuntimeEntries(API_ROOT, architecture),
     ...createBackgroundHandlerEntries(API_ROOT, architecture),
     file(`${API_ROOT}/tests/support/notes-repository-contract.ts`, renderRepositoryContractTestsSource(selection.persistence === "postgres", publicEntry)),
-    file(`${API_ROOT}/tests/integration/notes-api.integration.test.ts`, renderNotesTestsSource(selection, publicEntry)),
+    file(`${API_ROOT}/tests/src/modules/notes/notes-api.integration.test.ts`, renderNotesTestsSource(selection, adapters)),
   ];
   if (selection.persistence === "postgres") {
     entries.push(
       file(`${NOTE_MODULE}/infrastructure/${adapters}postgres-notes-repository-adapter.ts`, renderPostgresRepositorySource(layout)),
       file(`${API_ROOT}/migrations/001-notes.sql`, renderMigrationSqlSource()),
       file(`${API_ROOT}/scripts/migrate.ts`, renderMigrationScriptSource()),
-      file(`${API_ROOT}/tests/integration/postgres-repository.integration.test.ts`, renderPostgresContractTestsSource(publicEntry)),
+      file(`${API_ROOT}/tests/src/modules/notes/postgres-repository.integration.test.ts`, renderPostgresContractTestsSource(publicEntry, adapters)),
     );
   }
   return { entries, ...dependencies };
