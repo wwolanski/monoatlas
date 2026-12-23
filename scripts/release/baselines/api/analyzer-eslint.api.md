@@ -104,6 +104,9 @@ export function inspectEslintRule(ruleId: string, input?: {
         typescript: {
             doubleAssertion: RuleDefinition;
             noFloatingPromises: RuleDefinition;
+            switchExhaustiveness: Omit<RuleDefinition, "configuration"> & {
+                configuration: RuleConfiguration;
+            };
         };
         tests: {
             [k: string]: RuleDefinition;
@@ -225,7 +228,7 @@ export { RuleTester }
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/composition/operations/rule-inspection.d.ts:77:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
+// dist/features/analysis/composition/operations/rule-inspection.d.ts:80:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
 
 // (No @packageDocumentation comment for this package)
 

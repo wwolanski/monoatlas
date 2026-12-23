@@ -178,7 +178,7 @@ async function consumerCalibration({ consumer, config, system, gate }) {
   const plan = createTestingCalibrationPlan(calibrationOptions);
   const timePath = process.platform === "linux" && fs.existsSync("/usr/bin/time") ? "/usr/bin/time" : null;
   assert.ok(timePath, "Consumer calibration requires Linux GNU /usr/bin/time for CPU and RSS observations.");
-  for (const name of ["alpha-a", "alpha-b", "beta-a"]) fs.rmSync(path.join(consumer, `tests/scripts/${name}.unit.test.mjs`), { force: true });
+  for (const name of ["alpha-a", "alpha-b", "alpha-c", "beta-a"]) fs.rmSync(path.join(consumer, `tests/scripts/${name}.unit.test.mjs`), { force: true });
   write("scripts/calibration.js", "export function classify(value) { return value > 0 ? 'positive' : 'non-positive'; }\n");
   write("vitest.calibration.config.mjs", `import { defineConfig } from "vitest/config";\nexport default defineConfig({ cacheDir: ".calibration-cache/vite", test: { include: ["tests/scripts/calibration-*.unit.test.mjs"], pool: "forks", isolate: true, fileParallelism: true, maxWorkers: 8, sequence: { concurrent: false }, coverage: { provider: "v8", include: ["scripts/calibration.js"], reporter: ["json"] } } });\n`);
   for (let file = 0; file < 8; file += 1) {
@@ -413,11 +413,13 @@ async function main() {
   system.gates = [gate];
   const sources = testingSystemSources();
   write("scripts/identity.js", sources["scripts/identity.js"]);
-  for (const name of ["alpha-a", "alpha-b", "beta-a"]) {
+  for (const name of ["alpha-a", "alpha-b", "alpha-c", "beta-a"]) {
     write(`tests/scripts/${name}.unit.test.mjs`, sources["tests/scripts/identity.unit.test.mjs"]
       .replace("reports the repository test runner", `${name} reports the repository test runner`));
   }
   writeJson(".monoatlas/config.yaml", config);
+  run("git", ["init", "-q"]);
+  run("git", ["add", ".monoatlas/config.yaml", "scripts/identity.js", "tests/scripts"]);
 
   if (calibrationOnly) {
     calibrationData = await consumerCalibration({ consumer, config, system, gate });
@@ -433,11 +435,11 @@ async function main() {
   const inspectionText = testingCommand(["inspect"], "text", [0]).stdout;
   assert.match(inspectionText, /^MonoAtlas tests inspect: observed/m);
   assert.match(inspectionText, /^Scope: repository/m);
-  assert.match(inspectionText, /^Inventory: \d+ files, 3 executable tests, 2 suites/m);
+  assert.match(inspectionText, /^Inventory: \d+ files, 4 executable tests, 2 suites/m);
   assert.match(inspectionText, /^Test execution: not-run/m);
   assert.doesNotMatch(inspectionText, /^\s*\{"apiVersion"/m);
   const discovered = cli(["discover", "--suite", "alpha", "--variant", "first"], [0, 3]);
-  assert.deepEqual(discovered.selectedFiles, ["tests/scripts/alpha-a.unit.test.mjs", "tests/scripts/alpha-b.unit.test.mjs"]);
+  assert.deepEqual(discovered.selectedFiles, ["tests/scripts/alpha-a.unit.test.mjs", "tests/scripts/alpha-b.unit.test.mjs", "tests/scripts/alpha-c.unit.test.mjs"]);
   const first = cli(["run", "--gate", gate.id]);
   passed(first, "fresh gate execution");
   session(first, false);
@@ -453,6 +455,17 @@ async function main() {
   passed(reused, "unchanged gate evidence");
   session(reused, true);
   assert.deepEqual(runIds(reused), runIds(first), "reuse preserves authenticated run identities");
+  run("git", ["rm", "--cached", "--", "tests/scripts/alpha-c.unit.test.mjs"]);
+  write(".gitignore", "tests/scripts/alpha-c.unit.test.mjs\n");
+  run("git", ["add", ".gitignore"]);
+  const stale = cli(["verify", "--gate", gate.id], [1, 2, 3]);
+  assert.equal(stale.passed, false, "Git ignore and tracked membership changes stale prior gate evidence");
+  assert.notEqual(stale.status, "passed", "changed repository selection cannot retain a passing gate");
+  const refreshed = cli(["run", "--gate", gate.id]);
+  passed(refreshed, "gate after Git ignore and tracked membership change");
+  session(refreshed, false);
+  assert.ok(runIds(refreshed).every((id) => !runIds(first).includes(id)), "repository selection change creates new run identities");
+  passed(cli(["verify", "--gate", gate.id]), "verification after repository selection refresh");
   const forced = cli(["run", "--gate", gate.id, "--force"]);
   passed(forced, "forced gate execution");
   session(forced, false);

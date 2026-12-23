@@ -26,6 +26,10 @@ export const readRepositoryConfig: (cwd?: string | undefined) => {
     directory: string;
     parsed: unknown;
     authored?: unknown;
+    configurationMounts?: readonly {
+        file: string;
+        keys: readonly (string | number)[];
+    }[];
 };
 
 // Warning: (ae-forgotten-export) The symbol "ResolvedRepositoryConfig_2" needs to be exported by the entry point config.d.ts

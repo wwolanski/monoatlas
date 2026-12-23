@@ -1802,6 +1802,7 @@ export interface AuthoredPackageArchitecture {
         readonly "ports-and-adapters-layout"?: "flat" | "directional" | null;
         readonly facade: RepositoryPackage["policy"]["facade"];
         readonly portable: PortableArchitecture | null;
+        readonly "typed-switch-exhaustiveness"?: true | null;
         readonly "shared-layers"?: NonNullable<RepositoryPackage["policy"]["sharedLayers"]> | null;
         readonly contract: PackageContract | null;
     };
@@ -1821,6 +1822,7 @@ export interface AuthoredPackageArchitecture {
             readonly "ports-and-adapters-layout": "flat" | "directional" | null;
             readonly "public-entries"?: readonly string[];
             readonly portable: PortableArchitecture | null;
+            readonly "typed-switch-exhaustiveness"?: true | null;
         };
     }>>;
 }
@@ -1876,6 +1878,21 @@ export const authoredRepositoryConfigSchema: {
                                         properties: {
                                             transport: object;
                                             "named-exports": object;
+                                            "ui-style-integrity": {
+                                                anyOf: object[];
+                                            };
+                                            "ui-dom-contracts": {
+                                                anyOf: object[];
+                                            };
+                                            "ui-presentation-policy": {
+                                                anyOf: object[];
+                                            };
+                                            "ui-host-preferences": {
+                                                anyOf: object[];
+                                            };
+                                            "typed-switch-exhaustiveness": {
+                                                readonly enum: readonly [true, null];
+                                            };
                                         } & Record<string, object>;
                                         required: readonly string[];
                                         if?: object;
@@ -1892,10 +1909,20 @@ export const authoredRepositoryConfigSchema: {
                                                         type: string;
                                                         additionalProperties: boolean;
                                                         properties: {
-                                                            [k: string]: {
-                                                                type: string[];
-                                                                enum: (string | null)[];
-                                                                description: string;
+                                                            "ui-style-integrity": {
+                                                                anyOf: object[];
+                                                            };
+                                                            "ui-dom-contracts": {
+                                                                anyOf: object[];
+                                                            };
+                                                            "ui-presentation-policy": {
+                                                                anyOf: object[];
+                                                            };
+                                                            "ui-host-preferences": {
+                                                                anyOf: object[];
+                                                            };
+                                                            "typed-switch-exhaustiveness": {
+                                                                readonly enum: readonly [true, null];
                                                             };
                                                         };
                                                     };
@@ -1994,6 +2021,7 @@ export const authoredRepositoryConfigSchema: {
                                         additionalProperties: false;
                                         properties: {
                                             "named-exports": object;
+                                            "typed-switch-exhaustiveness": object;
                                         } & Record<string, object>;
                                         required: readonly string[];
                                         if?: object;
@@ -2128,6 +2156,9 @@ export const authoredRepositoryConfigSchema: {
                                                         };
                                                     };
                                                 };
+                                                "typed-switch-exhaustiveness": {
+                                                    enum: (boolean | null)[];
+                                                };
                                                 portable: {
                                                     anyOf: unknown[];
                                                 };
@@ -2217,8 +2248,17 @@ export const authoredRepositoryConfigSchema: {
                                                     type: string;
                                                     additionalProperties: boolean;
                                                     properties: {
-                                                        [k: string]: {
-                                                            enum: string[];
+                                                        "ui-style-integrity": {
+                                                            anyOf: object[];
+                                                        };
+                                                        "ui-dom-contracts": {
+                                                            anyOf: object[];
+                                                        };
+                                                        "ui-presentation-policy": {
+                                                            anyOf: object[];
+                                                        };
+                                                        "ui-host-preferences": {
+                                                            anyOf: object[];
                                                         };
                                                     };
                                                 };
@@ -2325,8 +2365,17 @@ export const authoredRepositoryConfigSchema: {
                                                                 type: string;
                                                                 additionalProperties: boolean;
                                                                 properties: {
-                                                                    [k: string]: {
-                                                                        enum: string[];
+                                                                    "ui-style-integrity": {
+                                                                        anyOf: object[];
+                                                                    };
+                                                                    "ui-dom-contracts": {
+                                                                        anyOf: object[];
+                                                                    };
+                                                                    "ui-presentation-policy": {
+                                                                        anyOf: object[];
+                                                                    };
+                                                                    "ui-host-preferences": {
+                                                                        anyOf: object[];
                                                                     };
                                                                 };
                                                             };
@@ -2346,6 +2395,9 @@ export const authoredRepositoryConfigSchema: {
                                                     } | {
                                                         type: string;
                                                     })[];
+                                                };
+                                                typedSwitchExhaustiveness: {
+                                                    enum: (boolean | null)[];
                                                 };
                                                 portsAndAdapters: {
                                                     type: string;
@@ -2402,6 +2454,8 @@ export const authoredRepositoryConfigSchema: {
                                         type: string;
                                     } | {
                                         type: string;
+                                    } | {
+                                        enum: (boolean | null)[];
                                     };
                                 } & Record<string, object>;
                                 required: readonly string[];
@@ -2419,6 +2473,9 @@ export const authoredRepositoryConfigSchema: {
                                     };
                                     portable: {
                                         anyOf: unknown[];
+                                    };
+                                    "typed-switch-exhaustiveness": {
+                                        enum: (boolean | null)[];
                                     };
                                     "shared-layers": {
                                         anyOf: unknown[];
@@ -2723,6 +2780,9 @@ export const authoredRepositoryConfigSchema: {
                                     sourceLint: {
                                         type: string;
                                     };
+                                    typedSwitchExhaustiveness: {
+                                        enum: (boolean | null)[];
+                                    };
                                     facade: {
                                         anyOf: ({
                                             type: string;
@@ -2763,8 +2823,17 @@ export const authoredRepositoryConfigSchema: {
                                                     type: string;
                                                     additionalProperties: boolean;
                                                     properties: {
-                                                        [k: string]: {
-                                                            enum: string[];
+                                                        "ui-style-integrity": {
+                                                            anyOf: object[];
+                                                        };
+                                                        "ui-dom-contracts": {
+                                                            anyOf: object[];
+                                                        };
+                                                        "ui-presentation-policy": {
+                                                            anyOf: object[];
+                                                        };
+                                                        "ui-host-preferences": {
+                                                            anyOf: object[];
                                                         };
                                                     };
                                                 };
@@ -2873,8 +2942,17 @@ export const authoredRepositoryConfigSchema: {
                                                                 type: string;
                                                                 additionalProperties: boolean;
                                                                 properties: {
-                                                                    [k: string]: {
-                                                                        enum: string[];
+                                                                    "ui-style-integrity": {
+                                                                        anyOf: object[];
+                                                                    };
+                                                                    "ui-dom-contracts": {
+                                                                        anyOf: object[];
+                                                                    };
+                                                                    "ui-presentation-policy": {
+                                                                        anyOf: object[];
+                                                                    };
+                                                                    "ui-host-preferences": {
+                                                                        anyOf: object[];
                                                                     };
                                                                 };
                                                             };
@@ -2894,6 +2972,9 @@ export const authoredRepositoryConfigSchema: {
                                                     } | {
                                                         type: string;
                                                     })[];
+                                                };
+                                                typedSwitchExhaustiveness: {
+                                                    enum: (boolean | null)[];
                                                 };
                                                 portsAndAdapters: {
                                                     type: string;
@@ -3173,6 +3254,8 @@ export const authoredRepositoryConfigSchema: {
                     minLength: number;
                 } | {
                     type: string;
+                } | {
+                    type: string;
                     items: {
                         type: string;
                         additionalProperties: boolean;
@@ -3310,10 +3393,11 @@ export const authoredRepositoryConfigSchema: {
 // Warning: (ae-missing-release-tag) "AuthoredServerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfig, "directories" | "modules" | "fastify" | "logging" | "schedule" | "workers"> {
+export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfig, "directories" | "modules" | "fastify" | "logging" | "schedule" | "workers" | "typedSwitchExhaustiveness"> {
     // (undocumented)
     readonly decisions: {
         readonly "named-exports"?: boolean;
+        readonly "typed-switch-exhaustiveness"?: true | null;
     };
     // (undocumented)
     readonly directories: Omit<ServerArchitectureConfig["directories"], "units"> & {
@@ -3466,6 +3550,12 @@ export function compareArchitectureChange(input: Omit<Parameters<typeof compareA
     contract: Readonly<Record<string, unknown>>;
     change: ArchitectureContractChangeRequest;
 }): PublicComparison;
+
+// Warning: (ae-forgotten-export) The symbol "ContractComparisonInput" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "composeArchitectureContractComparison" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function compareArchitectureContracts(input: ContractComparisonInput): ArchitectureContractComparison;
 
 // Warning: (ae-forgotten-export) The symbol "compareArchitectureTransitions_2" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "composeArchitectureTransitions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3690,14 +3780,23 @@ export function createGeneratedTestingSuite(input: {
 }): TestingSystemDeclaration["suites"][number];
 
 // Warning: (ae-missing-release-tag) "createPortableArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "createPortableArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function createPortableArchitecture(enabled: Partial<PortableArchitecture["extensions"]>, decisions?: Record<string, string>, sourceRoots?: readonly string[]): PortableArchitecture;
 
+// @public (undocumented)
+export function createPortableArchitecture(enabled: Partial<PortableArchitecture["extensions"]>, decisions: UiDecisionSelections, sourceRoots?: readonly string[]): UiPortableArchitecture;
+
 // Warning: (ae-missing-release-tag) "publicCreateReferenceArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const createReferenceArchitecture: (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>) => DecisionReferenceArchitecture;
+export const createReferenceArchitecture: {
+    (options?: ReferenceArchitectureOptions<ArchitectureInput | ExplicitArchitecture>): DecisionReferenceArchitecture;
+    (options: Omit<ReferenceArchitectureOptions<ArchitectureInput>, "architecture"> & {
+        readonly architecture: UiArchitectureInput | UiExplicitArchitecture;
+    }): DecisionReferenceArchitecture;
+};
 
 // Warning: (ae-missing-release-tag) "createRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4615,6 +4714,12 @@ export function getTestingCapabilities(runner: TestingRunner, language: string):
 // @public
 export function getTestingSystemProjection(system: TestingSystemModel, controls?: TestingRuleControls, byOwner?: Readonly<Record<string, TestingRuleControls>>): TestingSystemProjection;
 
+// Warning: (ae-forgotten-export) The symbol "uiPresentationDecisionOptions" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "getUiPresentationDecisionOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function getUiPresentationDecisionOptions(): typeof uiPresentationDecisionOptions;
+
 // Warning: (ae-missing-release-tag) "HttpRuntimeOptionDefinition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -4861,7 +4966,10 @@ export function managedVitestSuiteIds(system: TestingSystemDeclaration): string[
 // Warning: (ae-missing-release-tag) "publicMaterializeArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const materializeArchitecture: (input: ArchitectureInput | ExplicitArchitecture | null, options?: ExplicitArchitectureOptions) => ExplicitArchitecture | null;
+export const materializeArchitecture: {
+    (input: ArchitectureInput | ExplicitArchitecture | null, options?: ExplicitArchitectureOptions): ExplicitArchitecture | null;
+    (input: UiArchitectureInput | UiExplicitArchitecture, options?: ExplicitArchitectureOptions): UiExplicitArchitecture;
+};
 
 // Warning: (ae-missing-release-tag) "publicMaterializeRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4887,7 +4995,10 @@ export const normalizeApplications: (value: Applications) => Applications;
 // Warning: (ae-missing-release-tag) "publicNormalizeArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const normalizeArchitecture: (value?: ArchitectureInput | ExplicitArchitecture | null) => NormalizedArchitecture | null;
+export const normalizeArchitecture: {
+    (value?: ArchitectureInput | ExplicitArchitecture | null): NormalizedArchitecture | null;
+    (value: UiArchitectureInput | UiExplicitArchitecture): UiNormalizedArchitecture;
+};
 
 // Warning: (ae-missing-release-tag) "publicNormalizeClientTesting" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4990,6 +5101,21 @@ export const ownerArchitectureSchemas: Readonly<{
                 properties: {
                     transport: object;
                     "named-exports": object;
+                    "ui-style-integrity": {
+                        anyOf: object[];
+                    };
+                    "ui-dom-contracts": {
+                        anyOf: object[];
+                    };
+                    "ui-presentation-policy": {
+                        anyOf: object[];
+                    };
+                    "ui-host-preferences": {
+                        anyOf: object[];
+                    };
+                    "typed-switch-exhaustiveness": {
+                        readonly enum: readonly [true, null];
+                    };
                 } & Record<string, object>;
                 required: readonly string[];
                 if?: object;
@@ -5006,10 +5132,20 @@ export const ownerArchitectureSchemas: Readonly<{
                                 type: string;
                                 additionalProperties: boolean;
                                 properties: {
-                                    [k: string]: {
-                                        type: string[];
-                                        enum: (string | null)[];
-                                        description: string;
+                                    "ui-style-integrity": {
+                                        anyOf: object[];
+                                    };
+                                    "ui-dom-contracts": {
+                                        anyOf: object[];
+                                    };
+                                    "ui-presentation-policy": {
+                                        anyOf: object[];
+                                    };
+                                    "ui-host-preferences": {
+                                        anyOf: object[];
+                                    };
+                                    "typed-switch-exhaustiveness": {
+                                        readonly enum: readonly [true, null];
                                     };
                                 };
                             };
@@ -5109,6 +5245,7 @@ export const ownerArchitectureSchemas: Readonly<{
                 additionalProperties: false;
                 properties: {
                     "named-exports": object;
+                    "typed-switch-exhaustiveness": object;
                 } & Record<string, object>;
                 required: readonly string[];
                 if?: object;
@@ -5214,6 +5351,9 @@ export const ownerArchitectureSchemas: Readonly<{
                                         };
                                     };
                                 };
+                                "typed-switch-exhaustiveness": {
+                                    enum: (boolean | null)[];
+                                };
                                 portable: {
                                     anyOf: unknown[];
                                 };
@@ -5303,8 +5443,17 @@ export const ownerArchitectureSchemas: Readonly<{
                                     type: string;
                                     additionalProperties: boolean;
                                     properties: {
-                                        [k: string]: {
-                                            enum: string[];
+                                        "ui-style-integrity": {
+                                            anyOf: object[];
+                                        };
+                                        "ui-dom-contracts": {
+                                            anyOf: object[];
+                                        };
+                                        "ui-presentation-policy": {
+                                            anyOf: object[];
+                                        };
+                                        "ui-host-preferences": {
+                                            anyOf: object[];
                                         };
                                     };
                                 };
@@ -5411,8 +5560,17 @@ export const ownerArchitectureSchemas: Readonly<{
                                                 type: string;
                                                 additionalProperties: boolean;
                                                 properties: {
-                                                    [k: string]: {
-                                                        enum: string[];
+                                                    "ui-style-integrity": {
+                                                        anyOf: object[];
+                                                    };
+                                                    "ui-dom-contracts": {
+                                                        anyOf: object[];
+                                                    };
+                                                    "ui-presentation-policy": {
+                                                        anyOf: object[];
+                                                    };
+                                                    "ui-host-preferences": {
+                                                        anyOf: object[];
                                                     };
                                                 };
                                             };
@@ -5432,6 +5590,9 @@ export const ownerArchitectureSchemas: Readonly<{
                                     } | {
                                         type: string;
                                     })[];
+                                };
+                                typedSwitchExhaustiveness: {
+                                    enum: (boolean | null)[];
                                 };
                                 portsAndAdapters: {
                                     type: string;
@@ -5488,6 +5649,8 @@ export const ownerArchitectureSchemas: Readonly<{
                         type: string;
                     } | {
                         type: string;
+                    } | {
+                        enum: (boolean | null)[];
                     };
                 } & Record<string, object>;
                 required: readonly string[];
@@ -5505,6 +5668,9 @@ export const ownerArchitectureSchemas: Readonly<{
                     };
                     portable: {
                         anyOf: unknown[];
+                    };
+                    "typed-switch-exhaustiveness": {
+                        enum: (boolean | null)[];
                     };
                     "shared-layers": {
                         anyOf: unknown[];
@@ -6121,8 +6287,17 @@ export const portableArchitectureSchema: {
             type: string;
             additionalProperties: boolean;
             properties: {
-                [k: string]: {
-                    enum: string[];
+                "ui-style-integrity": {
+                    anyOf: object[];
+                };
+                "ui-dom-contracts": {
+                    anyOf: object[];
+                };
+                "ui-presentation-policy": {
+                    anyOf: object[];
+                };
+                "ui-host-preferences": {
+                    anyOf: object[];
                 };
             };
         };
@@ -6164,7 +6339,7 @@ export interface PortableScope {
 export interface PortAdapterBinding {
     // (undocumented)
     readonly candidates: readonly {
-        readonly kind: "adapter" | "application" | "forwarded";
+        readonly kind: "adapter" | "application" | "composition" | "forwarded";
         readonly symbolId: string;
         readonly location: PortAdapterLocation;
     }[];
@@ -6415,15 +6590,11 @@ export interface ReferenceArchitecturePaths {
 // Warning: (ae-missing-release-tag) "publicRenderPackageBlueprint" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const renderPackageBlueprint: (input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">) => {
-    readonly capabilities: readonly PackageCapability[];
-    readonly contract: PackageContract;
-    readonly policy: RepositoryPackage["policy"];
-    readonly files: readonly {
-        readonly path: string;
-        readonly contents: string;
-        readonly contentKind: ArchitectureContentKind;
-    }[];
+export const renderPackageBlueprint: {
+    (input: PackageBlueprintOptions): PackageBlueprintResult<RepositoryPackage["policy"]>;
+    (input: Omit<PackageBlueprintOptions, "policy"> & {
+        readonly policy: UiPackagePolicy;
+    }): PackageBlueprintResult<UiPackagePolicy>;
 };
 
 // Warning: (ae-missing-release-tag) "RepositoryApplication" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -6805,6 +6976,10 @@ export interface RepositoryModelInspection extends RepositoryLocation {
     readonly ruleApplications: readonly RepositoryRuleApplication[];
     // (undocumented)
     readonly server?: RepositoryServerArchitectureReference;
+    // Warning: (ae-forgotten-export) The symbol "StyleIntegrityContract" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly uiContracts?: readonly StyleIntegrityContract[];
 }
 
 // Warning: (ae-missing-release-tag) "RepositoryModelIssue" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -6844,6 +7019,8 @@ export interface RepositoryModelReference extends Omit<RepositoryModel, "applica
     readonly system?: RepositorySystemConfig & {
         readonly ruleApplications: readonly RepositoryRuleApplication[];
     };
+    // (undocumented)
+    readonly uiContracts?: readonly StyleIntegrityContract[];
 }
 
 // Warning: (ae-missing-release-tag) "RepositoryOwner" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -6892,6 +7069,7 @@ export interface RepositoryPackage {
         readonly portsAndAdapters?: boolean;
         readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
         readonly sourceLint?: boolean;
+        readonly typedSwitchExhaustiveness?: true | null;
         readonly facade?: {
             readonly explicitExports: boolean;
             readonly stableNames: boolean;
@@ -6906,6 +7084,7 @@ export interface RepositoryPackage {
         } | null;
         readonly features?: Readonly<Record<string, {
             readonly publicEntries?: readonly string[];
+            readonly typedSwitchExhaustiveness?: true | null;
             readonly portsAndAdapters: boolean;
             readonly portsAndAdaptersLayout: "flat" | "directional" | null;
             readonly portable?: PortableArchitecture | null;
@@ -7402,7 +7581,7 @@ export interface SeedDesignOptions {
     // (undocumented)
     readonly applications?: Applications;
     // (undocumented)
-    readonly architecture?: ArchitectureInput | AuthoredClientArchitecture;
+    readonly architecture?: ArchitectureInput | UiArchitectureInput | AuthoredClientArchitecture;
     // (undocumented)
     readonly featureNames?: readonly string[];
     // (undocumented)
@@ -7585,6 +7764,8 @@ export interface ServerArchitectureConfig {
     readonly profile: "module-layered";
     // (undocumented)
     readonly schedule?: ServerScheduleConfig;
+    // (undocumented)
+    readonly typedSwitchExhaustiveness?: true | null;
     // (undocumented)
     readonly version: 1;
     // (undocumented)
@@ -8708,6 +8889,224 @@ export interface TestingVariant {
     readonly shards: readonly string[];
 }
 
+// Warning: (ae-missing-release-tag) "UiArchitectureFeatureInput" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiArchitectureFeatureInput = Omit<ArchitectureFeatureSelections, "decisions"> & {
+    readonly decisions?: UiDecisionSelections;
+};
+
+// Warning: (ae-missing-release-tag) "UiArchitectureInput" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiArchitectureInput = Omit<ArchitectureInput, "decisions" | "features"> & {
+    readonly decisions?: UiDecisionSelections;
+    readonly features?: Readonly<Record<string, UiArchitectureFeatureInput>>;
+};
+
+// Warning: (ae-missing-release-tag) "UiDecisionSelections" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiDecisionSelections = Readonly<Record<string, UiDecisionValue>> & UiPresentationDecisions;
+
+// Warning: (ae-missing-release-tag) "UiDecisionValue" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export type UiDecisionValue = string | null | true | UiStyleIntegrity | UiDomContracts | UiPresentationPolicy | UiHostPreferences;
+
+// Warning: (ae-missing-release-tag) "UiDomContractDefinition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface UiDomContractDefinition {
+    // (undocumented)
+    readonly affects: readonly UiPolicyScope[];
+    // (undocumented)
+    readonly consumers: readonly UiPolicyScope[];
+    // (undocumented)
+    readonly kind: "attribute" | "custom-property" | "container";
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly paths: readonly string[];
+    // (undocumented)
+    readonly values: readonly string[];
+    // (undocumented)
+    readonly visibility: "private" | "public";
+    // (undocumented)
+    readonly writers: readonly UiPolicyScope[];
+}
+
+// Warning: (ae-missing-release-tag) "UiDomContracts" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface UiDomContracts {
+    // (undocumented)
+    readonly definitions: readonly UiDomContractDefinition[];
+    // (undocumented)
+    readonly enforce: Readonly<Record<"readAttributes" | "readCustomProperties" | "readContainers" | "writeAttributes" | "writeCustomProperties" | "writeContainers", boolean>>;
+    // (undocumented)
+    readonly external: readonly (Omit<UiDomContractDefinition, "paths" | "visibility"> & {
+        readonly provider: string;
+    })[];
+}
+
+// Warning: (ae-missing-release-tag) "UiExplicitArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiExplicitArchitecture = Omit<ExplicitArchitecture, "decisions" | "features"> & {
+    readonly decisions: UiDecisionSelections;
+    readonly features: Readonly<Record<string, Omit<ExplicitArchitectureFeature, "decisions"> & {
+        readonly decisions: UiDecisionSelections;
+    }>>;
+};
+
+// Warning: (ae-missing-release-tag) "UiHostPreferences" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface UiHostPreferences {
+    // (undocumented)
+    readonly affects: readonly UiPolicyScope[];
+    // (undocumented)
+    readonly keys: readonly {
+        readonly match: {
+            readonly kind: "exact" | "prefix";
+            readonly value: string;
+        };
+        readonly allowed: readonly UiPolicyScope[];
+    }[];
+    // (undocumented)
+    readonly sinks: readonly ({
+        readonly source: {
+            readonly kind: "web-storage";
+            readonly method: "getItem" | "setItem" | "removeItem";
+        } | {
+            readonly kind: "import";
+            readonly module: string;
+            readonly export: string;
+        };
+        readonly argument: number;
+        readonly propertyPath: readonly string[];
+    } | {
+        readonly source: {
+            readonly kind: "jsx-prop";
+            readonly module: string;
+            readonly export: string;
+        };
+        readonly prop: string;
+        readonly propertyPath: readonly string[];
+    })[];
+}
+
+// Warning: (ae-missing-release-tag) "UiNormalizedArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiNormalizedArchitecture = Omit<NormalizedArchitecture, "decisions" | "features"> & {
+    readonly decisions: UiDecisionSelections;
+    readonly features: Readonly<Record<string, UiArchitectureFeatureInput & {
+        readonly decisions: UiDecisionSelections;
+        readonly extensions: Readonly<Record<string, boolean>>;
+    }>>;
+};
+
+// Warning: (ae-missing-release-tag) "UiPackagePolicy" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiPackagePolicy = Omit<RepositoryPackage["policy"], "portable" | "features"> & {
+    readonly portable?: UiPortableArchitecture | null;
+    readonly features?: Readonly<Record<string, Omit<NonNullable<RepositoryPackage["policy"]["features"]>[string], "portable"> & {
+        readonly portable?: UiPortableArchitecture | null;
+    }>>;
+};
+
+// Warning: (ae-missing-release-tag) "UiPolicyScope" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface UiPolicyScope {
+    // (undocumented)
+    readonly owner: string;
+    // (undocumented)
+    readonly paths: readonly string[];
+}
+
+// Warning: (ae-missing-release-tag) "UiPortableArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiPortableArchitecture = Omit<PortableArchitecture, "decisions"> & {
+    readonly decisions: UiDecisionSelections;
+};
+
+// Warning: (ae-missing-release-tag) "UiPresentationDecisions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface UiPresentationDecisions {
+    // (undocumented)
+    readonly "typed-switch-exhaustiveness"?: true | null;
+    // (undocumented)
+    readonly "ui-dom-contracts"?: UiDomContracts | null;
+    // (undocumented)
+    readonly "ui-host-preferences"?: UiHostPreferences | null;
+    // (undocumented)
+    readonly "ui-presentation-policy"?: UiPresentationPolicy | null;
+    // (undocumented)
+    readonly "ui-style-integrity"?: UiStyleIntegrity | null;
+}
+
+// Warning: (ae-missing-release-tag) "UiPresentationPolicy" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface UiPresentationPolicy {
+    // (undocumented)
+    readonly affects: readonly UiPolicyScope[];
+    // (undocumented)
+    readonly signals: readonly {
+        readonly source: UiSignalSource;
+        readonly operation: "call" | "read" | "subscribe";
+        readonly firstArgument: readonly string[] | null;
+        readonly allowed: readonly UiPolicyScope[];
+    }[];
+}
+
+// Warning: (ae-forgotten-export) The symbol "UiPresentationPolicyEffect" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "uiPresentationPolicyEffects" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export const uiPresentationPolicyEffects: readonly UiPresentationPolicyEffect[];
+
+// Warning: (ae-missing-release-tag) "UiReferenceArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type UiReferenceArchitecture = Omit<DecisionReferenceArchitecture, "architecture"> & {
+    readonly architecture: UiNormalizedArchitecture;
+};
+
+// Warning: (ae-missing-release-tag) "UiStyleIntegrity" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface UiStyleIntegrity {
+    // (undocumented)
+    readonly behavioralSelectors: boolean;
+    // (undocumented)
+    readonly cascadeConflicts: boolean;
+    // (undocumented)
+    readonly customProperties: {
+        readonly styleSources: readonly UiPolicyScope[];
+        readonly externalSupplies: readonly {
+            readonly provider: string;
+            readonly names: readonly string[];
+        }[];
+    } | null;
+    // (undocumented)
+    readonly inventoryAudit: boolean;
+    // (undocumented)
+    readonly moduleExports: {
+        readonly semantics: "css-modules";
+        readonly exportConvention: "as-is" | "camel-case" | "camel-case-only" | "dashes" | "dashes-only";
+        readonly importBindings: "default";
+    } | null;
+    // (undocumented)
+    readonly unusedPrivateExports: boolean;
+}
+
 // Warning: (ae-missing-release-tag) "publicValidateArchitectureCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -8801,9 +9200,12 @@ export interface VitestPolicy {
 // dist/features/architecture/domain/model.types.d.ts:379:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:801:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/public-contract.d.ts:44:5 - (ae-forgotten-export) The symbol "PackageBlueprintOptions" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/public-contract.d.ts:44:5 - (ae-forgotten-export) The symbol "PackageBlueprintResult" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:19:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:77:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:245:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/ui-presentation-policy.types.d.ts:55:9 - (ae-forgotten-export) The symbol "UiSignalSource" needs to be exported by the entry point architecture.d.ts
 // dist/features/inspection/composition/review-public-contract.d.ts:32:5 - (ae-forgotten-export) The symbol "CoverageAssessmentEvidence" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:4:5 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:37:9 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts

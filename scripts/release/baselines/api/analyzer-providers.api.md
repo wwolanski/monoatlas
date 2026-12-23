@@ -22,6 +22,7 @@ export function checkFileLines(input?: {
     ruleControls?: object;
     repositoryRoot?: string;
     files?: readonly string[];
+    respectGitignore?: boolean;
     onEvidence?: (paths: string[]) => void;
 }): ReturnType<typeof createDiagnostic>[];
 
@@ -41,7 +42,9 @@ export function checkReactPlatform(input?: ReactOptions): ReturnType<typeof crea
 // Warning: (ae-missing-release-tag) "checkReferenceStructure" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export function checkReferenceStructure(config?: ReferenceSettings, input?: {
+export function checkReferenceStructure(config?: ReferenceSettings & {
+    respectGitignore?: boolean;
+}, input?: {
     onEvidence?: (evidence: {
         paths: string[];
         coverage: string;
@@ -205,7 +208,7 @@ export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/composition/operations/test-only-public-exports.d.ts:11:5 - (ae-forgotten-export) The symbol "ObservedConsumers" needs to be exported by the entry point providers.d.ts
+// dist/features/analysis/composition/operations/test-only-public-exports.d.ts:12:5 - (ae-forgotten-export) The symbol "ObservedConsumers" needs to be exported by the entry point providers.d.ts
 // dist/features/analysis/composition/operations/typecheck.d.ts:9:5 - (ae-forgotten-export) The symbol "Execute" needs to be exported by the entry point providers.d.ts
 
 // (No @packageDocumentation comment for this package)

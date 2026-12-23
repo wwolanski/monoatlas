@@ -72,6 +72,17 @@ function checkImports(manifests) {
       assert.deepEqual(JSON.parse(actual), names, `${specifier} (${mode})`);
     }
   }
+  probe(`import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import { observeRepositorySelection } from "@monoatlas/analyzer/workspace";
+    fs.mkdirSync("selection-fixture");
+    fs.writeFileSync("selection-fixture/.gitignore", "*.generated.ts\\n");
+    fs.writeFileSync("selection-fixture/local.generated.ts", "export {};\\n");
+    const selection = observeRepositorySelection("selection-fixture");
+    assert.equal(selection.status, "filesystem");
+    assert.equal(selection.classify("local.generated.ts").reason, "gitignore");
+    assert.equal(observeRepositorySelection("selection-fixture", { respectGitignore: false }).classify("local.generated.ts").visible, true);
+    fs.rmSync("selection-fixture", { recursive: true });`);
   write(file, JSON.stringify(repositoryModelConfig()));
   reject(/multi-owner/);
   probe(`import assert from "node:assert/strict";

@@ -82,6 +82,8 @@ export interface AnalysisReport {
         apiVersion: "monoatlas.workspace-coverage/v1";
         repoWide: false;
         owners: unknown[];
+        selection?: RepositorySelection["summary"];
+        excluded?: readonly (string | object)[];
     } | null;
     // Warning: (ae-forgotten-export) The symbol "createDiagnostic" needs to be exported by the entry point index.d.ts
     //
@@ -148,6 +150,14 @@ export interface AnalysisReport {
     };
     // (undocumented)
     status: "observed" | "partial" | "unknown" | "error";
+    // Warning: (ae-forgotten-export) The symbol "UiStyleEvidence" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    styleEvidence?: UiStyleEvidence[];
+    // Warning: (ae-forgotten-export) The symbol "UiStyleObservation" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    styles?: UiStyleObservation[];
     // (undocumented)
     summary: {
         problems: number;
@@ -157,6 +167,14 @@ export interface AnalysisReport {
     };
     // (undocumented)
     unknown: unknown[];
+    // (undocumented)
+    workspace?: {
+        selection?: RepositorySelection["summary"];
+        files?: readonly {
+            path: string;
+        }[];
+        excluded?: readonly (string | object)[];
+    };
 }
 
 // Warning: (ae-missing-release-tag) "analyzeRepository" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -211,6 +229,7 @@ export function previewRepositoryDecision(input: InspectionOptions & {
 
 // Warnings were encountered during analysis:
 //
+// dist/features/analysis/domain/run-options.types.d.ts:66:9 - (ae-forgotten-export) The symbol "RepositorySelection" needs to be exported by the entry point index.d.ts
 // dist/features/changes/composition/changes-api.d.ts:6:5 - (ae-forgotten-export) The symbol "ChangePlan" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

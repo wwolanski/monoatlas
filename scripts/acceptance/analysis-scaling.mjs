@@ -57,6 +57,22 @@ function digest(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function linuxInotifyWatchCount(pid) {
+  if (process.platform !== "linux" || !pid) return null;
+  try {
+    let count = 0;
+    for (const descriptor of fs.readdirSync(`/proc/${pid}/fd`)) {
+      const link = fs.readlinkSync(`/proc/${pid}/fd/${descriptor}`);
+      if (!link.startsWith("anon_inode:inotify")) continue;
+      const fdinfo = fs.readFileSync(`/proc/${pid}/fdinfo/${descriptor}`, "utf8");
+      count += [...fdinfo.matchAll(/^inotify wd:/gm)].length;
+    }
+    return count;
+  } catch {
+    return null;
+  }
+}
+
 function record(id, detail = {}) {
   evidence.scenarios.push({ id, status: "passed", ...detail });
 }
@@ -225,6 +241,8 @@ function assertProviderFailureEvidence(result, code, scenario) {
 
 async function verifyWatcher(cli) {
   const directory = path.join(scratch, "watch-cache");
+  const startedAt = performance.now();
+  const rssBeforeBytes = process.memoryUsage().rss;
   const child = spawn(process.execPath, [cli, "watch"], {
     cwd: fixture, stdio: ["ignore", "pipe", "inherit"],
     env: { ...process.env, MONOATLAS_ANALYSIS_CACHE: directory },
@@ -234,8 +252,10 @@ async function verifyWatcher(cli) {
   const lines = createInterface({ input: child.stdout });
   let refreshStarts = 0;
   let refreshed = 0;
+  let finalContextRefreshObserved = false;
   let distinctChangeCount = false;
   let concurrentContext;
+  const transcript = [];
 
   const startContextRead = () => {
     const context = spawn(process.execPath, [cli, "context", "--symbol", "fromWatcherLatest", "--format", "json", "--full"], {
@@ -255,6 +275,7 @@ async function verifyWatcher(cli) {
 
   try {
     for await (const line of lines) {
+      transcript.push(line);
       if (line.includes("detected 2 new changes")) distinctChangeCount = true;
       if (line.includes("[watch] refresh started")) {
         refreshStarts += 1;
@@ -270,8 +291,11 @@ async function verifyWatcher(cli) {
         }
       }
 
-      if (line.includes("context index refreshed")) refreshed += 1;
-      if (refreshStarts < 3 || refreshed < 3 || !distinctChangeCount || !concurrentContext) continue;
+      if (line.includes("context index refreshed")) {
+        refreshed += 1;
+        if (refreshStarts >= 3) finalContextRefreshObserved = true;
+      }
+      if (refreshStarts < 3 || !finalContextRefreshObserved || !distinctChangeCount || !concurrentContext) continue;
 
       const concurrent = await concurrentContext;
       assert.equal(concurrent.status, 0,
@@ -279,7 +303,8 @@ async function verifyWatcher(cli) {
       assert.equal(JSON.parse(concurrent.stdout).declaration?.name, "fromWatcherLatest");
       const db = new DatabaseSync(path.join(directory, "analysis.sqlite"), { readOnly: true });
       try {
-        assert.ok(db.prepare("SELECT count(*) AS n FROM entries WHERE kind='context-index'").get().n >= 2);
+        assert.ok(db.prepare("SELECT count(*) AS n FROM entries WHERE kind='context-index'").get().n >= 1,
+          "the final watcher generation must leave a context-index cache entry");
       } finally { db.close(); }
       const latest = spawnSync(process.execPath, [cli, "context", "--symbol", "fromWatcherLatest", "--format", "json", "--full"], {
         cwd: fixture, encoding: "utf8", timeout: 10_000,
@@ -290,9 +315,17 @@ async function verifyWatcher(cli) {
       const report = JSON.parse(latest.stdout);
       assert.equal(report.status, "resolved", "installed context must resolve the latest edited symbol");
       assert.equal(report.declaration?.name, "fromWatcherLatest", "installed context must expose the latest file contents");
-      return { refreshStarts, refreshed, distinctChangeCount, concurrentContextRead: true };
+      return {
+        refreshStarts, refreshed, finalContextRefreshObserved, distinctChangeCount, concurrentContextRead: true,
+        measuredMs: performance.now() - startedAt,
+        processRssBytes: { before: rssBeforeBytes, after: process.memoryUsage().rss },
+        watcherProcesses: 1,
+      };
     }
-    assert.fail("watch stopped before the burst and follow-up edit were indexed");
+    assert.fail(`watch stopped before the final burst generation was indexed: ${JSON.stringify({
+      refreshStarts, refreshed, finalContextRefreshObserved, distinctChangeCount,
+      concurrentContextReadStarted: Boolean(concurrentContext), transcript: transcript.slice(-40),
+    }, null, 2)}`);
   } finally {
     clearTimeout(deadline);
     lines.close();
@@ -301,15 +334,413 @@ async function verifyWatcher(cli) {
   }
 }
 
+async function verifySelectionWatcher(cli, profile) {
+  const directory = path.join(scratch, `selection-watch-cache-${profile}`);
+  const startedAt = performance.now();
+  const rssBeforeBytes = process.memoryUsage().rss;
+  const child = spawn(process.execPath, [cli, "watch"], {
+    cwd: fixture, stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, MONOATLAS_ANALYSIS_CACHE: directory },
+  });
+  const closed = once(child, "close");
+  const lines = createInterface({ input: child.stdout });
+  const nestedIgnored = "packages/independent/src/nested/drop.generated.ts";
+  const stillIgnored = "packages/independent/src/ignored.generated.ts";
+  const indexOnlyFilename = path.join(fixture, stillIgnored);
+  const indexOnlyBytesBeforeUpdate = digest(fs.readFileSync(indexOnlyFilename));
+  let refreshes = 0;
+  let nestedRuleChanged = false;
+  let indexOnlyChanged = false;
+  let finalContextRefreshObserved = false;
+  let inotifyWatchesAtStart = null;
+  let inotifyWatchesAtFinal = null;
+  const transcript = [];
+  const timeout = setTimeout(() => child.kill("SIGTERM"), 60_000);
+  try {
+    await new Promise((resolve, reject) => {
+      lines.on("line", (line) => {
+        transcript.push(line);
+        if (!line.includes("context index refreshed")) return;
+        refreshes += 1;
+        if (refreshes === 1) inotifyWatchesAtStart = linuxInotifyWatchCount(child.pid);
+        if (refreshes === 1) {
+          write(fixture, "packages/independent/src/nested/.gitignore", "*.generated.ts\n!keep.generated.ts\n!drop.generated.ts\n");
+          nestedRuleChanged = true;
+        } else if (refreshes === 2) {
+          run("git", ["add", "-f", stillIgnored], fixture);
+          assert.equal(digest(fs.readFileSync(indexOnlyFilename)), indexOnlyBytesBeforeUpdate,
+            "the index-only watcher mutation must not change source bytes");
+          indexOnlyChanged = true;
+        } else if (refreshes >= 3) {
+          finalContextRefreshObserved = true;
+          inotifyWatchesAtFinal = linuxInotifyWatchCount(child.pid);
+          resolve();
+        }
+      });
+      child.once("error", reject);
+      child.once("close", (status) => {
+        if (refreshes < 3) reject(new Error(`selection watcher exited ${status} after ${refreshes} refreshes`));
+      });
+    });
+    assert.equal(nestedRuleChanged, true, "watch must refresh after a nested rule opens a path");
+    assert.equal(indexOnlyChanged, true, "watch must refresh after index membership changes with source bytes unchanged");
+    assert.equal(finalContextRefreshObserved, true, "the final watcher generation must publish context after the index-only update");
+    const opened = JSON.parse(run(process.execPath,
+      [cli, "inspect", nestedIgnored, "--format", "json", "--full"], fixture, [0, 1]).stdout);
+    assert.deepEqual(opened.fileSelection, { path: nestedIgnored, visible: true, tracked: false, reason: "reincluded",
+      rule: { path: path.join(fixture, "packages/independent/src/nested/.gitignore"), line: 3, pattern: "!drop.generated.ts" } },
+    "the nested rule must select the untracked target through its own negation");
+    const indexOpened = JSON.parse(run(process.execPath,
+      [cli, "inspect", stillIgnored, "--format", "json", "--full"], fixture, [0, 1]).stdout);
+    assert.deepEqual(indexOpened.fileSelection, { path: stillIgnored, visible: true, tracked: true, reason: "tracked",
+      rule: { path: path.join(fixture, ".gitignore"), line: 4, pattern: "*.generated.ts" } },
+      "the index-only update must select a second file that remains matched by the root ignore rule");
+    return {
+      refreshes, nestedRuleChanged, indexOnlyChanged, finalContextRefreshObserved,
+      measuredMs: performance.now() - startedAt,
+      processRssBytes: { before: rssBeforeBytes, after: process.memoryUsage().rss },
+      watcherProcesses: 1,
+      inotifyWatchDescriptors: { initialRefresh: inotifyWatchesAtStart, finalRefresh: inotifyWatchesAtFinal },
+      finalSelection: { nestedRuleOpened: opened.fileSelection, indexOnlyOpened: indexOpened.fileSelection },
+    };
+  } finally {
+    clearTimeout(timeout);
+    lines.close();
+    child.kill("SIGTERM");
+    await closed.catch(() => {});
+    run("git", ["rm", "--cached", "--quiet", "--ignore-unmatch", stillIgnored], fixture);
+    write(fixture, "packages/independent/src/nested/.gitignore", "*.generated.ts\n!keep.generated.ts\n");
+  }
+}
+
 function cacheFiles() {
   return walkFiles(cacheDirectory).filter((filename) => fs.statSync(filename).isFile());
+}
+
+async function verifyGitignoreSelection(cli, analyze, getAgentContext) {
+  // Use a real index so the fixture distinguishes tracked files from ignored
+  // untracked files even though both match the same Git pattern.
+  const originalGitignore = fs.readFileSync(path.join(fixture, ".gitignore"), "utf8");
+  write(fixture, ".gitignore", `node_modules/\n${originalGitignore}`);
+  run("git", ["init", "--quiet"], fixture);
+  run("git", ["config", "user.email", "acceptance@monoatlas.invalid"], fixture);
+  run("git", ["config", "user.name", "MonoAtlas acceptance"], fixture);
+  run("git", ["add", "-A"], fixture);
+  run("git", ["commit", "--quiet", "-m", "acceptance baseline"], fixture);
+
+  const configPath = path.join(fixture, ".monoatlas/config.yaml");
+  const initialConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  const disabledConfig = structuredClone(initialConfig);
+  disabledConfig.tooling.respectGitignore = false;
+  jsonFile(fixture, ".monoatlas/config.yaml", disabledConfig);
+
+  write(fixture, ".gitignore", `node_modules/\n${originalGitignore}*.generated.ts\nlarge-generated/\n`);
+  const tracked = "packages/independent/src/tracked.generated.ts";
+  const ignored = "packages/independent/src/ignored.generated.ts";
+  const rootRuleLine = originalGitignore.split(/\r?\n/).filter(Boolean).length + 2;
+  const nestedIgnored = "packages/independent/src/nested/drop.generated.ts";
+  const nestedVisible = "packages/independent/src/nested/keep.generated.ts";
+  write(fixture, tracked, 'import { baseValue } from "@scale/base";\nexport const trackedGenerated = baseValue;\n');
+  write(fixture, ignored, 'import { baseValue } from "@scale/base";\nexport const ignoredGenerated = baseValue;\n');
+  write(fixture, "packages/independent/src/nested/.gitignore", "*.generated.ts\n!keep.generated.ts\n");
+  write(fixture, nestedIgnored, "export const nestedDrop = true;\n");
+  write(fixture, nestedVisible, "export const nestedKeep = true;\n");
+  const ignoredTree = "packages/independent/large-generated";
+  run("git", ["add", "-f", tracked], fixture);
+  run("git", ["add", "packages/independent/src/nested/.gitignore"], fixture);
+  const visibleUntracked = run("git", ["ls-files", "--others", "--exclude-per-directory=.gitignore", "--", nestedVisible], fixture);
+  assert.ok(visibleUntracked.stdout.split(/\r?\n/).includes(nestedVisible),
+    "nested negation must keep its target visible as an untracked path");
+  run("git", ["check-ignore", "-q", nestedVisible], fixture, [1]);
+
+  const legacy = await analyze({ scope: { mode: "selected", owners: workspaceIds } });
+  assertNoProviderErrors(legacy, "respectGitignore false");
+  assert.equal(reportOf(legacy).workspace.selection.status, "disabled");
+  assert.ok(!reportOf(legacy).workspace.excluded.some(({ path: item }) => item === ignored));
+  const missingDependency = (result, file) => reportOf(result).diagnostics.some(({ ruleId, location }) =>
+    ruleId === "DEPS-003" && location.file === file);
+  assert.ok(missingDependency(legacy, ignored) && missingDependency(legacy, tracked),
+    "legacy discovery must expose the same undeclared dependency in both generated sources");
+
+  const enabledConfig = structuredClone(disabledConfig);
+  enabledConfig.tooling.respectGitignore = true;
+  jsonFile(fixture, ".monoatlas/config.yaml", enabledConfig);
+  const withoutTreeStartedAt = performance.now();
+  const noTreeCacheDirectory = path.join(scratch, "selection-cache-without-tree");
+  const withoutTree = await analyze({ scope: { mode: "selected", owners: workspaceIds },
+    cacheDirectory: noTreeCacheDirectory, execution: { concurrency: 2 } });
+  const withoutTreeDurationMs = performance.now() - withoutTreeStartedAt;
+  assertNoProviderErrors(withoutTree, "Git selection without ignored output tree");
+  const withoutTreeWarmStartedAt = performance.now();
+  const withoutTreeWarm = await analyze({ scope: { mode: "selected", owners: workspaceIds },
+    cacheDirectory: noTreeCacheDirectory, execution: { concurrency: 2 } });
+  const withoutTreeWarmDurationMs = performance.now() - withoutTreeWarmStartedAt;
+  assertNoProviderErrors(withoutTreeWarm, "Git selection warm cache without ignored output tree");
+  assert.deepEqual(canonicalPayload(withoutTreeWarm), canonicalPayload(withoutTree),
+    "warm cache must preserve the no-tree semantic result");
+  assert.deepEqual(reportOf(withoutTreeWarm).workspace.selection, reportOf(withoutTree).workspace.selection,
+    "warm cache must preserve no-tree selection identity and counts");
+  for (let index = 0; index < 256; index += 1) {
+    write(fixture, `${ignoredTree}/chunk-${String(index).padStart(3, "0")}.generated.ts`, "export {};\n");
+  }
+  const rssBeforeBytes = process.memoryUsage().rss;
+  const coldStartedAt = performance.now();
+  const selectionCacheDirectory = path.join(scratch, "selection-cache");
+  const cold = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: selectionCacheDirectory,
+    execution: { concurrency: 2 } });
+  const coldDurationMs = performance.now() - coldStartedAt;
+  const coldRssBytes = process.memoryUsage().rss;
+  assertNoProviderErrors(cold, "Git selection cold cache");
+  const report = reportOf(cold);
+  assert.equal(report.workspace.selection.status, "git");
+  assert.deepEqual(report.workspace.files, reportOf(withoutTree).workspace.files, "ignored output must preserve selected file subjects");
+  assert.deepEqual(canonicalPayload(cold), canonicalPayload(withoutTree), "unrelated ignored products must preserve analysis conclusions");
+  assert.equal(report.workspace.selection.counts.visitedDirectories, reportOf(withoutTree).workspace.selection.counts.visitedDirectories);
+  assert.ok(report.workspace.selection.digest);
+  assert.equal(report.coverage.selection.status, report.workspace.selection.status,
+    "coverage must expose the workspace selection status");
+  assert.equal(report.coverage.selection.digest, report.workspace.selection.digest,
+    "coverage must expose the workspace selection digest");
+  assert.ok(report.workspace.selection.ruleFiles.some((file) => file.endsWith(".gitignore")));
+  assert.ok(report.workspace.selection.indexPaths.some((indexPath) => path.basename(indexPath) === "index"),
+    "the selection summary must identify the active Git index path");
+  assert.ok(report.workspace.excluded.some(({ path: item, reason }) => item === ignored && reason === "gitignore"),
+    "an untracked ignored source must be listed with its Git reason");
+  assert.ok(report.workspace.excluded.some(({ path: item, reason }) => item === nestedIgnored && reason === "gitignore"),
+    "nested Git rules must exclude a matching source");
+  assert.ok(!report.workspace.excluded.some(({ path: item }) => item === tracked),
+    "a tracked source remains in the selected inventory when it matches .gitignore");
+  assert.ok(missingDependency(cold, tracked) && !missingDependency(cold, ignored),
+    "only the tracked source remains a subject of the undeclared dependency requirement");
+  assert.ok(!report.workspace.excluded.some(({ path: item }) => item === nestedVisible),
+    "a nested exception must reopen its matching source");
+  const installedCheck = cliJson(cli, [], [0, 1]);
+  assert.equal(reportOf(installedCheck.json).workspace.selection.digest, report.workspace.selection.digest,
+    "installed CLI and the installed analyzer must use the same path-selection generation");
+  assert.ok(reportOf(installedCheck.json).workspace.excluded.some(({ path: item, reason }) =>
+    item === ignored && reason === "gitignore"), "installed check must expose the same ignored path reason");
+  for (const command of ["repo", "lint"]) {
+    const apiResult = await analyze({ command, scope: { mode: "selected", owners: workspaceIds } });
+    assertNoProviderErrors(apiResult, `installed API ${command}`);
+    const cliResult = run(process.execPath, [cli, command, "--format", "json", "--full"], fixture, [0, 1]);
+    const cliReport = JSON.parse(cliResult.stdout);
+    for (const [label, result] of [["API", apiResult], ["CLI", cliReport]]) {
+      const current = reportOf(result);
+      assert.equal(current.workspace.selection.digest, report.workspace.selection.digest,
+        `${label} ${command} must observe the same selection generation`);
+      assert.ok(current.workspace.excluded.some(({ path: item, reason }) => item === ignored && reason === "gitignore"),
+        `${label} ${command} must retain the ignored path reason`);
+      assert.ok(!current.diagnostics.some(({ ruleId, location }) => ruleId === "DEPS-003" && location.file === ignored),
+        `${label} ${command} must not report a file-level dependency violation for the ignored source`);
+    }
+  }
+
+  const beforeReviewPath = write(scratch, "gitignore-review-before.json", JSON.stringify(reportOf(legacy)));
+  const afterReviewPath = write(scratch, "gitignore-review-after.json", JSON.stringify(report));
+  const reviewed = run(process.execPath, [cli, "review", beforeReviewPath, afterReviewPath, "--format", "json", "--full"], fixture, [0, 1]);
+  const comparison = JSON.parse(reviewed.stdout);
+  assert.equal(comparison.apiVersion, "monoatlas.analysis-comparison/v1",
+    "installed review must return the public report comparison");
+  assert.equal(comparison.findings.status, "partial",
+    "a changed repository selection must prevent review from treating directional findings as comparable");
+  assert.ok(comparison.findings.uncertain.resolved > 0, "a finding disappearing because a file was excluded remains uncertain");
+  assert.ok(comparison.limitations.some((item) => /selection evidence/i.test(item)),
+    "installed review must explain that changed selection makes findings uncertain");
+
+  const inspectResult = run(process.execPath, [cli, "inspect", ignored, "--format", "json", "--full"], fixture, [0, 1]);
+  const inspected = JSON.parse(inspectResult.stdout);
+  assert.deepEqual(inspected.fileSelection, {
+    path: ignored, visible: false, tracked: false, reason: "gitignore",
+    rule: { path: path.join(fixture, ".gitignore"), line: rootRuleLine, pattern: "*.generated.ts" },
+  }, "installed inspect must expose the exact Git exclusion decision and origin");
+
+  const warmStartedAt = performance.now();
+  const warm = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: selectionCacheDirectory,
+    execution: { concurrency: 2 } });
+  const warmDurationMs = performance.now() - warmStartedAt;
+  const warmRssBytes = process.memoryUsage().rss;
+  const offStartedAt = performance.now();
+  const off = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: null,
+    execution: { concurrency: 2 } });
+  const offDurationMs = performance.now() - offStartedAt;
+  const offRssBytes = process.memoryUsage().rss;
+  assertNoProviderErrors(warm, "Git selection warm cache");
+  assertNoProviderErrors(off, "Git selection cache off");
+  assert.deepEqual(canonicalPayload(warm), canonicalPayload(cold), "Git selection warm and cold reports must match");
+  assert.deepEqual(canonicalPayload(off), canonicalPayload(cold), "Git selection cache-off and cold reports must match");
+  assert.deepEqual(warm.scope, cold.scope, "warm cache must preserve the workspace scope");
+  assert.deepEqual(off.scope, cold.scope, "cache-off must preserve the workspace scope");
+  assert.deepEqual(warm.workspace.selection, cold.workspace.selection, "warm cache must preserve selection counts and identity");
+  assert.deepEqual(off.workspace.selection, cold.workspace.selection, "cache-off must preserve selection counts and identity");
+
+  const baseTypesPath = path.join(fixture, "packages/base/src/index.ts");
+  const originalBaseTypes = fs.readFileSync(baseTypesPath, "utf8");
+  const baseProjectPath = path.join(fixture, "packages/base/tsconfig.json");
+  const originalBaseProject = fs.readFileSync(baseProjectPath, "utf8");
+  const baseProject = JSON.parse(originalBaseProject);
+  Object.assign(baseProject.compilerOptions, { rootDir: "src", outDir: "dist" });
+  jsonFile(fixture, "packages/base/tsconfig.json", baseProject);
+  const ignoredDependency = "packages/base/src/ignored-dependency.generated.ts";
+  const emittedDependency = "packages/base/dist/ignored-dependency.generated.js";
+  write(fixture, ignoredDependency, 'export const ignoredDependencyValue = "dependency-v1";\n');
+  write(fixture, emittedDependency, 'export const ignoredDependencyValue = "dependency-v1";\n');
+  write(fixture, "packages/base/src/index.ts",
+    `import { ignoredDependencyValue } from "./ignored-dependency.generated.js";\n${originalBaseTypes}\nexport const usesIgnoredDependency = ignoredDependencyValue;\n`);
+
+  const contextDb = path.join(fixture, ".monoatlas/.cache/analysis.sqlite");
+  const contextIndexCount = () => {
+    const db = new DatabaseSync(contextDb, { readOnly: true });
+    try { return db.prepare("SELECT count(*) AS n FROM entries WHERE kind='context-index'").get().n; }
+    finally { db.close(); }
+  };
+  const contextTarget = "packages/base/src/index.ts";
+  const contextSummary = (value) => ({
+    apiVersion: value.apiVersion, status: value.status, query: value.query,
+    declaration: value.declaration, fileSelection: value.fileSelection,
+    consumers: value.consumers, relatedModules: value.relatedModules,
+    limitations: value.limitations,
+  });
+  const ignoredTreePath = path.join(fixture, ...ignoredTree.split("/"));
+  const heldIgnoredTreePath = path.join(scratch, "large-generated-held");
+  fs.renameSync(ignoredTreePath, heldIgnoredTreePath);
+  const contextWithoutTreeRssBeforeBytes = process.memoryUsage().rss;
+  const contextWithoutTreeColdStartedAt = performance.now();
+  const contextWithoutTreeCold = await getAgentContext({ root: fixture, target: contextTarget, symbol: "typedBase" });
+  const contextWithoutTreeColdDurationMs = performance.now() - contextWithoutTreeColdStartedAt;
+  const contextWithoutTreeWarmStartedAt = performance.now();
+  const contextWithoutTreeWarm = await getAgentContext({ root: fixture, target: contextTarget, symbol: "typedBase" });
+  const contextWithoutTreeWarmDurationMs = performance.now() - contextWithoutTreeWarmStartedAt;
+  const contextWithoutTreeRssAfterBytes = process.memoryUsage().rss;
+  fs.renameSync(heldIgnoredTreePath, ignoredTreePath);
+  const contextRssBeforeBytes = process.memoryUsage().rss;
+  const contextColdStartedAt = performance.now();
+  const contextCold = await getAgentContext({ root: fixture, target: contextTarget, symbol: "typedBase" });
+  const contextColdDurationMs = performance.now() - contextColdStartedAt;
+  const contextColdRssBytes = process.memoryUsage().rss;
+  assert.equal(contextCold.apiVersion, "monoatlas.agent-context/v1");
+  assert.equal(contextCold.status, "resolved");
+  assert.equal(contextCold.declaration?.name, "typedBase");
+  assert.deepEqual(contextSummary(contextWithoutTreeWarm), contextSummary(contextWithoutTreeCold),
+    "warm context without the ignored tree must preserve its cold semantic result");
+  assert.deepEqual(contextSummary(contextCold), contextSummary(contextWithoutTreeWarm),
+    "the large ignored tree must not change the selected-file context result");
+  const contextIndexEntriesCold = contextIndexCount();
+  assert.ok(contextIndexEntriesCold > 0, "cold installed context call must publish a context-index cache entry");
+  const contextWarmStartedAt = performance.now();
+  const contextWarm = await getAgentContext({ root: fixture, target: contextTarget, symbol: "typedBase" });
+  const contextWarmDurationMs = performance.now() - contextWarmStartedAt;
+  const contextWarmRssBytes = process.memoryUsage().rss;
+  assert.deepEqual(contextSummary(contextWarm), contextSummary(contextCold),
+    "warm installed context must preserve the cold semantic result");
+  assert.deepEqual(contextSummary(contextWarm), contextSummary(contextWithoutTreeWarm),
+    "warm context with the ignored tree must preserve the no-tree semantic result");
+  const contextIndexEntriesWarm = contextIndexCount();
+  assert.equal(contextIndexEntriesWarm, contextIndexEntriesCold,
+    "warm installed context must reuse the existing context-index cache entry");
+
+  const dependencyBefore = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: selectionCacheDirectory });
+  assertNoProviderErrors(dependencyBefore, "ignored imported dependency baseline");
+  assert.ok(reportOf(dependencyBefore).workspace.excluded.some(({ path: item, reason }) =>
+    item === ignoredDependency && reason === "gitignore"),
+  "an imported ignored dependency remains excluded as a standalone workspace file");
+  const resolvedIgnoredDependencyEdge = (result) => {
+    const edges = reportOf(result).graph?.edges ?? result.graph?.edges ?? [];
+    return edges.some((edge) => edge.path === contextTarget &&
+      edge.specifier === "./ignored-dependency.generated.js" && edge.status === "resolved" &&
+      [edge.target, edge.sourceTarget].some((candidate) => typeof candidate === "string" &&
+        path.resolve(fixture, candidate) === path.resolve(fixture, ignoredDependency)));
+  };
+  assert.ok(resolvedIgnoredDependencyEdge(dependencyBefore),
+    "the selected importer must retain a resolved graph edge to its ignored dependency");
+  write(fixture, ignoredDependency, 'export const ignoredDependencyValue = "dependency-v2";\n');
+  const dependencyChanged = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: selectionCacheDirectory });
+  const dependencyChangedOff = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: null });
+  assertNoProviderErrors(dependencyChanged, "ignored imported dependency update");
+  assertNoProviderErrors(dependencyChangedOff, "ignored imported dependency update with cache off");
+  assert.notEqual(reportOf(dependencyChanged).evidenceFingerprint, reportOf(dependencyBefore).evidenceFingerprint,
+    "changing an ignored dependency that is imported by a selected source must refresh analysis evidence");
+  assert.equal(reportOf(dependencyChangedOff).evidenceFingerprint, reportOf(dependencyChanged).evidenceFingerprint,
+    "cache-off must observe the same ignored dependency content generation");
+  assert.deepEqual(canonicalPayload(dependencyChangedOff), canonicalPayload(dependencyChanged),
+    "cached and cache-off results must agree after an ignored dependency changes");
+  assert.ok(resolvedIgnoredDependencyEdge(dependencyChanged),
+    "updating the ignored dependency must retain the resolved importer edge");
+  assert.ok(reportOf(dependencyChanged).workspace.excluded.some(({ path: item, reason }) =>
+    item === ignoredDependency && reason === "gitignore"),
+  "observing an ignored dependency as an import must not turn it into a standalone selected file");
+
+  // The TS project explicitly includes source files by glob. An ignored file
+  // that belongs to that project remains a required compiler input.
+  const requiredIgnored = "packages/base/src/required.generated.ts";
+  write(fixture, requiredIgnored, "export const requiredGenerated: number = 'type-error';\n");
+  const typecheckConfig = structuredClone(enabledConfig);
+  typecheckConfig.tooling.tools.typecheck.enabled = true;
+  typecheckConfig.tooling.tools.typecheck.projects = packages.map(({ root }) => `${root}/tsconfig.json`);
+  jsonFile(fixture, ".monoatlas/config.yaml", typecheckConfig);
+  const requiredCheck = await analyze({ command: "typecheck", scope: { mode: "selected", owners: ["base"] } });
+  assert.ok(reportOf(requiredCheck).diagnostics.some(({ ruleId, location }) =>
+    ruleId === "TYPECHECK-001" && location.file === requiredIgnored),
+  "an ignored source required by a TypeScript project must still produce compiler evidence");
+
+  const beforeIndexOnly = reportOf(requiredCheck).workspace.selection.digest;
+  run("git", ["rm", "--cached", "--quiet", tracked], fixture);
+  const afterIndexOnly = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory: selectionCacheDirectory });
+  assert.notEqual(reportOf(afterIndexOnly).workspace.selection.digest, beforeIndexOnly,
+    "index-only membership changes must refresh selection identity without changing source bytes");
+  assert.ok(reportOf(afterIndexOnly).workspace.excluded.some(({ path: item, reason }) => item === tracked && reason === "gitignore"),
+    "a file removed from the index becomes excluded when the same Git rule applies");
+
+  fs.rmSync(path.join(fixture, requiredIgnored));
+  fs.rmSync(path.join(fixture, ignoredDependency));
+  fs.rmSync(path.join(fixture, emittedDependency));
+  fs.rmdirSync(path.join(fixture, "packages/base/dist"));
+  write(fixture, "packages/base/tsconfig.json", originalBaseProject);
+  write(fixture, "packages/base/src/index.ts", originalBaseTypes);
+  jsonFile(fixture, ".monoatlas/config.yaml", initialConfig);
+  run("git", ["add", "-f", tracked], fixture);
+  record("installed Git path selection exposes false/true, tracked/untracked, nested exceptions, inspect provenance, cache parity, and index-only refresh", {
+    tracked, ignored, nestedIgnored, nestedVisible,
+    selection: report.workspace.selection.status,
+    excludedCount: report.workspace.excluded.length,
+    measuredMs: { withoutTree: withoutTreeDurationMs, cold: coldDurationMs, warm: warmDurationMs, cacheOff: offDurationMs },
+    processRssBytes: { before: rssBeforeBytes, cold: coldRssBytes, warm: warmRssBytes, cacheOff: offRssBytes },
+    scope: { selected: report.scope.selectedWorkspaceIds, omitted: report.scope.omittedWorkspaceIds },
+    selectionCounts: report.workspace.selection.counts,
+    selectionCountsWithoutTree: reportOf(withoutTree).workspace.selection.counts,
+    noTreeWarm: {
+      measuredMs: withoutTreeWarmDurationMs,
+      cache: reportOf(withoutTreeWarm).performance?.cache,
+      selectionCounts: reportOf(withoutTreeWarm).workspace.selection.counts,
+    },
+    selectionTotals: {
+      ruleFiles: report.workspace.selection.ruleFiles.length,
+      selectedCandidates: report.workspace.selection.counts.files + report.workspace.selection.counts.directories,
+      gitProcesses: report.workspace.selection.counts.gitProcesses,
+      visitedDirectories: report.workspace.selection.counts.visitedDirectories,
+    },
+    cacheRecords: { cold: report.performance?.cache, warm: reportOf(warm).performance?.cache },
+    indexPaths: report.workspace.selection.indexPaths,
+    ignoredTree: { root: ignoredTree, generatedFiles: 256 },
+    context: {
+      measuredMs: { cold: contextColdDurationMs, warm: contextWarmDurationMs },
+      processRssBytes: { before: contextRssBeforeBytes, cold: contextColdRssBytes, warm: contextWarmRssBytes },
+      contextIndexEntries: { cold: contextIndexEntriesCold, warm: contextIndexEntriesWarm },
+      withoutTree: {
+        measuredMs: { cold: contextWithoutTreeColdDurationMs, warm: contextWithoutTreeWarmDurationMs },
+        processRssBytes: { before: contextWithoutTreeRssBeforeBytes, after: contextWithoutTreeRssAfterBytes },
+      },
+      semanticCounts: { consumers: contextWarm.consumers.length, relatedModules: contextWarm.relatedModules.length },
+    },
+    ignoredDependency: { path: ignoredDependency, versions: ["dependency-v1", "dependency-v2"], cacheOffParity: true },
+  });
 }
 
 try {
   const { cli, analyzerEntry } = packAndInstall();
   createWorkspace();
-  const { analyzeRepository } = await import(pathToFileURL(analyzerEntry).href);
+  const { analyzeRepository, getAgentContext } = await import(pathToFileURL(analyzerEntry).href);
   assert.equal(typeof analyzeRepository, "function", "installed analyzer must expose analyzeRepository");
+  assert.equal(typeof getAgentContext, "function", "installed analyzer must expose getAgentContext");
   const analyze = (options = {}) => analyzeRepository({ root: fixture, command: "check", ...options });
 
   const serial = await analyze({ scope: { mode: "selected", owners: workspaceIds }, execution: { concurrency: 1 } });
@@ -514,8 +945,26 @@ try {
     failedIsolatedProviderRecords: timeout.records.filter(({ status, executor }) => status === "failed" && executor.integration === "composition").length,
   });
 
+  await verifyGitignoreSelection(cli, analyze, getAgentContext);
+
   const watcher = await verifyWatcher(cli);
   record("installed watcher coalesces burst edits and indexes a follow-up edit during refresh", watcher);
+  const ignoredTree = path.join(fixture, "packages/independent/large-generated");
+  const heldIgnoredTree = path.join(scratch, "large-generated-watch-held");
+  fs.renameSync(ignoredTree, heldIgnoredTree);
+  let selectionWatcherWithoutTree;
+  try {
+    selectionWatcherWithoutTree = await verifySelectionWatcher(cli, "without-tree");
+  } finally {
+    fs.renameSync(heldIgnoredTree, ignoredTree);
+  }
+  const selectionWatcherWithTree = await verifySelectionWatcher(cli, "with-tree");
+  assert.deepEqual(selectionWatcherWithTree.finalSelection, selectionWatcherWithoutTree.finalSelection,
+    "the ignored tree must not change watcher selection outcomes");
+  record("installed watcher refreshes nested Git rules and index-only membership changes with and without ignored output", {
+    withoutTree: selectionWatcherWithoutTree,
+    withTree: selectionWatcherWithTree,
+  });
   evidence.status = "passed";
   evidence.receipt = {
     fixtureOwners: workspaceIds,

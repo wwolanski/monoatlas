@@ -25,6 +25,43 @@ export function ensureCustomRulesScaffold(root?: string, input?: {
 // @public (undocumented)
 export function loadWorkspaceCustomization(root?: string): Promise<WorkspaceCustomization>;
 
+// Warning: (ae-forgotten-export) The symbol "BoundOperation" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-forgotten-export) The symbol "observeRepositorySelectionWith" needs to be exported by the entry point workspace.d.ts
+// Warning: (ae-missing-release-tag) "observeRepositorySelection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const observeRepositorySelection: BoundOperation<typeof observeRepositorySelectionWith>;
+
+// Warning: (ae-missing-release-tag) "PathSelectionDecision" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface PathSelectionDecision {
+    // (undocumented)
+    path: string;
+    // (undocumented)
+    reason: "gitignore" | "configured-ignore" | "tracked" | "required-input" | "technical-boundary" | "visible" | "reincluded" | "disabled" | "unavailable";
+    // (undocumented)
+    reincludedBelow?: boolean;
+    // (undocumented)
+    rule?: PathSelectionRule;
+    // (undocumented)
+    tracked: boolean | null;
+    // (undocumented)
+    visible: boolean;
+}
+
+// Warning: (ae-missing-release-tag) "PathSelectionRule" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface PathSelectionRule {
+    // (undocumented)
+    line: number;
+    // (undocumented)
+    path: string;
+    // (undocumented)
+    pattern: string;
+}
+
 // Warning: (ae-forgotten-export) The symbol "PlanRequest" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-forgotten-export) The symbol "ChangePlan" needs to be exported by the entry point workspace.d.ts
 // Warning: (ae-missing-release-tag) "composeRepositoryChangePlan" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -54,6 +91,82 @@ export function proposeWorkspaceAdoption(input?: {
 export function recoverRepositoryChangePlan(options?: Omit<Parameters<typeof executeRepositoryChangePlan>[0], "root"> & {
     root?: string;
 }): ExecutionResult;
+
+// Warning: (ae-missing-release-tag) "RepositorySelection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface RepositorySelection {
+    // (undocumented)
+    classify(relativePath: string, options?: {
+        directory?: boolean;
+        required?: boolean;
+        ignores?: readonly string[];
+    }): PathSelectionDecision;
+    // (undocumented)
+    readonly digest: string;
+    // (undocumented)
+    readonly indexPaths: string[];
+    // (undocumented)
+    readonly limitations: string[];
+    // (undocumented)
+    mayTraverse(relativePath: string): boolean;
+    // (undocumented)
+    readonly ruleFiles: string[];
+    // (undocumented)
+    readonly status: RepositorySelectionStatus;
+    // (undocumented)
+    readonly summary: RepositorySelectionSummary;
+    // (undocumented)
+    readonly trackedPaths: readonly string[];
+}
+
+// Warning: (ae-missing-release-tag) "RepositorySelectionOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface RepositorySelectionOptions {
+    // (undocumented)
+    ignores?: readonly string[];
+    queryPaths?: readonly string[];
+    // (undocumented)
+    requiredPaths?: readonly string[];
+    // (undocumented)
+    respectGitignore?: boolean;
+    ruleOverrides?: Readonly<Record<string, string | null>>;
+}
+
+// Warning: (ae-missing-release-tag) "RepositorySelectionStatus" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type RepositorySelectionStatus = "git" | "filesystem" | "disabled" | "unavailable";
+
+// Warning: (ae-missing-release-tag) "RepositorySelectionSummary" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface RepositorySelectionSummary {
+    // (undocumented)
+    counts: {
+        files: number;
+        directories: number;
+        excludedFiles: number;
+        excludedDirectories: number;
+        gitProcesses?: number;
+        visitedDirectories?: number;
+    };
+    // (undocumented)
+    digest: string;
+    // (undocumented)
+    indexPaths: string[];
+    // (undocumented)
+    limitations: string[];
+    // (undocumented)
+    membershipDigest: string;
+    // (undocumented)
+    ruleFiles: string[];
+    // (undocumented)
+    scope?: "repository" | "paths";
+    // (undocumented)
+    status: RepositorySelectionStatus;
+}
 
 // Warning: (ae-missing-release-tag) "resolveRepositoryRoot" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -106,7 +219,7 @@ export function validateRepositoryChangePlan(input?: Parameters<typeof validateR
 // dist/features/changes/application/execute-change-plan.d.ts:74:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
 // dist/features/changes/application/execute-change-plan.d.ts:74:11 - (tsdoc-param-tag-with-invalid-type) The @param block should not include a JSDoc-style '{type}'
 // dist/features/changes/composition/workspace-adoption.d.ts:8:5 - (ae-forgotten-export) The symbol "Mapping" needs to be exported by the entry point workspace.d.ts
-// dist/features/seed/composition/operations/scaffold.d.ts:13:5 - (ae-forgotten-export) The symbol "SeedScaffoldLayout" needs to be exported by the entry point workspace.d.ts
+// dist/features/seed/composition/operations/scaffold.d.ts:14:5 - (ae-forgotten-export) The symbol "SeedScaffoldLayout" needs to be exported by the entry point workspace.d.ts
 
 // (No @packageDocumentation comment for this package)
 

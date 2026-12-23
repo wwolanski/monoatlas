@@ -40,6 +40,18 @@ export function defineRepoExtension(extension?: Extension): Readonly<{
 // @public (undocumented)
 export const EXECUTOR_INTEGRATIONS: readonly string[];
 
+// Warning: (ae-missing-release-tag) "ExtensionSelection" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface ExtensionSelection {
+    // (undocumented)
+    excluded: readonly (string | object)[];
+    // (undocumented)
+    files: readonly string[];
+    // (undocumented)
+    summary?: object;
+}
+
 // Warning: (ae-forgotten-export) The symbol "RuleControl" needs to be exported by the entry point extension.d.ts
 // Warning: (ae-missing-release-tag) "getRuleControl" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //

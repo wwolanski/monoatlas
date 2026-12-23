@@ -136,7 +136,7 @@ function installConsumer() {
   };
 }
 
-function configForMode(materializeRepositoryConfig, analysis, { eslintEnabled = false } = {}) {
+function configForMode(materializeRepositoryConfig, analysis, { eslintEnabled = false, respectGitignore } = {}) {
   const tooling = materializeRepositoryConfig({
     tooling: {
       paths: {
@@ -172,6 +172,7 @@ function configForMode(materializeRepositoryConfig, analysis, { eslintEnabled = 
     tooling,
   });
   if (eslintEnabled) config.packages.client.policy.layout = "flat";
+  if (respectGitignore !== undefined) config.tooling.respectGitignore = respectGitignore;
   return config;
 }
 
@@ -266,6 +267,80 @@ try {
   assert.ok(cliLint.execution.records.some(({ executor, owner, status, scope }) => executor.provider === "eslint" &&
     owner.kind === "package" && owner.packageId === "client" && status === "completed" && scope.coverage === "observed" &&
     scope.paths.includes("apps/client/src/suppressed.js")), "the declared package must have actual ESLint execution evidence");
+
+  // Compare installed ESLint and Knip against a real Git index. Both files
+  // match the same ignore rule, but only one is tracked. Include one fixable
+  // ESLint issue and one unused binding so --fix also exercises unchanged
+  // ignored input handling.
+  run("git", ["init", "--quiet"], fixtureRoot);
+  run("git", ["config", "user.email", "acceptance@monoatlas.invalid"], fixtureRoot);
+  run("git", ["config", "user.name", "MonoAtlas acceptance"], fixtureRoot);
+  run("git", ["add", "-A"], fixtureRoot);
+  run("git", ["commit", "--quiet", "-m", "acceptance baseline"], fixtureRoot);
+  const selectionTracked = "apps/client/src/selection-tracked.js";
+  const selectionIgnored = "apps/client/src/selection-ignored.js";
+  const selectionSource = "export function enabled(value) { if (!!value) return true; return false; }\nconst unusedSelectionValue = 1;\nexport {};\n";
+  write(fixtureRoot, ".gitignore", "apps/client/src/selection-*.js\n");
+  write(fixtureRoot, selectionTracked, selectionSource);
+  write(fixtureRoot, selectionIgnored, selectionSource);
+  run("git", ["add", "-f", selectionTracked], fixtureRoot);
+
+  const selectionLint = (respectGitignore, fix = false) => {
+    writeConsumerConfig(materializeRepositoryConfig, { production: false, strict: false }, {
+      eslintEnabled: true, respectGitignore,
+    });
+    const result = run(process.execPath,
+      [cliPath, "lint", "--eslint-only", ...(fix ? ["--fix"] : []), "--format", "json", "--full"],
+      fixtureRoot, [0, 1]);
+    return { status: result.status, report: JSON.parse(result.stdout) };
+  };
+  const originalTrackedBytes = fs.readFileSync(path.join(fixtureRoot, selectionTracked), "utf8");
+  const originalIgnoredBytes = fs.readFileSync(path.join(fixtureRoot, selectionIgnored), "utf8");
+  const lintWithoutGitignore = selectionLint(false);
+  for (const file of [selectionTracked, selectionIgnored]) {
+    assert.ok(lintWithoutGitignore.report.diagnostics.some(({ ruleId, location }) =>
+      ruleId === "no-unused-vars" && location?.file === file),
+    `installed ESLint without Git filtering must report ${file}`);
+    assert.ok(lintWithoutGitignore.report.diagnostics.some(({ ruleId, location }) =>
+      ruleId === "no-extra-boolean-cast" && location?.file === file),
+    `installed ESLint without Git filtering must report the fixable issue in ${file}`);
+  }
+  const lintFixWithoutGitignore = selectionLint(false, true);
+  assert.equal(fs.readFileSync(path.join(fixtureRoot, selectionTracked), "utf8"), originalTrackedBytes.replace("!!value", "value"));
+  assert.equal(fs.readFileSync(path.join(fixtureRoot, selectionIgnored), "utf8"), originalIgnoredBytes.replace("!!value", "value"));
+  assert.ok(lintFixWithoutGitignore.report.execution.records.some(({ executor, status }) => executor.provider === "eslint" && status === "completed"));
+
+  write(fixtureRoot, selectionTracked, originalTrackedBytes);
+  write(fixtureRoot, selectionIgnored, originalIgnoredBytes);
+  const lintWithGitignore = selectionLint(true);
+  assert.ok(lintWithGitignore.report.diagnostics.some(({ ruleId, location }) =>
+    ruleId === "no-unused-vars" && location?.file === selectionTracked));
+  assert.ok(!lintWithGitignore.report.diagnostics.some(({ location }) => location?.file === selectionIgnored),
+    "installed ESLint with Git filtering must omit the ignored untracked source");
+  const lintFixWithGitignore = selectionLint(true, true);
+  assert.ok(lintFixWithGitignore.report.execution.records.some(({ executor, status }) => executor.provider === "eslint" && status === "completed"));
+  assert.equal(fs.readFileSync(path.join(fixtureRoot, selectionTracked), "utf8"), originalTrackedBytes.replace("!!value", "value"),
+    "--fix must update the selected tracked source");
+  assert.equal(fs.readFileSync(path.join(fixtureRoot, selectionIgnored), "utf8"), originalIgnoredBytes,
+    "--fix must leave the ignored source byte-for-byte unchanged");
+
+  const deadCodeSelection = (respectGitignore) => {
+    writeConsumerConfig(materializeRepositoryConfig, { production: false, strict: false }, { respectGitignore });
+    return cliDeadCode(cliPath);
+  };
+  const deadCodeWithoutGitignore = deadCodeSelection(false);
+  for (const file of [selectionTracked, selectionIgnored]) {
+    assert.ok(!deadCodeWithoutGitignore.diagnostics.some(({ ruleId, location }) =>
+      ruleId === "DEAD-001" && location?.file === file),
+    `legacy Knip must retain its own Git exclusion behavior for ${file}`);
+  }
+  assertKnipExecution(deadCodeWithoutGitignore, "comprehensive", knipVersion);
+  const deadCodeWithGitignore = deadCodeSelection(true);
+  assert.ok(deadCodeWithGitignore.diagnostics.some(({ ruleId, location }) =>
+    ruleId === "DEAD-001" && location?.file === selectionTracked));
+  assert.ok(!deadCodeWithGitignore.diagnostics.some(({ location }) => location?.file === selectionIgnored),
+    "installed Knip with Git filtering must omit the ignored untracked source");
+  assertKnipExecution(deadCodeWithGitignore, "comprehensive", knipVersion);
 
   write(fixtureRoot, "apps/client/src/index.js", 'import { shared } from "@r7/shared";\nimport "./missing.js";\nexport const start = shared;\n');
   const withUnresolved = analyze();
