@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm, stat, symlink, utimes, rename, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, rm, stat, symlink, utimes, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -40,12 +40,16 @@ describe("testing input fingerprints", () => {
     const analyzerRoot = path.join(root, "packages/analyzer");
     const sourceRoot = path.join(analyzerRoot, "dist");
     const require = createRequire(import.meta.url);
+    const builtFingerprint = require.resolve("#src/features/testing/infrastructure/evidence/fingerprint.js");
+    const builtDist = path.resolve(path.dirname(builtFingerprint), "../../../..");
     const fingerprintSource = path.join(sourceRoot, "features/testing/infrastructure/evidence/fingerprint.js");
     await mkdir(path.dirname(fingerprintSource), { recursive: true });
+    await cp(builtDist, sourceRoot, { recursive: true });
+    await symlink(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
     const originalManifest = '{"type":"module","imports":{"#src/*":"./dist/*"}}\n';
     await writeFile(path.join(analyzerRoot, "package.json"), originalManifest);
     await writeFile(path.join(sourceRoot, "testing-quality.js"), "export const quality = true;\n");
-    await copyFile(require.resolve("#src/features/testing/infrastructure/evidence/fingerprint.js"), fingerprintSource);
+    await copyFile(builtFingerprint, fingerprintSource);
     const runtimeSource = path.join(sourceRoot, "features/testing/infrastructure/runner/runtime-inputs.js");
     await mkdir(path.dirname(runtimeSource), { recursive: true });
     await copyFile(require.resolve("#src/features/testing/infrastructure/runner/runtime-inputs.js"), runtimeSource);
@@ -145,6 +149,55 @@ describe("testing input fingerprints", () => {
     await writeFile(path.join(root, "other/src/owner.js"), "export const owner = 'other-v2';\n");
     const changedOtherOwner = await fingerprint();
     expect(changedOtherOwner.value).not.toBe(changedBridge.value);
+  });
+
+  it("invalidates evidence when Git selection rules or tracked membership change while retaining ignored fixtures", async () => {
+    const root = await temporaryDirectory();
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, ".gitignore"), "src/real-fixture.json\n");
+    await writeFile(path.join(root, "src/real-fixture.json"), "{\"fixture\":1}\n");
+    const system = { owners: [{ owner: "package:app", sourceRoots: ["src"], testRoot: "tests" }] };
+    const fingerprint = () => fingerprintTestInputs({ root, system, suite: { id: "app", cwd: "." } });
+
+    const initial = await fingerprint();
+    expect(initial.inputs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "src/real-fixture.json" }),
+      expect.objectContaining({ path: "repository:selection", status: "git" }),
+    ]));
+    const disabledPolicy = await fingerprintTestInputs({ root, system, suite: { id: "app", cwd: "." }, respectGitignore: false });
+    expect(disabledPolicy.inputs.find(({ path: inputPath }) => inputPath === "repository:selection")?.status).toBe("disabled");
+    await writeFile(path.join(root, ".gitignore"), "src/another-fixture.json\n");
+    const changedRules = await fingerprint();
+    expect(changedRules.value).not.toBe(initial.value);
+    expect(changedRules.inputs.find(({ path: inputPath }) => inputPath === "src/real-fixture.json")?.sha256)
+      .toBe(initial.inputs.find(({ path: inputPath }) => inputPath === "src/real-fixture.json")?.sha256);
+
+    execFileSync("git", ["add", "-f", "src/real-fixture.json"], { cwd: root });
+    const changedMembership = await fingerprint();
+    expect(changedMembership.value).not.toBe(changedRules.value);
+    expect(changedMembership.inputs.find(({ path: inputPath }) => inputPath === "repository:selection")?.sha256)
+      .not.toBe(changedRules.inputs.find(({ path: inputPath }) => inputPath === "repository:selection")?.sha256);
+  });
+
+  it("uses the nested repository boundary for test selection and keeps ignored local fixtures", async () => {
+    const root = await temporaryDirectory();
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    const nested = path.join(root, "packages/app");
+    await mkdir(path.join(nested, "src"), { recursive: true });
+    execFileSync("git", ["init", "--quiet"], { cwd: nested });
+    await writeFile(path.join(root, ".gitignore"), "src/local-fixture.json\n");
+    await writeFile(path.join(nested, ".gitignore"), "src/local-fixture.json\n");
+    await writeFile(path.join(nested, "src/local-fixture.json"), "{\"fixture\":1}\n");
+    const system = { owners: [{ owner: "package:app", sourceRoots: ["src"], testRoot: "tests" }] };
+    const fingerprint = () => fingerprintTestInputs({ root: nested, system, suite: { id: "app", cwd: "." } });
+    const initial = await fingerprint();
+    expect(initial.inputs.map(({ path: inputPath }) => inputPath)).toContain("src/local-fixture.json");
+
+    await writeFile(path.join(root, ".gitignore"), "src/other-fixture.json\n");
+    expect((await fingerprint()).value).toBe(initial.value);
+    await writeFile(path.join(nested, ".gitignore"), "src/other-fixture.json\n");
+    expect((await fingerprint()).value).not.toBe(initial.value);
   });
 
   it("ignores the analyzer SQLite cache across repository and command scans while retaining adjacent inputs", async () => {

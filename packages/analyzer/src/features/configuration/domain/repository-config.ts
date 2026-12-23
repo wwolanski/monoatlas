@@ -36,6 +36,7 @@ type Tools = {
 
 interface ClientAnalysisSettings {
   alias?: string;
+  respectGitignore?: boolean;
   applications?: Applications | null;
   architecture?: object | null;
   paths?: Partial<Paths>;
@@ -133,6 +134,7 @@ const DEFAULT_CONFIG = {
     tsconfig: DEFAULT_MONOATLAS_TSCONFIG,
   },
   alias: "@",
+  respectGitignore: true,
   ignores: STANDARD_IGNORES,
   typescript: {
     manifest: TS_MANIFEST,
@@ -160,6 +162,7 @@ function cloneDefaults(root: string) {
     architecture: null,
     paths: { ...DEFAULT_CONFIG.paths },
     alias: DEFAULT_CONFIG.alias,
+    respectGitignore: DEFAULT_CONFIG.respectGitignore,
     ignores: [...DEFAULT_CONFIG.ignores],
     typescript: {
       manifest: [...DEFAULT_CONFIG.typescript.manifest],
@@ -350,6 +353,7 @@ function mergeConfig(parsed: ClientAnalysisSettings, root: string) {
   return {
     ...cloneDefaults(root),
     ...parsed,
+    respectGitignore: parsed.respectGitignore ?? DEFAULT_CONFIG.respectGitignore,
     ...(applications ? { applications } : {}),
     architecture,
     ...(scaffolding === undefined ? {} : { scaffolding }),

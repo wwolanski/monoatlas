@@ -29,6 +29,7 @@ interface Edge extends ContractEdge, Omit<ExportEdge, keyof ContractEdge> {
   kind?: string;
   form?: string;
   toolingConfig?: boolean;
+  observationOnly?: boolean;
   public?: boolean;
   declarationProvider?: { kind?: string; packageName?: string; installedVersion?: string; installedManifest?: string };
 }
@@ -384,7 +385,10 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
   }
   findings.push(...runtimeCycles(nodes, edges), ...runtimeSourceCycles(nodes, edges));
   findings.push(...packageContracts.findings);
-  return { findings, unknown: packageContracts.unknown };
+  // Reachable excluded modules supply dependency evidence, not new subjects for
+  // file-level boundary rules. Transitive findings retain their witness chain.
+  const observationOnlyPaths = new Set(edges.filter((edge) => edge.observationOnly).map((edge) => edge.path));
+  return { findings: findings.filter((item) => !observationOnlyPaths.has(item.path) || item.ruleId.startsWith("DEPS-") || item.chain?.length), unknown: packageContracts.unknown };
 }
 
 export function evaluateWorkspaceGraph(graph: unknown): Finding[] {

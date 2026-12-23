@@ -174,9 +174,11 @@ export function knipFindings(report: KnipReport, {
   includeUnmappedIssues = false,
 }: ReportOptions = {}, {
   integrationDependencies, testingDependencies,
+  includeFileFinding,
 }: {
   integrationDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
   testingDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+  includeFileFinding?: (file: string) => boolean;
 } = {}): KnipResult {
   const diagnostics = [];
   const scaffoldFiles = [];
@@ -192,6 +194,8 @@ export function knipFindings(report: KnipReport, {
       for (const item of values) {
         const locationItem = Array.isArray(item) ? item[0] : item;
         const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
+        if (file && ["files", "exports", "types", "enumMembers", "duplicates"].includes(issueType) &&
+            includeFileFinding && !includeFileFinding(file)) continue;
         if (issueType === "dependencies" && file && !Array.isArray(item) && item?.name &&
             integrationDependencies?.get(path.resolve(root, file))?.has(item.name)) continue;
         if (issueType === "devDependencies" && file && !Array.isArray(item) && item?.name &&

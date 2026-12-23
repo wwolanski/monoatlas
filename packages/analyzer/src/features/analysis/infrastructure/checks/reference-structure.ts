@@ -12,6 +12,8 @@ import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 type ModelNode = Pick<ArchitectureReferenceNode, "path" | "kind" | "role" | "open"> & Partial<ArchitectureReferenceNode>;
@@ -40,9 +42,10 @@ interface PortableScopeInput {
 
 /** Evaluate portable server/package structure nodes against their declared owner paths. */
 export function checkPortableStructure({
-  root = process.cwd(), scope, rules = {}, ignores = [], files = [], featureRoot, onEvidence,
+  root = process.cwd(), scope, rules = {}, ignores = [], files = [], featureRoot, onEvidence, respectGitignore,
 }: { root?: string; scope: PortableScopeInput; rules?: object; ignores?: readonly string[];
   files?: readonly { path: string; testOnly?: boolean }[]; featureRoot?: string;
+  respectGitignore?: boolean;
   onEvidence?: (evidence: { paths: string[]; coverage: "observed" | "unknown" }) => void }): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const diagnostics: ReturnType<typeof createDiagnostic>[] = [];
@@ -70,10 +73,11 @@ export function checkPortableStructure({
   const reportSymlink = (relative: string) => report({ ruleId: "STRUCTURE-003", relative,
     message: `Inspected path "${relative}" is a symbolic link. Replace it with a real repository entry so the declared architecture stays inside the inspected workspace.`,
     evidence: { path: relative, kind: "symbolic-link" } });
-  const snapshot = scanScope({ root: absoluteRoot, scope: scope.root, ignores: internalIgnores, reportSymlink });
+  const selection = respectGitignore !== false ? observeRepositorySelection(absoluteRoot, { respectGitignore }) : undefined;
+  const snapshot = scanScope({ root: absoluteRoot, scope: scope.root, ignores: internalIgnores, reportSymlink, selection });
   const visited = snapshot.entries;
   if (featureRoot && featureRoot !== scope.root) {
-    const featureSnapshot = scanScope({ root: absoluteRoot, scope: featureRoot, ignores: internalIgnores, reportSymlink });
+    const featureSnapshot = scanScope({ root: absoluteRoot, scope: featureRoot, ignores: internalIgnores, reportSymlink, selection });
     for (const [relative, current] of featureSnapshot.entries) visited.set(relative, current);
   }
   const symlinks = new Set([...visited].filter(([, current]) => current.kind === "symlink").map(([relative]) => relative));
@@ -96,7 +100,8 @@ export function checkPortableStructure({
       evidence: { path: node.path, expected: node.kind, ...(current ? { actual: current.kind } : {}), role: node.role, owner: scope.name } });
   }
 
-  if (scope.publicEntry && visited.get(scope.root)?.kind === "directory" && visited.get(scope.publicEntry)?.kind !== "file") {
+  if (scope.publicEntry && visited.get(scope.root)?.kind === "directory" &&
+      (visited.get(scope.publicEntry) ?? inspectEntry(absoluteRoot, scope.publicEntry))?.kind !== "file") {
     observedPaths.add(scope.publicEntry);
     report({ ruleId: "STRUCTURE-005", relative: scope.publicEntry,
       message: `Server module "${scope.name}" is missing its declared public entrypoint "${scope.publicEntry}". Create that file and export the module API there.`,
@@ -189,7 +194,7 @@ function directChildren(entries: Entries, parent: string) {
     .map(([relative, entry]) => ({ relative, ...entry }));
 }
 
-function scanScope({ root, scope, ignores, reportSymlink }: Pick<Context, "root" | "ignores" | "reportSymlink"> & { scope: string }) {
+function scanScope({ root, scope, ignores, reportSymlink, selection }: Pick<Context, "root" | "ignores" | "reportSymlink"> & { scope: string; selection?: RepositorySelection }) {
   const absoluteRoot = path.resolve(root);
   const absoluteScope = path.resolve(absoluteRoot, scope);
   const entries: Entries = new Map();
@@ -224,6 +229,8 @@ function scanScope({ root, scope, ignores, reportSymlink }: Pick<Context, "root"
       const childAbsolute = path.join(absolute, dirent.name);
       const childRelative = relativePath(absoluteRoot, childAbsolute);
       if (ignored(childRelative, ignores)) continue;
+      if (selection && !selection.classify(childRelative, { directory: dirent.isDirectory() }).visible &&
+          !(dirent.isDirectory() && selection.mayTraverse(childRelative))) continue;
       if (dirent.isSymbolicLink()) {
         entries.set(childRelative, { kind: "symlink", absolute: childAbsolute });
         reportSymlink(childRelative);
@@ -464,8 +471,9 @@ function structureMessage(node: ModelNode, child: Entry & { relative: string }, 
 }
 
 export function inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
-  observe, report, reportSymlink, isEnabled }: Required<Omit<ReferenceSettings, "architecture">> & {
+  observe, report, reportSymlink, isEnabled, selection }: Required<Omit<ReferenceSettings, "architecture">> & {
     architecture: NonNullable<ReferenceSettings["architecture"]>;
+    selection?: RepositorySelection;
   } & Pick<Context, "observe" | "report" | "reportSymlink" | "isEnabled">): void {
   const reference = createReferenceArchitecture({ architecture, paths, featureName: "reference" });
   const modelNodes = reference.nodes.filter((node) => !node.template && enforceableNode(node));
@@ -475,10 +483,10 @@ export function inspectReferenceStructure({ architecture, paths, testing, ignore
   const entrypoints = configuredEntrypoints(rules);
   const referenceFeature = features + "/reference";
   const baseNodes = modelNodes.filter((node) => node.path !== referenceFeature && !node.path.startsWith(referenceFeature + "/"));
-  const sourceSnapshot = scanScope({ root: absoluteRoot, scope: source, ignores, reportSymlink });
+  const sourceSnapshot = scanScope({ root: absoluteRoot, scope: source, ignores, reportSymlink, selection });
   const entries = sourceSnapshot.entries;
   for (const optionalScope of [paths.packages, paths.tests].filter((scope): scope is string => !!scope)) {
-    const snapshot = scanScope({ root: absoluteRoot, scope: optionalScope, ignores, reportSymlink });
+    const snapshot = scanScope({ root: absoluteRoot, scope: optionalScope, ignores, reportSymlink, selection });
     for (const [relative, entry] of snapshot.entries) entries.set(relative, entry);
   }
 

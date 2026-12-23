@@ -143,9 +143,9 @@ export const architectureRegistry = Object.fromEntries(Object.entries(requiremen
 export const architectureChecks = Object.entries(architectureRegistry).map(([name, { code }]) => ({
   name,
   ruleId: code,
-  run({ root, isExcepted, observations = new Map() }) {
+  run({ root, isExcepted, observations = new Map(), selection }) {
     if (!observations.has(architectureObservation)) {
-      observations.set(architectureObservation, collectArchitectureFindings(root));
+      observations.set(architectureObservation, collectArchitectureFindings(root, selection));
     }
     const issues = observations.get(architectureObservation).get(name);
     if (!issues) return true;

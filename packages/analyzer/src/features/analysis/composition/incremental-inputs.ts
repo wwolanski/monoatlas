@@ -3,6 +3,7 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 
 import type { WorkspaceContext, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { consumerProjectFiles } from "#src/features/analysis/composition/consumer-project-files.js";
 import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import type { ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
 import { workspaceCache } from "#src/features/analysis/composition/workspace-cache.js";
@@ -60,9 +61,7 @@ function projectFacts(cache: Cache, { inventory, projects }: ProjectInputs, cont
   let warm = true;
   const fingerprint = (paths: string[]) => digest(paths.map((file) => cache.modules.get(file)));
   for (const project of projects) {
-    const members = new Set(project.fileNames.map((file) => relative(root, file)));
-    const files = inventory.files.filter((file) => file.workspaceId === project.workspaceId &&
-      !file.toolingConfig && members.has(file.path)).map((file) => file.path);
+    const files = consumerProjectFiles(root, project, inventory, config.tooling.ignores);
     if (!files.length || !owners.size) continue;
     const projectKey = JSON.stringify([root, project.path, files, ignored]);
     const key = digest([common, projectKey]);

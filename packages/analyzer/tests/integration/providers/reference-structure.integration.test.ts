@@ -105,6 +105,12 @@ afterEach(() => {
 });
 
 describe("atomic reference structure providers", () => {
+  it("uses repository selection by default for discovered feature directories", () => {
+    const root = createRoot({ features: ["bad.name"] });
+    fs.writeFileSync(path.join(root, ".gitignore"), "src/features/bad.name/\n");
+    expect(check(root, { respectGitignore: false }).some(({ location }) => location?.file === "src/features/bad.name")).toBe(true);
+    expect(check(root).some(({ location }) => location?.file === "src/features/bad.name")).toBe(false);
+  });
   it("reports a missing base bootstrap independently of starter preferences", () => {
     const root = createRoot();
     fs.rmSync(path.join(root, "src/app/main.ts"));

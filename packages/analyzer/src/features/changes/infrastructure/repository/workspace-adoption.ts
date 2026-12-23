@@ -1,34 +1,17 @@
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 import { repositoryModelCatalog } from "#src/features/architecture/index.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { readPackageManifest, scanPackageInventory } from "#src/features/repository/observations.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import { discoverWorkspaceInventory } from "#src/features/repository/workspace.js";
-
-function gitWorktreePaths(root: string) {
-  const git = spawnSync("git", ["--no-optional-locks", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  if (git.status !== 0) return undefined;
-  const visible = new Set(["."]);
-  for (const filename of git.stdout.split("\0").filter(Boolean)) {
-    let current = filename;
-    while (!visible.has(current)) {
-      visible.add(current);
-      current = path.posix.dirname(current);
-    }
-  }
-  return (relative: string) => visible.has(relative);
-}
 
 /** Read existing package/workspace metadata without creating or changing files. */
 export function inspectWorkspaceAdoption(repositoryRoot: string): AdoptionInventory {
   const root = path.resolve(repositoryRoot);
-  const visiblePath = gitWorktreePaths(root);
-  const scanned = scanPackageInventory(root, { visiblePath });
+  const selection = observeRepositorySelection(root);
+  const scanned = scanPackageInventory(root, { selection });
   const issues: { field: string, code: string, message: string }[] = [];
   const candidates = scanned.packages.filter(({ relative }) => relative !== ".").map((entry) => {
     try {
@@ -47,7 +30,7 @@ export function inspectWorkspaceAdoption(repositoryRoot: string): AdoptionInvent
   }]));
   const observed = discoverWorkspaceInventory({
     root,
-    visiblePath,
+    selection,
     config: {
       workspaces,
       model: {
@@ -73,13 +56,15 @@ export function inspectWorkspaceAdoption(repositoryRoot: string): AdoptionInvent
     "unsupported-manager", "manager-conflict", "workspace-config", "source-symlink",
   ].includes(issue.code));
   const layout = detectRepositoryLayout(root, {
-    visiblePath,
+    selection,
     ...(workspacePatternIssues.some(({ code }) => code === "workspace-config") ? { workspacePatterns: [] } : {}),
   });
   const rootManifest = scanned.packages.find(({ relative }) => relative === ".");
 
   return {
     root,
+    selection,
+    layout,
     manager: observed.manager,
     rootPackage: rootManifest ? readPackageManifest(rootManifest) : null,
     candidates: candidates.map(({ root: workspaceRoot, manifest, value }) => ({
@@ -108,6 +93,8 @@ export function inspectWorkspaceAdoption(repositoryRoot: string): AdoptionInvent
 type WorkspaceInventory = ReturnType<typeof discoverWorkspaceInventory>;
 interface AdoptionInventory {
   root: string;
+  selection: RepositorySelection;
+  layout: ReturnType<typeof detectRepositoryLayout>;
   manager: WorkspaceInventory["manager"];
   rootPackage: ReturnType<typeof readPackageManifest> | null;
   candidates: {

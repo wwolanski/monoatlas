@@ -1,9 +1,24 @@
 import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
+import type { PathSelectionDecision } from "#src/features/repository/selection.js";
+import type { RepositorySelection, RepositorySelectionOptions } from "#src/features/repository/selection.js";
 
 /** Repository facts requested by the inspection use cases. */
 export interface InspectionRequest {
   readonly root: string;
   readonly target: string;
+  readonly selectionOptions?: RepositorySelectionOptions;
+  readonly selection?: RepositorySelection;
+}
+
+export interface InspectionConfigurationObservation {
+  readonly directory: string;
+  readonly parsed: RepositoryModelConfig;
+  readonly ownerConfigurationVersion?: number;
+  readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
+}
+
+export interface InspectionConfigurationRequest {
+  readonly root: string;
 }
 
 export interface PathObservation {
@@ -11,19 +26,37 @@ export interface PathObservation {
   readonly absoluteTarget: string;
   readonly relativePath: string;
   readonly existence: { readonly exists: boolean; readonly kind: string };
+  /** Automatic repository discovery decision for this exact path. */
+  readonly fileSelection?: PathSelectionDecision;
+  readonly selectionLimitations?: readonly string[];
 }
 
 export interface InspectionTargetObservation extends PathObservation {
+  /** One live observation for this operation. It is intentionally not returned by the public DTO. */
+  readonly selection: RepositorySelection;
   readonly directory: string;
   readonly parsed: RepositoryModelConfig;
   readonly ownerConfigurationVersion?: number;
   readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
 }
 
+export interface InspectionTargetRequest {
+  readonly root: string;
+  readonly target: string;
+  readonly selectionOptions?: RepositorySelectionOptions;
+  readonly selection?: RepositorySelection;
+  readonly configuration?: InspectionConfigurationObservation;
+  readonly requiredPaths?: readonly string[];
+  readonly roleDirectoryPaths?: readonly string[];
+  /** Context indexing needs a full selector; direct inspection uses focused observations. */
+  readonly fullSelection?: boolean;
+}
+
 export type InspectPathPort = (input: InspectionRequest) => PathObservation;
-export type InspectTargetPort = (input: InspectionRequest) => InspectionTargetObservation;
+export type InspectTargetPort = (input: InspectionTargetRequest) => InspectionTargetObservation;
+export type InspectConfigurationPort = (input: InspectionConfigurationRequest) => InspectionConfigurationObservation;
 export type PackageDirectoryConfig = RepositoryModelConfig;
-export type PackageDirectoriesPort = (repositoryRoot: string, config: PackageDirectoryConfig) => string[];
+export type PackageDirectoriesPort = (repositoryRoot: string, config: PackageDirectoryConfig, selection?: RepositorySelection) => string[];
 
 export interface ContextSourceFile {
   readonly path: string;

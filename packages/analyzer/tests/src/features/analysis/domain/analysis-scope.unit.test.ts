@@ -117,6 +117,23 @@ describe("workspace analysis scope", () => {
     expect(scope.fallbackReasons).toEqual([]);
   });
 
+  it("includes consumers when an explicitly affected input is a resolved ignored dependency", () => {
+    const dependencyGraph: TestGraph = {
+      ...graph,
+      edges: [...graph.edges, {
+        status: "resolved", fromWorkspaceId: "web", toWorkspaceId: null,
+        path: "apps/web/src/page.ts", specifier: "../../shared/ignored.ts",
+        sourceTarget: "shared/ignored.ts",
+      }],
+    };
+    const scope = resolveWorkspaceAnalysisScope({
+      request: { mode: "affected", paths: ["shared/ignored.ts"] }, inventory, graph: dependencyGraph,
+    });
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "shell", "web"]);
+    expect(scope.omittedWorkspaceIds).toEqual(["api", "contracts", "other"]);
+    expect(scope.fallbackReasons).toEqual([]);
+  });
+
   it("adds declared public operation and contract consumers without requiring a source edge", () => {
     const model: ScopeModel = {
       packages: [{ id: "contracts", root: "packages/contracts", workspaceId: "contracts",
@@ -164,6 +181,15 @@ describe("workspace analysis scope", () => {
     expect(scope.full).toBe(true);
     expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "other", "shell", "web"]);
     expect(scope.fallbackReasons).toContain(reason);
+  });
+
+  it("keeps .gitignore as a broad tooling change regardless of selection policy", () => {
+    const scope = resolveWorkspaceAnalysisScope({
+      request: { mode: "affected", paths: ["apps/web/.gitignore"] }, inventory, graph,
+    });
+    expect(scope.full).toBe(true);
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "other", "shell", "web"]);
+    expect(scope.fallbackReasons).toContain("configuration-or-tooling-change");
   });
 
   it.each(incompleteGraphCases)("falls back to full when graph evidence is incomplete (%s)", (change, reason) => {

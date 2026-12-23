@@ -4,10 +4,13 @@ import path from "node:path";
 import {
   createReferenceArchitecture, libraryIntegrationCatalog, type PortableScope, resolveLibraryIntegrations,
 } from "#src/features/architecture/index.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 
 type ReferenceOptions = NonNullable<Parameters<typeof createReferenceArchitecture>[0]>;
 interface IntegrationOptions {
   root: string;
+  respectGitignore?: boolean;
+  ignores?: readonly string[];
   architecture?: ReferenceOptions["architecture"];
   portableScopes?: readonly PortableScope[];
   paths: NonNullable<ReferenceOptions["paths"]>;
@@ -26,7 +29,7 @@ interface IntegrationObservation {
 }
 
 /** Observe repository feature directories and project their active integrations. */
-export function repositoryLibraryIntegrationsWith(filesystem: typeof fs, { root, architecture, paths = {}, portableScopes, catalog = libraryIntegrationCatalog }: IntegrationOptions): IntegrationObservation[] {
+export function repositoryLibraryIntegrationsWith(filesystem: typeof fs, { root, architecture, paths = {}, portableScopes, respectGitignore, ignores, catalog = libraryIntegrationCatalog }: IntegrationOptions): IntegrationObservation[] {
   if (portableScopes) {
     return Object.entries(catalog.integrations).filter(([, definition]) => definition.scope === "feature").map(([id, definition]) => {
       const features = Object.fromEntries(portableScopes.map(({ root: key, reference, portable }) => {
@@ -42,9 +45,10 @@ export function repositoryLibraryIntegrationsWith(filesystem: typeof fs, { root,
   }
   if (!architecture || typeof paths.features !== "string") return [];
   const names = new Set(Object.keys(architecture.features ?? {}));
+  const selection = observeRepositorySelection(root, { respectGitignore, ignores });
   try {
     for (const entry of filesystem.readdirSync(path.resolve(root, paths.features), { withFileTypes: true })) {
-      if (entry.isDirectory() && !entry.name.startsWith(".")) names.add(entry.name);
+      if (entry.isDirectory() && !entry.name.startsWith(".") && selection.mayTraverse(path.posix.join(paths.features, entry.name))) names.add(entry.name);
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ENOTDIR") throw error;

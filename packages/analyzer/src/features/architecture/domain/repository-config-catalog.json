@@ -5,6 +5,7 @@
     "architecture": null,
     "paths": { "source": "src", "features": null, "packages": null, "tests": null, "tsconfig": ".monoatlas/tsconfig.json" },
     "alias": "@",
+    "respectGitignore": true,
     "ignores": ["**/coverage/**", "**/dist/**", "**/external_repos/**", "**/_context/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"],
     "typescript": { "manifest": [], "defaultProjectFiles": [], "projects": [], "lintProject": null },
     "typeLocality": { "ignoredPrefixes": [] },

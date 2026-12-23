@@ -29,6 +29,7 @@ function report(overrides = {}) {
     ],
     configuration: { fingerprint: "config-a" },
     freshness: { status: "current", fingerprint: "input-a" },
+    workspace: { selection: { status: "observed", digest: "selection-a" } },
     repository: { packages: [{ id: "contracts", name: "@example/contracts", policy: { allowedDependencies: ["@example/domain"] } }] },
     graph: {
       apiVersion: "monoatlas.workspace-graph/v1",
@@ -250,6 +251,15 @@ describe("browser-safe repository review API", () => {
     expect(comparison.findings.uncertain).toEqual({ introduced: 0, resolved: 1 });
     expect(comparison.limitations.join(" ")).toContain("lack matching analysis scopes");
     expect(comparison.limitations.join(" ")).toContain("contains errors");
+  });
+
+  it("marks directional findings uncertain when an older report lacks repository selection evidence", () => {
+    const before = report({ diagnostics: [{ ruleId: "RULE-A", message: "Finding", location: { file: "src/a.ts" } }] });
+    const after = report({ diagnostics: [], workspace: undefined });
+    const comparison = compareAnalysisReports(before, after);
+    expect(comparison.findings.status).toBe("partial");
+    expect(comparison.findings.uncertain.resolved).toBe(1);
+    expect(comparison.limitations.join(" ")).toContain("repository selection evidence");
   });
 
   it("ignores line-only movement and does not infer policy removal from missing snapshots", () => {

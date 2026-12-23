@@ -14,7 +14,13 @@ import path from "node:path";
 import { afterEach, describe, it, vi } from "vitest";
 
 const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
-vi.mock(import("node:child_process"), () => ({ spawnSync }));
+vi.mock(import("node:child_process"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { spawnSync: new Proxy(spawnSync, { apply(target, thisArg, args) {
+    // Repository discovery may invoke Git; only provider processes are gated here.
+    return Reflect.apply(args[0] === "git" ? actual.spawnSync : target, thisArg, args) as ReturnType<typeof actual.spawnSync>;
+  } }) };
+});
 
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 

@@ -8,44 +8,47 @@ import type { RepositoryModel, TestingSystemModel } from "#src/features/architec
 import { resolvePackageRoles, resolveRepositoryOwner, resolveTestingSystem } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/index.js";
+import { requiredInventoryPathsWith } from "#src/features/repository/domain/inventory-paths.js";
+import type { InventoryPathConfig } from "#src/features/repository/domain/inventory-paths.types.js";
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import { matchesWorkspace } from "#src/features/repository/domain/workspace-membership.js";
 import { rootToolingConfigGlob } from "#src/features/repository/domain/workspace-tool-contract.js";
 import { fileContentDigest } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 import { testFilePatterns } from "#src/features/repository/infrastructure/observation/test-policy.js";
 import type { collectTestingInventory } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
 import type { Issue, TestFile, WorkspaceInventory, WorkspaceNode } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
 import { resolveWorkspacePatterns } from "#src/features/repository/infrastructure/observation/workspace-patterns.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 import type { createHash } from "node:crypto";
 interface WalkOptions {
   visiblePath?: (relative: string) => boolean;
+  selection?: RepositorySelection;
+  fingerprintSelection?: RepositorySelection;
+  excluded?: WorkspaceInventory["excluded"];
   requiredAncestors?: Set<string>;
   requiredPaths?: Set<string>;
   requiredPatterns?: string[];
   declaredAncestors?: Set<string>;
+  declaredRoots?: Set<string>;
   filterIgnoredFiles?: boolean;
   ignoredPaths?: Map<string, boolean>;
   ignorePatterns?: readonly string[];
 }
-interface FingerprintConfig {
-  workspaces?: RepositoryModel["workspaces"];
-  tooling?: {
-    ignores?: readonly string[];
-    tools?: { knip?: {config?: string | null}; typecheck?: { projects?: readonly string[]; project?: string } };
-    typescript?: {projects?: readonly string[]; lintProject?: string | null};
-  };
-}
+type FingerprintConfig = InventoryPathConfig;
 interface InventoryOptions {
   root: string;
   config: {
     model: RepositoryModel;
     workspaces: RepositoryModel["workspaces"];
     testingSystem?: RepositoryModel["testingSystem"];
-    tooling: { ignores: readonly string[]; paths?: Parameters<typeof testFilePatterns>[0]; testing?: Parameters<typeof testFilePatterns>[1] };
+    tooling: { ignores: readonly string[]; respectGitignore?: boolean; paths?: Parameters<typeof testFilePatterns>[0]; testing?: Parameters<typeof testFilePatterns>[1] };
   };
   visiblePath?: WalkOptions["visiblePath"];
   cacheDirectory?: string;
+  selection?: RepositorySelection;
   scriptDependencies?: Parameters<typeof collectTestingInventory>[0]["scriptDependencies"];
   observeScript?: (filename: string, fingerprint: string) => void;
 }
@@ -55,7 +58,8 @@ const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"])
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
 const inside = (parent: string, child: string) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
-const lockfileNames = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]);
+const inventoryPathDependencies = { join: (...paths: string[]) => path.posix.join(...paths), configDirectory: CONFIG_DIRECTORY, configFile: CONFIG_FILE_NAME, getRuleControl };
+const requiredInventoryPaths = requiredInventoryPathsWith.bind(undefined, inventoryPathDependencies);
 export const repositoryPath = (root: string, filename: string): string => path.relative(root, filename).split(path.sep).join("/") || ".";
 
 function matchesIgnore(filename: string, patterns: readonly string[]) {
@@ -102,21 +106,40 @@ function readManifest(root: string, filename: string, issues: Issue[]): Manifest
 }
 
 /** Never traverse source symlinks or node_modules; installer links are resolved separately. */
-function walk(root: string, issues: Issue[], directory = ".", result: string[] = [], directories: string[] = [], options: WalkOptions = {}, parentIgnored = false) {
+function walk(root: string, issues: Issue[], directory = ".", result: string[] = [], directories: string[] = [], options: WalkOptions = {}, parentIgnored = false, outputRestricted = false) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
     if (relative === ".monoatlas/.cache") continue;
     if (options.visiblePath && !options.visiblePath(relative)) continue;
     if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
     const requiredBelow = options.requiredAncestors?.has(relative) ?? false;
+    const required = options.requiredPaths?.has(relative) ?? false;
+    const decision = options.selection?.classify(relative, { directory: entry.isDirectory(), required });
+    const explicitRoot = options.declaredRoots?.has(relative) ?? false;
+    const openedOutput = entry.isDirectory() && omittedDirectories.has(entry.name);
+    const unrestricted = explicitRoot || decision?.reason === "reincluded";
+    if (decision && !decision.visible) {
+      if (decision.reason === "technical-boundary") continue;
+      options.excluded?.push({ path: relative, reason: decision.reason, workspaceId: null, ...(decision.rule ? { rule: decision.rule } : {}) });
+      if (!entry.isDirectory() || (!requiredBelow && !options.declaredAncestors?.has(relative) && !options.selection?.mayTraverse(relative))) continue;
+    }
+    if (outputRestricted && decision && !unrestricted && !decision.tracked && !decision.reincludedBelow && !required && !requiredBelow && !options.declaredAncestors?.has(relative)) {
+      if (decision.visible) options.excluded?.push({ path: relative, reason: "conventional-output", workspaceId: null });
+      continue;
+    }
     // A required descendant can force traversal of an ignored directory.
     // Carry its status down instead of rematching every ancestor per file.
     const ignored = parentIgnored || ((entry.isDirectory() || !!options.filterIgnoredFiles) &&
       !!options.ignorePatterns?.length && (options.ignoredPaths?.get(relative) ?? matchesIgnore(relative, options.ignorePatterns)));
     if (!parentIgnored) options.ignoredPaths?.set(relative, ignored);
+    const outputDecision = entry.isDirectory() && omittedDirectories.has(entry.name)
+      ? decision ?? options.fingerprintSelection?.classify(relative, { directory: true }) : undefined;
     if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignored) &&
-        !options.declaredAncestors?.has(relative) && !requiredBelow &&
-        !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) continue;
+        !options.declaredAncestors?.has(relative) && !requiredBelow && !(!ignored && (outputDecision?.tracked || outputDecision?.reason === "reincluded" || outputDecision?.reincludedBelow)) &&
+        !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) {
+      if (decision?.visible) options.excluded?.push({ path: relative, reason: ignored ? "configured-ignore" : "conventional-output", workspaceId: null });
+      continue;
+    }
     if (entry.isSymbolicLink()) {
       if (relative.split("/").includes("node_modules")) continue;
       const requiredSymlink = requiredBelow ||
@@ -125,8 +148,9 @@ function walk(root: string, issues: Issue[], directory = ".", result: string[] =
         issues.push({ field: relative, code: "source-symlink", message: "Source symlinks are not traversed or included in workspace observations; installer links inside node_modules are permitted." });
       }
     } else if (entry.isDirectory()) {
-      if (!options.filterIgnoredFiles || !ignored) directories.push(relative);
-      walk(root, issues, relative, result, directories, options, ignored);
+      if ((!decision || decision.visible) && (!options.filterIgnoredFiles || !ignored)) directories.push(relative);
+      const restrictChildren = !!options.selection && !unrestricted && (outputRestricted || openedOutput);
+      walk(root, issues, relative, result, directories, options, ignored, restrictChildren);
     }
     else if (entry.isFile()) {
       if (!options.filterIgnoredFiles || options.requiredPaths?.has(relative) ||
@@ -159,12 +183,16 @@ export function workspaceNodeForPath<T extends {root: string}>(inventory: { node
 }
 
 /** Manifest ownership is independent of architecture roles and install hoisting. */
-export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeof collectTestingInventory, { root, config, visiblePath, cacheDirectory, observeScript, scriptDependencies }: InventoryOptions): WorkspaceInventory {
+export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeof collectTestingInventory, { root, config, visiblePath, cacheDirectory, observeScript, scriptDependencies, selection: providedSelection }: InventoryOptions): WorkspaceInventory {
   const issues: Issue[] = [];
   const directories: string[] = [];
   const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
+  const requiredPaths = requiredInventoryPaths(root, config);
+  const selection = providedSelection ?? observeRepositorySelection(root, { respectGitignore: config.tooling.respectGitignore, requiredPaths });
+  const excluded: WorkspaceInventory["excluded"] = [];
   const allFiles = walk(root, issues, ".", [], directories, {
-    declaredAncestors: ancestors(declaredRoots),
+    selection, excluded, requiredPaths: new Set(requiredPaths), requiredAncestors: ancestors(requiredPaths),
+    declaredAncestors: ancestors(declaredRoots), declaredRoots: new Set(declaredRoots),
     ignorePatterns: config.tooling.ignores,
     visiblePath,
   });
@@ -250,7 +278,8 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
       }
     }
   }
-  const inventory: WorkspaceInventory = { apiVersion: "monoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
+  const inventory: WorkspaceInventory = { apiVersion: "monoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded, selection: selection.summary };
+  Object.defineProperty(inventory, "repositorySelection", { value: selection });
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
   const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
   if (!visiblePath && nodes.some((node) => node.managed && node.toolingEntries?.length)) {
@@ -272,7 +301,7 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
   });
   const resolvedTesting: TestingSystemModel | null = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
   const testingInventory = resolvedTesting ? useCollectTestingInventory({ root,
-    owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
+    owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles, selection,
     ignorePatterns: config.tooling.ignores, cacheDirectory, observeScript, scriptDependencies,
   }) : null;
   const testingFiles: WorkspaceInventory["testingFiles"] | null = testingInventory ? new Map(testingInventory.files.map((file: TestFile) => [file.path, file])) : null;
@@ -288,7 +317,7 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
   inventory.directories = directories;
   for (const filename of sourceFiles) {
     const node = workspaceNodeForPath(inventory, filename);
-    const ignored = config.tooling.ignores.some((pattern) => matchesPathGlob(filename, pattern));
+    const ignored = ignoredPath(filename, config.tooling.ignores);
     if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
     const location = resolveRepositoryOwner(observedModel, filename);
     const testFile = testingFiles?.get(filename);
@@ -311,13 +340,8 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
 
 function fingerprintInputs(root: string, observedPaths: readonly string[], config: FingerprintConfig | null) {
   const workspaceRoots = Object.values(config?.workspaces ?? {}).map((workspace) => workspace.root);
-  const requiredPaths = new Set(["package.json", CONFIG_FILE_NAME, `${CONFIG_DIRECTORY}/index.js`, `${CONFIG_DIRECTORY}/package.json`]);
+  const requiredPaths = new Set(requiredInventoryPaths(root, config));
   const requiredPatterns = new Set([`${CONFIG_DIRECTORY}/**/*.yaml`, `${CONFIG_DIRECTORY}/**/*.yml`]);
-  for (const workspace of Object.values(config?.workspaces ?? {})) {
-    if (workspace.manifest !== null) requiredPaths.add(workspace.manifest);
-    for (const filename of lockfileNames) requiredPaths.add(`${workspace.root}/${filename}`);
-  }
-  for (const filename of lockfileNames) requiredPaths.add(filename);
   const tooling = config?.tooling;
   if (typeof tooling?.tools?.knip?.config === "string") requiredPaths.add(tooling.tools.knip.config);
   const projectPatterns = [
@@ -328,7 +352,7 @@ function fingerprintInputs(root: string, observedPaths: readonly string[], confi
   ].filter((value): value is string => typeof value === "string" && value.length > 0);
   for (const pattern of projectPatterns) {
     if (/[*!?[]/.test(pattern)) requiredPatterns.add(pattern);
-    else requiredPaths.add(pattern);
+
   }
   for (const filename of observedPaths) {
     if (typeof filename !== "string") continue;
@@ -345,10 +369,14 @@ export function workspaceInputFingerprintWith(newHash: typeof createHash, root: 
   memo?: { fileDigests?: Map<string, string>; ignoredPaths: Map<string, boolean> }): string {
   const directories: string[] = [];
   const issues: Issue[] = [];
-  const options = { ...fingerprintInputs(root, observedPaths, config), ignoredPaths: memo?.ignoredPaths };
+  const inputs = fingerprintInputs(root, observedPaths, config);
+  const selection = observeRepositorySelection(root, { respectGitignore: config?.tooling?.respectGitignore, requiredPaths: [...inputs.requiredPaths] });
+  memo?.ignoredPaths.clear();
+  const options = { ...inputs, ignoredPaths: memo?.ignoredPaths, fingerprintSelection: selection };
   const buffer = Buffer.allocUnsafe(256 * 1024);
   const files = walk(root, issues, ".", [], directories, options);
   const hash = newHash("sha256");
+  hash.update(`selection:${selection.digest}\0`);
   for (const directory of directories) hash.update(`directory:${directory}\0`);
   for (const issue of issues) hash.update(`unobserved:${issue.code}:${issue.field}\0`);
   for (const filename of files) hash.update(filename).update("\0").update(fileContentDigest(path.join(root, filename), buffer, memo?.fileDigests)).update("\0");

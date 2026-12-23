@@ -13,6 +13,7 @@ import {
   absoluteWorkspaceNodeRoot, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
 } from "#src/features/repository/observations.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 interface WorkspaceTypecheckResult<Jobs = undefined> {
@@ -28,7 +29,7 @@ interface WorkspaceTypecheckResult<Jobs = undefined> {
 
 interface Context {
   root: string;
-  config: { tooling: CompilerTooling & { rules?: object }; model?: { applications: readonly { owner: object; rules?: object }[] } };
+  config: { tooling: CompilerTooling & { rules?: object; respectGitignore?: boolean; ignores?: readonly string[] }; model?: { applications: readonly { owner: object; rules?: object }[] } };
   inventory: Pick<WorkspaceInventory, "nodes" | "excluded"> & { files: { path: string; workspaceId: string }[] };
   selectedWorkspaceIds?: Set<string> | null;
   toolchain?: {
@@ -127,6 +128,7 @@ function typecheckContext({ root, config, inventory, selectedWorkspaceIds = null
       paths: projectFiles.map((file) => relativeWorkspacePath(root, file)), compiler,
       identity: identity ? { contentFingerprint: identity.contentFingerprint } : null });
   }
+  const fallbackSelection = Array.isArray(inventory.files) ? undefined : { root, policy: observeRepositorySelection(root, { respectGitignore: config.tooling.respectGitignore, ignores: config.tooling.ignores }) };
   for (const ownerNode of inventory.nodes.filter((node) => node.managed !== false)) {
     if (selectedWorkspaceIds && !selectedWorkspaceIds.has(ownerNode.id)) continue;
     const ignored = new Set((inventory.excluded ?? [])
@@ -135,7 +137,7 @@ function typecheckContext({ root, config, inventory, selectedWorkspaceIds = null
     const sourceTs = Array.isArray(inventory.files)
       ? inventory.files.filter((file) => file.workspaceId === ownerNode.id && TS_EXTENSIONS.has(path.extname(file.path).toLowerCase()))
         .map((file) => path.resolve(root, file.path))
-      : walkWorkspaceSourceFiles(absoluteWorkspaceNodeRoot(root, ownerNode), SOURCE_EXTENSIONS, SKIP_DIRECTORIES)
+      : walkWorkspaceSourceFiles(absoluteWorkspaceNodeRoot(root, ownerNode), SOURCE_EXTENSIONS, SKIP_DIRECTORIES, [], fallbackSelection)
         .filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && workspaceOwnerForPath(root, inventory, file)?.id === ownerNode.id);
     const outside = sourceTs.filter((file) => !ignored.has(file) && !covered.has(file));
     if (outside.length) {

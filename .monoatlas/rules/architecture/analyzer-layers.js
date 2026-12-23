@@ -4,7 +4,7 @@ import { featureEntries } from "./feature-entries.js";
 // Outbound adapters can have their own narrower dependency list within a feature.
 const analyzerOwnerDependencies = {
   domain: {
-    analysis: ["architecture", "diagnostics", "inspection", "rules"], architecture: [], changes: ["architecture"],
+    analysis: ["architecture", "diagnostics", "inspection", "repository", "rules"], architecture: [], changes: ["architecture"],
     configuration: ["architecture", "rules"], diagnostics: [], inspection: ["architecture"],
     repository: ["architecture"], rules: ["architecture", "configuration"], seed: ["architecture"], testing: ["architecture"],
   },

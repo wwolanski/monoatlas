@@ -8,6 +8,7 @@ import type { TestingSystemModel } from "#src/features/architecture/index.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { collectTestingInventory } from "#src/features/repository/typescript.js";
 import { discoverWorkspaceInventory, observeWorkspaceImports } from "#src/features/repository/workspace.js";
 import { projectTestingEvidenceFindings } from "#src/features/testing/application/finding-controls.js";
@@ -47,13 +48,17 @@ async function compose(options: Options, measurement: Measurement) {
     createHash("sha256").update(root).digest("hex"));
   const evidenceStore = createFileTestEvidenceStore({ directory });
   const managedVitest = new Set(managedVitestSuiteIds(system));
+  const repositorySelection = (repositoryRoot: string) => observeRepositorySelection(repositoryRoot, {
+    respectGitignore: config.tooling?.respectGitignore,
+  });
   const withInventory = (args: TestInvocation) => {
     const files = args.inventory ?? collectTestingInventory({ root, owners: system.owners, suites: system.suites,
-      ignorePatterns: config.tooling?.ignores ?? [] }).files;
+      ignorePatterns: config.tooling?.ignores ?? [], selection: repositorySelection(root) }).files;
     const owner = system.owners.find((entry) => entry.owner === args.suite.owner);
     return { ...args, vitestPolicy: managedVitest.has(args.suite.id) ? resolveVitestPolicy(system) : null, suite: { ...args.suite,
       expectedFiles: files.filter((file) => file.executable && matchesTestingSuiteFile(args.suite, file.path)).map((file) => file.path),
       fingerprintRoots: owner ? [...owner.sourceRoots, owner.testRoot] : [],
+      respectGitignore: config.tooling?.respectGitignore,
     } };
   };
   const prepareRepository = async (_model: unknown, _system: TestingSystemModel, _files?: readonly InventoryFile[], { signal }: {signal?: AbortSignal} = {}) => {
@@ -110,13 +115,13 @@ async function compose(options: Options, measurement: Measurement) {
     resolveSystem: () => ({ testingSystem: system, config, root }),
     repository: {
       inventory: (repositoryRoot, resolved) => collectTestingInventory({ root: repositoryRoot, owners: resolved.owners,
-        suites: resolved.suites, ignorePatterns: config.tooling?.ignores ?? [] }).files,
+        suites: resolved.suites, ignorePatterns: config.tooling?.ignores ?? [], selection: repositorySelection(repositoryRoot) }).files,
       fingerprint: (repositoryRoot, resolved, suite, variant) => measuredFingerprint((onMeasurement) => fingerprintTestInputs({ root: repositoryRoot, system: resolved, suite, variant,
-        fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement }), { suiteId: suite.id, variantId: variant.id }),
+        respectGitignore: config.tooling?.respectGitignore, fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement }), { suiteId: suite.id, variantId: variant.id }),
       prepare: prepareRepository,
       evaluate: async (...args) => (await prepareRepository(...args)).staticResult,
       checkpoint: (repositoryRoot, resolved, requests, selectedRequests) => measuredFingerprint((onMeasurement) => fingerprintTestInputsCheckpoint({ root: repositoryRoot, system: resolved, requests, selectedRequests,
-        fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement })),
+        respectGitignore: config.tooling?.respectGitignore, fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement })),
     },
     runner: {
       discoverTestSuite: (args) => measure("discovery", () => discoverTestSuite({ ...withInventory(args), measure }), { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),

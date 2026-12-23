@@ -8,6 +8,7 @@ import {
   workspaceCommandFlags,
 } from "#src/features/analysis/application/command-selection.js";
 import type { ProviderOutput, WorkspaceProject, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { consumerProjectFiles } from "#src/features/analysis/composition/consumer-project-files.js";
 import { isTypeLocalitySource, TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
@@ -25,8 +26,9 @@ import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 type ConsumerIndex = NonNullable<NonNullable<Parameters<typeof runWorkspaceTypeLocality>[0]>["consumerIndex"]>;
 type Package = RepositoryModel["packages"][number];
 interface FileFact { path: string; workspaceId: string; toolingConfig?: boolean; testOnly?: boolean }
-interface Inventory { files?: readonly FileFact[] }
+interface Inventory { files?: readonly FileFact[]; nodes?: readonly { id: string; workspaceId?: string; root: string; managed?: boolean; toolingEntries?: readonly string[] }[]; excluded?: readonly (string | object)[] }
 interface Tooling {
+  respectGitignore?: boolean;
   typescript?: { manifest?: readonly string[]; projects?: readonly string[] };
   tools?: { eslint?: { enabled?: boolean }; typecheck?: { projects?: readonly string[] } };
   rules?: Readonly<Record<string, unknown>>;
@@ -195,7 +197,7 @@ function packageTypeLocality({ consumerIndex, root, config, pkg, owner, files, i
 }) {
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   const tooling = packageTooling(config);
-  const packageConfig = { typeLocality: tooling.typeLocality ?? config.typeLocality, rules: tooling.rules ?? config.rules };
+  const packageConfig = { typeLocality: tooling.typeLocality ?? config.typeLocality, rules: tooling.rules ?? config.rules, respectGitignore: tooling.respectGitignore };
   const nonProduction = new Set((inventory.files ?? []).filter((entry) => entry.workspaceId === owner.workspaceId &&
     (entry.testOnly || entry.toolingConfig)).map((entry) => path.resolve(root, entry.path)));
   const typed = files.filter((file) => !nonProduction.has(file) &&
@@ -220,10 +222,7 @@ function packageTypeLocality({ consumerIndex, root, config, pkg, owner, files, i
     try {
       const consumerProjects = projects.flatMap((project) => {
         if (ownerProjects.includes(project)) return [];
-        const members = new Set((project.fileNames ?? project.files ?? []).map((file) => path.resolve(root, file)));
-        const files = (inventory.files ?? []).filter((entry) => entry.workspaceId === project.workspaceId &&
-          !entry.toolingConfig && !inside(packageRoot, path.resolve(root, entry.path)) && members.has(path.resolve(root, entry.path)))
-          .map(({ path }) => path);
+        const files = consumerProjectFiles(root, project, inventory, tooling.ignores);
         return files.length ? [{ path: project.path, files }] : [];
       });
       result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig, consumerProjects, consumerIndex,

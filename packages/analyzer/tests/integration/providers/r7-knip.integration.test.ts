@@ -153,6 +153,35 @@ afterEach(() => {
 });
 
 describe("R7 Knip matrix", () => {
+  it("filters ignored file findings while preserving tracked files and dependency findings", () => {
+    const root = makeRoot();
+    fixture(root);
+    write(root, ".gitignore", "*.generated.js\n");
+    write(root, "tracked.generated.js", "export const tracked = 1;\n");
+    write(root, "untracked.generated.js", "export const untracked = 1;\n");
+    expect(spawnSync("git", ["init", "-q"], { cwd: root }).status).toBe(0);
+    expect(spawnSync("git", ["add", "-f", "tracked.generated.js"], { cwd: root }).status).toBe(0);
+    const report = { issues: [
+      { file: "tracked.generated.js", files: [{ name: "tracked.generated.js" }] },
+      { file: "untracked.generated.js", files: [{ name: "untracked.generated.js" }], dependencies: [{ name: "dependency" }] },
+    ] };
+    const invoke = (_executable: string, args: string[]) => {
+      expect(args).toContain("--no-gitignore");
+      return { status: 0, stdout: JSON.stringify(report), stderr: "" };
+    };
+    const result = runWorkspaceKnip(root, { respectGitignore: true, tools: { knip: { enabled: true } } }, inventory(), 30_000, invoke);
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.map(({ location, provider }) => [location?.file, provider.rule])).toEqual([
+      ["tracked.generated.js", "files"], ["untracked.generated.js", "dependencies"],
+    ]);
+    expect(result.records[0].scope.coverage).toBe("unknown");
+    let legacyArgs: string[] = [];
+    runWorkspaceKnip(root, { respectGitignore: false, tools: { knip: { enabled: true } } }, inventory(), 30_000, (_exe, args) => {
+      legacyArgs = args;
+      return { status: 0, stdout: JSON.stringify(report), stderr: "" };
+    });
+    expect(legacyArgs).not.toContain("--no-gitignore");
+  });
   it("separates comprehensive, production and strict runs while retaining root/workspace findings", () => {
     const root = makeRoot();
     fixture(root);

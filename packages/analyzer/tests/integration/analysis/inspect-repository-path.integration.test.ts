@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -60,6 +61,41 @@ afterEach(() => {
 });
 
 describe("public repository path inspection", () => {
+  it("reports Git exclusion and tracked-file visibility independently of existence", () => {
+    const { root } = fixture();
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    fs.writeFileSync(path.join(root, ".gitignore"), "*.generated.ts\n");
+    const excludedPath = "client/src/features/orders/ui/generated.generated.ts";
+    fs.mkdirSync(path.dirname(path.join(root, excludedPath)), { recursive: true });
+    fs.writeFileSync(path.join(root, excludedPath), "export {};\n");
+    const excluded = inspectRepositoryPath({ root, target: excludedPath });
+    expect(excluded.existence).toMatchObject({ exists: true, kind: "file" });
+    expect(excluded.fileSelection).toMatchObject({ visible: false, tracked: false, reason: "gitignore",
+      rule: { line: 1, pattern: "*.generated.ts" } });
+
+    execFileSync("git", ["add", "-f", excludedPath], { cwd: root });
+    const tracked = inspectRepositoryPath({ root, target: excludedPath });
+    expect(tracked.fileSelection).toMatchObject({ visible: true, tracked: true, reason: "tracked" });
+  });
+
+  it("honors respectGitignore false while keeping tooling.ignores active", () => {
+    const { root, config } = fixture();
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    fs.writeFileSync(path.join(root, ".gitignore"), "src/ignored.ts\n");
+    const target = "client/src/features/orders/ui/ignored.ts";
+    fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
+    fs.writeFileSync(path.join(root, target), "export {};\n");
+    config.tooling.respectGitignore = false;
+    config.tooling.ignores = [target];
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+
+    expect(inspectRepositoryPath({ root, target }).fileSelection).toMatchObject({ visible: false, tracked: null,
+      reason: "configured-ignore" });
+    config.tooling.ignores = [];
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+    expect(inspectRepositoryPath({ root, target }).fileSelection).toMatchObject({ visible: true, reason: "disabled" });
+  });
+
   it("returns effective parameters and their real feature origins independently of execution coverage", () => {
     const { root, config, architecture } = fixture();
     architecture.features.orders.decisions["ui-hooks"] = "directory";

@@ -16,11 +16,23 @@ function detailedContext(result: ReturnType<typeof queryAgentContext>): Detailed
 
 describe("queryAgentContext", () => {
   it("returns candidates when a symbol name is ambiguous", () => {
-    const result = queryAgentContext({ symbol: "CatalogSyncStore", declarations });
+    const result = queryAgentContext({ symbol: "CatalogSyncStore", declarations,
+      selectionLimitations: ["Symbol lookup is limited to automatically selected source files."] });
     if (!("candidates" in result)) throw new Error("Expected ambiguous declaration candidates.");
 
     expect(result.status).toBe("ambiguous");
     expect(result.candidates).toHaveLength(2);
+    expect(result.limitations).toContain("Symbol lookup is limited to automatically selected source files.");
+  });
+
+  it("retains an excluded exact path decision and its selection limitation in resolved context", () => {
+    const fileSelection = { path: "src/generated.ts", visible: false, tracked: false, reason: "gitignore" as const,
+      rule: { path: ".gitignore", line: 2, pattern: "generated.ts" } };
+    const result = detailedContext(queryAgentContext({ target: "src/generated.ts", fileSelection,
+      selectionLimitations: ["The explicitly queried path is excluded from automatic discovery."],
+      inspection: { status: "declared", path: "src/generated.ts", owner: null, scope: { kind: "repository" } } }));
+    expect(result.fileSelection).toEqual(fileSelection);
+    expect(result.limitations).toContain("The explicitly queried path is excluded from automatic discovery.");
   });
 
   it("returns compact owner policy, importer and test context for a qualified symbol", () => {

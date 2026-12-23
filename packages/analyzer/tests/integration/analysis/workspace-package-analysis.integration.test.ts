@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { consumerProjectFiles } from "#src/features/analysis/composition/consumer-project-files.js";
 import { resolveUiPolicies } from "#src/features/architecture/inspection.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
@@ -43,6 +44,30 @@ function write(root: string, file: string, contents: string) {
   fs.writeFileSync(absolute, contents);
   return absolute;
 }
+
+describe("locality consumer project members", () => {
+  it("preserves selected order and admits only ignored members of the managed owner", () => {
+    const root = makeRoot();
+    const selected = "packages/a/src/selected.ts";
+    const generated = "packages/a/src/generated/consumer.ts";
+    const configuredIgnore = "packages/a/src/generated/skip.ts";
+    const nestedOwner = "packages/a/nested/other.ts";
+    const installed = "packages/a/node_modules/lib/index.ts";
+    for (const file of [selected, generated, configuredIgnore, nestedOwner, installed]) write(root, file, "export {};\n");
+    const link = path.join(root, "packages/a/src/generated/link.ts");
+    fs.symlinkSync(path.join(root, selected), link);
+    const inventory = { files: [{ path: selected, workspaceId: "a" }], nodes: [
+      { id: "node-a", workspaceId: "a", root: "packages/a", managed: true },
+      { id: "b", root: "packages/a/nested", managed: true },
+    ], excluded: [
+      { path: "packages/a/src/generated", reason: "gitignore" },
+      { path: "packages/a/nested", reason: "gitignore" },
+      { path: "packages/a/node_modules", reason: "gitignore" },
+    ] };
+    const project = { workspaceId: "a", fileNames: [generated, selected, configuredIgnore, nestedOwner, installed, link] };
+    expect(consumerProjectFiles(root, project, inventory, [configuredIgnore])).toEqual([selected, generated]);
+  });
+});
 
 function writePackageManifest(root: string, id: string, packageRoot = `packages/${id}`) {
   write(root, `${packageRoot}/package.json`, JSON.stringify({ name: `@example/${id}`, version: "1.0.0", type: "module" }));

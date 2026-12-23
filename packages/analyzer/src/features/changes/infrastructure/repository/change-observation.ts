@@ -8,6 +8,7 @@ import ts from "typescript";
 import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { observeRepositoryPath } from "#src/features/repository/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import {
   isStylesheet, observeStyleInventory, parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports,
   resolveStyleImport,
@@ -28,6 +29,7 @@ interface Limitation { code: string; path?: string; message?: string; position?:
 type Settings = Parameters<typeof observePortAdapterRelations>[0]["config"] & Omit<Parameters<typeof observeStyleInventory>[0], "root"> & {
   paths: { source: string; packages: string; tests: string };
   alias?: string; rules: Parameters<typeof getRuleControl>[0];
+  tooling?: { respectGitignore?: boolean; ignores?: readonly string[] };
   testing?: { roots?: readonly { path: string; ownership: string }[] };
 }
 interface Comparison {
@@ -211,10 +213,17 @@ function observeGlobalStyles(root: string, config: Settings, comparison: Compari
 /** Inventory the selected feature and its incoming/outgoing static dependencies. */
 export function observeArchitectureChange(root: string, config: Settings, comparison: Comparison, proposed = config): ArchitectureObservation {
   const featurePath = comparison.scope.path;
+  const selection = observeRepositorySelection(root, {
+    respectGitignore: config.tooling?.respectGitignore,
+    ignores: config.tooling?.ignores,
+  });
   const entries = new Map<string, PathState>();
   const contents = new Map<string, string>();
   const limitations: Limitation[] = [{ code: "dependency-scope", message: "Dependency inventory covers configured source, packages and test roots, relative imports, the configured source alias and static TypeScript paths mappings. It does not inspect installed packages or evaluate bundler-only aliases; runtime-computed dependencies also require review." }];
   function walk(relative: string) {
+    const rootInput = relative === config.paths.source || relative === config.paths.packages || relative === config.paths.tests;
+    const directoryDecision = selection.classify(relative, { directory: true, required: rootInput });
+    if (!directoryDecision.visible && !selection.mayTraverse(relative)) return;
     const state = observeChangePath(root, relative);
     entries.set(relative, state);
     if (state.kind === "file") {
@@ -229,7 +238,10 @@ export function observeArchitectureChange(root: string, config: Settings, compar
         limitations.push({ code: "symlink-not-scanned", path: `${relative}/${item.name}` });
         continue;
       }
-      walk(`${relative}/${item.name}`);
+      const child = `${relative}/${item.name}`;
+      const decision = selection.classify(child, { directory: item.isDirectory() });
+      if (!decision.visible && (!item.isDirectory() || !selection.mayTraverse(child))) continue;
+      walk(child);
     }
   }
   for (const relative of [...new Set([config.paths.source, config.paths.packages, config.paths.tests,

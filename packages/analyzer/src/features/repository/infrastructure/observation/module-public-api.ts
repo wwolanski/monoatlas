@@ -1,14 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 
+
 import ts from "typescript";
 
 import { packageFeatureAt, packageFeatureEntries } from "#src/features/architecture/index.js";
 import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
 import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import { publicEntrypointsForSettings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 import { activePackageLayers, packageForFile } from "#src/features/repository/infrastructure/observation/package-context.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 
 type PackageFacadePolicy = {explicitExports?: boolean; stableNames?: boolean; directEntries?: boolean};
 type PackageApiPolicy = {
@@ -24,6 +27,7 @@ type Options = Settings & Parameters<typeof packageForFile>[1] & {
   packagePolicy?: Policy;
   packageContract?: {entries?: Record<string, {source?: string | null}>};
   packageRoot?: string | null;
+  respectGitignore?: boolean;
 };
 type Cached = Options & { resolverContext: ResolverContext };
 type Compiler = ReturnType<typeof packageCompilerOptions>;
@@ -94,9 +98,9 @@ function stableCacheValue(value: unknown, seen = new Set<object>()): string {
 }
 
 function filenameCwdCacheKey(filename: string, cwd: string, options: Options) {
-  const { root, paths, publicEntrypoints, packagePolicy } = options ?? {};
+  const { root, paths, publicEntrypoints, packagePolicy, respectGitignore } = options ?? {};
   return JSON.stringify([
-    stableCacheValue({ root, paths, publicEntrypoints, packagePolicy }),
+    stableCacheValue({ root, paths, publicEntrypoints, packagePolicy, respectGitignore }),
     path.resolve(filename),
     path.resolve(cwd),
   ]);
@@ -367,38 +371,17 @@ function emittedPathsForSource(sourceFile: string, packageRoot: string, rootDir:
   );
 }
 
-function sourceFilesUnder(directory: string, ignoredDirectory: string, result: string[] = []) {
-  if (!fs.existsSync(directory)) return result;
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === ".git") continue;
-    const entryPath = path.join(directory, entry.name);
-    if (
-      entry.isDirectory() &&
-      !(ignoredDirectory && isInsideDirectory(ignoredDirectory, entryPath))
-    ) {
-      sourceFilesUnder(entryPath, ignoredDirectory, result);
-    }
-    else if (
-      /\.(?:[cm]?[jt]sx?)$/.test(entry.name) &&
-      !/\.d\.[cm]?ts$/.test(entry.name)
-    ) {
-      result.push(entryPath);
-    }
-  }
-  return result;
-}
-
-function sourceEntrypointsForWildcard(packageRoot: string, target: string, compilerOptions: Compiler) {
+function sourceEntrypointsForWildcard(packageRoot: string, target: string, compilerOptions: Compiler, repositoryRoot: string, selection: RepositorySelection) {
   if (!compilerOptions || target.indexOf("*") !== target.lastIndexOf("*")) return [];
   const [prefix, suffix] = target.split("*");
   const normalizedPatternPrefix = normalizeRelativePath(prefix);
   const normalizedPatternSuffix = suffix.replaceAll("\\", "/");
   const sourcesByOutput = new Map<string, string[]>();
-  for (const sourceFile of sourceFilesUnder(
-    compilerOptions.rootDir,
-    compilerOptions.outDir,
-  )) {
-    if (!compilerOptions.sourceFiles.has(path.normalize(sourceFile))) continue;
+  for (const sourceFile of compilerOptions.sourceFiles) {
+    if (!isInsideDirectory(repositoryRoot, sourceFile) ||
+        !selection.classify(normalizeRelativePath(path.relative(repositoryRoot, sourceFile))).visible ||
+        !isInsideDirectory(compilerOptions.rootDir, sourceFile) || isInsideDirectory(compilerOptions.outDir, sourceFile) ||
+        !/\.(?:[cm]?[jt]sx?)$/.test(sourceFile) || /\.d\.[cm]?ts$/.test(sourceFile)) continue;
     for (const output of emittedPathsForSource(
       sourceFile,
       packageRoot,
@@ -425,7 +408,7 @@ function sourceEntrypointsForWildcard(packageRoot: string, target: string, compi
 /** Discover source files that implement a package's manifest public entrypoints. */
 export function discoverPackageSourceEntrypointsWith(filesystem: typeof fs,
   packageRoot: string,
-  { repositoryRoot = packageRoot, packagePolicy }: { repositoryRoot?: string; packagePolicy?: Policy } = {},
+  { repositoryRoot = packageRoot, packagePolicy, respectGitignore, selection: providedSelection }: { repositoryRoot?: string; packagePolicy?: Policy; respectGitignore?: boolean; selection?: RepositorySelection } = {},
 ): string[] {
   const absolutePackageRoot = path.resolve(packageRoot);
   const absoluteRepositoryRoot = path.resolve(repositoryRoot);
@@ -458,10 +441,13 @@ export function discoverPackageSourceEntrypointsWith(filesystem: typeof fs,
   for (const field of ["main", "module", "types", "typings"]) {
     if (typeof manifest[field] === "string") mappedEntrypoints.push(manifest[field]);
   }
+  let selection = providedSelection;
   for (const target of mappedEntrypoints) {
     if (target.includes("*")) {
+      if (!compilerOptions || target.indexOf("*") !== target.lastIndexOf("*")) continue;
+      selection ??= observeRepositorySelection(absoluteRepositoryRoot, { respectGitignore });
       directEntrypoints.push(
-        ...sourceEntrypointsForWildcard(absolutePackageRoot, target, compilerOptions),
+        ...sourceEntrypointsForWildcard(absolutePackageRoot, target, compilerOptions, absoluteRepositoryRoot, selection),
       );
       continue;
     }
@@ -513,6 +499,7 @@ function packageDataFor(manifestPath: string, cwd: string, options: Cached) {
     entrypoints: discoverPackageSourceEntrypoints(path.dirname(manifestPath), {
       repositoryRoot: options?.root ?? cwd,
       packagePolicy: options?.packagePolicy,
+      respectGitignore: options?.respectGitignore,
     }),
   };
   setBounded(packageDataCache, cacheKey, data);

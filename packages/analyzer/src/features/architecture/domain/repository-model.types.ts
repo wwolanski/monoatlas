@@ -188,6 +188,8 @@ export interface RepositorySystemConfig {
 }
 
 export interface RepositoryToolingConfig extends Readonly<Record<string, unknown>> {
+  /** Opts into repository `.gitignore` rules for automatic discovery; omitted legacy declarations mean true. */
+  readonly respectGitignore?: boolean;
   /** Explicit review decisions for matching computed dynamic loader calls. */
   readonly reviewedDynamicLoads?: readonly {
     /** Exact canonical repository-relative JavaScript or TypeScript source file path. */

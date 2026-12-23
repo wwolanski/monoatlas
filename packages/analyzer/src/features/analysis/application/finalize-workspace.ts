@@ -82,7 +82,7 @@ function observedReport(context: WorkspaceContext, observation: ObservationData,
     summary: diagnosticsSummary([]), providerSummary: diagnosticsSummary([]),
     execution: { apiVersion: "monoatlas.execution/v2", records: [...observation.records] }, coverage: null,
     configuration: observation.configuration, repository: config.model,
-    limitations: [], unknown: [], freshness: { status: "unknown", fingerprint: null }, performance,
+    limitations: [...(workspace?.selection?.limitations ?? [])], unknown: [], freshness: { status: "unknown", fingerprint: null }, performance,
     ...(workspace ? { workspace } : {}), ...(graph ? { graph } : {}), ...(scope ? { scope } : {}), ...(toolchain ? { toolchain } : {}) };
 }
 
@@ -186,8 +186,9 @@ export function finalizeWorkspace(operations: FinalizationOperations, execution:
     const unchanged = observedBefore !== undefined && before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter &&
       (semanticObservation?.current() ?? true);
     const stable = operations.finish?.(unchanged && !context.signal?.aborted && !result.errors.length, result.performance) ?? true;
-    const current = unchanged && stable === true;
-    result.freshness = { status: observedBefore === undefined || stable === "unknown" ? "unknown" : current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: semanticFingerprint ? seedDataFingerprint([observedBefore, semanticFingerprint]) : observedBefore,
+    const selectionAvailable = workspace.selection?.status !== "unavailable";
+    const current = unchanged && stable === true && selectionAvailable;
+    result.freshness = { status: observedBefore === undefined || stable === "unknown" || !selectionAvailable ? "unknown" : current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: semanticFingerprint ? seedDataFingerprint([observedBefore, semanticFingerprint]) : observedBefore,
       ...(result.toolchain ? { toolchainFingerprint: toolchainBefore, observedToolchainFingerprint: toolchainAfter } : {}) };
     if (!current) result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: "Repository inputs changed during analysis; run analysis again against stable inputs." });
   } catch (error) {
@@ -216,6 +217,7 @@ export function finalizeWorkspace(operations: FinalizationOperations, execution:
             owner?.workspaceId === node.id || node.id === "$root" && owner?.kind === "repository") };
       }),
       excluded: workspace.excluded,
+      ...(workspace.selection ? { selection: workspace.selection } : {}),
       description: "Coverage describes selected executors and observed files per owner; it is not a repository-wide architecture pass." };
     result.status = result.errors.length || result.summary.errors ? "error" : hasUnreviewedUnknowns ? "unknown" : !scope.full || result.limitations.length || result.execution.records.some((record) => record.status !== "completed" || record.scope.coverage === "unknown") ? "partial" : "observed";
   });

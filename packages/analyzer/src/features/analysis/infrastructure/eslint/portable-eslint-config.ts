@@ -13,6 +13,7 @@ interface Options {
   application?: RepositoryModel["applications"][number] | null;
   manifest?: string[];
   ignores?: string[];
+  respectGitignore?: boolean;
   toolingEntries?: readonly string[];
   ruleControls?: object;
 }
@@ -23,14 +24,14 @@ function sourceGlob(root: string) {
 
 /** Only an owner's own declarations select library checks. The local plugin
  * and source parser are installed by the surrounding workspace config. */
-export function createPortableEslintConfigs({ root, pkg, application, manifest = [], ignores: excluded = [], toolingEntries = [], ruleControls = {} }: Options): Linter.Config[] {
+export function createPortableEslintConfigs({ root, pkg, application, manifest = [], ignores: excluded = [], toolingEntries = [], ruleControls = {}, respectGitignore }: Options): Linter.Config[] {
   const source = application?.profile.id === "node-server" ? application.paths.source : pkg?.policy.enabled ? pkg.root : null;
   if (!source) return [];
   const prefix = source === "." ? "" : source + "/";
   const ignores = pkg ? [...excluded, ...toolingEntries.map((entry) => prefix + entry),
     prefix + rootToolingConfigGlob] : excluded;
   const scopes = portableScopes({ pkg, application });
-  const integrations = repositoryLibraryIntegrations({ root, paths: {}, portableScopes: scopes });
+  const integrations = repositoryLibraryIntegrations({ root, paths: {}, portableScopes: scopes, respectGitignore });
   const controls = normalizeRuleControls(ruleControls);
   const configs: Linter.Config[] = [{
     name: "monoatlas/portable-integrations", files: [sourceGlob(source)], ignores,

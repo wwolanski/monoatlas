@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { evaluateTestingSystemFile } from "#src/features/architecture/domain/testing-system.js";
 import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { analyzeTestQuality } from "#src/features/testing/infrastructure/repository/testing-quality.js";
 import { checkTestingSystem } from "#src/features/testing/infrastructure/repository/testing-system.js";
 
@@ -94,6 +95,44 @@ describe("real repository test inventory", () => {
     expect(discovered.files.find(({ path: file }) => file === supportHelper)).toMatchObject({
       role: "test", executable: true, candidate: true, roleOrigin: "runner-discovery",
     });
+  });
+
+  it("retains the shared repository selection summary with test inventory facts", () => {
+    const root = makeRoot();
+    const observed = observeRepositorySelection(root).summary;
+    const selection = { ...observed, status: "unavailable" as const, digest: "selection-state", membershipDigest: "membership-state",
+      ruleFiles: ["/repo/.gitignore"], indexPaths: ["/repo/apps/shop/src/cart.ts"], limitations: ["Git membership could not be read."],
+      counts: { files: 1, directories: 1, excludedFiles: 0, excludedDirectories: 0 } };
+    const inventory = collectTestingInventory({ root, selectionSummary: selection });
+    expect(inventory.selection).toEqual(selection);
+  });
+
+  it("filters automatic paths by Git selection while retaining exact declarations and runner discoveries", () => {
+    const root = makeRoot();
+    write(root, ".gitignore", "private/\n");
+    const visible = "src/visible.unit.test.js";
+    const ignored = "private/automatic.unit.test.js";
+    const declared = "private/declared.unit.test.js";
+    const discovered = "private/discovered.unit.test.js";
+    for (const file of [visible, ignored, declared, discovered]) write(root, file, "import { test } from 'node:test'; test('case', () => {});");
+    const selection = observeRepositorySelection(root);
+    const owner = { owner: "package:app", root: ".", sourceRoots: ["src"], testRoot: "tests", management: "managed" };
+    const automatic = collectTestingInventory({ root, owners: [owner], filePaths: [visible, ignored], selection });
+    expect(automatic.files.map(({ path }) => path)).toContain(visible);
+    expect(automatic.files.map(({ path }) => path)).not.toContain(ignored);
+    const disabled = collectTestingInventory({ root, owners: [owner], filePaths: [visible, ignored],
+      selection: observeRepositorySelection(root, { respectGitignore: false }) });
+    expect(disabled.files.map(({ path }) => path)).toContain(ignored);
+
+    const explicit = collectTestingInventory({ root, owners: [owner], filePaths: [visible, ignored], selection,
+      assignedTestFiles: [declared], discoveredFiles: [discovered] });
+    expect(explicit.files.find(({ path }) => path === declared)).toMatchObject({ executable: true });
+    expect(explicit.files.find(({ path }) => path === discovered)).toMatchObject({ executable: true, discovered: true });
+    expect(explicit.files.map(({ path }) => path)).not.toContain(ignored);
+
+    const literalSuite = collectTestingInventory({ root, owners: [owner], suites: [{ id: "declared", owner: owner.owner, cwd: ".",
+      files: { include: [declared], exclude: [] } }], selection });
+    expect(literalSuite.files.map(({ path }) => path)).toContain(declared);
   });
 
   it("recognizes Playwright APIs exported through statically proven local fixtures", () => {

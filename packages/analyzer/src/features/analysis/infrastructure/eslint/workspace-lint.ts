@@ -19,6 +19,7 @@ import {
   workspaceOwnerForPath, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
 } from "#src/features/repository/observations.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { typeScriptPathTargets, typeScriptPathsForFile } from "#src/features/repository/typescript.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 import { lintMessageRegistry, type RuleRegistry } from "#src/features/rules/index.js";
@@ -56,6 +57,7 @@ interface Options {
   ruleControls: Rules;
   fix: boolean;
   eslintOnly: boolean;
+  respectGitignore?: boolean;
 }
 type Diagnostic = ReturnType<typeof createDiagnostic>;
 type UiPolicyApplications = {
@@ -217,7 +219,7 @@ function controlsForOwner(ruleControls: Rules, importPolicy: Alias, sourcePaths:
 }
 
 function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs,
-  ruleControls, ownerRuleControls, importPolicy, fix, eslintOnly,
+  ruleControls, ownerRuleControls, importPolicy, fix, eslintOnly, respectGitignore,
   application, uiPolicyApplications, workspacePackages, typescriptProject, sourceRoot, modulesRoot }: Options & Scope): ScopeResult {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
   try {
@@ -226,7 +228,7 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
     const builtinRuleControls = Object.fromEntries(Object.entries(effectiveRuleControls).filter(([id]) => definitions.some((definition) => definition.code === id)));
     const asPattern = (file: string) => escape(relativeWorkspacePath(root, file));
     const typedPatterns = files.filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && projectFiles.has(file)).map(asPattern);
-    const input = JSON.stringify({ files, patterns: files.map(asPattern), typedPatterns, ignored, environment, fix, eslintOnly,
+    const input = JSON.stringify({ files, patterns: files.map(asPattern), typedPatterns, ignored, environment, fix, eslintOnly, respectGitignore,
       application, workspacePackages, typescriptProject, sourceRoot, modulesRoot,
       uiPolicyApplications: uiPolicyApplications ?? [],
       timeoutMs, ruleControls: application ? effectiveRuleControls : builtinRuleControls, importAlias: importPolicy?.alias ?? null,
@@ -301,8 +303,8 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
   }
 }
 
-function executeEslintScopes({ root, scopes, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly }: Options & { scopes: Scope[] }) {
-  const options = { root, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly };
+function executeEslintScopes({ root, scopes, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly, respectGitignore }: Options & { scopes: Scope[] }) {
+  const options = { root, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly, respectGitignore };
   const resultByScope = new Map<Scope, ScopeResult>();
   const controlGroups = new Map<string, { controls: Rules; scopes: Scope[] }>();
   for (const scope of scopes) {
@@ -367,12 +369,13 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
   const fileRowsByPath = new Map((inventory.files ?? []).map((entry) => [path.resolve(root, entry.path), entry]));
   const scopesByEnvironment = new Map<string, Scope[]>();
   const orderedScopes = [];
+  const selection = inventory.files ? undefined : { root, policy: observeRepositorySelection(root, { respectGitignore: tooling.respectGitignore, ignores: tooling.ignores }) };
   for (const node of owners) {
     const owner = normalizeWorkspaceOwner(node);
     const inventoryFiles = Array.isArray(inventory.files) ? inventory.files
       .filter((entry) => entry.workspaceId === node.workspaceId)
       .map((entry) => path.resolve(root, entry.path)) : null;
-    const files = (inventoryFiles ?? walkWorkspaceSourceFiles(absoluteWorkspaceNodeRoot(root, node), SOURCE_EXTENSIONS, SKIP_DIRECTORIES))
+    const files = (inventoryFiles ?? walkWorkspaceSourceFiles(absoluteWorkspaceNodeRoot(root, node), SOURCE_EXTENSIONS, SKIP_DIRECTORIES, [], selection))
       .filter((file) => SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase()) && workspaceOwnerForPath(root, inventory, file)?.id === node.id && !isIgnoredPath(relativeWorkspacePath(root, file), tooling.ignores ?? []));
     const app = inventory.applications?.find((entry) => entry.workspaceId === (node.workspaceId ?? node.id));
     const ownerProjects = lintProjectIndex(root, projects.filter((project) =>
@@ -437,7 +440,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
   }
   const resultsByScope = new Map<Scope, ScopeResult>();
   const execute = (scopes: Scope[]) => executeEslintScopes({ root, scopes, projectFiles,
-    ignored: tooling.ignores ?? [], timeoutMs, ruleControls: tooling.rules ?? {}, fix, eslintOnly });
+    ignored: tooling.ignores ?? [], timeoutMs, ruleControls: tooling.rules ?? {}, fix, eslintOnly, respectGitignore: tooling.respectGitignore });
   if (!fix) for (const scopes of scopesByEnvironment.values()) {
     for (const [index, result] of execute(scopes).entries()) resultsByScope.set(scopes[index], result);
   }

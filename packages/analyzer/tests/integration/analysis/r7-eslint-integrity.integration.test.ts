@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: rejects forwarded configuration/suppression override %s
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -70,6 +71,27 @@ function fixture(file: string, source: string) {
 }
 
 describe("canonical ESLint suppression evidence", () => {
+  it("fixes tracked and reincluded files without writing ignored files in fallback discovery", () => {
+    const source = "export function enabled(value) { if (!!value) return true; return false; }\n";
+    const base = "services/api/src";
+    const { root } = fixture(`${base}/tracked.generated.js`, source);
+    fs.writeFileSync(path.join(root, `${base}/ignored.generated.js`), source);
+    fs.writeFileSync(path.join(root, `${base}/keep.generated.js`), source);
+    fs.writeFileSync(path.join(root, ".gitignore"), "*.generated.js\n!keep.generated.js\n");
+    expect(spawnSync("git", ["init", "-q"], { cwd: root }).status).toBe(0);
+    expect(spawnSync("git", ["add", "-f", `${base}/tracked.generated.js`], { cwd: root }).status).toBe(0);
+    const owner = { kind: "application", applicationId: "api", workspaceId: "api" };
+    const inventory: WorkspaceEslintInput["inventory"] = { nodes: [{ id: "api", root: "services/api", workspaceId: "api", owner,
+      managed: true, profile: { id: "node-server" } }] };
+    const tooling: WorkspaceEslintInput["tooling"] = { ignores: [], respectGitignore: true, typescript: { manifest: [] }, rules: {},
+      tools: { eslint: { enabled: true }, output: { format: "text" } } };
+    const result = runWorkspaceEslint({ root, inventory, tooling, fix: true, timeoutMs: 30_000 });
+    expect(result.errors).toEqual([]);
+    expect(fs.readFileSync(path.join(root, `${base}/ignored.generated.js`), "utf8")).toBe(source);
+    for (const file of ["tracked.generated.js", "keep.generated.js"]) {
+      expect(fs.readFileSync(path.join(root, base, file), "utf8")).not.toContain("!!value");
+    }
+  });
   it.each(["--rule", "--rule=no-debugger:off", "--suppress-all", "--suppress-rule=no-debugger", "--suppressions-location=other.json", "--parser=other-parser", "--ignore-pattern=src/main.js", "--ext=.other", "--global=window", "--inline-config", "--no-no-inline-config", "src/clean-only.js"])("rejects forwarded configuration/suppression override %s", (argument) => {
     expect(() => runLint({ root: process.cwd(), eslintArgs: [argument], execute() { throw new Error("The executor must not start."); } }))
       .toThrow("MonoAtlas owns the ESLint configuration");

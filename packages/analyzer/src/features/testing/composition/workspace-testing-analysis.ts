@@ -50,9 +50,10 @@ interface TestingProviderResult {
   unknown: { ruleIds: string[]; path: string | null; reason: string }[];
   limitations?: (string | { capability: string; path: string; reason: string; unknown?: boolean })[];
   syntaxCache?: ReturnType<typeof collectTestingInventory>["syntaxCache"];
+  selection?: ReturnType<typeof collectTestingInventory>["selection"];
 }
 
 export async function runWorkspaceTestingProvider(context: AnalysisInput): Promise<TestingProviderResult> {
   const { inventory, ...output } = await runWorkspaceTestingAnalysis(context);
-  return { ...output, syntaxCache: inventory?.syntaxCache };
+  return { ...output, syntaxCache: inventory?.syntaxCache, selection: inventory?.selection };
 }

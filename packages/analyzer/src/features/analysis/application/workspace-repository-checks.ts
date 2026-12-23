@@ -205,7 +205,7 @@ export function runRepositoryChecks(
 
 export async function runExtensions(
   operations: Pick<WorkspaceOperations, "runExtensionChecks">,
-  context: WorkspaceContext,
+  context: WorkspaceContext & { inventory?: WorkspaceInventory },
   measure: <T>(name: string, operation: () => T) => T,
   signal?: AbortSignal,
 ): Promise<ProviderOutput> {
@@ -214,7 +214,7 @@ export async function runExtensions(
     try {
       const extensionResult = await measure("extension-checks", () => operations.runExtensionChecks!.call(operations, {
         root: context.root, config: context.config, extension: context.extension, command: context.command,
-        eslintArgs: context.eslintArgs, signal,
+        eslintArgs: context.eslintArgs, inventory: context.inventory, signal,
       }));
       result.diagnostics.push(...extensionResult.diagnostics);
       result.errors.push(...extensionResult.errors);

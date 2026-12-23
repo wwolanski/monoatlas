@@ -8,7 +8,9 @@ import ts from "typescript";
 import type { testingSystemCatalog } from "#src/features/architecture/index.js";
 import { type TestingSystemModel, type TestingSuiteDeclaration } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import { createFileFactsCache } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 import { emptyScenarioHeader, parseScenarioHeader, sourceLanguage } from "#src/features/repository/infrastructure/observation/testing-system-scenario.js";
 
 type Owner = Partial<Pick<TestingSystemModel["owners"][number], "sourceRoots" | "sourceRootKinds" | "sourceRootVariants" |
@@ -31,10 +33,12 @@ interface ModuleOptions { root?: string; filename?: string; moduleCache?: Module
 interface WalkOptions {
   owners: Owners; suites: Suites; requiredPaths: string[]; ignorePatterns: readonly string[];
   ownerRoots: Roots; compiledSuites: Selectors;
+  selection?: RepositorySelection;
 }
 interface InventoryOptions {
   root: string; owners?: Owners; suites?: Suites; discoveredFiles?: readonly string[]; assignedTestFiles?: readonly string[];
-  filePaths?: readonly string[] | null; ignorePatterns?: readonly string[]; cacheDirectory?: string;
+  filePaths?: readonly string[] | null; ignorePatterns?: readonly string[]; selection?: RepositorySelection;
+  selectionSummary?: RepositorySelection["summary"]; selectionAlreadyApplied?: boolean; cacheDirectory?: string;
   scriptDependencies?: DependencyCache;
   observeScript?: (filename: string, fingerprint: string) => void;
 }
@@ -555,14 +559,28 @@ function walk(root: string, relative: string, records: InventoryRecord[], issues
       issues.push({ code: "symbolic-link", path: child });
       records.push({ path: child, role: "unknown", roleOrigin: "symbolic-link", symlink: true, language: sourceLanguage(child), executable: false, candidate: false, recognition: "unavailable" });
     } else if (entry.isDirectory()) {
+      const requiredBelow = options.requiredPaths.some((file) => inside(child, file));
+      const selection = options.selection?.classify(child, { directory: true, required: requiredBelow });
+      const mayTraverse = options.selection?.mayTraverse(child) ?? true;
       const boundaryRole = excludedDirectoryRole(root, child, options.owners, options.ignorePatterns);
+      const cacheBoundary = child.split("/").some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase()));
+      if (selection && !selection.visible && !mayTraverse) {
+        if (boundaryRole === "vendor" || cacheBoundary) {
+          const candidates = suitesBelow(child, options.compiledSuites);
+          if (selectsBoundaryFiles(root, child, candidates, issues)) {
+            issues.push({ code: "inventory-boundary-selector", path: child, role: boundaryRole ?? "generated", source: "suite-declaration" });
+          }
+          records.push({ path: child, role: boundaryRole ?? "generated", roleOrigin: "excluded-directory" });
+        } else {
+          records.push({ path: child, role: "ignored", roleOrigin: "repository-selection", ignoredByConfiguration: true });
+        }
+        continue;
+      }
       if (!boundaryRole) {
         walk(root, child, records, issues, options);
         continue;
       }
-      const requiredBelow = options.requiredPaths?.some((file) => inside(child, file));
       const candidates = suitesBelow(child, options.compiledSuites);
-      const cacheBoundary = child.split("/").some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase()));
       const hardBoundary = boundaryRole === "vendor" || cacheBoundary;
       const generatedOutput = boundaryRole === "generated" && !cacheBoundary;
       const selectsPayload = (hardBoundary || generatedOutput) && selectsBoundaryFiles(root, child, candidates, issues);
@@ -577,10 +595,12 @@ function walk(root: string, relative: string, records: InventoryRecord[], issues
         }
       } else walk(root, child, records, issues, options);
     } else if (entry.isFile()) {
+      const explicitlySelected = options.requiredPaths.includes(child);
+      const repositoryVisible = options.selection?.classify(child, { required: explicitlySelected }).visible ?? true;
       const ignored = configuredIgnoreApplies(child, options);
       const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.compiledSuites);
       const insideDeclaredTestRoot = Boolean(ownerTestRootFor(child, options.owners ?? [], options.ownerRoots));
-      if (!ignored || selected || insideDeclaredTestRoot) records.push({ path: child, stat: { size: (entry as fs.Dirent & { size?: number }).size },
+      if (repositoryVisible && (!ignored || selected || insideDeclaredTestRoot) || explicitlySelected) records.push({ path: child, stat: { size: (entry as fs.Dirent & { size?: number }).size },
         ...(insideDeclaredTestRoot ? { inventorySource: "declared-test-root" } : {}), ...(ignored ? { ignoredByConfiguration: true } : {}) });
     }
   }
@@ -621,6 +641,11 @@ function normalizeInputPath(file: unknown, absoluteRoot: string) {
   if (typeof file !== "string" || file.trim() === "") return null;
   const relative = path.isAbsolute(file) ? path.relative(absoluteRoot, file) : file.replaceAll("\\", "/");
   return path.posix.normalize(relative).replace(/^\.\//, "");
+}
+
+function safeRepositoryRelativePath(relative: string) {
+  return relative !== "" && relative !== "." && !path.posix.isAbsolute(relative) &&
+    relative !== ".." && !relative.startsWith("../") && !/^[A-Za-z]:\//.test(relative);
 }
 
 function inputPathIssue(source: string, state: "outside" | "missing" | "not-file", relative: string) {
@@ -799,11 +824,12 @@ interface TestingInventory {
     csharpAst: { status: string };
     runnerDiscovery: string;
   };
+  selection?: RepositorySelection["summary"];
   syntaxCache: SyntaxCache["stats"];
 }
 
 /** Inventory the working tree, including untracked files, inside one shared test boundary. */
-export function collectTestingInventoryWith(useCreateFileFactsCache: typeof createFileFactsCache, { root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory, observeScript, scriptDependencies }: InventoryOptions): TestingInventory {
+export function collectTestingInventoryWith(useCreateFileFactsCache: typeof createFileFactsCache, { root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], selection: providedSelection, selectionSummary, selectionAlreadyApplied = false, cacheDirectory, observeScript, scriptDependencies }: InventoryOptions): TestingInventory {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
   const absoluteRoot = path.resolve(root);
   const records: InventoryRecord[] = [];
@@ -828,7 +854,16 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
   }));
   const discovered = normalizeInputs(discoveredFiles, "discovery");
   const assigned = normalizeInputs(assignedTestFiles, "assignment");
+  // Literal suite includes are explicit input declarations. Globs remain subject
+  // to repository selection so a broad selector cannot reopen ignored trees.
+  for (const suite of suites) for (const pattern of suite?.files?.include ?? []) {
+    if (/[*?\[]/.test(pattern)) continue;
+    const literal = normalizeInputPath(pattern, absoluteRoot);
+    if (literal !== null && !compiledBySuite.get(suite)?.exclude.some((matcher) => matcher.match(literal))) assigned.add(literal);
+  }
   const requiredPaths = [...new Set([...discovered, ...assigned])];
+  const selectionRequiredPaths = requiredPaths.filter(safeRepositoryRelativePath);
+  const selection = providedSelection ?? (selectionAlreadyApplied ? undefined : observeRepositorySelection(absoluteRoot, { requiredPaths: selectionRequiredPaths }));
   if (Array.isArray(filePaths)) {
     for (const input of filePaths) {
       const filename = normalizeInputPath(input, absoluteRoot);
@@ -837,12 +872,16 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
         continue;
       }
       const inspected = inspectRepositoryFile(absoluteRoot, filename, "file-inventory", issues);
-      if (inspected.state === "file") records.push({ path: filename, stat: { size: inspected.stat!.size },
-        ...(configuredIgnoreApplies(filename, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
-      else if (inspected.state === "symlink") records.push({ path: filename, role: "unknown", roleOrigin: "symbolic-link",
+      if (inspected.state === "symlink") records.push({ path: filename, role: "unknown", roleOrigin: "symbolic-link",
         symlink: true, language: sourceLanguage(filename), executable: false, candidate: false, recognition: "unavailable" });
+      if (inspected.state !== "file") continue;
+      const required = requiredPaths.includes(filename);
+      if (selection && !selectionAlreadyApplied && safeRepositoryRelativePath(filename) &&
+          !selection.classify(filename, { required }).visible && !required) continue;
+      records.push({ path: filename, stat: { size: inspected.stat!.size },
+        ...(configuredIgnoreApplies(filename, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
     }
-  } else walk(absoluteRoot, "", records, issues, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths });
+  } else walk(absoluteRoot, "", records, issues, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths, selection });
   const suiteAssignments = new Map<string, string[]>();
   for (const suite of suites) {
     if (!suite?.files?.include || typeof suite.cwd !== "string") continue;
@@ -939,11 +978,12 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
       if (index > 0) issues.push({ code: "duplicate-scenario-id", path: file.path, id, first });
     }
   }
+  const observedSelectionSummary = selectionSummary ?? selection?.summary;
   const inventory = { files: orderedFiles, issues, sourceRoots: collectSourceRootFacts(absoluteRoot, owners, suites, issues), capabilities: {
     javascriptAst: { status: "observed", parser: `typescript@${ts.version}` },
     pythonAst: { status: "unavailable" }, csharpAst: { status: "unavailable" },
     runnerDiscovery: discoveredFiles.length ? "observed" : "not-provided",
-  } };
+  }, ...(observedSelectionSummary ? { selection: observedSelectionSummary } : {}) };
   if (observeScript) {
     for (const [filename, { fingerprint }] of dependencyCache) observeScript(filename, fingerprint);
   }

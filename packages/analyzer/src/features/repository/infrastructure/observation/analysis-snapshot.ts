@@ -3,13 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import { computeAnalyzerSourceFingerprint } from "#src/features/repository/infrastructure/observation/analyzer-runtime.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 
 import type { Hash } from "node:crypto";
 
 interface SnapshotConfig {
   model: { fingerprint?: string };
-  tooling?: { ignores?: readonly string[] };
+  tooling?: { ignores?: readonly string[]; respectGitignore?: boolean };
   workspaces?: Record<string, {manifest: string | null}>;
 }
 
@@ -62,14 +64,17 @@ export function fileContentDigest(filename: string, buffer: Buffer, memo?: Map<s
  * and ignored sources. Only analysis needs the bytes of the whole installation.
  * Context validates the resolver's actual positive and negative probes instead.
  */
-export function analysisSnapshot({ root, config, providers, memo }: {root: string; config: SnapshotConfig; providers?: boolean; memo?: Map<string, string>}): {
+export function analysisSnapshot({ root, config, providers, memo, selection = observeRepositorySelection(root, { respectGitignore: config.tooling?.respectGitignore }) }: {
+  root: string; config: SnapshotConfig; providers?: boolean; memo?: Map<string, string>; selection?: RepositorySelection;
+}): {
   namespace: string; layout: string; inventorySnapshot: string; snapshot: string; installation: string;
-  common: string; modules: Map<string, string>;
+  common: string; modules: Map<string, string>; selection: RepositorySelection;
 } {
   const physical = fs.realpathSync(root);
-  const namespace = cacheDigest(JSON.stringify([1, root, physical, process.versions.node,
+  const namespace = cacheDigest(JSON.stringify([2, root, physical, process.versions.node,
     process.platform, process.arch, computeAnalyzerSourceFingerprint()]));
-  const sources = createHash("sha256").update(namespace).update(JSON.stringify(config.model.fingerprint ?? config));
+  const sources = createHash("sha256").update(namespace).update(JSON.stringify(config.model.fingerprint ?? config))
+    .update("\0selection\0").update(selection.digest).update("\0membership\0").update(selection.summary.membershipDigest);
   const layout = sources.copy();
   const common = sources.copy();
   const modules = new Map<string, string>();
@@ -122,6 +127,7 @@ export function analysisSnapshot({ root, config, providers, memo }: {root: strin
         }
       } else if (entry.isSymbolicLink()) {
         hash.update("symlink\0").update(fs.readlinkSync(filename)).update("\0");
+        if (!dependency && !selection.classify(path.relative(physical, filename).split(path.sep).join("/")).visible) continue;
         if (!fs.statSync(filename, { throwIfNoEntry: false })) continue;
         const target = fs.realpathSync(filename);
         hash.update("link\0").update(target).update("\0");
@@ -140,7 +146,7 @@ export function analysisSnapshot({ root, config, providers, memo }: {root: strin
   common.update(assets.copy().digest());
   const snapshot = providers ? assets.update(inventorySnapshot).digest("hex") : inventorySnapshot;
   return { namespace, layout: layout.digest("hex"), inventorySnapshot, snapshot, installation: dependencies.digest("hex"),
-    common: common.digest("hex"), modules };
+    common: common.digest("hex"), modules, selection };
 }
 
 function probe(filename: string, exists = fs.statSync(filename, { throwIfNoEntry: false })?.isFile() ?? false) {
@@ -150,23 +156,27 @@ function probe(filename: string, exists = fs.statSync(filename, { throwIfNoEntry
 }
 
 interface ResolutionObservations {
-  files: Map<string, string | { fingerprint: string } | null>;
+  files: Map<string, string | { fingerprint: string; identity?: string | null } | null>;
   observeScript(this: void, filename: string, fingerprint: string): void;
   observeFile(this: void, filename: string, exists: boolean): void;
   current(entries?: ResolutionObservations["files"]): boolean;
 }
 
-export function resolutionObservations(root: string): ResolutionObservations {
-  const files = new Map<string, string | null | {fingerprint: string}>();
+export function resolutionObservations(): ResolutionObservations {
+  const files: ResolutionObservations["files"] = new Map();
   let complete = true;
   return {
     files,
     observeScript(this: void, filename: string, fingerprint: string) {
-      if (!indexFile.test(filename)) files.set(filename, { fingerprint });
+      const previous = files.get(filename);
+      files.set(filename, { fingerprint, identity: typeof previous === "object" && previous !== null ? previous.identity : previous });
     },
     observeFile(this: void, filename: string, exists: boolean) {
-      if (inside(root, filename) && !filename.includes(`${path.sep}node_modules${path.sep}`)) return;
-      try { files.set(filename, probe(filename, exists)); }
+      try {
+        const identity = probe(filename, exists);
+        const previous = files.get(filename);
+        files.set(filename, typeof previous === "object" && previous !== null ? { ...previous, identity } : identity);
+      }
       catch { complete = false; }
     },
     current(entries = files) {
@@ -174,6 +184,7 @@ export function resolutionObservations(root: string): ResolutionObservations {
       for (const [filename, identity] of entries) {
         if (typeof identity === "object" && identity?.fingerprint) {
           if (cacheDigest(fs.readFileSync(filename, "utf8")) !== identity.fingerprint) return false;
+          if (identity.identity !== undefined && probe(filename) !== identity.identity) return false;
         } else if (probe(filename) !== identity) return false;
       }
       // Derived entries need the same probes even when all resolutions

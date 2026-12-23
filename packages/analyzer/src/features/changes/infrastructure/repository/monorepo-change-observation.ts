@@ -4,6 +4,7 @@ import { resolveRepositoryModel } from "#src/features/architecture/index.js";
 import { observeChangePath } from "#src/features/changes/infrastructure/repository/change-observation.js";
 import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { discoverWorkspaceInventory, observeWorkspaceImports } from "#src/features/repository/workspace.js";
 
 type Inventory = ReturnType<typeof discoverWorkspaceInventory>;
@@ -134,7 +135,11 @@ export function observeMonorepoChange(root: string, parsedConfig: unknown, { sco
   const model = resolveRepositoryModel(parsedConfig);
   const config = { ...model, model } as Model & Parameters<typeof discoverWorkspaceInventory>[0]["config"] &
     Parameters<typeof observeWorkspaceImports>[0]["config"];
-  const inventory = discoverWorkspaceInventory({ root: repositoryRoot, config });
+  const selection = observeRepositorySelection(repositoryRoot, {
+    respectGitignore: model.tooling.respectGitignore,
+    ignores: Array.isArray(model.tooling.ignores) ? model.tooling.ignores : [],
+  });
+  const inventory = discoverWorkspaceInventory({ root: repositoryRoot, config, selection });
   const projectResult = discoverWorkspaceProjects({ root: repositoryRoot, config, inventory });
   const graph = observeWorkspaceImports({ root: repositoryRoot, config, inventory,
     projects: projectResult.projects, projectErrors: projectResult.errors, resolverContext: createResolverContext() });

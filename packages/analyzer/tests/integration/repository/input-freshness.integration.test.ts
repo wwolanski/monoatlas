@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: detects same-mtime edits to arbitrary files and extensionless assets
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -103,5 +104,20 @@ describe("workspace input freshness", () => {
     const before = workspaceInputFingerprint(root, [artifact]);
     fs.writeFileSync(artifact, "two");
     expect(workspaceInputFingerprint(root, [artifact])).not.toBe(before);
+  });
+
+  it("includes tracked and explicitly re-included conventional output sources without cache", () => {
+    const root = makeRoot();
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    write(root, ".gitignore", "dist/\nbuild/*\n!build/selected/\n");
+    const tracked = write(root, "dist/entry.ts", "first");
+    const selected = write(root, "build/selected/entry.ts", "first");
+    execFileSync("git", ["add", "-f", "dist/entry.ts"], { cwd: root });
+    const before = workspaceInputFingerprint(root);
+    fs.writeFileSync(tracked, "second");
+    const afterTracked = workspaceInputFingerprint(root);
+    expect(afterTracked).not.toBe(before);
+    fs.writeFileSync(selected, "second");
+    expect(workspaceInputFingerprint(root)).not.toBe(afterTracked);
   });
 });

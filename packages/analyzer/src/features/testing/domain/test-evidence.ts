@@ -61,6 +61,8 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   const runVariantId = evidence.variantId ?? evidence.scope?.variantId;
   const runStatus = evidence.status ?? evidence.execution?.status;
   const runHash = evidence.fingerprint?.sha256 ?? evidence.fingerprint?.value;
+  const unavailableSelection = (fingerprint: RuntimeFingerprint | null | undefined) =>
+    fingerprint?.inputs?.some((input) => input.path === "repository:selection" && input.status === "unavailable") === true;
   if (runSuiteId !== suite.id || runVariantId !== variant.id) reasons.push("scope-mismatch");
   if (evidence.runner?.id !== suite.runner) reasons.push("runner-mismatch");
   if (suite.runnerVersion && evidence.runner?.version !== suite.runnerVersion) reasons.push("runner-version-mismatch");
@@ -69,6 +71,9 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   if (!/^[a-f0-9]{64}$/i.test(runHash ?? "")) reasons.push("missing-fingerprint");
   else if (expectedFingerprint && runHash !== (expectedFingerprint.sha256 ?? expectedFingerprint.value)) reasons.push("stale-fingerprint");
   const observedFingerprints = evidence.observedFingerprints ?? (evidence.observedFingerprint ? [evidence.observedFingerprint] : []);
+  if (unavailableSelection(evidence.fingerprint) || unavailableSelection(expectedFingerprint) || observedFingerprints.some(unavailableSelection)) {
+    reasons.push("repository-selection-unavailable");
+  }
   if (!observedFingerprints.length || observedFingerprints.some((entry) => !/^[a-f0-9]{64}$/i.test(entry?.value ?? "") || !Array.isArray(entry.inputs))) reasons.push("missing-runner-observed-inputs");
   if (evidence.inputsUnchanged === false) reasons.push("inputs-changed-during-run");
   if (!new Set<unknown>(["local", "verified-ci"]).has(evidence.trust?.status)) reasons.push("untrusted-origin");

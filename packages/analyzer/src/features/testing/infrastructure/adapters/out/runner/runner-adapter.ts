@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import type { RunnerOptions, RunnerFingerprint, RunnerSuite, RunnerVariant, TestRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
 import type { TestBudgetDecision } from "#src/features/testing/domain/test-budget.types.js";
 import type { VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
@@ -101,6 +102,7 @@ async function fingerprintSuite(context: Context, runner: Runner, selectedFiles:
     ...(runner?.id === "node-test" && context.suite.coverage?.mode !== "none"
       ? [path.relative(context.root, resolvePackage(path.dirname(fileURLToPath(import.meta.url)), "v8-to-istanbul").manifest)] : [])];
   const observed = await fingerprintInputs(context.root, { ...context.suite, fingerprintInputs: inputs }, selectedFiles);
+  const selection = observeRepositorySelection(context.root);
   const environmentInputs = Object.entries(context.suite.environmentVariables ?? {}).sort(([left], [right]) => left.localeCompare(right))
     .map(([name, declaration]) => {
       const value = process.env[name];
@@ -108,7 +110,9 @@ async function fingerprintSuite(context: Context, runner: Runner, selectedFiles:
       if (declaration.classification === "secret") return { path: `env:${name}`, status: "secret-present", classification: "secret" };
       return { path: `env:${name}`, sha256: crypto.createHash("sha256").update(value).digest("hex"), classification: declaration.classification };
     });
-  observed.inputs.push(...await testingRuntimeInputs(), ...environmentInputs);
+  observed.inputs.push({ path: "repository:selection", sha256: selection.digest,
+    status: selection.status === "unavailable" ? "unavailable" : context.suite.respectGitignore === false ? "disabled" : selection.status },
+    ...await testingRuntimeInputs(), ...environmentInputs);
   observed.inputs.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
   observed.value = crypto.createHash("sha256").update(JSON.stringify(observed.inputs)).digest("hex");
   return observed;

@@ -106,6 +106,7 @@ tooling:
     tests: null
     tsconfig: client/tsconfig.json
   alias: "@"
+  respectGitignore: true
   ignores:
     - "**/coverage/**"
     - "**/dist/**"

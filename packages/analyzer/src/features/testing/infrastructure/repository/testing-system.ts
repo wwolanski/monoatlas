@@ -5,6 +5,7 @@ import { Minimatch } from "minimatch";
 
 import { evaluateTestingSourceRoots, evaluateTestingSystemFile, resolveTestingExecutionPolicyRuleIds, resolveTestingSystem, resolveVitestPolicy, type TestingFileFacts, type TestingSourceRootFact } from "#src/features/architecture/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
+import { observeRepositorySelection, type RepositorySelection } from "#src/features/repository/selection.js";
 import { collectTestingInventory, moduleRootForPublicApi, testingSuiteRunner } from "#src/features/repository/typescript.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
 import { lintMessageRegistry } from "#src/features/rules/index.js";
@@ -30,7 +31,7 @@ interface Model {
 interface Config {
   model: Model;
   testingSystem?: object;
-  tooling: {rules: object; ignores?: readonly string[]};
+  tooling: {rules: object; ignores?: readonly string[]; respectGitignore?: boolean};
 }
 interface Edge {
   path: string; sourceTarget?: string | null; status?: string; installedManifest?: unknown;
@@ -41,7 +42,7 @@ interface Edge {
 interface Graph { status?: string; edges?: readonly Edge[] }
 interface Input {
   root?: string; config?: Config; graph?: Graph | null; cacheDirectory?: string | null;
-  inventory?: { files?: readonly {path: string}[] };
+  inventory?: { files?: readonly {path: string}[]; selection?: RepositorySelection["summary"]; repositorySelection?: RepositorySelection };
 }
 type Controls = ReturnType<typeof controlsFor>;
 type ControlsForOwner = (owner: OwnerId) => Controls;
@@ -374,7 +375,11 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
     ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter((file): file is string => Boolean(file)),
   ])].filter((filename) => matchingSuitesForFile(suitesByOwner, ownerForPath(system, filename, ownerPathCache)?.owner, filename).length > 0);
   const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles,
-    ignorePatterns: config?.tooling?.ignores ?? [], cacheDirectory: cacheDirectory ?? undefined });
+    ignorePatterns: config?.tooling?.ignores ?? [],
+    ...(workspaceInventory?.selection ? { selectionSummary: workspaceInventory.selection } : {}),
+    selection: workspaceInventory?.repositorySelection ?? observeRepositorySelection(root, {
+      respectGitignore: config.tooling?.respectGitignore,
+    }), cacheDirectory: cacheDirectory ?? undefined });
   const diagnostics: Diagnostic[] = [];
   const unknown: UnknownFact[] = [];
   const limitations = [];

@@ -6,9 +6,10 @@ import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { inspectRepositoryPath } from "#src/features/inspection/application/inspect-repository-path.js";
 import type { InspectionRequest, PathObservation } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
-import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
+import { observeConfiguredInspectionTarget } from "#src/features/inspection/composition/observe-configured-inspection-target.js";
+import { observeInspectionPath, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
 
-type PathInspection = RepositoryModelInspection & Pick<PathObservation, "existence"> & { root: string };
+type PathInspection = RepositoryModelInspection & Pick<PathObservation, "existence" | "fileSelection" | "selectionLimitations"> & { root: string };
 type DecisionPreview = Omit<ReturnType<typeof previewArchitectureDecision>, "candidate"> & {
   root: string;
   path: string;
@@ -18,11 +19,12 @@ type DecisionPreview = Omit<ReturnType<typeof previewArchitectureDecision>, "can
 };
 type InspectionOptions = Pick<InspectionRequest, "target"> & Partial<Pick<InspectionRequest, "root">>;
 type ProjectionOptions = NonNullable<Parameters<typeof inspectRepositoryModelReference>[2]>;
-type CoverageInput = Parameters<NonNullable<ProjectionOptions["resolveCoverage"]>>[0] & { root: string };
+type CoverageInput = Parameters<NonNullable<ProjectionOptions["resolveCoverage"]>>[0] & { root: string; discoveryExcluded?: boolean };
 
-function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root }: CoverageInput) {
+function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root, discoveryExcluded }: CoverageInput) {
   return repositoryControlCoverage({
     config: { ...tooling, architecture, rules, root } as Parameters<typeof repositoryControlCoverage>[0]["config"], path,
+    discoveryExcluded,
     rules: [...new Set([...relatedRules, ...ruleApplications.map((application) => application.ruleId)])],
     ruleApplications: { applications: ruleApplications },
   });
@@ -32,12 +34,12 @@ function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling,
  * @param {{ root?: string, target: string }} [options]
  */
 function inspectRepositoryPathAtTarget({ root = process.cwd(), target }: InspectionOptions): PathInspection {
-  const observed = observeInspectionTarget({ root, target });
+  const observed = observeConfiguredInspectionTarget({ root, target });
   return inspectResolvedPath(observed, resolveRepositoryConfig(observed.parsed, observed.directory));
 }
 export { inspectRepositoryPathAtTarget as inspectRepositoryPath };
 
-function sourceForUiOwner(owner: string, entry: { section: "definitions" | "external"; index: number } | undefined, authored: boolean, mounts: NonNullable<ReturnType<typeof observeInspectionTarget>["configurationMounts"]>) {
+function sourceForUiOwner(owner: string, entry: { section: "definitions" | "external"; index: number } | undefined, authored: boolean, mounts: NonNullable<ReturnType<typeof observeConfiguredInspectionTarget>["configurationMounts"]>) {
   const [kind, id, feature] = owner.split(":");
   if (!id) return null;
   let keys: readonly string[];
@@ -52,9 +54,14 @@ function sourceForUiOwner(owner: string, entry: { section: "definitions" | "exte
 }
 
 /** A symbol lookup can select another path under the same validated configuration. */
-export function inspectResolvedPath(initial: ReturnType<typeof observeInspectionTarget>, config: ReturnType<typeof resolveRepositoryConfig>, selectedPath = initial.relativePath): PathInspection {
-  const observed = selectedPath === initial.relativePath ? initial
-    : { ...initial, ...observeInspectionPath({ root: initial.repositoryRoot, target: selectedPath }) };
+export function inspectResolvedPath(initial: ReturnType<typeof observeConfiguredInspectionTarget>, config: ReturnType<typeof resolveRepositoryConfig>, selectedPath = initial.relativePath,
+  selectedFileSelection?: PathObservation["fileSelection"]): PathInspection {
+  const ignores = Array.isArray(config.tooling.ignores)
+    ? config.tooling.ignores.filter((pattern): pattern is string => typeof pattern === "string") : [];
+  const pathObservation = selectedPath === initial.relativePath ? initial
+    : { ...initial, ...observeInspectionPath({ root: initial.repositoryRoot, target: selectedPath,
+      selectionOptions: { ignores }, selection: initial.selection }) };
+  const observed = selectedFileSelection ? { ...pathObservation, fileSelection: selectedFileSelection } : pathObservation;
   const result = inspectRepositoryPath({ observed, model: config.model }, {
     observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
   });
@@ -71,7 +78,7 @@ export function inspectResolvedPath(initial: ReturnType<typeof observeInspection
  * @param {{ root?: string, target: string, decision: string, value: string }} [options]
  */
 export function previewRepositoryDecision({ root = process.cwd(), target, decision, value }: InspectionOptions & { decision: string; value: string }): DecisionPreview {
-  const observed = observeInspectionTarget({ root, target });
+  const observed = observeConfiguredInspectionTarget({ root, target });
   const config = resolveRepositoryConfig(observed.parsed, observed.directory);
   const location = resolveRepositoryOwner(config.model, observed.relativePath);
   const application = config.model.applications.find((entry) => entry.id === location.applicationId);

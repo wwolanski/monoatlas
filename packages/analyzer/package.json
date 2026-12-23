@@ -97,6 +97,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "^0.4.9",
     "globals": "^15.9.0",
+    "ignore": "^7.0.18",
     "knip": "^6.20.0",
     "minimatch": "^10.2.6",
     "oxlint": "1.96.0",

@@ -6,6 +6,7 @@ import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { loadConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import { renderGeneratedTestingGuide } from "#src/features/seed/domain/generation/testing-guide.js";
 import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig } from "#src/features/seed/infrastructure/generation/discovered-tooling.js";
@@ -17,11 +18,12 @@ export const CUSTOM_RULES_DIR = ".monoatlas";
 export function getScaffoldFiles(
   repositoryRoot: string,
   layout: SeedScaffoldLayout = detectRepositoryLayout(repositoryRoot),
+  selection?: RepositorySelection,
 ): Record<string, string> {
   const scaffoldLayout = { ...layout };
   const files: Record<string, string> = {
     ...SCAFFOLD_FILES,
-    "config.yaml": createScaffoldConfig(scaffoldLayout, repositoryRoot),
+    "config.yaml": createScaffoldConfig(scaffoldLayout, repositoryRoot, selection),
     "knip.json": createScaffoldKnipConfig(scaffoldLayout, repositoryRoot),
   };
   if (scaffoldLayout.usesFallbackTsconfig) {

@@ -2,6 +2,7 @@ import type { AnalysisRunRecord } from "#src/features/analysis/domain/explain-ru
 import type { RunEvent, RunFinal } from "#src/features/analysis/domain/run-types.types.js";
 import type { UiStyleEvidence, UiStyleObservation } from "#src/features/analysis/domain/ui-style-report.types.js";
 import type { createDiagnostic } from "#src/features/diagnostics/index.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 
 type AnalysisCommand = "check" | "lint" | "repo" | "typecheck" | "dead-code";
 interface ExecutionSettings {
@@ -41,7 +42,9 @@ export interface AnalysisReport {
   diagnostics: ReturnType<typeof createDiagnostic>[];
   errors: Array<{ stage: string; message: string; code?: string }>;
   execution: { apiVersion: "monoatlas.execution/v2"; records: unknown[] };
-  coverage: { apiVersion: "monoatlas.workspace-coverage/v1"; repoWide: false; owners: unknown[] } | null;
+  coverage: { apiVersion: "monoatlas.workspace-coverage/v1"; repoWide: false; owners: unknown[];
+    selection?: RepositorySelection["summary"]; excluded?: readonly (string | object)[] } | null;
+  workspace?: { selection?: RepositorySelection["summary"]; files?: readonly { path: string }[]; excluded?: readonly (string | object)[] };
   unknown: unknown[];
   styles?: UiStyleObservation[];
   styleEvidence?: UiStyleEvidence[];

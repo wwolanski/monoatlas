@@ -8,6 +8,7 @@ export interface RunnerSuite extends TestingSuiteDeclaration {
   lockfile?: string;
   manifest?: string;
   nodeOptions?: readonly string[];
+  respectGitignore?: boolean;
 }
 export type RunnerVariant = Partial<TestingVariant> & { shard?: string | { current: number; total: number } };
 export type FingerprintInput = NonNullable<TestEvidenceFingerprint["inputs"]>[number];

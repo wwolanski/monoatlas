@@ -4,6 +4,8 @@ import path from "node:path";
 import ts from "typescript";
 
 import { readPackageManifest, scanPackageInventory } from "#src/features/repository/observations.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import { matchesWorkspace, resolveWorkspacePatterns } from "#src/features/repository/workspace.js";
 
 type Visibility = (file: string) => boolean;
@@ -11,6 +13,7 @@ interface LayoutOptions {
   paths?: { source?: string; features?: string | null; packages?: string | null; tests?: string | null; tsconfig?: string | null };
   managedWorkspaceRoots?: readonly string[];
   visiblePath?: Visibility;
+  selection?: RepositorySelection;
   workspacePatterns?: readonly string[];
 }
 
@@ -85,15 +88,15 @@ function isFile(root: string, relativePath: string) {
   }
 }
 
-function firstDirectory(root: string, candidates: readonly string[]) {
-  return candidates.find((candidate) => isDirectory(root, candidate)) ?? null;
+function firstDirectory(root: string, candidates: readonly string[], visiblePath?: Visibility) {
+  return candidates.find((candidate) => (!visiblePath || visiblePath(candidate)) && isDirectory(root, candidate)) ?? null;
 }
 
-function detectSourceDirectory(root: string, workspaceDirectories: readonly string[]) {
+function detectSourceDirectory(root: string, workspaceDirectories: readonly string[], visiblePath?: Visibility) {
   const workspaceCandidates = workspaceDirectories
     .flatMap((directory) => ["src", "app", "source"].map((leaf) => path.posix.join(directory, leaf)));
   const existing = unique([...SOURCE_CANDIDATES, ...workspaceCandidates]).filter((candidate) =>
-    isDirectory(root, candidate),
+    (!visiblePath || visiblePath(candidate)) && isDirectory(root, candidate),
   );
   if (existing.length === 0) return ".";
   return existing
@@ -146,7 +149,7 @@ function packageWorkspacePatterns(root: string) {
   return patterns;
 }
 
-export function workspacePackageDirectories(root: string, patterns: readonly string[], visiblePath: Visibility | undefined): string[] {
+export function workspacePackageDirectories(root: string, patterns: readonly string[], visiblePath: Visibility | undefined, selection?: RepositorySelection): string[] {
   const found = new Set<string>();
   const scopes = new Set<string>();
   for (const pattern of patterns) {
@@ -157,7 +160,7 @@ export function workspacePackageDirectories(root: string, patterns: readonly str
     scopes.add(parts.slice(0, wildcard === -1 ? parts.length : wildcard).join("/") || ".");
   }
   for (const scope of scopes) {
-    const inventory = scanPackageInventory(root, { scope, visiblePath });
+    const inventory = scanPackageInventory(root, { scope, visiblePath, selection });
     for (const packageEntry of inventory.packages) {
       if (packageEntry.relative === "." || found.has(packageEntry.relative) ||
           !matchesWorkspace(packageEntry.relative, patterns)) continue;
@@ -192,9 +195,9 @@ function tsconfigFilesInDirectory(root: string, directory: string, visiblePath: 
   }
 }
 
-function collectPackageTsconfigs(root: string, packagesDirectory: string | null | undefined, visiblePath: Visibility | undefined) {
+function collectPackageTsconfigs(root: string, packagesDirectory: string | null | undefined, visiblePath: Visibility | undefined, selection?: RepositorySelection) {
   if (!packagesDirectory) return [];
-  const inventory = scanPackageInventory(root, { scope: packagesDirectory, visiblePath });
+  const inventory = scanPackageInventory(root, { scope: packagesDirectory, visiblePath, selection });
   return unique(inventory.directories.flatMap((directory) =>
     tsconfigFilesInDirectory(root, directory, visiblePath),
   )).sort();
@@ -366,10 +369,13 @@ function sourcePackageDirectory(source: string, packageDirectories: readonly str
   );
 }
 
-export function detectRepositoryLayoutWith(useWorkspacePackageDirectories: typeof workspacePackageDirectories, root: string, { paths = {}, managedWorkspaceRoots, visiblePath,
+export function detectRepositoryLayoutWith(useWorkspacePackageDirectories: typeof workspacePackageDirectories, root: string, { paths = {}, managedWorkspaceRoots, visiblePath, selection: providedSelection,
   workspacePatterns = packageWorkspacePatterns(root) }: LayoutOptions = {}): RepositoryLayout {
-  const workspaceDirectories = useWorkspacePackageDirectories(root, workspacePatterns, visiblePath);
-  const source = paths.source ?? detectSourceDirectory(root, workspaceDirectories);
+  const selection = providedSelection ?? observeRepositorySelection(root);
+  const automaticVisibility: Visibility = (candidate) => selection.classify(candidate, { directory: isDirectory(root, candidate) }).visible;
+  const selectedVisibility: Visibility = (candidate) => (!visiblePath || visiblePath(candidate)) && automaticVisibility(candidate);
+  const workspaceDirectories = useWorkspacePackageDirectories(root, workspacePatterns, visiblePath, selection);
+  const source = paths.source ?? detectSourceDirectory(root, workspaceDirectories, selectedVisibility);
   const frontendRoot = source === "." ? "." : path.posix.dirname(source);
   const features = Object.hasOwn(paths, "features") ? paths.features : firstDirectory(
     root,
@@ -377,11 +383,12 @@ export function detectRepositoryLayoutWith(useWorkspacePackageDirectories: typeo
       source === "." ? "features" : `${source}/features`,
       "features",
     ]),
+    selectedVisibility,
   );
-  const packages = Object.hasOwn(paths, "packages") ? paths.packages : firstDirectory(root, ["packages", "shared", "libs"]);
+  const packages = Object.hasOwn(paths, "packages") ? paths.packages : firstDirectory(root, ["packages", "shared", "libs"], selectedVisibility);
   const testCandidates = testDirectoryCandidates(source);
-  const tests = Object.hasOwn(paths, "tests") ? paths.tests : firstDirectory(root, testCandidates);
-  const testRoots = detectTestRoots(root, features, testCandidates);
+  const tests = Object.hasOwn(paths, "tests") ? paths.tests : firstDirectory(root, testCandidates, selectedVisibility);
+  const testRoots = detectTestRoots(root, features, testCandidates.filter(selectedVisibility));
   const packageDirectories = detectPackageDirectories(root, source);
   const configuredTsconfig =
     typeof paths.tsconfig === "string"
@@ -396,29 +403,29 @@ export function detectRepositoryLayoutWith(useWorkspacePackageDirectories: typeo
     : null;
   const sourceProjects = unique([
     ...(hasExistingConfiguredTsconfig ? [configuredTsconfig] : []),
-    ...tsconfigFilesInDirectory(root, frontendRoot, visiblePath),
+    ...tsconfigFilesInDirectory(root, frontendRoot, selectedVisibility),
     ...(configuredProjectDirectory === null
       ? []
-      : tsconfigFilesInDirectory(root, configuredProjectDirectory, visiblePath)),
+      : tsconfigFilesInDirectory(root, configuredProjectDirectory, selectedVisibility)),
   ]);
   const usesFallbackTsconfig = sourceProjects.length === 0;
   const frontendProjects = unique([
     ...(usesFallbackTsconfig ? [MONOATLAS_TSCONFIG] : sourceProjects),
     ...testRoots.flatMap((testRoot) =>
-      tsconfigFilesInDirectory(root, testRoot.path, visiblePath),
+      tsconfigFilesInDirectory(root, testRoot.path, selectedVisibility),
     ),
   ]);
   const packageProjects = managedWorkspaceRoots === undefined
-    ? collectPackageTsconfigs(root, packages, visiblePath)
+    ? collectPackageTsconfigs(root, packages, selectedVisibility, selection)
     : unique(managedWorkspaceRoots.flatMap((workspaceRoot) =>
-      tsconfigFilesInDirectory(root, workspaceRoot, visiblePath),
+      tsconfigFilesInDirectory(root, workspaceRoot, selectedVisibility),
     )).sort();
   const typescriptProjects = unique([...frontendProjects, ...packageProjects]);
   const primaryTsconfig = hasExistingConfiguredTsconfig
     ? configuredTsconfig
     : sourceProjects[0] ?? MONOATLAS_TSCONFIG;
   const unmanagedScopes = UNMANAGED_SCOPE_CANDIDATES.filter((candidate) =>
-    isDirectory(root, candidate),
+    selectedVisibility(candidate) && isDirectory(root, candidate),
   ).filter((candidate) => candidate !== frontendRoot && !managedWorkspaceRoots?.includes(candidate));
   const hasWorkspaceRoot = workspacePatterns.length > 0;
 

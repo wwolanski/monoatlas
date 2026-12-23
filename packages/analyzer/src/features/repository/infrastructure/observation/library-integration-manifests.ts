@@ -30,10 +30,10 @@ function packageManifestPath(root: string, directory: string) {
 }
 
 /** Active integration requirements grouped by the package manifest that owns each scope. */
-export function libraryIntegrationManifestScopesWith(useRepositoryLibraryIntegrations: typeof repositoryLibraryIntegrations, { root, architecture, paths }: Parameters<typeof repositoryLibraryIntegrations>[0]): { manifestPath: string; features: string[]; integration: ReturnType<typeof repositoryLibraryIntegrations>[number]["integration"] }[] {
+export function libraryIntegrationManifestScopesWith(useRepositoryLibraryIntegrations: typeof repositoryLibraryIntegrations, { root, architecture, paths, respectGitignore }: Parameters<typeof repositoryLibraryIntegrations>[0]): { manifestPath: string; features: string[]; integration: ReturnType<typeof repositoryLibraryIntegrations>[number]["integration"] }[] {
   const absoluteRoot = path.resolve(root);
   const scopes = [];
-  const integrations = useRepositoryLibraryIntegrations({ root: absoluteRoot, architecture, paths });
+  const integrations = useRepositoryLibraryIntegrations({ root: absoluteRoot, architecture, paths, respectGitignore });
   for (const { integration, activeFeatures, repositoryActive, repositoryNodes } of integrations) {
     if (activeFeatures.length === 0 && !repositoryActive) continue;
     const packageScopes = new Map<string, Set<string>>();

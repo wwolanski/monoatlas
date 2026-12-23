@@ -56,6 +56,7 @@ function comparisonInput(value: unknown) {
     execution: object(value.execution) ? value.execution : null,
     freshness: object(value.freshness) ? value.freshness : null,
     coverage: value.coverage,
+    workspace: object(value.workspace) ? value.workspace : null,
     command: value.command,
     scope: value.scope,
   };
@@ -232,10 +233,22 @@ function coverageComparable(coverage: unknown) {
     const { path, reason, workspaceId } = object(value) ? value : {};
     return { path, reason, workspaceId };
   });
-  return { apiVersion: coverage.apiVersion ?? null, repoWide: coverage.repoWide ?? null,
+  const selection = object(coverage.selection) && typeof coverage.selection.digest === "string"
+    ? { digest: coverage.selection.digest, status: coverage.selection.status ?? null }
+    : null;
+  return { apiVersion: coverage.apiVersion ?? null, repoWide: coverage.repoWide ?? null, selection,
     repositoryExecutors: coverage.repositoryExecutors.map(executionCoverage).sort(compareStable),
     owners: owners.sort((left, right) => compareStable([left.owner, left.workspaceId], [right.owner, right.workspaceId])),
     excluded: excluded.sort(compareStable) };
+}
+
+function selectionIdentity(report: Report): { digest: string; status: unknown } | null {
+  const selection = object(report.workspace?.selection) ? report.workspace.selection
+    : object(report.coverage) && object(report.coverage.selection) ? report.coverage.selection : null;
+  return selection && typeof selection.digest === "string"
+    ? { digest: selection.digest, status: selection.status ?? null,
+      ...(typeof selection.membershipDigest === "string" ? { membershipDigest: selection.membershipDigest } : {}) }
+    : null;
 }
 
 function emptyChanges() {
@@ -293,13 +306,16 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const beforeCoverage = coverageComparable(before.coverage);
   const afterCoverage = coverageComparable(after.coverage);
   const sameCoverage = beforeCoverage !== null && afterCoverage !== null && stable(beforeCoverage) === stable(afterCoverage);
+  const beforeSelection = selectionIdentity(before);
+  const afterSelection = selectionIdentity(after);
+  const selectionComparable = beforeSelection !== null && afterSelection !== null && stable(beforeSelection) === stable(afterSelection);
   const sameCommand = typeof before.command === "string" && before.command.length > 0 && before.command === after.command;
   const currentInputs = before.freshness?.status === "current" && after.freshness?.status === "current";
   const reportsHaveErrors = before.errors.length > 0 || after.errors.length > 0;
   const executionCoverageChanged = verification.introduced.length > 0 || verification.resolved.length > 0 ||
     verification.changed.some(({ before: previous, after: next }) => previous.status !== next.status ||
       previous.scope?.coverage !== next.scope?.coverage);
-  const findingsComparable = sameScope && sameCoverage && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged;
+  const findingsComparable = sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged;
   const findings = {
     ...findingChanges,
     status: findingsComparable ? "comparable" : "partial",
@@ -316,6 +332,7 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   if (!policyObserved && configurationChanged) limitations.push("The configuration fingerprint changed, but one or both reports lack explicit rule-control snapshots, so the specific policy changes cannot be identified.");
   if (!sameScope) limitations.push("The reports lack matching analysis scopes. Directional finding changes may reflect selected workspace or path coverage changes, so they are marked uncertain.");
   if (!sameCoverage) limitations.push("The reports lack matching coverage evidence. Directional finding changes may reflect checks that ran or paths observed, so they are marked uncertain.");
+  if (!selectionComparable) limitations.push("The reports lack matching repository selection evidence. A changed or unavailable ignore policy may have removed findings from observation, so directional changes are uncertain.");
   if (!sameCommand) limitations.push("The reports lack matching analysis commands. Directional finding changes may reflect different selected checks, so they are marked uncertain.");
   if (!currentInputs) limitations.push("One or both reports lack current input freshness evidence, so finding changes are marked uncertain.");
   if (executionCoverageChanged) limitations.push("Executor status or coverage changed. Directional finding changes may reflect different verification coverage, so they are marked uncertain.");

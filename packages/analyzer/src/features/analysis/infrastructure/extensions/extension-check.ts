@@ -2,6 +2,7 @@ import { isJsonObject } from "#src/features/analysis/infrastructure/json/json-ob
 import { isRuleExcepted, resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import type { defineRepoExtension } from "#src/features/rules/validation.js";
+import type { ExtensionSelection } from "#src/features/rules/validation.js";
 
 type Check = ReturnType<typeof defineRepoExtension>["checks"][number];
 interface CheckContext {
@@ -9,6 +10,7 @@ interface CheckContext {
   configPath?: string;
   ruleControls?: Readonly<Record<string, unknown>>;
   observations?: Map<string, unknown>;
+  selection?: ExtensionSelection;
 }
 type Result = { ok: true; error?: never } | { ok: false; output: string; error?: true };
 

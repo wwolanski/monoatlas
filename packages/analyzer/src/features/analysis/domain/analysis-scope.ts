@@ -78,6 +78,9 @@ interface Resolution {
 interface Edge extends Observation, Resolution {
   runtime?: string;
   runtimeReason?: string;
+  /** Resolved repository file selected by a source import. */
+  sourceTarget?: string | null;
+  target?: string | null;
   typeResolution?: Resolution;
 }
 
@@ -526,10 +529,21 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
     const trigger = triggerReason(filename);
     if (trigger) reasons.add(trigger);
     const { node, caseMismatch } = workspaceForPath(filename, roots, inventory?.files);
-    if (!node) reasons.add("changed-path-owner-unknown");
+    const target = filename.replaceAll("\\", "/").normalize("NFC");
+    const dependencyConsumers = (graph?.edges ?? []).filter((edge) => {
+      if (!isRecord(edge) || typeof edge.fromWorkspaceId !== "string") return false;
+      const sourceTarget = edge.sourceTarget ?? edge.target;
+      if (typeof sourceTarget !== "string") return false;
+      const normalizedTarget = sourceTarget.replaceAll("\\", "/").normalize("NFC");
+      return normalizedTarget === target || normalizedTarget.startsWith(`${target}/`);
+    });
+    if (!node && dependencyConsumers.length === 0) reasons.add("changed-path-owner-unknown");
     else if (caseMismatch) reasons.add("changed-path-case-mismatch");
-    else if (node.managed !== true) reasons.add("changed-path-owner-unknown");
-    else seeds.add(node.id);
+    else {
+      if (node?.managed === true) seeds.add(node.id);
+      else if (node) reasons.add("changed-path-owner-unknown");
+      for (const edge of dependencyConsumers) if (typeof edge.fromWorkspaceId === "string") seeds.add(edge.fromWorkspaceId);
+    }
   }
   if (reasons.size) return result({ mode: "affected", requested, selected: all, all, fallbackReasons: [...reasons] });
 

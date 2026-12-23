@@ -1,6 +1,7 @@
 import { type SpawnSyncReturns } from "node:child_process";
 import path from "node:path";
 
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import type { WorkspaceOwnerLookup } from "#src/features/repository/domain/workspace-owner-contract.types.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS } from "#src/features/repository/domain/workspace-tool-contract.js";
 
@@ -28,15 +29,16 @@ export function createWorkspaceOwnerForPath(useAbsoluteWorkspaceNodeRoot: (root:
   return workspaceOwnerForPath;
 }
 
-export function createWalkWorkspaceSourceFiles(filesystem: typeof fs): (directory: string, extensions: ReadonlySet<string>, skipDirectories: ReadonlySet<string>, output?: string[]) => string[] {
-  function walkWorkspaceSourceFiles(directory: string, extensions: ReadonlySet<string>, skipDirectories: ReadonlySet<string>, output: string[] = []): string[] {
+export function createWalkWorkspaceSourceFiles(filesystem: typeof fs): (directory: string, extensions: ReadonlySet<string>, skipDirectories: ReadonlySet<string>, output?: string[], selection?: { root: string; policy: RepositorySelection }) => string[] {
+  function walkWorkspaceSourceFiles(directory: string, extensions: ReadonlySet<string>, skipDirectories: ReadonlySet<string>, output: string[] = [], selection?: { root: string; policy: RepositorySelection }): string[] {
     if (!filesystem.existsSync(directory)) return output;
     for (const entry of filesystem.readdirSync(directory, { withFileTypes: true })) {
       const absolute = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
+      const relative = selection && relativeWorkspacePathWith(path, selection.root, absolute);
       if (entry.isDirectory()) {
-        if (!skipDirectories.has(entry.name)) walkWorkspaceSourceFiles(absolute, extensions, skipDirectories, output);
-      } else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase())) {
+        if (!skipDirectories.has(entry.name) && (!selection || selection.policy.mayTraverse(relative!))) walkWorkspaceSourceFiles(absolute, extensions, skipDirectories, output, selection);
+      } else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase()) && (!selection || selection.policy.classify(relative!).visible)) {
         output.push(absolute);
       }
     }

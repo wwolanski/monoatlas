@@ -3,6 +3,7 @@ import type { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domai
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import type { RuleControl } from "#src/features/rules/controls.js";
 import type { defineRepoExtension, mergeRuleRegistries } from "#src/features/rules/validation.js";
 
@@ -25,6 +26,7 @@ export interface WorkspaceConfig {
     paths?: Record<string, string | null>;
     typescript?: { projects?: string[]; manifest?: string[]; lintProject?: string | null };
     ignores?: string[];
+    respectGitignore?: boolean;
     typeLocality?: { ignoredPrefixes?: readonly string[] };
     rules: Rules;
     tools: {
@@ -107,6 +109,8 @@ export type WorkspaceNode = ScopeInventory["nodes"][number] & {
 
 export interface WorkspaceInventory {
   assetFiles?: readonly string[];
+  selection?: RepositorySelection["summary"];
+  repositorySelection?: RepositorySelection;
   nodes: WorkspaceNode[];
   files: { path: string; workspaceId: string; owner?: Owner | null; toolingConfig?: boolean; testOnly?: boolean; host?: string }[];
   issues: Issue[];
@@ -170,6 +174,7 @@ interface Coverage {
   repositoryExecutors: WorkspaceRecord[];
   owners: { owner?: Owner | null; workspaceId: string; selected: boolean; status: string; declared: string[]; records: WorkspaceRecord[] }[];
   excluded: WorkspaceInventory["excluded"];
+  selection?: WorkspaceInventory["selection"];
   description: string;
 }
 
@@ -357,7 +362,7 @@ export interface WorkspaceOperations {
   runOwnerChecks?: (context: ProviderContext) => ProviderOutput;
   runPackagePorts?: (input: Pick<ProjectContext, "root" | "config" | "projects" | "inventory" | "resolverContext" | "semanticPortTypes"> &
     { graph: WorkspaceGraph; selected: boolean; scope: WorkspaceScope }) => ProviderOutput & { graph: object; unknown: WorkspaceUnknown[] };
-  runExtensionChecks?: (input: Pick<WorkspaceContext, "root" | "config" | "extension" | "command" | "eslintArgs" | "signal">) =>
+  runExtensionChecks?: (input: Pick<WorkspaceContext, "root" | "config" | "extension" | "command" | "eslintArgs" | "signal"> & { inventory?: WorkspaceInventory }) =>
     ProviderOutput | Promise<ProviderOutput>;
   finish?(allowWrites: boolean, performance: Performance): boolean | "unknown";
   cleanupFailures?: Issue[];

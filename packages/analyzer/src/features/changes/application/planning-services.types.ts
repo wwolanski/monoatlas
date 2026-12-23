@@ -3,7 +3,9 @@ import type {
   ServerArchitectureConfig, TestingSystemDeclaration,
 } from "#src/features/architecture/index.js";
 import type { compareArchitectureChange } from "#src/features/changes/application/change-comparison.js";
+import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
 import type { ChangeIssue, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
+import type { ChangePlanSelectionObservation } from "#src/features/changes/domain/change-plan.types.js";
 import type { FastifyRouteInspection } from "#src/features/changes/domain/http-public-contract.types.js";
 
 type Draft<T> = T extends object ? { -readonly [K in keyof T]: Draft<T[K]> } : T;
@@ -69,6 +71,9 @@ export interface PlanningServices extends ComparisonServices {
   observeArchitectureChange(root: string, config: object, comparison: object, proposed: object): Draft<ArchitectureChangeObservation>;
   catalogFingerprint(): string;
   contentFingerprint(contents: string): string;
+  /** One effective observation for predicted write targets and its freshness digest. */
+  observePlanSelection(root: string, currentConfig: RepositoryModelConfig, targetConfig: RepositoryModelConfig,
+    operations: readonly ChangeOperation[]): ChangePlanSelectionObservation;
   assertSafeWriteTargets(root: string, targets: string[], options?: { allowMissingParents?: boolean }): void;
   writePlan(path: string, contents: string): void;
   planDestination(root: string | undefined, repositoryRoot: string, target: string): { absolute: string; relative: string };
@@ -87,7 +92,7 @@ export interface PlanningServices extends ComparisonServices {
     issues: { code: string; path?: string }[];
   };
   dependencyLiterals(file: string, contents: string): { dependencies: { specifier: string; sourceKind?: string }[]; unknown: ChangeIssue[] };
-  repositoryLibraryIntegrations(input: { root: string; architecture: ArchitectureInput; paths?: object }): { activeFeatures: string[]; repositoryActive?: boolean; integration: LibraryIntegrationDefinition & { id: string } }[];
+  repositoryLibraryIntegrations(input: { root: string; architecture: ArchitectureInput; paths?: object; respectGitignore?: boolean; ignores?: readonly string[] }): { activeFeatures: string[]; repositoryActive?: boolean; integration: LibraryIntegrationDefinition & { id: string } }[];
   findNearestPackageManifest(root: string, directory: string): { path: string | null; state: PathState | null; candidates: PathState[] };
   renderTestingGuide?(system: TestingSystemDeclaration): string;
 }

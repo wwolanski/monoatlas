@@ -11,6 +11,7 @@ import serverCatalog from "#src/features/architecture/domain/server-runtime-cata
 interface ToolingProposal {
   applications?: unknown;
   alias?: string;
+  respectGitignore?: boolean;
   ignores?: readonly string[];
   rulePolicy?: string;
   paths?: Record<string, string | null>;
@@ -31,6 +32,7 @@ interface ToolingProposal {
 
 type MaterializedTooling = {
   alias: string;
+  respectGitignore: boolean;
   ignores: readonly string[];
   rulePolicy: string;
   applications: ReturnType<typeof normalizeApplications> | null;
@@ -93,6 +95,7 @@ export function materializeRepositoryTooling(input: ToolingProposal = {}, { feat
     runtime: input.scaffolding.runtime ?? "react-vite",
   };
   return { ...defaults, ...input, applications, paths, typescript, tools, packagePolicy, testing,
+    respectGitignore: input.respectGitignore ?? defaults.respectGitignore,
     typeLocality: { ...defaults.typeLocality, ...input.typeLocality }, rules, scaffolding,
     architecture: materializeArchitecture(input.architecture ?? null, { featureNames }),
   };
@@ -110,7 +113,7 @@ export function materializeRepositoryConfig(input: Partial<RepositoryModelConfig
   if (Object.hasOwn(input, "catalogVersion") && input.catalogVersion !== catalog.version) {
     throw new TypeError(`repository configuration proposal catalogVersion must be ${catalog.version}.`);
   }
-  const toolingProjection = materializeRepositoryTooling((input.tooling ?? {}) as ToolingProposal);
+  const toolingProjection = materializeRepositoryTooling(input.tooling ?? {});
   const tooling = projectRepositoryTooling(toolingProjection);
   let externalPackages = input.externalPackages;
   if (includeSeedPackageContracts) {

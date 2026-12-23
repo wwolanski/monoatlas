@@ -20,14 +20,17 @@ interface InspectionPorts<Model, Reference, Result extends object, CoverageInput
 /** Inspect the explicit owner model without executing checks or repository code. */
 export function inspectRepositoryPath<Model, Reference, Result extends object, CoverageInput extends object>({ observed, model }: InspectionRequest<Model>, {
   observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
-}: InspectionPorts<Model, Reference, Result, CoverageInput>): Result & { readonly root: string; readonly existence: PathObservation["existence"] } {
+}: InspectionPorts<Model, Reference, Result, CoverageInput>): Result & Pick<PathObservation, "existence" | "fileSelection" | "selectionLimitations"> & { readonly root: string } {
   const reference = projectModelReference(observed.parsed, model, observed.ownerConfigurationVersion, observed.relativePath);
   return {
     ...inspectRepositoryModelReference(reference, observed.relativePath, {
-      directories: observePackageRoleDirectories?.(observed.repositoryRoot, observed.parsed) ?? null,
-      resolveCoverage: resolveCoverage && ((input) => resolveCoverage({ ...input, root: observed.repositoryRoot })),
+      directories: observePackageRoleDirectories?.(observed.repositoryRoot, observed.parsed, observed.selection) ?? null,
+      resolveCoverage: resolveCoverage && ((input) => resolveCoverage({ ...input, root: observed.repositoryRoot,
+        discoveryExcluded: observed.fileSelection?.visible === false })),
     }),
     root: observed.repositoryRoot,
     existence: observed.existence,
+    fileSelection: observed.fileSelection,
+    selectionLimitations: observed.selectionLimitations,
   };
 }

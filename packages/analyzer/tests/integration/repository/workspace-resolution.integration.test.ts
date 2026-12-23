@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: ignores installer links inside workspace node_modules without following them
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { isBuiltin } from "node:module";
 import os from "node:os";
@@ -119,6 +120,83 @@ describe("workspace resolver filesystem memoization", () => {
 
     makeResolver().resolve({ path: "services/api/src/main.ts", specifier: "tiny-lib" });
     expect(readFile.mock.calls.filter(([filename]) => filename === manifestPath)).toHaveLength(2);
+  });
+});
+
+describe("workspace dependency closure", () => {
+  it("follows excluded browser dependencies, but excludes erased imports from runtime reachability", () => {
+    const { root, config, inventory } = fixture();
+    const entry = "services/api/src/main.ts";
+    const generated = "services/api/src/generated/first.ts";
+    write(root, entry, 'import "./generated/first.js";');
+    const observe = (source: string, bothHosts = false) => {
+      write(root, generated, source);
+      const observed = inventory();
+      observed.files = observed.files.filter((file) => file.path !== generated);
+      const entryFile = observed.files.find((file) => file.path === entry)!;
+      entryFile.host = "browser";
+      entryFile.hosts = bothHosts ? ["node", "browser"] : ["browser"];
+      const graph = observeWorkspaceImports({ root, config, inventory: observed, projects: [], resolverContext: createResolverContext() });
+      graph.packageContractFacts.browserRoots = [{ path: entry, workspaceId: "api", owner: entryFile.owner, host: "browser" }];
+      return graph;
+    };
+    const erased = observe('import type { Stats } from "node:fs"; export type Result = Stats;');
+    expect(evaluateWorkspaceGraphResult(erased).findings.filter((item) => item.ruleId === "BOUNDARY-045")).toEqual([]);
+    const runtime = observe('import { readFile } from "node:fs"; export { readFile };', true);
+    expect(runtime.edges.filter((edge) => edge.path === generated && edge.specifier === "node:fs").map((edge) => edge.host).sort()).toEqual(["browser", "node"]);
+    expect(runtime.edges).toContainEqual(expect.objectContaining({ path: generated, specifier: "node:fs", observationOnly: true }));
+    expect(evaluateWorkspaceGraphResult(runtime).findings).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-045", path: generated, chain: expect.any(Array) }));
+  });
+
+  it("keeps dependency requirements without reporting file boundaries for observation-only edges", () => {
+    const path = "apps/a/src/generated.ts";
+    const graph = {
+      nodes: [
+        { id: "a", root: "apps/a", managed: true, owner: { kind: "application", applicationId: "a" }, manifest: {} },
+        { id: "b", root: "apps/b", managed: true, owner: { kind: "application", applicationId: "b" }, manifest: { name: "other" } },
+      ],
+      edges: [{ path, specifier: "other", status: "resolved", fromWorkspaceId: "a", toWorkspaceId: "b",
+        fromOwner: { applicationId: "a" }, toOwner: { applicationId: "b" }, packageName: "other", observationOnly: true }],
+    };
+    const findings = evaluateWorkspaceGraphResult(graph).findings;
+    expect(findings).toContainEqual(expect.objectContaining({ ruleId: "DEPS-003", path }));
+    expect(findings.some((item) => item.ruleId === "BOUNDARY-043")).toBe(false);
+    graph.edges[0].observationOnly = false;
+    expect(evaluateWorkspaceGraphResult(graph).findings).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-043", path }));
+  });
+
+  it("retains installed dependency edges without scanning installed source", () => {
+    const { root, config, inventory } = fixture();
+    const entry = "services/api/src/main.ts";
+    write(root, "services/api/package.json", { name: "@shop/api", type: "module", dependencies: { "tiny-lib": "*" } });
+    write(root, entry, ['import "tiny-lib";', 'import "./node_modules/local.js";',
+      'import "./.git/internal.js";', 'import "./.codegraph/internal.js";', 'import "./.monoatlas/.cache/internal.js";'].join("\n"));
+    for (const file of ["services/api/src/node_modules/local.js", "services/api/src/.git/internal.js",
+      "services/api/src/.codegraph/internal.js", "services/api/src/.monoatlas/.cache/internal.js"]) {
+      write(root, file, 'import "not-a-repository-dependency";');
+    }
+    write(root, "node_modules/tiny-lib/package.json", { name: "tiny-lib", version: "1.0.0", type: "module", main: "index.js" });
+    write(root, "node_modules/tiny-lib/index.js", 'import "not-a-repository-dependency";');
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.edges).toContainEqual(expect.objectContaining({ path: entry, specifier: "tiny-lib", status: "resolved", installedManifest: expect.any(String) }));
+    expect(graph.edges.filter((edge) => edge.path === entry)).toHaveLength(5);
+    expect(graph.edges.some((edge) => edge.path.includes("node_modules/") || edge.path.includes("/.git/") ||
+      edge.path.includes("/.codegraph/") || edge.path.includes("/.monoatlas/.cache/"))).toBe(false);
+    expect(graph.prerequisites.some((item) => item.field?.includes("node_modules/"))).toBe(false);
+    expect(evaluateWorkspaceGraphResult(graph).findings.some((item) => item.path.includes("node_modules/"))).toBe(false);
+  });
+
+  it("observes transitive imports of excluded resolved targets without adding them to inventory", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/main.ts", 'import "./generated/first.js";');
+    write(root, "services/api/src/generated/first.ts", 'import "./second.js";');
+    write(root, "services/api/src/generated/second.ts", 'import "./first.js"; import "node:fs";');
+    const observed = inventory();
+    observed.files = observed.files.filter((file) => !file.path.includes("/generated/"));
+    const graph = observeWorkspaceImports({ root, config, inventory: observed, projects: [], resolverContext: createResolverContext() });
+    expect(observed.files.some((file) => file.path.includes("/generated/"))).toBe(false);
+    expect(graph.edges.filter((edge) => edge.path.includes("/generated/")).map((edge) => edge.specifier))
+      .toEqual(["./second.js", "./first.js", "node:fs"]);
   });
 });
 
@@ -1253,4 +1331,63 @@ describe("R2 shared workspace resolver", () => {
     expect(graph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
       .not.toHaveProperty("declarationProvider");
   });
+});
+
+describe("repository selection in workspace inventory", () => {
+  it("keeps exact declared inputs while excluding ignored siblings and configured ignores", () => {
+    const { root, config } = fixture();
+    const pkgRoot = "packages/nested/contracts";
+    write(root, ".gitignore", `${pkgRoot}/src/generated/\nservices/api/src/system-operation.ts\ndist/\n!dist/\n`);
+    write(root, `${pkgRoot}/src/generated/entry.ts`, "export {};\n");
+    write(root, `${pkgRoot}/src/generated/sibling.ts`, "export {};\n");
+    write(root, "services/api/src/system-operation.ts", "export {};\n");
+    write(root, "services/api/src/manual.ts", "export {};\n");
+    write(root, "dist/kept.ts", "export {};\n");
+    const pkg = config.model.packages[0];
+    const model = { ...config.model,
+      packages: [{ ...pkg, policy: { ...pkg.policy, sourceEntrypoints: ["src/generated/entry.ts"] } }],
+      system: { version: 1 as const, contracts: {}, consumers: {}, artifacts: { manual: { owner: { kind: "application" as const, id: "api" }, path: "services/api/src/manual.ts", sources: [], sourceFingerprint: "test" } },
+        operations: { example: { owner: "api", method: "GET" as const, path: "/", source: "services/api/src/system-operation.ts",
+          routeExport: "route", contract: { id: "example", responseStatuses: [200], schemas: {} } } },
+        environment: { keys: {} }, authentication: { applications: {}, routes: {} } },
+    };
+    const configured = { ...config, model, tooling: { ...config.tooling, ignores: ["services/api/src/manual.ts"] } };
+    const observed = discoverWorkspaceInventory({ root, config: configured });
+    const files = observed.files.map(({ path: filename }) => filename);
+    expect(files).toContain(`${pkgRoot}/src/generated/entry.ts`);
+    expect(files).toContain("services/api/src/system-operation.ts");
+    expect(files).toContain("dist/kept.ts");
+    expect(files).not.toContain(`${pkgRoot}/src/generated/sibling.ts`);
+    expect(files).not.toContain("services/api/src/manual.ts");
+    expect(observed.excluded).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: `${pkgRoot}/src/generated/sibling.ts`, reason: "gitignore" }),
+      expect.objectContaining({ path: "services/api/src/manual.ts", reason: "configured-ignore" }),
+    ]));
+  });
+});
+
+it("observes a declared manifest under an ignored parent without exposing its other files", () => {
+  const { root, inventory } = fixture();
+  write(root, ".gitignore", "packages/nested/\n");
+  const observed = inventory();
+  expect(observed.nodes.find((node) => node.id === "contracts")?.manifest.name).toBe("@shop/contracts");
+  expect(observed.files.map((file) => file.path)).not.toContain("packages/nested/contracts/src/internal.js");
+});
+
+
+it("opens only re-included and tracked paths inside conventional output directories", () => {
+  const { root, inventory } = fixture();
+  execFileSync("git", ["init", "-q", root]);
+  write(root, ".gitignore", "build/*\n!build/selected/\n");
+  write(root, "build/selected/keep.ts", "export {};\n");
+  write(root, "build/ignored.ts", "export {};\n");
+  write(root, ".vite/tracked.ts", "export {};\n");
+  write(root, ".vite/untracked.ts", "export {};\n");
+  execFileSync("git", ["-C", root, "add", ".vite/tracked.ts"]);
+  const result = inventory();
+  const files = result.files.map((file) => file.path);
+  expect(files).toContain("build/selected/keep.ts");
+  expect(files).toContain(".vite/tracked.ts");
+  expect(files).not.toContain("build/ignored.ts");
+  expect(files).not.toContain(".vite/untracked.ts");
 });

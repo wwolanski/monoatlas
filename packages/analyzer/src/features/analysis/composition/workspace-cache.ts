@@ -25,13 +25,13 @@ type GraphParts = Pick<Graph, "edges" | "featureFiles" | "packageContractFacts" 
 function reusableRows(parts: GraphParts, modules: Map<string, string>, inventory: ObservationOptions["inventory"]) {
   const edges = new Map<string, Graph["edges"]>();
   for (const file of inventory.files) {
-    if (modules.get(file.path) === parts.modules.get(file.path)) edges.set(file.path, []);
+    if (modules.has(file.path) && modules.get(file.path) === parts.modules.get(file.path)) edges.set(file.path, []);
   }
   for (const edge of parts.edges) edges.get(edge.path)?.push(edge);
   const features = new Map(parts.featureFiles.map((file) => [file.path, file]));
   const declarations = Object.fromEntries(Object.entries(parts.declarations).filter(([file]) => edges.has(file)));
   const contracts = parts.packageContractFacts.observedPaths.every((file) =>
-    !file.startsWith("/") && !file.startsWith("../") && modules.get(file) === parts.modules.get(file))
+    !file.startsWith("/") && !file.startsWith("../") && modules.has(file) && modules.get(file) === parts.modules.get(file))
     ? parts.packageContractFacts : undefined;
   return { edges, features, declarations, contracts };
 }
@@ -39,11 +39,11 @@ function reusableRows(parts: GraphParts, modules: Map<string, string>, inventory
 function cachedGraph(context: Observation, cache: Cache) {
   const input = resolverOptions(context);
   if (!cache || context.projectErrors.length) return observeWorkspaceImports(input);
-  const key = cacheDigest(JSON.stringify(["export-surface-v1", cache.snapshot, cache.installation, input.projects]));
+  const key = cacheDigest(JSON.stringify(["export-surface-v3", cache.snapshot, cache.installation, input.projects]));
   const stored = cache.get<ReturnType<typeof observeWorkspaceImports>>("graph", key);
   if (stored) return { ...stored, cache: { kind: "resolved-graph", hits: 1, memoryHits: 0, misses: 0, writes: 0, ignored: 0 } };
   const resolver = cachedWorkspaceResolver(input, cache);
-  const layout = cacheDigest(JSON.stringify(["export-surface-v1", cache.layout, cache.common, cache.installation, input.projects, input.inventory.files]));
+  const layout = cacheDigest(JSON.stringify(["export-surface-v3", cache.layout, cache.common, cache.installation, input.projects, input.inventory.files]));
   const parts = cache.get<GraphParts>("graph-parts", layout);
   const previous = parts && reusableRows(parts, cache.modules, input.inventory);
   const graph = observeWorkspaceImports({ ...input, resolver, previous });

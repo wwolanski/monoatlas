@@ -12,6 +12,7 @@ import { getRuleControl } from "#src/features/rules/controls.js";
 type Settings = Pick<ReferenceSettings, "root" | "paths" | "testing"> & {
   alias?: string;
   resolverContext?: ReturnType<typeof createResolverContext>;
+  respectGitignore?: boolean;
 };
 
 export function checkTestOnlyPublicExports({
@@ -23,6 +24,7 @@ export function checkTestOnlyPublicExports({
   ruleControls = {},
   resolverContext = createResolverContext(),
   graph,
+  respectGitignore,
 }: Settings & { ignores?: readonly string[]; ruleControls?: object; graph?: ObservedConsumers } = {}): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, TEST_ONLY_PUBLIC_EXPORT_RULE_ID);
@@ -33,7 +35,7 @@ export function checkTestOnlyPublicExports({
     );
   }
 
-  const settings = { root: absoluteRoot, paths, testing, alias, resolverContext };
+  const settings = { root: absoluteRoot, paths, testing, alias, resolverContext, respectGitignore };
   const { entrypointsByPath, consumers } = publicExportFacts(settings, ruleControls, ignores, graph);
   const diagnostics = [];
   for (const [entrypointPath, entrypoint] of entrypointsByPath) {

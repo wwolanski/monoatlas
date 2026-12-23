@@ -44,6 +44,19 @@ describe("test execution evidence", () => {
     ]) expect(evaluateTestExecution({ suite, variant, evidence: evidence(change), expectedFingerprint: fingerprint }).passed).toBe(false);
   });
 
+  it("keeps execution evidence insufficient when repository selection is unavailable", () => {
+    const unavailableFingerprint = { sha256: "a".repeat(64), inputs: [
+      { path: "repository:selection", sha256: "b".repeat(64), status: "unavailable" },
+    ] };
+    const disabledPolicyFingerprint = { sha256: "a".repeat(64), inputs: [
+      { path: "repository:selection", sha256: "b".repeat(64), status: "disabled" },
+    ] };
+    const evaluation = evaluateTestExecution({ suite, variant, evidence: evidence({ fingerprint: unavailableFingerprint }),
+      expectedFingerprint: disabledPolicyFingerprint });
+    expect(evaluation.passed).toBe(false);
+    expect(evaluation.reasons).toContain("repository-selection-unavailable");
+  });
+
   it("keeps retry history and only accepts a flaky pass under a current exact quarantine", () => {
     const flaky = evidence({ cases: [{ id: "order-total", file: "tests/order.unit.test.js", status: "passed",
       attempts: [{ status: "failed" }, { status: "passed" }] }] });

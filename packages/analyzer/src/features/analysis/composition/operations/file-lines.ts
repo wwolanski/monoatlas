@@ -14,10 +14,11 @@ export function checkFileLines({
   ruleControls = {},
   repositoryRoot = root,
   files: selectedFiles,
+  respectGitignore,
   onEvidence,
 }: {
   root?: string; ignores?: readonly string[]; ruleControls?: object;
-  repositoryRoot?: string; files?: readonly string[]; onEvidence?: (paths: string[]) => void;
+  repositoryRoot?: string; files?: readonly string[]; respectGitignore?: boolean; onEvidence?: (paths: string[]) => void;
 } = {}): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, FILE_LINES_RULE_ID);
@@ -37,7 +38,7 @@ export function checkFileLines({
   }
   const severity = control.severity ?? "warning";
   const repository = path.resolve(repositoryRoot);
-  const { files, excludedTestDirectories } = codeFileInventory(repository, absoluteRoot, ignores, selectedFiles);
+  const { files, excludedTestDirectories } = codeFileInventory(repository, absoluteRoot, ignores, selectedFiles, respectGitignore);
   const observed: string[] = [];
 
   const findings = files.flatMap(({ absolute, relative }) => {

@@ -21,6 +21,21 @@ afterEach(() => {
 });
 
 describe("portable module structure", () => {
+  it("skips ignored automatic findings while retaining declared required entries", () => {
+    const root = fixture();
+    const moduleRoot = "src/modules/orders";
+    fs.mkdirSync(path.join(root, moduleRoot, "domain"), { recursive: true });
+    fs.writeFileSync(path.join(root, moduleRoot, "domain", "ignored.ts"), "export {};\n");
+    fs.writeFileSync(path.join(root, moduleRoot, "public.ts"), "export {};\n");
+    fs.writeFileSync(path.join(root, ".gitignore"), "src/modules/orders/domain/ignored.ts\nsrc/modules/orders/public.ts\n");
+    const scope = { name: "orders", root: moduleRoot, layers: { domain: `${moduleRoot}/domain` },
+      portable: { extensions: { "workflow-state": true } }, publicEntry: `${moduleRoot}/public.ts`,
+      reference: { nodes: [{ path: `${moduleRoot}/domain`, kind: "directory" as const, role: "domain", module: "workflow-state", open: false, required: true }] } };
+    expect(checkPortableStructure({ root, scope, respectGitignore: false }).some(({ location }) => location?.file === `${moduleRoot}/domain/ignored.ts`)).toBe(true);
+    const selected = checkPortableStructure({ root, scope });
+    expect(selected.some(({ location }) => location?.file === `${moduleRoot}/domain/ignored.ts`)).toBe(false);
+    expect(selected.some(({ ruleId }) => ruleId === "STRUCTURE-005")).toBe(false);
+  });
   it("matches STRUCTURE-001 controls against the configured expected source path", () => {
     const root = fixture();
     const rules = { "STRUCTURE-001": { enabled: true, exceptions: ["apps/api/src"] } };

@@ -21,9 +21,10 @@ import { createServerArchitecture } from "#src/features/architecture/domain/serv
 import type { AuthoredRepositoryConfig, RepositoryModelConfig, TestingSystemDeclaration } from "#src/features/architecture/index.js";
 import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
 import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.types.js";
-import { ensureCustomRulesScaffold } from "#src/features/seed/composition/operations/scaffold.js";
+import { ensureCustomRulesScaffold, getScaffoldFiles } from "#src/features/seed/composition/operations/scaffold.js";
 import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
+import { prepareWorkspaceSync } from "#src/features/seed/infrastructure/workspace/sync-workspace.js";
 
 const roots: string[] = [];
 
@@ -237,7 +238,9 @@ describe("workspace synchronization", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-sync-application-"));
     roots.push(root);
     seedWorkspace(root, { featureName: "orders", applications: { storefront: { kind: "react-client", root: "apps/storefront" } } });
+    editConfig(root, (config) => { config.tooling.respectGitignore = false; });
     const before = parseAuthoredConfig(read(root, "config.yaml"));
+    expect(before.tooling.respectGitignore).toBe(false);
     expect(before.workspaces.storefront).toEqual({ root: "apps/storefront", manifest: "apps/storefront/package.json" });
     expect(before.applications.storefront).toMatchObject({
       workspaceId: "storefront",
@@ -256,10 +259,26 @@ describe("workspace synchronization", () => {
     const after = parseAuthoredConfig(read(root, "config.yaml"));
     expect(after.applications).toEqual(before.applications);
     expect(after.tooling.paths).toEqual(before.tooling.paths);
+    expect(after.tooling.respectGitignore).toBe(false);
     expect(loadTestConfig(root).model.applications[0].paths).toMatchObject({
       source: "apps/storefront/src",
       tests: "apps/storefront/tests",
     });
+  });
+
+  it("reuses one live selection for layout and scaffold generation", () => {
+    const root = createRoot();
+    editConfig(root, (config) => { config.tooling.respectGitignore = false; });
+    const selections: { status: string }[] = [];
+
+    prepareWorkspaceSync(root, (repositoryRoot, layout, selection) => {
+      if (selection) selections.push(selection);
+      return getScaffoldFiles(repositoryRoot, layout, selection);
+    });
+
+    expect(selections).toHaveLength(2);
+    expect(selections[0]).toBe(selections[1]);
+    expect(selections[0].status).toBe("disabled");
   });
 
   it("does not rewrite an unchanged initialization", () => {

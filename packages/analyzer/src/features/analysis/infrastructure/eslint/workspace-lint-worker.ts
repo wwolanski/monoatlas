@@ -32,6 +32,7 @@ interface WorkerInput {
   patterns: string[];
   typedPatterns: string[];
   ignored: string[];
+  respectGitignore?: boolean;
   environment: string;
   ruleControls: Record<string, unknown>;
   importAlias?: string | null;
@@ -50,14 +51,14 @@ interface WorkerInput {
 
 async function createConfig({ root, patterns, typedPatterns, ignored, ruleControls,
   importAlias = null, importSourceFiles = null, typescriptProject = null,
-  application, uiPolicyApplications = [], workspacePackages, sourceRoot = null, modulesRoot = null, environment }: WorkerInput) {
+  application, uiPolicyApplications = [], workspacePackages, sourceRoot = null, modulesRoot = null, environment, respectGitignore }: WorkerInput) {
   const extension = application
     ? (await loadExtensionAt(workspaceCustomizationEntry(root))).extension
     : defineRepoExtension({ name: "repository-custom-rules" });
   const extensionConfig = createExtensionPlugin(extension.rules);
   const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
   const project = typescriptProject ? path.resolve(root, typescriptProject) : null;
-  const settings = { monoatlas: { root, repositoryRoot: root, workspacePackages,
+  const settings = { monoatlas: { root, repositoryRoot: root, workspacePackages, respectGitignore,
     alias: importAlias, resolverContext: createResolverContext(),
     moduleResolutionProjects: project ? [project] : [],
     paths: { source: sourceRoot ? path.relative(root, sourceRoot).split(path.sep).join("/") || "." : null,
@@ -88,7 +89,7 @@ async function createConfig({ root, patterns, typedPatterns, ignored, ruleContro
       ignores: ["**/{__tests__,__mocks__,fixtures,mocks,test,tests,testing}/**"],
       rules: { ...moduleEntryRules, ...moduleSourceRules, ...productionTypeRules },
     });
-    configs.push(...createPortableEslintConfigs({ root, application, ruleControls, manifest: typedPatterns, ignores: ignored }));
+    configs.push(...createPortableEslintConfigs({ root, application, ruleControls, manifest: typedPatterns, ignores: ignored, respectGitignore }));
   }
   for (const policy of uiPolicyApplications) {
     if (policy.ruleId !== "TYPESCRIPT-008" || policy.target.owner !== `application:${application?.id}` || !policy.target.paths.length) continue;

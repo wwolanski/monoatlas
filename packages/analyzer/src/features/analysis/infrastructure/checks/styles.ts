@@ -1,10 +1,12 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import { createStylePolicyModel, evaluateStyleFile, evaluateStyleImports, STYLE_RULE_IDS, STYLE_BOUNDARY_RULE_IDS } from "#src/features/architecture/index.js";
 import type { ArchitectureInput, PortableScope, ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
-import { isRuleEnabled } from "#src/features/repository/index.js";
+import { isRuleEnabled, observeRepositoryPath } from "#src/features/repository/index.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import {
   isStylesheet, observeStyleInventory, parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports,
   resolveStyleImport,
@@ -19,6 +21,8 @@ interface StyleConfig {
   portableScopes?: readonly PortableScope[];
   paths?: ReferenceArchitecturePaths;
   ignores?: string[];
+  respectGitignore?: boolean;
+  selection?: RepositorySelection;
   rules?: object;
 }
 
@@ -35,17 +39,32 @@ export function checkStyles(config: StyleConfig = {}, { onEvidence }: { onEviden
   const stylesheetFacts = new Map<string, ReturnType<typeof parseStyleFacts>>();
   const edges = [];
   const unknown = [...inventory.unknown];
-  for (const [file, absolute] of inventory.files) {
+  const inputs = new Map(inventory.files);
+  const resolverInventory = { ...inventory, files: inputs };
+  for (const [file, absolute] of inputs) {
     const contents = fs.readFileSync(absolute, "utf8");
-    if (isStylesheet(file) && !file.endsWith(".css")) throw new Error(`Style analysis does not support "${file}". The declared styling contract supports CSS and CSS Modules.`);
+    if (isStylesheet(file) && !file.endsWith(".css")) {
+      if (inventory.files.has(file)) throw new Error(`Style analysis does not support "${file}". The declared styling contract supports CSS and CSS Modules.`);
+      unknown.push(file);
+      continue;
+    }
     const facts = isStylesheet(file) ? parseStyleFacts(contents, file)
       : file.endsWith(".html") ? parseStyleHtmlImports(contents, file) : parseStyleScriptImports(contents, file);
-    if ("selectors" in facts) stylesheetFacts.set(file, facts);
+    if ("selectors" in facts && inventory.files.has(file)) stylesheetFacts.set(file, facts);
     if ("unrecognized" in facts && facts.unrecognized?.length) unknown.push(file);
     for (const imported of facts.imports) {
-      const edge = resolveStyleImport(config, inventory, file, imported);
+      const edge = resolveStyleImport(config, resolverInventory, file, imported);
       if (!edge.resolved) unknown.push(file);
       edges.push(edge);
+      const target = edge.target;
+      if (edge.resolved && target && isStylesheet(target) && !target.startsWith("../") && !inputs.has(target) &&
+          !target.split("/").some((part) => ["node_modules", ".git", ".codegraph", ".monoatlas"].includes(part))) {
+        const absoluteTarget = path.resolve(inventory.root, target);
+        try {
+          if (observeRepositoryPath(inventory.root, absoluteTarget).kind === "file") inputs.set(target, absoluteTarget);
+          else unknown.push(target);
+        } catch { unknown.push(target); }
+      }
     }
   }
   const allPaths = [...new Set([...inventory.files.keys(), ...edges.map((edge) => edge.target).filter((target): target is string => !!target && !target.startsWith("../"))])];
@@ -61,6 +80,11 @@ export function checkStyles(config: StyleConfig = {}, { onEvidence }: { onEviden
     if (model.classify(file).component && file.endsWith(".module.css")) observed["STYLE-003"].add(file);
   }
   for (const file of inventory.files.keys()) {
+    observed["STYLE-004"].add(file);
+    for (const id of STYLE_BOUNDARY_RULE_IDS) observed[id].add(file);
+    if (model.globalEntry) observed["STYLE-006"].add(file);
+  }
+  for (const { file } of edges) {
     observed["STYLE-004"].add(file);
     for (const id of STYLE_BOUNDARY_RULE_IDS) observed[id].add(file);
     if (model.globalEntry) observed["STYLE-006"].add(file);

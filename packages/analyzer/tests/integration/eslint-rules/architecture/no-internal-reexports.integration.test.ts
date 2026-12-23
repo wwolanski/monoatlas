@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import indirectRule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-indirect-reexports.js";
 import rule from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import { discoverPackageSourceEntrypoints, isDesignatedPublicApi } from "#src/features/repository/composition/operations/typescript.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 import { eslintRule } from "../eslint-compat.js";
@@ -316,6 +317,28 @@ describe("package source public API discovery", () => {
         .map((file) => path.relative(packageRoot, file).split(path.sep).join("/"))
         .sort(),
     ).toEqual(["src/contract.ts", "src/nested/entry.ts"]);
+  });
+
+  it("uses the supplied selection for wildcard exports and skips project files outside the repository", () => {
+    const outer = createPackageRoot({
+      "shared/external.ts": "export const external = true;",
+      "repo/packages/wildcard/package.json": JSON.stringify({ exports: { "./a/*": "./dist/*.js", "./b/*": "./dist/*.js" } }),
+      "repo/packages/wildcard/tsconfig.build.json": JSON.stringify({
+        compilerOptions: { rootDir: "../../..", outDir: "dist" },
+        files: ["src/local.ts", "../../../shared/external.ts"],
+      }),
+      "repo/packages/wildcard/src/local.ts": "export const local = true;",
+    });
+    const root = path.join(outer, "repo");
+    const selection = observeRepositorySelection(root);
+    const observed: string[] = [];
+    const entries = discoverPackageSourceEntrypoints(path.join(root, "packages/wildcard"), {
+      repositoryRoot: root,
+      selection: { ...selection, classify: (file, options) => { observed.push(file); return selection.classify(file, options); } },
+    });
+    expect(entries).toContain(path.join(root, "packages/wildcard/src/local.ts"));
+    expect(observed.length).toBeGreaterThan(0);
+    expect(observed.every((file) => !file.startsWith("../"))).toBe(true);
   });
 
   it("keeps manifest direct source exports when package policy is disabled", () => {

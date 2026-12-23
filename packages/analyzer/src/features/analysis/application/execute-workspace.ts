@@ -34,7 +34,7 @@ export async function executeReadPlan(operations: ReadOperations, context: Works
       codeGraphSelected: observation.codeGraphSelected, rulesForPath }, measure);
   };
   const extensions = async (signal?: AbortSignal) => {
-    extensionResult = await runExtensions(operations, context, measure, signal);
+    extensionResult = await runExtensions(operations, { ...context, inventory: observation.workspace }, measure, signal);
   };
   const replies: WorkspaceReply[] = [];
   if (!context.signal?.aborted && testingContext && !prepared && !operations.runProviders && operations.runTesting) {

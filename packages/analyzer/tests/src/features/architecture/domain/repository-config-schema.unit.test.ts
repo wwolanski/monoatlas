@@ -74,6 +74,25 @@ describe("repository configuration JSON schema", () => {
     expect(valid(parsed), JSON.stringify(validate.errors)).toBe(true);
     expect(parsed).toHaveProperty("architectureVersion", 3);
     expect(parsed).not.toHaveProperty("configVersion");
+    expect(parsed).toHaveProperty("tooling.respectGitignore", true);
+  });
+
+  it("uses true for omitted legacy declarations and preserves an explicit false", () => {
+    const authored = authorFixtureRepositoryConfiguration(materializeFixtureRepositoryConfig());
+    const legacy = structuredClone(authored);
+    Reflect.deleteProperty(legacy.tooling, "respectGitignore");
+    expect(valid(legacy), JSON.stringify(validate.errors)).toBe(true);
+    expect(legacy.tooling).not.toHaveProperty("respectGitignore");
+    expect(materializeRepositoryConfig({ tooling: legacy.tooling }).tooling).toHaveProperty("respectGitignore", true);
+
+    const disabled = structuredClone(legacy);
+    Object.assign(disabled.tooling, { respectGitignore: false });
+    expect(valid(disabled), JSON.stringify(validate.errors)).toBe(true);
+    expect(materializeRepositoryConfig({ tooling: disabled.tooling }).tooling).toHaveProperty("respectGitignore", false);
+
+    const invalidBoolean = structuredClone(legacy);
+    Object.assign(invalidBoolean.tooling, { respectGitignore: "false" });
+    expect(valid(invalidBoolean)).toBe(false);
   });
 
   it("requires declared nested fields and rejects unknown declarations", () => {

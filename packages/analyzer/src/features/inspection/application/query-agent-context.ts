@@ -1,5 +1,6 @@
 import type { ArchitectureNodeInspection } from "#src/features/architecture/index.js";
 import type { ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
+import type { PathSelectionDecision } from "#src/features/repository/selection.js";
 
 function registryOrigin(origin: unknown): boolean {
   return typeof origin === "object" && origin !== null && "kind" in origin && origin.kind === "registry";
@@ -72,6 +73,8 @@ type AgentInspection = {
 };
 interface AgentContextQueryInput {
   readonly inspection?: AgentInspection | null;
+  readonly fileSelection?: PathSelectionDecision | null;
+  readonly selectionLimitations?: readonly string[];
   readonly target?: string | null;
   readonly symbol?: string | null;
   readonly declarations?: readonly AgentDeclaration[];
@@ -125,11 +128,13 @@ interface CandidateResult {
   status: "ambiguous" | "not-found";
   query: { target: string | null; symbol: string };
   candidates: Pick<AgentDeclaration, "name" | "qualifiedName" | "path" | "line" | "kind">[];
+  fileSelection?: PathSelectionDecision | null;
+  limitations: string[];
 }
 
 /** Build a compact, serializable context from repository observations. */
 export function queryAgentContext(input: AgentContextQueryInput = {}): CandidateResult | ReturnType<typeof resolvedContext> {
-  const { target, symbol, declarations = [] } = input;
+  const { target, symbol, declarations = [], fileSelection, selectionLimitations = [] } = input;
   const matches = symbol ? declarations.filter((entry) => entry.name === symbol || entry.qualifiedName === symbol) : [];
   if (symbol && matches.length !== 1) {
     return {
@@ -137,6 +142,8 @@ export function queryAgentContext(input: AgentContextQueryInput = {}): Candidate
       status: matches.length ? "ambiguous" : "not-found",
       query: { target: target ?? null, symbol },
       candidates: matches.map(({ name, qualifiedName, path, line, kind }) => ({ name, qualifiedName, path, line, kind })),
+      ...(fileSelection ? { fileSelection } : {}),
+      limitations: [...selectionLimitations],
     };
   }
 
@@ -145,6 +152,7 @@ export function queryAgentContext(input: AgentContextQueryInput = {}): Candidate
 
 function resolvedContext({ inspection, target, symbol = null, declarations = [], importers = [], relatedModules = [],
   tests = [], portsAndAdapters = null, testing = null, publicEntries = null, impact = null, sourceLimitations = [],
+  fileSelection = null, selectionLimitations = [],
 }: AgentContextQueryInput, declaration: AgentDeclaration | null) {
   const path = declaration?.path ?? inspection?.path ?? target ?? null;
   const owner = inspection ? {
@@ -219,7 +227,7 @@ function resolvedContext({ inspection, target, symbol = null, declarations = [],
   for (const rule of rules) if (!inScope.has(rule.ruleId)) visibleRules?.delete(rule.ruleId);
   const policy = compactPolicy(inspection?.context);
   if (policy && visibleRules) policy.rules = policy.rules.filter((id) => visibleRules.has(id));
-  const limitations = sourceLimitations.slice(0, 6).map((entry) => typeof entry === "string" ? entry :
+  const limitations = [...selectionLimitations, ...sourceLimitations].slice(0, 8).map((entry) => typeof entry === "string" ? entry :
     { path: entry.path ?? entry.file ?? null, reason: entry.message ?? entry.reason ?? entry.code ?? "unresolved-import" });
   if (!sourceLimitations.some((entry) => typeof entry !== "string" && entry.code === "static-import-evidence")) {
     limitations.unshift("Static import and relation evidence does not establish runtime calls or execution success.");
@@ -229,6 +237,7 @@ function resolvedContext({ inspection, target, symbol = null, declarations = [],
     apiVersion: "monoatlas.agent-context/v1",
     status: inspection?.status === "declared" || declaration ? "resolved" : inspection?.status ?? "unmanaged",
     query: { target: target ?? null, symbol: symbol ?? null },
+    ...(fileSelection ? { fileSelection } : {}),
     declaration,
     declarations: declaration ? [declaration] : declarations,
     owner,

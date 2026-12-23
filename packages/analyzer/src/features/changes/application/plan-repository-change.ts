@@ -189,8 +189,12 @@ export function validateRepositoryChangePlan({ root, plan }: SavedPlan = {}, ope
     // unrelated sibling adds no constraints to the selected owner's transition.
     // Repository-wide changes still discover every owner on each validation.
     const current = planRepositoryChange({ root, change: plan.change }, operations);
+    if (current.selectionEvidence?.currentStatus === "unavailable") {
+      issues.push({ code: "selection-unavailable", message: "Repository path selection could not be observed safely; recompute after Git and ignore-file observations are available." });
+    }
     if (current.root !== plan.root) issues.push({ code: "repository-changed", message: "The plan belongs to a different repository root." });
-    for (const field of ["configuration", "catalog", "files"] as const) {
+    for (const field of ["configuration", "catalog", "files", "selection"] as const) {
+      if (field === "selection" && plan.fingerprints?.selection === undefined) continue;
       if (current.fingerprints[field] !== plan.fingerprints?.[field]) issues.push({ code: `${field}-changed`, message: `${field} fingerprint changed; recompute and review the plan.` });
     }
     if (!issues.length && current.id !== id) issues.push({ code: "plan-outdated", message: "The observed impact or planner output changed; recompute the plan." });

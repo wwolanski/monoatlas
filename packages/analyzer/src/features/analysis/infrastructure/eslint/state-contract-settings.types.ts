@@ -3,6 +3,7 @@ import type { createResolverContext } from "#src/features/repository/resolver.js
 
 export interface StateSettings {
   root?: string;
+  respectGitignore?: boolean;
   alias?: string;
   resolverContext?: ReturnType<typeof createResolverContext>;
   paths?: ReferenceArchitecturePaths;

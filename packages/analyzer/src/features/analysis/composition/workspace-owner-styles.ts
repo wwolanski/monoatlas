@@ -23,7 +23,8 @@ export function checkWorkspaceStyles(input: ProviderContext): ProviderOutput {
 
     const rules = input.config.tooling.rules;
     const observations = new Map<string, { paths: string[]; coverage: string }>();
-    output.diagnostics.push(...checkStyles({ root: input.root, portableScopes: scopes, rules, ignores: input.config.tooling.ignores }, {
+    output.diagnostics.push(...checkStyles({ root: input.root, portableScopes: scopes, rules, ignores: input.config.tooling.ignores,
+      respectGitignore: input.config.tooling.respectGitignore, selection: input.inventory.repositorySelection }, {
       onEvidence: (record) => { observations.set(record.ruleId, record); },
     }));
     const owner = packageOwner(pkg);

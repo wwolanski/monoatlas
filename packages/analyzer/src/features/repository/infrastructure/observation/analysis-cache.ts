@@ -98,7 +98,7 @@ function publish(db: DatabaseSync, pending: Pending, used: Set<string>) {
 }
 
 /** Short WAL transactions only at publication. No DB lock is held during analysis. */
-export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapshot, { root, config, cacheDirectory, providers = false }: Parameters<typeof analysisSnapshot>[0] & { cacheDirectory?: string | null }): AnalysisCache | null {
+export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapshot, { root, config, cacheDirectory, providers = false, selection }: Parameters<typeof analysisSnapshot>[0] & { cacheDirectory?: string | null }): AnalysisCache | null {
   const override = cacheDirectory ?? process.env.MONOATLAS_ANALYSIS_CACHE;
   if (override === "off") return null;
   let db: DatabaseSync | undefined;
@@ -141,8 +141,8 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
     if (memo.size) used.add(memoKey);
     const previousSize = memo.size;
     const snapshotOptions = { root, config, providers, memo: providers ? memo : undefined };
-    const before = useAnalysisSnapshot(snapshotOptions);
-    const observations = resolutionObservations(root);
+    const before = useAnalysisSnapshot({ ...snapshotOptions, selection });
+    const observations = resolutionObservations();
     const declaredDynamicInputs = providers ? dynamicInputs(root) : null;
     const generation = cacheDigest(JSON.stringify([before.snapshot, before.installation, process.pid, randomUUID()]));
     const pending: Pending = new Map();
@@ -155,12 +155,14 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
       freshness() {
         try {
           const after = useAnalysisSnapshot(snapshotOptions);
+          if (before.selection.status === "unavailable" || after.selection.status === "unavailable") return "unknown";
           if (before.snapshot !== after.snapshot || before.installation !== after.installation ||
             !observations.current() || providers && declaredDynamicInputs !== dynamicInputs(root)) return "stale-inputs";
           return "current";
         } catch { return "unknown"; }
       },
       get<T = unknown>(kind: string, id: string): T | undefined {
+        if (before.selection.status === "unavailable") return undefined;
         try {
           const key = entryKey(kind, id);
           const row = sameDatabase() && read.get(key, kind, MAX_ENTRY + 1);
@@ -178,6 +180,7 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
         return undefined;
       },
       put(kind: string, id: string, value: unknown) {
+        if (before.selection.status === "unavailable") return;
         try {
           const key = entryKey(kind, id);
           const payload = pack({ value, probes: ["inventory", "context-index", "context-parts", "graph", "graph-parts", "resolutions"].includes(kind) ? observations.files : undefined });
@@ -185,7 +188,6 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
         } catch { stats.invalid++; }
       },
       commit(allowWrite = true) {
-        if (!providers && !pending.size) return true;
         try {
           const freshness = this.freshness();
           if (freshness !== "current") {

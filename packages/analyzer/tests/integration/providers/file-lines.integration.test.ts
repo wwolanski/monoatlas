@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: detects files over 999 lines and ignores test directories and non-code files
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,6 +39,18 @@ function writeLines(root: string, relativePath: string, count: number) {
 }
 
 describe("QUALITY-001 file-lines provider", () => {
+  it("uses repository selection for an automatic walk and keeps explicit file inputs", () => {
+    const root = createRoot();
+    fs.writeFileSync(path.join(root, ".gitignore"), "*.generated.js\n!keep.generated.js\n");
+    for (const file of ["tracked.generated.js", "ignored.generated.js", "keep.generated.js"]) writeLines(root, file, 3);
+    expect(spawnSync("git", ["init", "-q"], { cwd: root }).status).toBe(0);
+    expect(spawnSync("git", ["add", "-f", "tracked.generated.js"], { cwd: root }).status).toBe(0);
+    const controls = { "QUALITY-001": { options: { maxLines: 2 } } };
+    const selected = checkFileLines({ root, ruleControls: controls });
+    expect(selected.map(({ location }) => location?.file).sort()).toEqual(["keep.generated.js", "tracked.generated.js"]);
+    const explicit = checkFileLines({ root, respectGitignore: true, files: ["ignored.generated.js"], ruleControls: controls });
+    expect(explicit.map(({ location }) => location?.file)).toEqual(["ignored.generated.js"]);
+  });
   it("detects files over 999 lines and ignores test directories and non-code files", () => {
     const root = createRoot();
     writeLines(root, "too-long.js", 1_000);

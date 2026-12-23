@@ -4,15 +4,16 @@ import {
   createReferenceArchitecture, packageFeatureEntries, packagePortReference, resolveRepositoryOwner, resolveTestingSystem,
   serverPortBoundaryContexts,
 } from "#src/features/architecture/index.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { isIgnoredPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import type { ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { queryAgentContext } from "#src/features/inspection/application/query-agent-context.js";
 import { inspectResolvedPath } from "#src/features/inspection/composition/inspection.js";
+import { observeConfiguredInspectionTarget } from "#src/features/inspection/composition/observe-configured-inspection-target.js";
 import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-adapter.js";
-import { observeInspectionTarget } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
 import { openAnalysisCache } from "#src/features/repository/cache.js";
 import { discoverCachedInventory } from "#src/features/repository/inventory.js";
 import { createResolverContext, defaultImportFactsCacheDirectory } from "#src/features/repository/resolver.js";
+import type { PathSelectionDecision, RepositorySelection } from "#src/features/repository/selection.js";
 import {
   collectPackagePortFacts, collectServerPortAdapterFacts, observePortAdapterRelations, packagePortFiles, observeSemanticPortTypes, type SemanticPortTypes, type SemanticPortObservation,
 } from "#src/features/repository/typescript.js";
@@ -48,8 +49,11 @@ function portGraphFor({ repositoryRoot, config, inspection, inventory, resolver,
     return { apiVersion: "monoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [] };
   }
   if (inspection.profile?.id !== "node-server") {
+    const scopePath = inspection.boundaryPath;
+    const files = inventory.files.filter((file) => !file.testOnly &&
+      (scopePath === "." || file.path === scopePath || file.path.startsWith(`${scopePath}/`))).map(({ path }) => path);
     return observePortAdapterRelations({ root: repositoryRoot, config: { ...config, ignores: config.tooling.ignores },
-      scopePath: inspection.boundaryPath, semanticPortTypes: semanticPortTypes(), resolveTypeSpecifier: resolver });
+      files, scopePath, semanticPortTypes: semanticPortTypes(), resolveTypeSpecifier: resolver });
   }
   const app = config.model.applications.find(({ id }) => id === inspection.applicationId);
   const unit = app?.units.find(({ id }) => id === inspection.unitId);
@@ -170,6 +174,8 @@ interface MissingPath {
   reason: "missing-path";
   query: { target: string; symbol: string | null };
   candidates: [];
+  fileSelection: PathSelectionDecision;
+  limitations: string[];
 }
 
 /** Resolve ownership and observe source relationships for an agent's next change. */
@@ -183,20 +189,29 @@ export async function getAgentContext({ root = process.cwd(), target, symbol, re
   // A concurrent edit can invalidate a cold index while it is being built.
   // Retry once from configuration discovery, then report unstable inputs.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const initial = observeInspectionTarget({ root, target: target ?? "." });
-    if (target !== undefined && !initial.existence.exists) {
-      return { apiVersion: "monoatlas.agent-context/v1", status: "not-found", reason: "missing-path",
-        query: { target: initial.relativePath, symbol: symbol ?? null }, candidates: [] };
-    }
+    const initial = observeConfiguredInspectionTarget({ root, target: target ?? ".", fullSelection: true });
     const repositoryRoot = initial.repositoryRoot;
     const targetPath = target === undefined ? null : initial.relativePath;
     const config = resolveRepositoryConfig(initial.parsed, initial.directory) as Config;
+    const selection = initial.selection;
+    const selectionOptions = { ignores: config.tooling.ignores ?? [] };
+    const fileSelection = selection.classify(initial.relativePath, { directory: initial.existence.kind === "directory", ...selectionOptions });
+    const selectionLimitations = [...selection.limitations, ...(initial.selectionLimitations ?? [])];
+    if (symbol) selectionLimitations.push("Symbol lookup is limited to automatically selected source files; declarations in excluded paths may not appear.");
+    if (targetPath && !fileSelection.visible) selectionLimitations.push(`The explicitly queried path is excluded from automatic discovery (${fileSelection.reason}); ownership metadata remains available, but source evidence may be incomplete.`);
+    if (selection.status === "unavailable") selectionLimitations.push("Repository selection could not be established; the context index was not published.");
+    if (target !== undefined && !initial.existence.exists) {
+      return { apiVersion: "monoatlas.agent-context/v1", status: "not-found", reason: "missing-path",
+        query: { target: initial.relativePath, symbol: symbol ?? null }, candidates: [], fileSelection,
+        limitations: selectionLimitations };
+    }
     const cacheDirectory = defaultImportFactsCacheDirectory(repositoryRoot);
-    const cache = openAnalysisCache({ root: repositoryRoot, config });
+    const cache = openAnalysisCache({ root: repositoryRoot, config, selection });
     if (requireIndex && !cache) throw new Error("Cannot open the analysis cache for this repository.");
     try {
-      const result = projectContext({ initial, config, repositoryRoot, targetPath, symbol, cacheDirectory, cache });
-      if (cache && !cache.commit()) continue;
+      const result = projectContext({ initial, config, repositoryRoot, targetPath, symbol, cacheDirectory, cache, selection,
+        fileSelection, selectionLimitations });
+      if (cache && !cache.commit() && !(selection.status === "unavailable" && !requireIndex)) continue;
       if (requireIndex && cache && !cache.stats.hits["context-index"] && !cache.stats.writes["context-index"]) {
         throw new Error("Could not publish a complete context index.");
       }
@@ -212,11 +227,13 @@ export async function getAgentContext({ root = process.cwd(), target, symbol, re
     { code: "stale-inputs" });
 }
 
-function projectContext({ initial, config, repositoryRoot, targetPath, symbol, cacheDirectory, cache }: {
-  initial: ReturnType<typeof observeInspectionTarget>; config: Config; repositoryRoot: string;
+function projectContext({ initial, config, repositoryRoot, targetPath, symbol, cacheDirectory, cache,
+  selection, fileSelection, selectionLimitations }: {
+  initial: ReturnType<typeof observeConfiguredInspectionTarget>; config: Config; repositoryRoot: string;
   targetPath: string | null; symbol?: string; cacheDirectory: string | undefined; cache: ReturnType<typeof openAnalysisCache>;
+  selection: RepositorySelection; fileSelection: PathSelectionDecision; selectionLimitations: string[];
 }) {
-  const inventory = discoverCachedInventory({ root: repositoryRoot, config, cacheDirectory }, cache);
+  const inventory = discoverCachedInventory({ root: repositoryRoot, config, cacheDirectory, selection }, cache);
   const projectResult = discoverWorkspaceProjects({ root: repositoryRoot, config, inventory });
   const resolver = cachedWorkspaceResolver({ root: repositoryRoot, config, inventory,
     projects: projectResult.projects, resolverContext: createResolverContext() }, cache);
@@ -229,11 +246,17 @@ function projectContext({ initial, config, repositoryRoot, targetPath, symbol, c
   resolver.persist?.();
   const declarations = sourceIndex.declarations ?? [];
   const matchingDeclarations = symbol ? declarations.filter((entry) => entry.name === symbol || entry.qualifiedName === symbol) : [];
-  if (symbol && matchingDeclarations.length !== 1) return queryAgentContext({ target: targetPath, symbol, declarations });
+  if (symbol && matchingDeclarations.length !== 1) return queryAgentContext({ target: targetPath, symbol, declarations,
+    fileSelection: targetPath ? fileSelection : null, selectionLimitations });
 
   const selectedPath = matchingDeclarations[0]?.path ?? targetPath;
-  if (!selectedPath) return queryAgentContext({ target: targetPath, symbol, declarations });
-  const inspection = inspectResolvedPath(initial, config, selectedPath);
+  if (!selectedPath) return queryAgentContext({ target: targetPath, symbol, declarations,
+    fileSelection: targetPath ? fileSelection : null, selectionLimitations });
+  const resolvedFileSelection = targetPath ? fileSelection : selection.classify(selectedPath, { ignores: config.tooling.ignores ?? [] });
+  if (resolvedFileSelection.reason === "required-input" && isIgnoredPath(selectedPath, config.tooling.ignores ?? [])) {
+    selectionLimitations.push("The selected symbol path is a required repository input but also matches tooling.ignores; required-input status does not establish that every provider includes it.");
+  }
+  const inspection = inspectResolvedPath(initial, config, selectedPath, resolvedFileSelection);
   const selectedTesting = testingContext(testingSystem, inspection,
     sourceIndex.tests.map(({ path: testPath }) => testPath), inventory.testingFiles);
   let semantic: SemanticPortObservation | undefined;
@@ -254,5 +277,7 @@ function projectContext({ initial, config, repositoryRoot, targetPath, symbol, c
     publicEntries: publicEntriesFor(config, inspection),
     impact: consumerImpact(sourceIndex.importers, config, inspection),
     sourceLimitations: sourceIndex.limitations,
+    fileSelection: resolvedFileSelection,
+    selectionLimitations,
   });
 }

@@ -44,6 +44,12 @@ it("returns public entries relative to the repository for the selected package f
       { source: `${base}/index.ts`, kind: "feature-public-entry" },
       { source: `${base}/types.ts`, kind: "feature-public-entry" },
     ] });
+    write(".gitignore", `${target}\n`);
+    const excluded = await getAgentContext({ root, target });
+    expect(excluded).toMatchObject({ fileSelection: { path: target, visible: false, reason: "gitignore" } });
+    expect(excluded.limitations).toEqual(expect.arrayContaining([expect.stringContaining("explicitly queried path is excluded")]));
+    const symbol = await getAgentContext({ root, symbol: "Order" });
+    expect(symbol.limitations).toEqual(expect.arrayContaining([expect.stringContaining("Symbol lookup is limited to automatically selected source files")]));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

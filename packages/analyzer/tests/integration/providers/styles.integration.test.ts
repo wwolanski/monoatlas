@@ -39,7 +39,7 @@ function createRoot({ globalStyles = true, bootstrap }: { globalStyles?: boolean
 }
 
 function run(root: string, overrides = {}) {
-  const observations = new Map();
+  const observations = new Map<string, { ruleId: string; paths: string[]; coverage: string }>();
   const diagnostics = checkStyles({
     root,
     architecture: { version: 2 },
@@ -72,6 +72,20 @@ describe("native style policy provider", () => {
     expect(violations(run(root).diagnostics, "STYLE-001")).toMatchObject([
       { location: { file: "src/unowned.css" } },
     ]);
+  });
+
+  it("observes imports of an ignored stylesheet dependency without checking it as a standalone subject", () => {
+    const root = createRoot();
+    const dependency = "src/shared/ui/styles/ignored.css";
+    put(root, ".gitignore", "ignored.css\n");
+    put(root, "src/shared/ui/styles/globals.css", '@import "./ignored.css";\n');
+    put(root, dependency, '@import "../../../features/orders/ui/components/OrderCard.module.css";\n');
+    put(root, "src/ignored.css", ".unowned { color: red; }\n");
+    const { diagnostics, observations } = run(root);
+    expect(violations(diagnostics, "STYLE-004")).toMatchObject([{ location: { file: dependency } }]);
+    expect(violations(diagnostics, "STYLE-001")).toEqual([]);
+    expect(observations.get("STYLE-004")).toMatchObject({ paths: expect.arrayContaining([dependency]) });
+    expect(observations.get("STYLE-001")).toMatchObject({ paths: expect.not.arrayContaining([dependency]) });
   });
 
   it("checks component styles in a portable UI package without activating application global-style rules", () => {

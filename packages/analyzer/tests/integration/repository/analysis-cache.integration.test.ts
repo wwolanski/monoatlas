@@ -6,6 +6,7 @@
  * @expect Stale and corrupt entries are discarded while complete evidence survives a cache hit.
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,6 +76,72 @@ it("isolates pending writes, checks checksums and never fingerprints its own SQL
   second.put("test", second.snapshot, "repaired");
   expect(second.commit()).toBe(true);
   expect(first.get("test", first.snapshot)).toBe("repaired");
+});
+
+it("rejects pending and warm lightweight generations after an index-only visibility change", () => {
+  const { root, write, open } = fixture();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
+  git("init", "-q");
+  write(".gitignore", "generated.js\n.gitignore\n");
+  write("generated.js", "export const generated = 1;");
+  const before = open();
+  before.put("test", before.inventorySnapshot, "old inventory");
+  expect(before.commit()).toBe(true);
+  const warm = open();
+  expect(warm.get("test", warm.inventorySnapshot)).toBe("old inventory");
+  const pending = open();
+  pending.put("test", pending.inventorySnapshot, "obsolete inventory");
+  git("add", "-f", "generated.js");
+  expect(warm.commit()).toBe(false);
+  expect(pending.commit()).toBe(false);
+  const after = open();
+  expect(after.inventorySnapshot).not.toBe(before.inventorySnapshot);
+  expect(after.get("test", after.inventorySnapshot)).toBeUndefined();
+});
+
+it("does not publish cache evidence when Git metadata is present but unavailable", () => {
+  const { write, open } = fixture();
+  write(".git", "gitdir: ./missing-worktree-metadata\n");
+  write(".gitignore", "entry.js\n");
+  const cache = open();
+  expect(cache.selection.status).toBe("unavailable");
+  expect(cache.selection.classify("entry.js")).toMatchObject({ visible: true, reason: "unavailable" });
+  cache.put("test", cache.snapshot, "unverified");
+  expect(cache.freshness()).toBe("unknown");
+  expect(cache.commit()).toBe(false);
+  expect(cache.get("test", cache.snapshot)).toBeUndefined();
+});
+
+it("keeps cached and uncached analysis equivalent after nested rule and tracking changes", async () => {
+  const { root, write } = fixture();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
+  git("init", "-q");
+  linkConsumerTypeScript(root);
+  const config = explicitFixtureConfig({ applications: {}, typescript: { projects: [], lintProject: null },
+    tools: { eslint: { enabled: false }, typecheck: { enabled: false, projects: [] }, knip: { enabled: false } } });
+  write(".monoatlas/config.yaml", JSON.stringify(config));
+  write(".gitignore", "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
+  write("nested/.gitignore", ".gitignore\ngenerated.js\n");
+  write("nested/generated.js", "export const value = 1;");
+  write("entry.js", "import './nested/generated.js';");
+  const run = () => analyzeRepository({ root });
+  async function expectParity() {
+    const cold = await run();
+    const warm = await run();
+    vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", "off");
+    const uncached = await run();
+    vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", undefined);
+    expect(warm.evidenceFingerprint).toBe(cold.evidenceFingerprint);
+    expect(uncached.evidenceFingerprint).toBe(cold.evidenceFingerprint);
+    expect(warm.freshness.status).toBe("current");
+    return warm;
+  }
+  const ignored = await expectParity();
+  expect(ignored.workspace?.excluded).toEqual(expect.arrayContaining([expect.objectContaining({ path: "nested/generated.js", reason: "gitignore" })]));
+  git("add", "-f", "nested/generated.js");
+  const tracked = await expectParity();
+  expect(tracked.workspace?.files).toEqual(expect.arrayContaining([expect.objectContaining({ path: "nested/generated.js" })]));
+  expect(tracked.workspace?.selection?.digest).not.toBe(ignored.workspace?.selection?.digest);
 });
 
 it.runIf(process.platform !== "win32")("quarantines staged writes when the open database has been replaced", () => {

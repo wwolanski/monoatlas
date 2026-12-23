@@ -180,7 +180,7 @@ const typeLocalitySchema = objectSchema(repositoryCatalog.defaults.typeLocality,
 /** Shared contracts for individual configuration fields. */
 export const repositoryConfigFields = {
     paths: toolingPaths,
-    alias: { type: "string", minLength: 1 }, ignores: stringArray,
+    alias: { type: "string", minLength: 1 }, respectGitignore: { type: "boolean" }, ignores: stringArray,
     reviewedDynamicLoads: { type: "array", items: reviewedDynamicLoadSchema },
     typescript: typescriptSchema, typeLocality: typeLocalitySchema, packagePolicy: packagePolicySchema,
     testing: testingSchema, tools: toolsSchema,

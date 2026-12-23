@@ -10,6 +10,8 @@ import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import type { SyncWorkspaceResult } from "#src/features/seed/application/ports/out/types/sync-workspace-port.js";
 import type { SeedScaffoldLayout } from "#src/features/seed/domain/scaffold-layout.types.js";
 import { createScaffoldState, isObject, getValue, managedFields, parseScaffoldFile, setValue, SYNC_STATE_FILE } from "#src/features/seed/infrastructure/workspace/scaffold-state.js";
@@ -165,7 +167,7 @@ function updateJsonContents(name: string, source: string, changes: FieldChange[]
 }
 
 export function prepareWorkspaceSync(
-  repositoryRoot: string, getScaffoldFiles: (root: string, layout: SeedScaffoldLayout) => Record<string, string>,
+  repositoryRoot: string, getScaffoldFiles: (root: string, layout: SeedScaffoldLayout, selection?: RepositorySelection) => Record<string, string>,
 ): { changes: FileChange[]; writes: Write[]; preserved: Preserved[]; baselineMissing: boolean } {
   const directory = path.join(repositoryRoot, ".monoatlas");
   const configPath = path.join(directory, "config.yaml");
@@ -180,6 +182,11 @@ export function prepareWorkspaceSync(
   // deferred: stale paths are precisely what synchronization can repair.
   const configurationFiles = loadConfigurationFiles(repositoryRoot);
   const resolvedConfig = resolveRepositoryConfig(configurationFiles.parsed, repositoryRoot);
+  const toolingIgnores = patterns(resolvedConfig.tooling.ignores, "tooling.ignores");
+  const selection = observeRepositorySelection(repositoryRoot, {
+    respectGitignore: resolvedConfig.tooling.respectGitignore !== false,
+    ignores: toolingIgnores,
+  });
   const statePath = path.join(directory, SYNC_STATE_FILE);
   const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
   const previous = readState(stateSource);
@@ -202,8 +209,9 @@ export function prepareWorkspaceSync(
   const detected = detectRepositoryLayout(repositoryRoot, {
     paths: detectedPaths,
     managedWorkspaceRoots,
+    selection,
   });
-  const initialFiles = getScaffoldFiles(repositoryRoot, detected);
+  const initialFiles = getScaffoldFiles(repositoryRoot, detected, selection);
   const initialState = createScaffoldState(initialFiles);
   const baseline = previous.files["config.yaml"] ?? {};
   const pathKeys = ["tooling", "paths"];
@@ -213,6 +221,7 @@ export function prepareWorkspaceSync(
   const layout = detectRepositoryLayout(repositoryRoot, {
     paths: { ...detectedPaths, ...effectivePaths },
     managedWorkspaceRoots,
+    selection,
   });
   const knipPath = path.join(directory, "knip.json");
   const currentKnip = fs.existsSync(knipPath)
@@ -224,12 +233,11 @@ export function prepareWorkspaceSync(
   const detectedKnipIgnores = layout.unmanagedScopes.length ? layout.unmanagedScopes : undefined;
   const knipIgnores = reconcile(currentKnip.ignoreWorkspaces, getValue(previous.files["knip.json"], ["ignoreWorkspaces"]), detectedKnipIgnores);
   const ignorePatterns = patterns(knipIgnores, "knip.json ignoreWorkspaces");
-  const toolingIgnores = patterns(resolvedConfig.tooling.ignores, "tooling.ignores");
   const excludedKnipWorkspaces = layout.workspaceDirectories.filter((workspace) =>
     ignorePatterns.some((pattern) => minimatch(workspace, pattern)) ||
     toolingIgnores.some((pattern) =>
       minimatch(`${workspace}/`, pattern) && minimatch(`${workspace}/src/index.ts`, pattern)));
-  const files = getScaffoldFiles(repositoryRoot, { ...layout, excludedKnipWorkspaces });
+  const files = getScaffoldFiles(repositoryRoot, { ...layout, excludedKnipWorkspaces }, selection);
   const state = createScaffoldState(files);
   assertSafeWriteTargets(repositoryRoot, [
     ...Object.keys(state.files).map((name) => `.monoatlas/${name}`),

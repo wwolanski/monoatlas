@@ -7,6 +7,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import type { TestingSuiteDeclaration } from "#src/features/architecture/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 
 interface FingerprintSuite extends Partial<Pick<TestingSuiteDeclaration, "id" | "runnerVersion" | "cwd" | "config" | "command" | "timeoutMs" | "retryPolicy" | "executionPolicy">> {
@@ -20,7 +21,7 @@ interface FingerprintSuite extends Partial<Pick<TestingSuiteDeclaration, "id" | 
   participants?: readonly object[];
   prerequisites?: readonly { argv: readonly string[]; cwd: string; timeoutMs?: number }[];
 }
-interface Digest { path: string; sha256: string | null }
+interface Digest { path: string; sha256: string | null; status?: string }
 interface FingerprintRequest {
   suite: FingerprintSuite;
   variant?: { id?: string; project?: string | null; platform?: string; shards?: readonly string[]; shard?: string };
@@ -29,6 +30,7 @@ interface FingerprintRequest {
 interface SessionOptions {
   root: string;
   system?: { owners?: readonly { owner?: string; root?: string; sourceRoots?: readonly string[]; testRoot: string }[] };
+  respectGitignore?: boolean;
   environment?: NodeJS.ProcessEnv;
   fingerprintSecretValue?: (value: string, root: string) => string | Promise<string>;
   onMeasurement?: (measurement: { phase: string; generation: number; [field: string]: string | number }) => void;
@@ -91,7 +93,7 @@ async function scanDirectory(root: string, directory: string) {
   }
 }
 
-async function gitFiles(root: string, system: SessionOptions["system"]) {
+async function gitFiles(root: string, system: SessionOptions["system"], selection: ReturnType<typeof observeRepositorySelection>) {
   const diskFiles: string[] = [];
   const visit = async (directory: string, prefix = "") => {
     for (const entry of await scanDirectory(root, directory)) {
@@ -103,32 +105,29 @@ async function gitFiles(root: string, system: SessionOptions["system"]) {
   };
   await visit(root);
   const disk = new Set(diskFiles.filter(isRepositoryInput));
-  try {
-    const { stdout } = await execFileAsync("git", ["ls-files", "--cached", "--others", "--exclude-per-directory=.gitignore", "-z"], { cwd: root, maxBuffer: 32 * 1024 * 1024 });
-    const visible = new Set(stdout.split("\0").filter(Boolean).filter(isRepositoryInput));
-    // Ignore only repository-ignored build products. A blanket Git exclusion would
-    // also hide local source, configuration, and test fixtures used by runners.
-    const buildRoots = new Set<string>();
-    for (const owner of system?.owners ?? []) {
-      if (owner?.root === undefined) continue;
-      for (const directory of ["build", "release", "releases", ".cache"]) buildRoots.add(path.posix.join(owner.root, directory));
-    }
-    for (const file of disk) {
-      if (!/\.(?:cs|fs|vb)proj$/i.test(file)) continue;
-      for (const directory of ["bin", "obj"]) buildRoots.add(path.posix.join(path.posix.dirname(file), directory));
-    }
-    const isIgnoredOutput = (file: string) => {
-      if (visible.has(file)) return false;
-      for (let parent = path.posix.dirname(file); parent !== "."; parent = path.posix.dirname(parent)) {
-        if (buildRoots.has(parent)) return true;
-      }
-      return false;
-    };
-    return { files: [...new Set([...disk, ...visible])].sort(), isIgnoredOutput };
-  } catch (error) {
-    if ((error as { code?: string | number })?.code !== 128) throw error;
-    return { files: [...disk].sort(), isIgnoredOutput: () => false };
+  const indexed = selection.trackedPaths.filter(isRepositoryInput);
+  // Keep the conservative disk scan so ignored local runner fixtures remain
+  // dependencies, and add indexed paths so deletions remain fingerprint inputs.
+  const files = [...new Set([...disk, ...indexed])].sort(compareText);
+  // Ignore only repository-ignored build products. A blanket Git exclusion would
+  // also hide local source, configuration, and test fixtures used by runners.
+  const buildRoots = new Set<string>();
+  for (const owner of system?.owners ?? []) {
+    if (owner?.root === undefined) continue;
+    for (const directory of ["build", "release", "releases", ".cache"]) buildRoots.add(path.posix.join(owner.root, directory));
   }
+  for (const file of disk) {
+    if (!/\.(?:cs|fs|vb)proj$/i.test(file)) continue;
+    for (const directory of ["bin", "obj"]) buildRoots.add(path.posix.join(path.posix.dirname(file), directory));
+  }
+  const isIgnoredOutput = (file: string) => {
+    if (selection.classify(file).visible) return false;
+    for (let parent = path.posix.dirname(file); parent !== "."; parent = path.posix.dirname(parent)) {
+      if (buildRoots.has(parent)) return true;
+    }
+    return false;
+  };
+  return { files, isIgnoredOutput };
 }
 
 async function contentDigest(root: string, relative: string, statistics: { repositoryFilesRead: number; repositoryBytesRead: number }) {
@@ -305,7 +304,7 @@ async function selectedEnvironmentInputs(suite: FingerprintSuite, environment: N
  * every prerequisite, discovery or runner process; neither mtime nor Git status is proof
  * that content stayed unchanged. Starting a checkpoint retires the previous generation.
  */
-export function createTestInputFingerprintSession({ root, system, environment = process.env, fingerprintSecretValue, onMeasurement }: SessionOptions): FingerprintSession {
+export function createTestInputFingerprintSession({ root, system, respectGitignore, environment = process.env, fingerprintSecretValue, onMeasurement }: SessionOptions): FingerprintSession {
   const absoluteRoot = path.resolve(root);
   let generation = 0;
   return {
@@ -328,7 +327,10 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         else contents.set(file, contentDigest(absoluteRoot, file, statistics));
         return contents.get(file)!;
       };
-      const { files, isIgnoredOutput } = await gitFiles(absoluteRoot, currentSystem);
+      const selection = observeRepositorySelection(absoluteRoot);
+      const { files, isIgnoredOutput } = await gitFiles(absoluteRoot, currentSystem, selection);
+      const selectionInput: Digest = { path: "repository:selection", sha256: selection.digest,
+        status: selection.status === "unavailable" ? "unavailable" : respectGitignore === false ? "disabled" : selection.status };
       const scopeRoots = (currentSystem?.owners ?? []).flatMap((entry) => entry ? [...(entry.sourceRoots ?? []), entry.testRoot] : [])
         .filter((entry) => typeof entry === "string" && entry).map((entry) => path.posix.normalize(entry));
       const commonFiles = files.filter((file) => !isIgnoredOutput(file) && (scopeRoots.some((scope) =>
@@ -392,7 +394,7 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         const { extraFiles, manifests, execution } = await buildOverlay(request);
         const selected = new Set([...commonFiles, ...extraFiles]);
         const inputs = await mapInputs([...selected].sort(compareText), digest);
-        inputs.push(...runtimeInputs.map((input) => ({ ...input })), ...manifests.map((input) => ({ ...input })));
+        inputs.push(selectionInput, ...runtimeInputs.map((input) => ({ ...input })), ...manifests.map((input) => ({ ...input })));
         const material = JSON.stringify({ files: inputs, execution });
         assertCurrent();
         statistics.fingerprints += 1;
@@ -413,7 +415,7 @@ export function createTestInputFingerprintSession({ root, system, environment = 
           executions.push(overlay.execution);
         }
         const inputs = await mapInputs([...selected].sort(compareText), digest);
-        inputs.push(...runtimeInputs, ...[...manifests.values()].sort((left, right) => compareText(left.path, right.path)));
+        inputs.push(selectionInput, ...runtimeInputs, ...[...manifests.values()].sort((left, right) => compareText(left.path, right.path)));
         const value = sha256(JSON.stringify({ files: inputs, executions }));
         assertCurrent();
         statistics.generationIdentities += 1;

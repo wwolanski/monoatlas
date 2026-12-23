@@ -5,6 +5,7 @@ import { minimatch } from "minimatch";
 
 import { resolveRepositoryModel } from "#src/features/architecture/index.js";
 import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 
 type Expected = "file" | "directory";
 interface PathDetails {
@@ -25,6 +26,7 @@ interface LayoutIssue {
 
 interface LayoutTooling {
   ignores: readonly string[];
+  respectGitignore?: boolean;
   typescript: { lintProject?: string; projects: readonly string[] };
   tools: {
     eslint: { enabled: boolean };
@@ -95,6 +97,7 @@ export function validateRepositoryLayoutWith(useInspectPath: typeof inspectPath,
   const root = path.resolve(configuredRoot ?? process.cwd());
   const issues: LayoutIssue[] = [];
   const tooling = config.tooling as RepositoryModelConfig["tooling"] & LayoutTooling;
+  const selection = observeRepositorySelection(root, { respectGitignore: tooling.respectGitignore, ignores: tooling.ignores });
   const requirePath = (field: string, value: string | null, expected: Expected, required = true) =>
     useInspectPath(issues, root, field, value, expected, { required });
   for (const [id, workspace] of Object.entries(config.workspaces)) {
@@ -111,7 +114,7 @@ export function validateRepositoryLayoutWith(useInspectPath: typeof inspectPath,
     catch (error) { if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error; }
     for (const entry of entries) {
       const relative = `${app.paths.units}/${entry.name}`;
-      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "__tests__" ||
+      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "__tests__" || !selection.classify(relative, { directory: true }).visible ||
         tooling.ignores.some((pattern) => minimatch(relative, pattern, { dot: true }) || minimatch(`${relative}/`, pattern, { dot: true }))) continue;
       if (!app.units.some((unit) => unit.id === entry.name)) issues.push({
         severity: "error", field: `applications.${app.id}.units`, value: relative, code: "undeclared-unit",

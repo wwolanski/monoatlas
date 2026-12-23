@@ -11,7 +11,7 @@ type ExtensionOutput = Pick<ProviderOutput, "diagnostics" | "errors" | "executio
 
 /** Run declared repository checks with registry-backed diagnostics and explicit evidence. */
 export async function runWorkspaceExtensionChecks({
-  root, config, extension, command, eslintArgs = [], signal,
+  root, config, extension, command, eslintArgs = [], signal, inventory,
 }: ExtensionInput): Promise<ExtensionOutput> {
   const checks = extension?.checks ?? [];
   const registry = extension?.registry ?? {};
@@ -39,7 +39,8 @@ export async function runWorkspaceExtensionChecks({
       record({ executor, ruleId: check.ruleId, status: "disabled", scope });
       continue;
     }
-    const result = await runExtensionCheck(check, { root, ruleControls: config.tooling.rules, observations });
+    const selection = inventory ? { files: [...inventory.files.map(({ path }) => path), ...(inventory.assetFiles ?? [])], excluded: inventory.excluded, summary: inventory.selection } : undefined;
+    const result = await runExtensionCheck(check, { root, ruleControls: config.tooling.rules, observations, selection });
     if (result.error) {
       errors.push({ stage: "extension-check", code: "provider-error", message: result.output });
       record({ executor, ruleId: check.ruleId, status: "failed", scope,

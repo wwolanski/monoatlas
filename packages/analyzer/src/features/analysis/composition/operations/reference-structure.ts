@@ -4,6 +4,7 @@ import type { ReferenceSettings } from "#src/features/analysis/application/ports
 import { ignored, inspectReferenceStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 type Inspection = Parameters<typeof inspectReferenceStructure>[0];
@@ -11,7 +12,7 @@ type Finding = Parameters<Inspection["report"]>[0];
 
 const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];
 
-export function checkReferenceStructure(config: ReferenceSettings = {}, { onEvidence }: { onEvidence?: (evidence: { paths: string[]; coverage: string }) => void } = {}): ReturnType<typeof createDiagnostic>[] {
+export function checkReferenceStructure(config: ReferenceSettings & { respectGitignore?: boolean } = {}, { onEvidence }: { onEvidence?: (evidence: { paths: string[]; coverage: string }) => void } = {}): ReturnType<typeof createDiagnostic>[] {
   const {
     root = process.cwd(),
     architecture = null,
@@ -65,7 +66,7 @@ export function checkReferenceStructure(config: ReferenceSettings = {}, { onEvid
   };
 
   inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
-    observe, report, reportSymlink, isEnabled });
+    observe, report, reportSymlink, isEnabled, selection: config.respectGitignore !== false ? observeRepositorySelection(absoluteRoot, { respectGitignore: true }) : undefined });
   onEvidence?.({ paths: [...observedPaths].sort(), coverage: observedPaths.size ? "observed" : "unknown" });
   return diagnostics;
 }

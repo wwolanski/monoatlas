@@ -5,6 +5,7 @@ paths:
   tests: apps/web/tests
   tsconfig: apps/web/tsconfig.json
 alias: "@web"
+respectGitignore: true
 ignores:
   - "**/coverage/**"
   - "**/dist/**"

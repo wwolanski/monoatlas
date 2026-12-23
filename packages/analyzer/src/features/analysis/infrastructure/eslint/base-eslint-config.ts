@@ -194,7 +194,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   const testing = effectiveConfig.testing;
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
-  const libraryIntegrations = repositoryLibraryIntegrations({ architecture: architecture ?? undefined, paths, root: repositoryRoot });
+  const libraryIntegrations = repositoryLibraryIntegrations({ architecture: architecture ?? undefined, paths, root: repositoryRoot, respectGitignore: effectiveConfig.respectGitignore });
   const configuredPublicEntrypointOptions = publicEntrypointOptions(
     effectiveConfig.rules,
     "BOUNDARY-007",
@@ -384,6 +384,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       monoatlas: {
         resolverContext,
         root: repositoryRoot,
+        respectGitignore: effectiveConfig.respectGitignore,
         alias,
         moduleResolutionProjects: parserProject ? [parserProject] : [],
         paths: { source, features, packages, tests },

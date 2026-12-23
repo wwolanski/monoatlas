@@ -5,6 +5,7 @@ import ts from "typescript";
 
 import { discoverPackageSourceEntrypoints } from "#src/features/repository/infrastructure/observation/module-public-api.js";
 import { publicEntrypointsForSettings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 import { isRepositoryRuleEnabled } from "#src/features/repository/infrastructure/observation/rule-controls.js";
 import { isConsumerTypeCompanion, localTypeSignatureMembers, typeDeclarationKey } from "#src/features/repository/infrastructure/observation/type-locality-ownership.js";
 import { portContractSymbols } from "#src/features/repository/infrastructure/observation/type-locality-ports.js";
@@ -16,6 +17,7 @@ interface Policy {
   packages?: Record<string, {enabled?: boolean; sourceEntrypoints?: readonly string[]}>;
 }
 interface PublicOptions {
+  respectGitignore?: boolean;
   featuresRoot?: string | null;
   packagesRoot?: string | null;
   packagePolicy?: Policy;
@@ -154,12 +156,12 @@ function isWithinNode(node: ts.Node, ancestor: ts.Node) {
   return current === ancestor;
 }
 
-function collectPackageJsonFiles(directory: string, result: string[] = []) {
-  if (!fs.existsSync(directory)) return result;
+function collectPackageJsonFiles(root: string, directory: string, selection: ReturnType<typeof observeRepositorySelection>, result: string[] = []) {
+  if (!fs.existsSync(directory) || !selection.mayTraverse(relativePath(root, directory))) return result;
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const entryPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) collectPackageJsonFiles(entryPath, result);
-    else if (entry.name === "package.json") result.push(entryPath);
+    if (entry.isDirectory()) collectPackageJsonFiles(root, entryPath, selection, result);
+    else if (entry.name === "package.json" && selection.classify(relativePath(root, entryPath)).visible) result.push(entryPath);
   }
   return result;
 }
@@ -171,8 +173,10 @@ export function discoverPublicApiFiles(
     packagesRoot = "packages",
     packagePolicy,
     entrypoints,
+    respectGitignore,
   }: PublicOptions = {},
 ): string[] {
+  const selection = observeRepositorySelection(root, { respectGitignore, requiredPaths: Object.keys(packagePolicy?.packages ?? {}).map((item) => `${item}/package.json`) });
   const publicApiFiles = new Set<string>();
   const absoluteFeaturesRoot = featuresRoot
     ? path.resolve(root, featuresRoot)
@@ -184,7 +188,7 @@ export function discoverPublicApiFiles(
     for (const entry of fs.readdirSync(absoluteFeaturesRoot, {
       withFileTypes: true,
     })) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || !selection.mayTraverse(relativePath(root, path.join(absoluteFeaturesRoot, entry.name)))) continue;
       const featureRoot = path.join(absoluteFeaturesRoot, entry.name);
       for (const configuredEntrypoint of publicEntrypoints) {
         const entrypoint = path.resolve(featureRoot, configuredEntrypoint);
@@ -203,13 +207,15 @@ export function discoverPublicApiFiles(
   }
 
   const packageJsonFiles = packagesRoot
-    ? collectPackageJsonFiles(path.resolve(root, packagesRoot))
+    ? collectPackageJsonFiles(root, path.resolve(root, packagesRoot), selection)
     : [];
   for (const packageJsonPath of packageJsonFiles) {
     const packageRoot = path.dirname(packageJsonPath);
     for (const entrypoint of discoverPackageSourceEntrypoints(packageRoot, {
       repositoryRoot: root,
       packagePolicy,
+      respectGitignore,
+      selection,
     })) publicApiFiles.add(path.resolve(entrypoint));
   }
   return [...publicApiFiles];
@@ -363,6 +369,7 @@ function analyzeTypeLocalityProject(readProject: typeof readLocalityProject, {
   packagesRoot = "packages",
   packagePolicy,
   entrypoints,
+  respectGitignore,
   onObservedPath,
   eligibleFiles,
   portReferences = [],
@@ -414,6 +421,7 @@ function analyzeTypeLocalityProject(readProject: typeof readLocalityProject, {
       packagesRoot,
       packagePolicy,
       entrypoints,
+      respectGitignore,
     })
   )
     .map((fileName) => path.resolve(absoluteRoot, fileName))

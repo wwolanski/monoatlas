@@ -95,6 +95,7 @@ function fixture() {
   fs.writeFileSync(configPath, stringify(application));
   const operations = {
     ...routePlanningOperations(),
+    observePlanSelection: () => ({ digest: inspectionFingerprint, currentDigest: inspectionFingerprint, currentStatus: "test", status: "test", ruleFiles: [], indexPaths: [], limitations: [], targets: [] }),
     catalogFingerprint: () => inspectionFingerprint,
     inspectFastifyRoutes: (): FastifyRouteInspection => ({
       apiVersion: "monoatlas.fastify-route-inspection/v1",
@@ -317,6 +318,7 @@ describe("configure-fastify-routes plan", () => {
 
     const operations = {
       ...routePlanningOperations(),
+      observePlanSelection: () => ({ digest: inspectionFingerprint, currentDigest: inspectionFingerprint, currentStatus: "test", status: "test", ruleFiles: [], indexPaths: [], limitations: [], targets: [] }),
       catalogFingerprint: () => inspectionFingerprint,
       inspectFastifyRoutes: (): FastifyRouteInspection => ({
         apiVersion: "monoatlas.fastify-route-inspection/v1",

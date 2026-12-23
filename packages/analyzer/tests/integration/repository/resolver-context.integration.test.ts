@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 import { packageForFile, packageForSpecifier } from "#src/features/repository/composition/operations/observations.js";
@@ -54,6 +54,32 @@ afterEach(() => {
 });
 
 describe("repository resolver context lifetimes", () => {
+  it("reuses repository selection within a context and separates policy settings", () => {
+    const root = makeRepository();
+    writeManifest(root, "packages/alpha/package.json", { name: "@example/alpha" });
+    writeManifest(root, "packages/beta/package.json", { name: "@example/beta" });
+    writeFile(root, ".gitignore", "packages/beta/\n");
+    const context = createResolverContext();
+    const settings = packageSettings(root, { resolverContext: context });
+    const readDirectory = vi.spyOn(fs, "readdirSync");
+    try {
+      expect(packageForSpecifier("@example/alpha", settings, root)?.name).toBe("@example/alpha");
+      const afterFirst = readDirectory.mock.calls.length;
+      expect(afterFirst).toBeGreaterThan(0);
+      expect(packageForSpecifier("@example/beta", settings, root)).toBeNull();
+      expect(readDirectory.mock.calls.length).toBe(afterFirst);
+      expect(packageForSpecifier("@example/beta", { ...settings, respectGitignore: false }, root)?.name).toBe("@example/beta");
+      expect(packageForSpecifier("@example/beta", { ...settings, respectGitignore: false, ignores: ["packages/beta/**"] }, root)).toBeNull();
+      const otherRoot = makeRepository();
+      writeManifest(otherRoot, "packages/alpha/package.json", { name: "@other/alpha" });
+      expect(packageForSpecifier("@other/alpha", packageSettings(otherRoot, { resolverContext: context }), otherRoot)?.name).toBe("@other/alpha");
+      writeFile(root, ".gitignore", "");
+      expect(packageForSpecifier("@example/beta", settings, root)).toBeNull();
+      expect(packageForSpecifier("@example/beta", packageSettings(root, { resolverContext: createResolverContext() }), root)?.name).toBe("@example/beta");
+    } finally {
+      readDirectory.mockRestore();
+    }
+  });
   it("observes package entrypoint additions, changes, and removals in fresh contexts", () => {
     const root = makeRepository();
     const firstEntrypoint = writeFile(root, "packages/core/src/index.ts");

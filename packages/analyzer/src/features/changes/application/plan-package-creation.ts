@@ -415,6 +415,7 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
   });
   for (const entry of observation.entries) if (!observed.has(entry.path)) observed.set(entry.path, entry);
   const preconditions = [...observed.values()].sort((a, b) => a.path.localeCompare(b.path));
+  const selectionObservation = operations.observePlanSelection(repositoryRoot, parsed, targetContract, operationsList);
   const body = {
     apiVersion,
     root: repositoryRoot,
@@ -437,7 +438,9 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
       configuration: digest(parsed, operations),
       catalog: operations.catalogFingerprint(),
       files: digest(preconditions, operations),
+      selection: selectionObservation.currentDigest,
     },
+    selectionEvidence: selectionObservation,
     preconditions,
   };
   return { ...body, id: digest(body, operations) };

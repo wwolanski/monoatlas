@@ -145,7 +145,7 @@ function packageExportAllows(manifest, specifier) {
   });
 }
 
-function validateLayeredLayout(root, manifests, report, files) {
+function validateLayeredLayout(root, manifests, report, files, selected) {
   const analyzerSrc = path.join(root, "packages/analyzer/src");
   const declaredPublicTargets = publicExportTargets(root, manifests.analyzer, report, files);
   if (!fs.existsSync(analyzerSrc)) return;
@@ -153,6 +153,7 @@ function validateLayeredLayout(root, manifests, report, files) {
     if (!entry.isFile() && !entry.isDirectory()) continue;
     const relative = path.relative(analyzerSrc, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
     const file = `packages/analyzer/src/${relative}${entry.isDirectory() ? "/" : ""}`;
+    if (selected && (entry.isDirectory() ? ![...selected].some((candidate) => candidate.startsWith(file)) : !selected.has(file))) continue;
     const location = analyzerLocation(relative, entry.isDirectory());
     if (location.error) {
       report("analyzer-owner-placement", file, location.error);
@@ -262,10 +263,12 @@ function browserTarget(value) {
 }
 
 /** Validate the real source graph, including public package entrypoints and browser safety. */
-export function collectArchitectureFindings(root) {
+export function collectArchitectureFindings(root, selection) {
   const issues = new Map();
-  const files = sourceRoots.flatMap((directory) => sourceFiles(path.join(root, directory)))
-    .map((file) => path.relative(root, file).split(path.sep).join("/"));
+  const selected = selection?.files ? new Set(selection.files) : null;
+  const files = selected ? [...selected].filter((file) => sourceRoots.some((directory) => file.startsWith(`${directory}/`)) && (codePattern.test(file) || file.endsWith(".json")))
+    : sourceRoots.flatMap((directory) => sourceFiles(path.join(root, directory)))
+      .map((file) => path.relative(root, file).split(path.sep).join("/"));
   const fileSet = new Set(files);
   const sourceCache = new Map();
   const clients = browserApps.filter((name) => fs.existsSync(path.join(root, manifestFor(name))));
@@ -277,7 +280,7 @@ export function collectArchitectureFindings(root) {
     issues.get(name).push({ file, message });
   };
   validatePackageExports(manifests, report);
-  validateLayeredLayout(root, manifests, report, fileSet);
+  validateLayeredLayout(root, manifests, report, fileSet, selected);
   const contracts = featureContracts({
     files: fileSet, report, location: layeredLocation,
     read: (file) => parsedSource(path.join(root, file), sourceCache),

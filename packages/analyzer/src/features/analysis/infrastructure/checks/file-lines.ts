@@ -3,6 +3,9 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
+
 interface CodeFile { absolute: string; relative: string }
 
 const CODE_EXTENSIONS = new Set([
@@ -53,7 +56,7 @@ function shouldSkipDirectory(name: string, excluded: ReadonlySet<string>) {
   );
 }
 
-function collectCodeFiles(root: string, directory: string, ignores: readonly string[], files: CodeFile[]) {
+function collectCodeFiles(root: string, directory: string, ignores: readonly string[], files: CodeFile[], selection?: RepositorySelection) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     if (entry.isSymbolicLink()) continue;
     const absolute = path.join(directory, entry.name);
@@ -61,9 +64,11 @@ function collectCodeFiles(root: string, directory: string, ignores: readonly str
     if (ignores.some((pattern) => minimatch(relative, pattern, { dot: true }))) {
       continue;
     }
+    if (selection && !selection.classify(relative, { directory: entry.isDirectory() }).visible &&
+        !(entry.isDirectory() && selection.mayTraverse(relative))) continue;
     if (entry.isDirectory()) {
       if (!shouldSkipDirectory(entry.name, WALK_TEST_DIRECTORIES)) {
-        collectCodeFiles(root, absolute, ignores, files);
+        collectCodeFiles(root, absolute, ignores, files, selection);
       }
     } else if (CODE_EXTENSIONS.has(path.extname(entry.name))) {
       files.push({ absolute, relative });
@@ -71,7 +76,7 @@ function collectCodeFiles(root: string, directory: string, ignores: readonly str
   }
 }
 
-export function codeFileInventory(repository: string, absoluteRoot: string, ignores: readonly string[], selectedFiles?: readonly string[]): {
+export function codeFileInventory(repository: string, absoluteRoot: string, ignores: readonly string[], selectedFiles?: readonly string[], respectGitignore?: boolean): {
   files: CodeFile[]; excludedTestDirectories: string[];
 } {
   const files: CodeFile[] = [];
@@ -84,7 +89,7 @@ export function codeFileInventory(repository: string, absoluteRoot: string, igno
           !CODE_EXTENSIONS.has(path.extname(file)) || ignores.some((pattern) => minimatch(relative, pattern, { dot: true }))) continue;
       files.push({ absolute, relative });
     }
-  } else collectCodeFiles(repository, absoluteRoot, ignores, files);
+  } else collectCodeFiles(repository, absoluteRoot, ignores, files, respectGitignore !== false ? observeRepositorySelection(repository, { respectGitignore }) : undefined);
   return { files, excludedTestDirectories: [...(selectedFiles ? TEST_DIRECTORY_NAMES : WALK_TEST_DIRECTORIES)] };
 }
 

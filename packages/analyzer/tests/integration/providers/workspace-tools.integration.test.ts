@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +16,8 @@ import { afterEach, describe, it } from "vitest";
 
 import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import { runWorkspaceTools } from "#src/features/analysis/composition/workspace-tools.js";
+import { createWalkWorkspaceSourceFiles } from "#src/features/repository/infrastructure/observation/workspace-tool-support.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
@@ -98,6 +101,22 @@ function inventory(): FixtureInventory {
 
 afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("workspace fallback source discovery", () => {
+  it("keeps tracked ignored files and respects opt-out", () => {
+    const root = makeRoot();
+    execFileSync("git", ["init", "-q", root]);
+    write(root, ".gitignore", "generated/\n");
+    write(root, "generated/tracked.ts", "export {};\n");
+    write(root, "generated/local.ts", "export {};\n");
+    execFileSync("git", ["-C", root, "add", "-f", "generated/tracked.ts"]);
+    const walk = createWalkWorkspaceSourceFiles(fs);
+    const list = (respectGitignore: boolean) => walk(root, new Set([".ts"]), new Set([".git"]), [],
+      { root, policy: observeRepositorySelection(root, { respectGitignore }) }).map((file) => path.relative(root, file).replaceAll(path.sep, "/")).sort();
+    assert.deepEqual(list(true), ["generated/tracked.ts"]);
+    assert.deepEqual(list(false), ["generated/local.ts", "generated/tracked.ts"]);
+  });
 });
 
 describe("workspace tools", () => {

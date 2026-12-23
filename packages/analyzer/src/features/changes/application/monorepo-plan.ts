@@ -181,6 +181,7 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
   operations.sort((a, b) => (configurationFirst ? Number(b.kind === "update-config") - Number(a.kind === "update-config") : 0) ||
     order[a.kind] - order[b.kind] || a.path.localeCompare(b.path));
   const preconditions = [...observed.values()].sort((a, b) => a.path.localeCompare(b.path));
+  const selectionObservation = adapter.observePlanSelection(root, parsed, target, operations);
   const digest = (value: unknown) => adapter.contentFingerprint(canonicalJson(value));
   const body = {
     apiVersion: "monoatlas.change-plan/v3", root, executable: false, change: structuredClone(change), scope, targetContract,
@@ -202,7 +203,8 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
     policies: policies ?? { controls: [], requiresSeparateReview: false },
     impact: { ...impact, publicEntrypoints: impact?.publicEntrypoints ?? [], imports: observation.imports, consumers, analysis: "not-run" },
     limitations: allLimitations,
-    fingerprints: { configuration: digest(parsed), catalog: adapter.catalogFingerprint(), files: digest(preconditions) }, preconditions,
+    fingerprints: { configuration: digest(parsed), catalog: adapter.catalogFingerprint(), files: digest(preconditions), selection: selectionObservation.currentDigest },
+    selectionEvidence: selectionObservation, preconditions,
   };
   return { ...body, id: digest(body) };
 }

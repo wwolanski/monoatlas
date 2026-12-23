@@ -14,7 +14,8 @@ import type {
 } from "#src/features/changes/domain/change-plan.types.js";
 
 type Integration = LibraryIntegrationDefinition & { id: string };
-type LibraryContext = { architecture: ArchitectureInput; paths: ReferenceArchitecturePaths & { features: string }; testing?: { roots?: { path: string }[] } };
+type LibraryContext = { architecture: ArchitectureInput; paths: ReferenceArchitecturePaths & { features: string }; testing?: { roots?: { path: string }[] };
+  respectGitignore?: boolean; ignores?: readonly string[] };
 type DependencyManifest = Record<string, Record<string, string>>;
 interface Requirement {
   name: string; version: string; supportedMajor: number; fields: readonly string[];
@@ -284,7 +285,8 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   const inventoryArchitecture = change.kind === "add-feature"
     ? { ...proposed.architecture, features: { ...proposed.architecture.features, [change.feature!]: proposed.architecture.features?.[change.feature!] ?? {} } }
     : proposed.architecture;
-  const integrationInventory = operations.repositoryLibraryIntegrations({ root, architecture: inventoryArchitecture, paths: proposed.paths });
+  const integrationInventory = operations.repositoryLibraryIntegrations({ root, architecture: inventoryArchitecture, paths: proposed.paths,
+    respectGitignore: proposed.respectGitignore, ignores: proposed.ignores });
   const featureNamesAfter = [...new Set(integrationInventory.flatMap((entry) => entry.activeFeatures))].sort();
   const activeById = new Map<string, { feature: string | null; reference: ReferenceArchitecture; integration: Integration }[]>();
   for (const name of featureNamesAfter) {

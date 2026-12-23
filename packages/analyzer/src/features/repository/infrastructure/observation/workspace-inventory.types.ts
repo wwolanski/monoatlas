@@ -1,4 +1,5 @@
 import type { RepositoryModel, RepositoryOwner, RepositoryPackage } from "#src/features/architecture/index.js";
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
 export interface Issue { field: string | null; code: string; message: string }
@@ -41,7 +42,9 @@ export interface WorkspaceInventory {
   nodes: WorkspaceNode[];
   issues: Issue[];
   files: WorkspaceFile[];
-  excluded: { path: string; reason: string; workspaceId: string | null }[];
+  excluded: { path: string; reason: string; workspaceId: string | null; rule?: { path: string; line: number; pattern: string } }[];
+  selection?: RepositorySelection["summary"];
+  repositorySelection?: RepositorySelection;
   assetFiles?: string[];
   directories?: string[];
   testingFiles?: Map<string, TestFile>;

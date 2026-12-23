@@ -46,4 +46,15 @@ describe("workspace repository extension checks", () => {
     expect(result.errors).toMatchObject([{ stage: "extension-check", code: "provider-error", message: expect.stringContaining("read failed") }]);
     expect(result.execution).toMatchObject([{ status: "failed", error: { kind: "provider", message: expect.stringContaining("read failed") } }]);
   });
+
+  it("provides selection evidence to checks without claiming their coverage", async () => {
+    let received: unknown;
+    const inventory = { nodes: [], issues: [], files: [{ path: "src/visible.ts", workspaceId: "app" }],
+      excluded: [{ path: "src/ignored.ts", reason: "gitignore" }] };
+    const result = await runWorkspaceExtensionChecks({ root: "/repo", config, command: "check", inventory,
+      extension: { registry: { custom: { staleGenerated: definition } }, checks: [{ name: "stale-generated", ruleId: "CUSTOM-WARN-001",
+        run(context: unknown) { received = context; return true; } }] } });
+    expect(received).toMatchObject({ selection: { files: ["src/visible.ts"], excluded: inventory.excluded } });
+    expect(result.execution[0].scope.coverage).toBe("unknown");
+  });
 });

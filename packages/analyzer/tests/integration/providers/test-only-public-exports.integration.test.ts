@@ -69,6 +69,13 @@ function writeModuleTest(root: string) {
 }
 
 describe("TEST-002 test-only public export provider", () => {
+  it("does not discover ignored tests when selection is enabled", () => {
+    const root = createProject();
+    writeModuleTest(root);
+    fs.writeFileSync(path.join(root, ".gitignore"), "tests/beta/alpha.test.ts\n");
+    expect(checkTestOnlyPublicExports({ ...options(root), respectGitignore: false })).not.toEqual([]);
+    expect(checkTestOnlyPublicExports(options(root))).toEqual([]);
+  });
   it("sees a public entrypoint added after an unresolved import without resetting caches", () => {
     const root = createProject();
     writeModuleTest(root);

@@ -10,6 +10,7 @@ import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js"
 import type { ReferenceArchitecturePaths } from "#src/features/architecture/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
 import type { createResolverContext } from "#src/features/repository/resolver.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { resolveModuleSpecifier } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
@@ -20,6 +21,7 @@ interface Settings {
   testing?: object;
   alias?: string;
   resolverContext?: ReturnType<typeof createResolverContext>;
+  respectGitignore?: boolean;
 }
 
 const SOURCE_EXTENSION = /\.(?:cjs|cts|js|jsx|mjs|mts|ts|tsx)$/i;
@@ -48,14 +50,18 @@ function isIgnored(root: string, filename: string, patterns: readonly string[]) 
   );
 }
 
-function collectSourceFiles(root: string, ignores: readonly string[]) {
+function collectSourceFiles(root: string, ignores: readonly string[], respectGitignore?: boolean) {
   const result = [];
+  const selection = respectGitignore !== false ? observeRepositorySelection(root, { respectGitignore }) : undefined;
   const pending = [root];
   while (pending.length > 0) {
     const directory = pending.pop();
     if (!directory) continue;
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const absolute = path.join(directory, entry.name);
+      const relative = normalizeRelative(root, absolute);
+      if (selection && !selection.classify(relative, { directory: entry.isDirectory() }).visible &&
+          !(entry.isDirectory() && selection.mayTraverse(relative))) continue;
       if (entry.isDirectory()) {
         if (
           ALWAYS_IGNORED_DIRECTORIES.has(entry.name) ||
@@ -188,8 +194,9 @@ function configuredEntrypoints(ruleControls: object): readonly string[] {
     : DEFAULT_PUBLIC_ENTRYPOINTS;
 }
 
-function discoverFeatureEntrypoints(root: string, paths: ReferenceArchitecturePaths, entrypointNames: readonly string[]) {
+function discoverFeatureEntrypoints(root: string, paths: ReferenceArchitecturePaths, entrypointNames: readonly string[], respectGitignore?: boolean) {
   if (!paths.features) return [];
+  const selection = respectGitignore !== false ? observeRepositorySelection(root, { respectGitignore }) : undefined;
   const featuresRoot = path.resolve(root, paths.features);
   if (!fs.existsSync(featuresRoot)) return [];
   return fs
@@ -198,7 +205,7 @@ function discoverFeatureEntrypoints(root: string, paths: ReferenceArchitecturePa
     .flatMap((entry) =>
       entrypointNames
         .map((name) => path.resolve(featuresRoot, entry.name, name))
-        .filter((filename) => fs.existsSync(filename))
+        .filter((filename) => fs.existsSync(filename) && (!selection || selection.classify(normalizeRelative(root, filename)).visible))
         .map((filename) => ({ feature: entry.name, filename })),
     );
 }
@@ -320,6 +327,7 @@ export function publicExportFacts(settings: Settings & { root: string; paths: Re
     absoluteRoot,
     paths,
     configuredEntrypoints(ruleControls),
+    settings.respectGitignore,
   );
   const entrypointsByPath = new Map(
     entrypoints.map((entrypoint) => {
@@ -336,7 +344,7 @@ export function publicExportFacts(settings: Settings & { root: string; paths: Re
   );
 
   const consumers = collectConsumers(
-    graph || !entrypointsByPath.size ? [] : collectSourceFiles(absoluteRoot, ignores),
+    graph || !entrypointsByPath.size ? [] : collectSourceFiles(absoluteRoot, ignores, settings.respectGitignore),
     entrypointsByPath,
     settings,
     absoluteRoot,

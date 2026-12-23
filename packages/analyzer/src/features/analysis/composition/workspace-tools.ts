@@ -161,7 +161,7 @@ export async function runWorkspaceTools({
     }
   }
   if (runs("packages")) {
-    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, uiPolicyApplications, ownerWorkspaceIds, consumerProjectsIndex, projects: discovered.projects,
+    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory, uiPolicyApplications, ownerWorkspaceIds, consumerProjectsIndex, projects: discovered.projects,
       command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain, extensionPath, semanticPortTypes }));
     diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
     execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);
@@ -174,6 +174,7 @@ export async function runWorkspaceTools({
       : measure("knip", () => runWorkspaceKnip(absoluteRoot, config, inventory, effectiveTimeoutMs));
     diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
     limitations.push("Knip runs once at repository scope; its JSON diagnostics locate issues but a clean report cannot prove per-owner scanned-file coverage.");
+    if (tooling.respectGitignore !== false && tooling.tools?.knip?.enabled !== false) limitations.push("Knip's configured graph may include ignored files, which can affect findings about other files or dependencies.");
   }
   return { diagnostics, errors, execution: sortToolExecution(execution),
     projects: projectGraph ?? (toolPart === "all" ? { nodes: [], edges: [] } : null), limitations: [...new Set(limitations)], performance };

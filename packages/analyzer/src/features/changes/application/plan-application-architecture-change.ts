@@ -18,7 +18,8 @@ import { createClientAnalysisContext } from "#src/features/configuration/index.j
 import { comparePolicyControls } from "#src/features/rules/validation.js";
 
 type ApplicationChange = Omit<ChangeRequest, "scope"> & { scope: { kind: "application"; applicationId: string } };
-type ClientContract = Contract & Parameters<typeof comparePolicyControls>[0] & { paths: { source: string; features: string }; alias?: string };
+type ClientContract = Contract & Parameters<typeof comparePolicyControls>[0] & { paths: { source: string; features: string }; alias?: string;
+  respectGitignore?: boolean; ignores?: readonly string[] };
 
 const supportedKinds = new Set(["configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"]);
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -51,6 +52,7 @@ function clientContext(context: PlanContext, application: ResolvedRepositoryAppl
       tsconfig: tooling.typescript.lintProject ?? tooling.typescript.projects[0] ?? `${application.root}/tsconfig.json`,
     },
     alias: tooling.alias,
+    respectGitignore: tooling.respectGitignore,
     ignores: tooling.ignores,
     typescript: tooling.typescript,
     typeLocality: tooling.typeLocality,

@@ -8,9 +8,13 @@ import type { ResolverContext } from "#src/features/repository/application/ports
 import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 import { readPackageManifest, scanPackageInventory } from "#src/features/repository/infrastructure/observation/package-inventory.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 
 interface PackageSettings {
   root?: string;
+  respectGitignore?: boolean;
+  ignores?: readonly string[];
+  tooling?: { respectGitignore?: boolean; ignores?: readonly string[] };
   paths?: {packages?: string | null};
   packagePolicy?: { enabled?: boolean; defaultLayout?: string; packages?: Record<string, object> };
   resolverContext?: ResolverContext;
@@ -46,15 +50,25 @@ export function packageInventory(settings: PackageSettings = {}, cwd = process.c
   if (!packagesPath || settings.packagePolicy?.enabled === false) return [];
   const policy = normalizePackagePolicy(settings.packagePolicy, packagesPath);
   const declarations = settings.declaredPackageInventory ?? null;
-  const cacheKey = JSON.stringify([repositoryRoot, packagesPath, policy, declarations]);
+  const respectGitignore = settings.respectGitignore ?? settings.tooling?.respectGitignore;
+  const ignores = settings.ignores ?? settings.tooling?.ignores;
+  const selections = resolverContext.cache("package-inventory-selection", () => new Map<string, ReturnType<typeof observeRepositorySelection>>());
+  const selectionKey = JSON.stringify([repositoryRoot, respectGitignore !== false, ignores ?? []]);
+  let selection = selections.get(selectionKey);
+  if (!selection) {
+    selection = observeRepositorySelection(repositoryRoot, { respectGitignore, ignores });
+    selections.set(selectionKey, selection);
+    if (selections.size > INVENTORY_CACHE_LIMIT) selections.delete(selections.keys().next().value!);
+  }
+  const cacheKey = JSON.stringify([selectionKey, packagesPath, policy, declarations, selection.digest]);
   if (inventoryCache.has(cacheKey)) return inventoryCache.get(cacheKey)!;
   const declarationsByRoot = new Map((declarations ?? []).map(({ root, policy: declaredPolicy }) => [root, declaredPolicy]));
   const inventory = declarations
     ? { packages: declarations.flatMap(({ root }) => {
-      const declared = scanPackageInventory(repositoryRoot, { scope: root }).packages.find((entry) => entry.relative === root);
+      const declared = scanPackageInventory(repositoryRoot, { scope: root, required: true }).packages.find((entry) => entry.relative === root);
       return declared ? [declared] : [];
     }) }
-    : scanPackageInventory(repositoryRoot, { scope: packagesPath });
+    : scanPackageInventory(repositoryRoot, { scope: packagesPath, selection });
   const packageNames = new Map<string, string>();
   const result = inventory.packages.map((entry) => {
     const manifest = readPackageManifest(entry, { requireName: true });

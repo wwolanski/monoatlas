@@ -1,13 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { isTechnicalSelectionBoundary } from "#src/features/repository/domain/path-selection.js";
+import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
+import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
 
 interface PackageDirectory { root: string; relative: string; manifestPath: string }
 
 const SKIP_DIRECTORIES = new Set([
   "node_modules",
   "dist",
+  "build",
   "coverage",
   ".git",
   ".monoatlas",
@@ -21,8 +25,9 @@ const comparePaths = (left: string, right: string) => left < right ? -1 : left >
  * this inventory; discovering a manifest alone does not make it a workspace.
 
  */
-export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: string, { scope = ".", visiblePath }: { scope?: string; visiblePath?: (path: string) => boolean } = {}): { directories: string[]; packages: PackageDirectory[]; } {
+export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: string, { scope = ".", visiblePath, selection, required = false }: { scope?: string; visiblePath?: (path: string) => boolean; selection?: RepositorySelection; required?: boolean } = {}): { directories: string[]; packages: PackageDirectory[]; } {
   const root = path.resolve(repositoryRoot);
+  const selected = selection ?? (filesystem === fs && !required ? observeRepositorySelection(root) : undefined);
   const scopeRoot = path.resolve(root, scope);
   const scopeRelative = path.relative(root, scopeRoot);
   if (
@@ -33,6 +38,7 @@ export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: 
     throw new TypeError(`Package inventory scope must be inside the repository: ${scope}`);
   }
   const relativeScope = scopeRelative.split(path.sep).join("/");
+  if (relativeScope && isTechnicalSelectionBoundary(relativeScope)) return { directories: [], packages: [] };
   if (relativeScope && visiblePath && !visiblePath(relativeScope)) return { directories: [], packages: [] };
 
   try {
@@ -50,14 +56,20 @@ export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: 
 
   const directories: string[] = [];
   const packages: PackageDirectory[] = [];
-  const visit = (directory: string) => {
+  const visit = (directory: string, outputRestricted = false) => {
     const relative = path.relative(root, directory).replaceAll(path.sep, "/") || ".";
     if (relative !== "." && visiblePath && !visiblePath(relative)) return;
-    directories.push(relative);
+    const directoryDecision = selected?.classify(relative, { directory: true, required: required && relative === (relativeScope || ".") });
+    if (directoryDecision && !directoryDecision.visible && !selected?.mayTraverse(relative)) return;
+    const unrestricted = directoryDecision?.reason === "reincluded" || (required && relative === (relativeScope || "."));
+    if (outputRestricted && directoryDecision && !unrestricted && !directoryDecision.tracked && !directoryDecision.reincludedBelow) return;
+    if (!directoryDecision || directoryDecision.visible) directories.push(relative);
 
     const manifestPath = path.join(directory, "package.json");
     const relativeManifest = path.posix.join(relative, "package.json");
-    if (!visiblePath || visiblePath(relativeManifest)) {
+    const manifestDecision = selected?.classify(relativeManifest, { required: required && relative === (relativeScope || ".") });
+    if ((!visiblePath || visiblePath(relativeManifest)) && (!manifestDecision || manifestDecision.visible) &&
+        (!outputRestricted || unrestricted || !!manifestDecision?.tracked || manifestDecision?.reason === "reincluded")) {
       try {
         const stat = filesystem.lstatSync(manifestPath);
         if (stat.isSymbolicLink()) throw new TypeError(`Package manifest is a symbolic link: ${manifestPath}`);
@@ -73,8 +85,10 @@ export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: 
     const entries = filesystem.readdirSync(directory, { withFileTypes: true });
     entries.sort((left, right) => comparePaths(left.name, right.name));
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIP_DIRECTORIES.has(entry.name)) {
-        visit(path.join(directory, entry.name));
+      const decision = entry.isDirectory() ? selected?.classify(path.posix.join(relative, entry.name), { directory: true }) : undefined;
+      if (entry.isDirectory() && !entry.name.startsWith(".") &&
+          (!SKIP_DIRECTORIES.has(entry.name) || (entry.name !== "node_modules" && (decision?.tracked || decision?.reason === "reincluded" || decision?.reincludedBelow)))) {
+        visit(path.join(directory, entry.name), !!selected && !unrestricted && (outputRestricted || SKIP_DIRECTORIES.has(entry.name)));
       }
       // Symlinked directories are intentionally not traversed: they can point
       // outside the selected scope or create cycles. Package-manager links are

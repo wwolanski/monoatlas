@@ -74,6 +74,7 @@ interface Tooling {
   rules: Record<string, unknown>;
 }
 interface ProjectedClientConfig extends Pick<Tooling, "alias" | "typescript" | "testing" | "tools" | "rules"> {
+  respectGitignore?: boolean;
   root: string;
   repositoryRoot: string;
   architecture: ArchitectureInput | null;
@@ -155,6 +156,7 @@ export function projectWorkspaceClientConfig({ root, config, application }: { ro
     paths,
     alias: tooling.alias,
     ignores: tooling.ignores ?? [],
+    respectGitignore: tooling.respectGitignore,
     typescript: asObject(tooling.typescript) as Tooling["typescript"],
     typeLocality: { ...asObject(tooling.typeLocality),
       ignoredPrefixes: (tooling.typeLocality?.ignoredPrefixes ?? []).map((pattern) => rebasePattern(pattern, ownerRootRelative)) },

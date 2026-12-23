@@ -9,6 +9,8 @@ import {
   authorRepositoryConfiguration, materializeArchitecture, materializeRepositoryConfig,
   materializeRepositoryTooling, normalizeClientTesting,
 } from "#src/features/architecture/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import type { RepositorySelection } from "#src/features/repository/selection.js";
 import { generatedTestingSystem } from "#src/features/seed/domain/generation/testing-system-seed.js";
 
 interface Layout {
@@ -234,11 +236,11 @@ function ownerId(root: string, used: Set<string>) {
   return id;
 }
 
-function childDirectories(root: string, scope: string | null | undefined) {
+function childDirectories(root: string, scope: string | null | undefined, selection: RepositorySelection) {
   if (!scope) return [];
   try {
     return fs.readdirSync(path.join(root, scope), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && selection.classify(path.posix.join(scope, entry.name), { directory: true }).visible)
       .map((entry) => entry.name)
       .sort();
   } catch {
@@ -248,7 +250,7 @@ function childDirectories(root: string, scope: string | null | undefined) {
 
 const ignoredTestDiscoveryDirectories = new Set([".git", ".monoatlas", "coverage", "dist", "node_modules"]);
 
-function containsVitestSourceIntent(repositoryRoot: string, scopes: readonly string[]) {
+function containsVitestSourceIntent(repositoryRoot: string, scopes: readonly string[], selection: RepositorySelection) {
   const visited = new Set();
   const visit = (scope: string | null | undefined) => {
     if (!scope || visited.has(scope)) return false;
@@ -262,6 +264,9 @@ function containsVitestSourceIntent(repositoryRoot: string, scopes: readonly str
     for (const entry of entries) {
       const absolute = path.join(repositoryRoot, scope, entry.name);
       if (entry.isSymbolicLink()) continue;
+      const relative = path.posix.join(scope, entry.name);
+      const decision = selection.classify(relative, { directory: entry.isDirectory() });
+      if (!decision.visible && (!entry.isDirectory() || !selection.mayTraverse(relative))) continue;
       if (entry.isFile() && /\.[cm]?[jt]sx?$/i.test(entry.name)) {
         let source;
         try {
@@ -287,7 +292,7 @@ function containsVitestSourceIntent(repositoryRoot: string, scopes: readonly str
   return scopes.some(visit);
 }
 
-function hasClientTestingIntent(repositoryRoot: string, applicationRoot: string, layout: Layout, declaredTesting: unknown) {
+function hasClientTestingIntent(repositoryRoot: string, applicationRoot: string, layout: Layout, declaredTesting: unknown, selection: RepositorySelection) {
   if (declaredTesting != null) return true;
   const manifest = packageManifest(repositoryRoot, applicationRoot);
   const scripts = manifest?.scripts ?? {};
@@ -301,12 +306,12 @@ function hasClientTestingIntent(repositoryRoot: string, applicationRoot: string,
   const hasDirectTestRunner = Object.keys(dependencies).some((name) => name === "vitest" || name.startsWith("@vitest/"));
   if (hasVitestScript || hasDirectTestRunner) return true;
   const configNames = ["vitest.config.js", "vitest.config.mjs", "vitest.config.ts", "vitest.workspace.js", "vitest.workspace.ts"];
-  if (configNames.some((name): boolean => fs.existsSync(path.join(repositoryRoot, applicationRoot, name)))) return true;
+  if (configNames.some((name): boolean => selection.classify(path.posix.join(applicationRoot, name)).visible && fs.existsSync(path.join(repositoryRoot, applicationRoot, name)))) return true;
   return containsVitestSourceIntent(repositoryRoot, unique([
     layout.source,
     layout.tests,
     ...(layout.testRoots ?? []).map(({ path: testRoot }) => testRoot),
-  ]));
+  ]), selection);
 }
 
 function generatedTestingSystemProposal(config: RepositoryModelConfig) {
@@ -317,7 +322,8 @@ function generatedTestingSystemProposal(config: RepositoryModelConfig) {
   return proposal;
 }
 
-export function createScaffoldConfig(layout: Layout, repositoryRoot = process.cwd()): string {
+export function createScaffoldConfig(layout: Layout, repositoryRoot = process.cwd(), providedSelection?: RepositorySelection): string {
+  const selection = providedSelection ?? observeRepositorySelection(repositoryRoot);
   const manifest = unique([
     ...manifestPatterns(layout),
     ...(layout.typescriptManifest ?? []),
@@ -433,7 +439,7 @@ rules:
   const proposal: unknown = parseDocument(source).toJS();
   if (!isMapping(proposal)) throw new TypeError("Expected repository tooling to be a mapping.");
   const flat = materializeRepositoryTooling(proposal, {
-    featureNames: childDirectories(repositoryRoot, layout.features),
+    featureNames: childDirectories(repositoryRoot, layout.features, selection),
   });
   const directories = unique([
     ...(layout.workspaceDirectories ?? []),
@@ -457,13 +463,13 @@ rules:
     workspaces[id] = { root: workspaceRoot,
       manifest: workspaceRoot === "." ? "package.json" : `${workspaceRoot}/package.json` };
     applicationWorkspaceId = id;
-    const units = childDirectories(repositoryRoot, layout.features);
+    const units = childDirectories(repositoryRoot, layout.features, selection);
     applications[id] = {
       workspaceId: id,
       profile: { id: "react-client", version: 1 },
       units,
       architecture: materializeArchitecture({ version: 2 }, { featureNames: units }),
-      testing: hasClientTestingIntent(repositoryRoot, workspaceRoot, layout, (flat.testing as { client?: ClientTestingOptions }).client)
+      testing: hasClientTestingIntent(repositoryRoot, workspaceRoot, layout, (flat.testing as { client?: ClientTestingOptions }).client, selection)
         ? normalizeClientTesting((flat.testing as { client?: ClientTestingOptions }).client ?? {}) : null,
       scaffolding: null,
       rules: {},
@@ -477,9 +483,9 @@ rules:
     applications[id] = {
       workspaceId: id,
       profile: { id: "react-client", version: 1 },
-      units: childDirectories(repositoryRoot, layout.features),
-      architecture: materializeArchitecture({ version: 2 }, { featureNames: childDirectories(repositoryRoot, layout.features) }),
-      testing: hasClientTestingIntent(repositoryRoot, ".", layout, (flat.testing as { client?: ClientTestingOptions }).client)
+      units: childDirectories(repositoryRoot, layout.features, selection),
+      architecture: materializeArchitecture({ version: 2 }, { featureNames: childDirectories(repositoryRoot, layout.features, selection) }),
+      testing: hasClientTestingIntent(repositoryRoot, ".", layout, (flat.testing as { client?: ClientTestingOptions }).client, selection)
         ? normalizeClientTesting((flat.testing as { client?: ClientTestingOptions }).client ?? {}) : null,
       scaffolding: null,
       rules: {},

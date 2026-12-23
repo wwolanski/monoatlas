@@ -7,6 +7,7 @@ import ts from "typescript";
 
 import type { RepositoryOwner } from "#src/features/architecture/index.js";
 import { featurePublicEntryPaths, packageFeatureEntries, resolveRepositoryOwner } from "#src/features/architecture/index.js";
+import { isTechnicalSelectionBoundary } from "#src/features/repository/domain/path-selection.js";
 import { exportBindings } from "#src/features/repository/infrastructure/observation/export-bindings.js";
 import { exportSurface } from "#src/features/repository/infrastructure/observation/export-surface.js";
 import { factorySummaries, factorySummaryRecognizerSource } from "#src/features/repository/infrastructure/observation/factory-summaries.js";
@@ -15,6 +16,7 @@ import type { FactorySummary, ImportFact, SyntaxFacts } from "#src/features/repo
 import { collectPackageContractFacts } from "#src/features/repository/infrastructure/observation/package-contract-facts.js";
 import { hasNamedFeatureExport } from "#src/features/repository/infrastructure/observation/package-feature-entry.js";
 import { requestOperationRecognizerSource } from "#src/features/repository/infrastructure/observation/request-operations.js";
+import { workspaceNodeForPath } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
 import { createWorkspaceResolver } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
 import type { ResolverOptions, Resolution } from "#src/features/repository/infrastructure/observation/workspace-resolver.types.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
@@ -35,7 +37,7 @@ interface Edge extends ImportFact, Resolution {
   path: string; host: string; fromWorkspaceId: string; fromOwner: RepositoryOwner | null;
   testOnly: boolean; toolingConfig: boolean; runtime: "erased" | "value" | "unknown";
   typeResolution?: Resolution; runtimeReason?: string; dynamicLoadReview?: { reason: string };
-  targetDeclarations?: FactorySummary[]; composition?: true;
+  targetDeclarations?: FactorySummary[]; composition?: true; observationOnly?: true;
 }
 
 const typeDeclaration = /\.d\.[cm]?ts$/;
@@ -298,10 +300,39 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
   const errors = [];
   const assetPaths = inventory.assetFiles ?? [];
   const modulePaths = [...inventory.files.map(({ path: filename }) => filename), ...assetPaths];
-  for (const file of inventory.files) {
+  // Discovery chooses lint subjects, but a resolved import is still an input to
+  // graph-dependent checks even when Git excludes that target from discovery.
+  const pending = [...inventory.files];
+  const subjects = new Set(pending.map((file) => file.path));
+  const queued = new Set<string>();
+  const realRoot = fs.realpathSync(root);
+  const enqueueTargets = (newEdges: readonly Edge[], importer: (typeof pending)[number]) => {
+    for (const edge of newEdges) {
+      const target = edge.sourceTarget ?? edge.target;
+      const key = `${target}\0${edge.host}`;
+      if (!target || subjects.has(target) || queued.has(key) ||
+          (edge.installedManifest && !edge.toWorkspaceId) || !/\.[cm]?[jt]sx?$/.test(target) ||
+          path.isAbsolute(target) || target === ".." || target.startsWith("../") || isTechnicalSelectionBoundary(target)) continue;
+      const node = workspaceNodeForPath(inventory, target);
+      if (!node?.managed) continue;
+      const absolute = path.resolve(root, target);
+      try {
+        const real = fs.realpathSync(absolute);
+        const relative = path.relative(realRoot, real);
+        if (real !== path.resolve(realRoot, target) || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) || !fs.statSync(real).isFile()) continue;
+      } catch { continue; }
+      const location = config ? resolveRepositoryOwner(config.model, target) : null;
+      queued.add(key);
+      const host = edge.host === "browser" ? "browser" : "node";
+      pending.push({ ...importer, path: target, workspaceId: node.id, owner: location?.owner ?? node.owner,
+        role: location?.role, toolingConfig: false, host, hosts: [host] });
+    }
+  };
+  for (const file of pending) {
     const unchanged = previous?.edges.get(file.path);
     if (unchanged) {
       for (const edge of unchanged) edges.push(edge);
+      enqueueTargets(unchanged, file);
       const feature = previous?.features.get(file.path);
       if (feature) featureFiles.push(feature);
       const summaries = previous?.declarations?.[file.path];
@@ -313,7 +344,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
       const source = fs.readFileSync(path.resolve(root, file.path), "utf8");
       const infrastructureOwner = clientWorkspaces.has(file.workspaceId) && file.role === "infrastructure" &&
         file.owner?.kind === "business-unit" ? file.owner.unitId : undefined;
-      if ((featureWorkspaceIds.has(file.workspaceId) || moduleEntries.has(file.path) || infrastructureOwner) && !file.testOnly && !file.toolingConfig) {
+      if (subjects.has(file.path) && (featureWorkspaceIds.has(file.workspaceId) || moduleEntries.has(file.path) || infrastructureOwner) && !file.testOnly && !file.toolingConfig) {
         featureFiles.push({ path: file.path, workspaceId: file.workspaceId, ...(infrastructureOwner ? { infrastructureOwner } : {}),
           ...(moduleEntries.has(file.path) ? { moduleEntry: true } : {}),
           ...(declaredEntries.has(file.path) ? { hasNamedExport: hasNamedFeatureExport(file.path, source) } : {}) });
@@ -337,6 +368,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
     const modes = new Set(sourceProjects.map((project) => project.options.verbatimModuleSyntax === true));
     const projectFailure = unavailable.length ? `TypeScript project discovery is incomplete for this owner: ${unavailable.map(({ project }) => project).join(", ")}. Import resolution is unknown, not evidence of a missing dependency.` : null;
     const imports = expandViteGlobFacts(parsed.imports, file.path, modulePaths, assetPaths);
+    const firstEdge = edges.length;
     for (const host of file.hosts ?? [file.host]) for (const fact of imports) {
       const runtime = fact.kind === "value" ? "value" : !fact.inlineTypes || typeDeclaration.test(file.path) ? "erased"
         : modes.size !== 1 ? "unknown" : modes.has(true) ? "value" : "erased";
@@ -348,13 +380,14 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
       const dynamicLoad = code !== undefined && ["dynamic-import", "require"].includes(fact.form) && resolution.status === "unknown";
       const review = dynamicLoad && !projectFailure ? dynamicLoadReviews.get(JSON.stringify([file.path, fact.line, fact.column])) : undefined;
       const reviewMatchesCall = Boolean(review && review.code === code);
-      edges.push({ ...edgeFact, ...resolution, ...(dynamicLoad ? { code } : {}), ...(!reviewMatchesCall ? {} : { dynamicLoadReview: { reason: review!.reason } }),
+      edges.push({ ...edgeFact, ...resolution, ...(!subjects.has(file.path) ? { observationOnly: true as const } : {}), ...(dynamicLoad ? { code } : {}), ...(!reviewMatchesCall ? {} : { dynamicLoadReview: { reason: review!.reason } }),
         ...(file.role === "composition" ? { composition: true as const } : {}),
         ...((serverWorkspaces.has(file.workspaceId) || featureWorkspaceIds.has(file.workspaceId) || resolution.sourceTarget || resolution.toWorkspaceId) && importedNames !== undefined ? { importedNames } : {}),
         runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
         path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner,
         testOnly: file.testOnly, toolingConfig: file.toolingConfig === true });
     }
+    enqueueTargets(edges.slice(firstEdge), file);
   }
   for (const edge of edges) {
     delete edge.targetDeclarations;

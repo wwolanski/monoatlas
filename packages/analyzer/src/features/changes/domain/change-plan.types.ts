@@ -46,6 +46,30 @@ export interface PlanRequest {
   policy?: object;
   migrationChoice?: "preserve" | "recommended";
 }
+interface ChangePlanSelectionEvidence {
+  digest: string;
+  currentDigest: string;
+  currentStatus: string;
+  status: string;
+  ruleFiles: string[];
+  indexPaths: string[];
+  limitations: string[];
+  targets: {
+    operation: string;
+    path: string;
+    automatic: boolean;
+    existence: string;
+    exists: boolean;
+    required: boolean;
+    decision: {
+      visible: boolean;
+      tracked: boolean | null;
+      reason: string;
+      rule?: { path: string; line: number; pattern: string };
+    };
+  }[];
+}
+export type ChangePlanSelectionObservation = ChangePlanSelectionEvidence;
 interface GeneratedFile { path: string; contentFingerprint: string }
 interface PackageCreation {
   apiVersion: string;
@@ -84,7 +108,8 @@ export interface ChangePlan extends ChangeWork {
   change: PlanRequest;
   targetContract: AuthoredRepositoryConfig | RepositoryModelConfig;
   preconditions: { path: string; kind: string; fingerprint?: string; code?: string }[];
-  fingerprints: { configuration: string; catalog: string; files: string };
+  fingerprints: { configuration: string; catalog: string; files: string; selection?: string };
+  selectionEvidence?: ChangePlanSelectionEvidence;
   policies: { controls: readonly unknown[]; requiresSeparateReview: boolean };
   monorepoChange?: { testingSystemMigration?: TestingSystemMigrationProposal; agentGuide?: TestingAgentGuideRefresh; apiVersion: string; kind: string;
     consumers: string[]; configurationPaths: string[][]; inspectionInputs?: { path: string; fingerprint: string }[]; moves?: { from: string; to: string }[] };

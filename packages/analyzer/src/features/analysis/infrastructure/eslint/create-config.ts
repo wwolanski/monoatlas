@@ -283,6 +283,7 @@ export function ownerConfig({ effectiveConfig, extension, clientRuntime, package
         ruleControls: effectiveConfig.rules,
         manifest: effectiveConfig.typescript.manifest,
         toolingEntries: effectiveConfig.toolingEntries,
+        respectGitignore: effectiveConfig.respectGitignore,
         ignores: [...effectiveConfig.ignores, ...extensionContext.testOnlyFilePatterns,
           ...(packageRuntime ?? []).flatMap((scope) => scope.nonProduction ? scope.files : [])],
       }).map((entry) => ({
@@ -290,6 +291,7 @@ export function ownerConfig({ effectiveConfig, extension, clientRuntime, package
         plugins: { ...entry.plugins, local: localArchitectureRules },
         settings: { ...entry.settings, monoatlas: { ...(entry.settings?.monoatlas ?? {}),
           root: effectiveConfig.root, repositoryRoot: effectiveConfig.root,
+          respectGitignore: effectiveConfig.respectGitignore,
           alias: effectiveConfig.alias, resolverContext,
           paths: { ...effectiveConfig.paths, packages: effectiveConfig.paths.packages },
           packageRoot: effectiveConfig.pkg?.root,

@@ -123,7 +123,7 @@ export function checkWorkspaceStructure(context: ProviderContext): Pick<Provider
     if (selected) {
       const files = inventory.files.filter((file) => file.workspaceId === target.workspaceId);
       const local = checkPortableStructure({ root, scope: { ...target.scope, publicEntry: target.publicEntry }, rules: target.rules,
-        ignores: config.tooling.ignores ?? [], files, featureRoot: target.featureRoot, onEvidence: (value) => { evidence = value; } });
+        ignores: config.tooling.ignores ?? [], files, featureRoot: target.featureRoot, respectGitignore: config.tooling.respectGitignore !== false, onEvidence: (value) => { evidence = value; } });
       for (const diagnostic of local) {
         const key = `${diagnostic.ruleId}\0${diagnostic.location?.file ?? ""}`;
         if (diagnosticKeys.has(key)) continue;

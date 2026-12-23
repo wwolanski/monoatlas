@@ -8,6 +8,7 @@ import {
   invokeWorkspaceTool, workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage,
   workspaceToolRequireFrom, workspaceToolStatusRecord,
 } from "#src/features/repository/observations.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 
 type Invoke = (executable: string, args: string[], options: { root: string; timeoutMs: number; maxBuffer: number }) =>
   { status: number | null; stdout: string; stderr: string; timedOut?: boolean; signal?: string | null };
@@ -20,6 +21,7 @@ interface KnipResult {
 interface KnipTooling {
   rules?: object;
   ignores?: readonly string[];
+  respectGitignore?: boolean;
   tools?: { knip?: {
     enabled?: boolean;
     analysis?: unknown;
@@ -31,7 +33,7 @@ interface KnipTooling {
   } };
 }
 
-export function runWorkspaceKnip(root: string, config: KnipTooling | { tooling: KnipTooling }, inventory: Pick<WorkspaceInventory, "nodes">, timeoutMs: number, invoke: Invoke = invokeWorkspaceTool): KnipResult {
+export function runWorkspaceKnip(root: string, config: KnipTooling | { tooling: KnipTooling }, inventory: Pick<WorkspaceInventory, "nodes"> & Partial<Pick<WorkspaceInventory, "files" | "excluded" | "assetFiles" | "repositorySelection">>, timeoutMs: number, invoke: Invoke = invokeWorkspaceTool): KnipResult {
   const tooling = "tooling" in config ? workspaceToolConfig(config) : config;
   const options = tooling.tools?.knip ?? {};
   const owner = { kind: "repository" };
@@ -70,6 +72,10 @@ export function runWorkspaceKnip(root: string, config: KnipTooling | { tooling: 
     const issueTypes = ["files", "exports", "types", "enumMembers", "duplicates", "dependencies", "devDependencies", "unresolved",
       ...(options.includeUnmappedIssues === true ? KNIP_UNMAPPED_ISSUE_TYPES : [])];
     const args = [bin, "--reporter", "json", "--no-progress", "--include", issueTypes.join(","), "--config", absoluteConfig];
+    const selection = tooling.respectGitignore === false ? null : inventory.repositorySelection ?? observeRepositorySelection(root, {
+      respectGitignore: true, requiredPaths: inventory.files?.map(({ path: file }) => file),
+    });
+    if (selection) args.push("--no-gitignore");
     if (options.treatConfigHintsAsErrors === true) {
       args.push("--reporter", "symbols", "--treat-config-hints-as-errors");
     }
@@ -86,8 +92,18 @@ export function runWorkspaceKnip(root: string, config: KnipTooling | { tooling: 
     }
     if (result.signal || result.status === null || ![0, 1].includes(result.status)) throw new Error((result.stderr || result.stdout || `Knip terminated (${result.signal ?? result.status}).`).trim());
     const report = parseKnipJson(result.stdout ?? "");
+    const selected = new Set([...(inventory.files ?? []).map(({ path: file }) => file), ...(inventory.assetFiles ?? [])]);
     const normalized = knipFindings(report, { root, ruleControls, ignores: tooling.ignores ?? [], version,
-      includeUnmappedIssues: options.includeUnmappedIssues === true });
+      includeUnmappedIssues: options.includeUnmappedIssues === true }, {
+      includeFileFinding: selection ? (file) => {
+        if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) return true;
+        if (selected.has(file)) return true;
+        if (inventory.excluded?.some((entry) => typeof entry === "object" && entry !== null && "path" in entry && typeof entry.path === "string" &&
+          "reason" in entry && ["gitignore", "configured-ignore", "conventional-output"].includes(String(entry.reason)) &&
+          (file === entry.path || file.startsWith(`${entry.path}/`)))) return false;
+        return selection.classify(file).visible;
+      } : undefined,
+    });
     const reportedOwners = new Set((report.issues ?? []).map((entry) => entry.file && workspaceOwnerForPath(root, inventory, path.resolve(root, entry.file))).filter((node) => !!node).map((node) => node.id));
     if (result.stderr?.includes("Configuration hints")) {
       const message = result.stderr.trim();
@@ -99,7 +115,7 @@ export function runWorkspaceKnip(root: string, config: KnipTooling | { tooling: 
         reportedOwners: [...reportedOwners].sort(),
       };
     }
-    const records = [workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "repository", coverage: "unknown", paths: [], description: `Knip ${version} completed in ${analysis.mode} mode using ${knipConfig}; JSON provides issue locations but does not prove complete per-owner project coverage.` })];
+    const records = [workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "repository", coverage: "unknown", paths: [], description: `Knip ${version} completed in ${analysis.mode} mode using ${knipConfig}; its configured graph may include ignored files and JSON does not prove complete per-owner project coverage.` })];
     return { diagnostics: normalized.diagnostics, errors: [], records, reportedOwners: [...reportedOwners].sort() };
   } catch (error) {
     const message = workspaceToolErrorMessage(error);

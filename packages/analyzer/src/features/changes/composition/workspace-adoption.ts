@@ -3,7 +3,6 @@ import { parse } from "yaml";
 import { buildWorkspaceAdoptionProposal } from "#src/features/changes/application/propose-workspace-adoption.js";
 import type { Mapping } from "#src/features/changes/application/propose-workspace-adoption.types.js";
 import { inspectWorkspaceAdoption } from "#src/features/changes/infrastructure/repository/workspace-adoption.js";
-import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { getScaffoldFiles } from "#src/features/seed/workspace.js";
 
 /** Read-only proposal for adopting an existing repository as a MonoAtlas workspace.
@@ -26,8 +25,7 @@ export function proposeWorkspaceAdoption({ root, mapping }: { root?: string; map
       reactCandidates.length === 1 && inventory.candidates.length === 1 && reactCandidates[0].workspacePatternMatch);
   if (!hasOneUnambiguousReactOwner) return proposal;
 
-  const layout = detectRepositoryLayout(inventory.root);
-  proposal.configCandidate = parse(getScaffoldFiles(inventory.root, layout)["config.yaml"]);
+  proposal.configCandidate = parse(getScaffoldFiles(inventory.root, inventory.layout, inventory.selection)["config.yaml"]);
   Object.assign(proposal, { candidateStatus: "proposed" });
   proposal.tasks = proposal.tasks.map((task) => ({
     ...task,

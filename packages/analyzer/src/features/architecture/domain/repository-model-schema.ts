@@ -11,7 +11,7 @@ const id = { type: "string", pattern: "^[a-z][a-z0-9-]*$", not: { enum: ["__prot
 const record = <T>(entry: T) => ({ type: "object", propertyNames: id, additionalProperties: entry });
 const rules = repositoryConfigFields.rules;
 export const repositoryToolingFields = ["paths", "alias", "ignores", "typescript", "typeLocality", "testing", "tools", "rulePolicy", "rules"];
-export const optionalRepositoryToolingFields = ["reviewedDynamicLoads"];
+export const optionalRepositoryToolingFields = ["respectGitignore", "reviewedDynamicLoads"];
 const allRepositoryToolingFields = [...repositoryToolingFields, ...optionalRepositoryToolingFields];
 const tooling = {
   type: "object", additionalProperties: false, required: repositoryToolingFields,

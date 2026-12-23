@@ -40,6 +40,8 @@ it("proposes custom roots and leaves package names and dependencies as hints onl
   const result = proposeWorkspaceAdoption({ root });
 
   expect(result.apiVersion).toBe("monoatlas.workspace-adoption-proposal/v1");
+  expect(result).not.toHaveProperty("selection");
+  expect(result.inventory).not.toHaveProperty("selection");
   expect(result.inventory.customRoots).toHaveProperty("source", "apps/client/src");
   expect(result.suggestedWorkspaces["apps/server"].assignment).toBeNull();
   expect(result.suggestedWorkspaces["apps/server"].hints.profileCandidate).toBeNull();

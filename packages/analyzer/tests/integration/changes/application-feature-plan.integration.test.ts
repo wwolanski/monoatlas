@@ -6,7 +6,7 @@
  * @expect The analyzer reports the verified result: rejects unknown repository change kinds without invoking a second planner model
  */
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +17,7 @@ import { stringify } from "yaml";
 
 import { generatedBrowserPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
 import { makeSteps } from "#src/features/changes/infrastructure/workspace/change-execution.js";
+import { createChangePlanningOperations } from "#src/features/changes/infrastructure/workspace/change-planning-operations.js";
 import { readFixtureYaml } from "#tests/support/changes-documents.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@monoatlas/analyzer";
@@ -245,6 +246,71 @@ describe("application-scoped add-feature plans", () => {
     const applied = await applyRepositoryChangePlan({ root, plan });
     expect(applied).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({ code: "files-changed" })] });
     expect(fs.existsSync(path.join(root, "apps/renderer/src/features/billing"))).toBe(false);
+  });
+
+  it("invalidates a plan when repository path selection rules change", () => {
+    const { root } = fixture();
+    const plan = planRepositoryChange({ root, change: request() });
+    write(root, ".gitignore", "/apps/renderer/src/features/billing/\n");
+    const validation = validateRepositoryChangePlan({ root, plan });
+    expect(validation.valid).toBe(false);
+    expect(validation.issues.map(({ code }) => code)).toContain("selection-changed");
+  });
+
+  it("rejects apply after tracked membership changes without changing file bytes", async () => {
+    const { root } = fixture();
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    write(root, "notes.txt", "same bytes\n");
+    const plan = planRepositoryChange({ root, change: request() });
+    execFileSync("git", ["add", "--force", "--", "notes.txt"], { cwd: root });
+    const validation = validateRepositoryChangePlan({ root, plan });
+    expect(validation.valid).toBe(false);
+    expect(validation.issues.map(({ code }) => code)).toContain("selection-changed");
+    const applied = await applyRepositoryChangePlan({ root, plan });
+    expect(applied).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({ code: "selection-changed" })] });
+    expect(fs.existsSync(path.join(root, "apps/renderer/src/features/billing"))).toBe(false);
+    const refreshed = planRepositoryChange({ root, change: request() });
+    expect(validateRepositoryChangePlan({ root, plan: refreshed }).valid).toBe(true);
+  });
+
+  it("reports ignored predicted create targets and evaluates virtual ignore-file updates", () => {
+    const { root } = fixture();
+    write(root, ".gitignore", "/apps/renderer/src/features/billing/\n");
+    const plan = planRepositoryChange({ root, change: request() });
+    expect(plan.selectionEvidence?.targets).toContainEqual(expect.objectContaining({
+      path: "apps/renderer/src/features/billing",
+      automatic: true,
+      exists: false,
+      required: true,
+      decision: expect.objectContaining({ visible: false, reason: "gitignore" }),
+    }));
+
+    const operations = createChangePlanningOperations();
+    write(root, "move-source.ts", "export {};\n");
+    const config = operations.loadConfigurationFiles(root).parsed as Parameters<typeof operations.observePlanSelection>[1];
+    const preview = operations.observePlanSelection(root, config, config, [
+      { kind: "update-file", path: ".gitignore", automatic: true, reason: { code: "fixture" }, contents: "/virtual-output.ts\n/moved-output.ts\n" },
+      { kind: "create-file", path: "virtual-output.ts", automatic: true, reason: { code: "fixture" }, contents: "export {};\n" },
+      { kind: "move-file", path: "move-source.ts", to: "moved-output.ts", automatic: true, reason: { code: "fixture" } },
+    ]);
+    expect(preview.digest).not.toBe(preview.currentDigest);
+    expect(preview.targets).toContainEqual(expect.objectContaining({
+      path: "virtual-output.ts",
+      automatic: true,
+      exists: false,
+      required: true,
+      decision: expect.objectContaining({ visible: false, reason: "gitignore" }),
+    }));
+    expect(preview.ruleFiles).toContain(".gitignore");
+    expect(preview.targets.find(({ path: target }) => target === "virtual-output.ts")?.decision.rule?.path).toBe(".gitignore");
+    expect(preview.targets).toContainEqual(expect.objectContaining({
+      operation: "move-target",
+      path: "moved-output.ts",
+      automatic: true,
+      exists: false,
+      required: true,
+      decision: expect.objectContaining({ visible: false, reason: "gitignore" }),
+    }));
   });
 
   it("rolls back an interrupted feature application and rejects a modified recovery plan", async () => {

@@ -16,7 +16,7 @@ export function isTypeLocalitySource(file: string, ignoredPrefixes: readonly str
 interface LocalityOptions {
   root?: string;
   repositoryRoot?: string;
-  config?: { rules?: Readonly<Record<string, unknown>>; typeLocality?: { ignoredPrefixes?: readonly string[] }; packagePolicy?: object };
+  config?: { rules?: Readonly<Record<string, unknown>>; typeLocality?: { ignoredPrefixes?: readonly string[] }; packagePolicy?: object; respectGitignore?: boolean };
   projects?: readonly (string | { path: string; fileNames?: string[]; files?: string[] })[];
   eligibleFiles?: readonly string[];
   localReferences?: NonNullable<Parameters<typeof analyzeTypeLocality>[0]>["localReferences"];
@@ -91,6 +91,7 @@ export function runWorkspaceTypeLocality({
     localReferences,
     sourceRoots,
     ignoredPrefixes,
+    respectGitignore: config?.respectGitignore,
     ruleControls: config?.rules ?? {},
     featuresRoot,
     packagesRoot,

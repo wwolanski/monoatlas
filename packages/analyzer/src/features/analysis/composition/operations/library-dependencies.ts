@@ -11,6 +11,7 @@ interface Config {
   paths?: ReferenceArchitecturePaths;
   rules?: object;
   ignores?: readonly string[];
+  respectGitignore?: boolean;
 }
 
 /** Validate the dependency contract of every explicitly selected library integration. */
@@ -21,11 +22,12 @@ export function checkLibraryDependencies(config: Config = {}): ReturnType<typeof
     paths = {},
     rules = {},
     ignores = [],
+    respectGitignore,
   } = config;
   if (!architecture) return [];
 
   const absoluteRoot = path.resolve(root);
-  const scopes = () => libraryIntegrationManifestScopes({ root: absoluteRoot, architecture, paths }).map(({ manifestPath, features, integration }) => ({
+  const scopes = () => libraryIntegrationManifestScopes({ root: absoluteRoot, architecture, paths, respectGitignore }).map(({ manifestPath, features, integration }) => ({
     manifestPath,
     label: features.length > 0
       ? `Active feature${features.length === 1 ? "" : "s"} ${features.map((name: string) => `"${name}"`).join(", ")}`

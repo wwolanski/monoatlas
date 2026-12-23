@@ -15,7 +15,8 @@ import type { ChangePlan, PlanRequest } from "#src/features/changes/domain/chang
 import { comparePolicyControls } from "#src/features/rules/validation.js";
 
 type ApplicationChange = Omit<ChangeRequest, "scope"> & { scope: { kind: "application"; applicationId: string } };
-type ClientContract = Contract & Parameters<typeof comparePolicyControls>[0] & { paths: { source: string; features: string }; alias?: string };
+type ClientContract = Contract & Parameters<typeof comparePolicyControls>[0] & { paths: { source: string; features: string }; alias?: string;
+  respectGitignore?: boolean; ignores?: readonly string[] };
 
 const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -106,6 +107,7 @@ export function planApplicationFeature(input: ChangeInput, operations: PlanningS
   const featureContract = {
     architecture: application.architecture,
     paths,
+    respectGitignore: tooling.respectGitignore,
     // Null means no explicit seed preferences. The pure architecture comparator
     // accepts the normalized empty-selection shape.
     scaffolding: application.scaffolding ?? { version: 1 },

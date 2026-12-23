@@ -2,6 +2,7 @@ import { runExtensionCheck, validateExtensionChecks } from "#src/features/analys
 import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import { loadConfig } from "#src/features/configuration/node.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
+import { discoverWorkspaceInventory } from "#src/features/repository/workspace.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 const json = process.argv.includes("--format=json");
@@ -25,6 +26,8 @@ async function runDirect() {
     .flatMap((category) => Object.values(category))
     .find((candidate) => candidate.code === check.ruleId);
   const ruleControls = config.tooling.rules;
+  const ignores = Array.isArray(config.tooling.ignores) ? config.tooling.ignores.filter((value): value is string => typeof value === "string") : [];
+  const inventory = discoverWorkspaceInventory({ root, config: { ...config, tooling: { ...config.tooling, ignores } } });
   const control = getRuleControl(ruleControls, check.ruleId);
   if (!control.enabled) return;
   const severity =
@@ -36,6 +39,8 @@ async function runDirect() {
     root,
     configPath: workspace.configPath,
     ruleControls,
+    selection: { files: [...inventory.files.map(({ path }) => path), ...(inventory.assetFiles ?? [])],
+      excluded: inventory.excluded, summary: inventory.selection },
   });
   if (json) {
     console.log(JSON.stringify({
