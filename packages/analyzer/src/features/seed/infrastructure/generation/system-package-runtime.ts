@@ -15,9 +15,13 @@ export const systemSchemas = {
   errorSchema: { type: "object", additionalProperties: false, required: ["code", "message"],
     properties: { code: { type: "string" }, message: { type: "string" } } },
 };
-export const systemContractSource = `import type { FromSchema } from "json-schema-to-ts";
+export const systemContractSource = `${Object.entries(systemSchemas).map(([name, schema]) => `export const ${name} = ${JSON.stringify(schema, null, 2)} as const;`).join("\n")}
+export type { CreateNoteBody, NoteDto, NotesResponse, ErrorDto } from "./v1.types.js";
+`;
 
-${Object.entries(systemSchemas).map(([name, schema]) => `export const ${name} = ${JSON.stringify(schema, null, 2)} as const;`).join("\n")}
+const systemContractTypes = `import type { FromSchema } from "json-schema-to-ts";
+import type { createNoteBodySchema, noteResponseSchema, notesResponseSchema, errorSchema } from "./v1.js";
+
 export type CreateNoteBody = FromSchema<typeof createNoteBodySchema>;
 export type NoteDto = FromSchema<typeof noteResponseSchema>;
 export type NotesResponse = FromSchema<typeof notesResponseSchema>;
@@ -43,6 +47,7 @@ export function createSystemPackageRuntime(): { kind: string; path: string; cont
       include: ["src/**/*.ts", "tests/**/*.ts"], exclude: ["dist", "node_modules"] })));
   }
   entries.push(file("packages/contracts/src/v1.ts", systemContractSource),
+    file("packages/contracts/src/v1.types.ts", systemContractTypes),
     file("packages/core/src/index.ts", `/** Shared pure rule; no application orchestration or transport dependencies. */
 export function normalizeTitle(title: string): string { return title.trim(); }
 `),

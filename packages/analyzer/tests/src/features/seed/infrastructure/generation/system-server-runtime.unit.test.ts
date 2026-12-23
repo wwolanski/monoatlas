@@ -66,6 +66,21 @@ function renderSystem(overrides: Overrides = {}, architecture = createServerArch
   return createSystemRuntime(projectSystemSeedDesign(design(overrides)), architecture);
 }
 
+describe("system contract seed", () => {
+  it("keeps public schema exports and puts derived public types in a dedicated file", () => {
+    const files = new Map(renderSystem().entries.map(({ path, content }) => [path, content]));
+    const schema = files.get("packages/contracts/src/v1.ts")!;
+    const types = files.get("packages/contracts/src/v1.types.ts")!;
+    expect(schema).toContain("export const createNoteBodySchema = {");
+    expect(schema).toContain('export type { CreateNoteBody, NoteDto, NotesResponse, ErrorDto } from "./v1.types.js";');
+    expect(types).toContain('from "./v1.js";');
+    for (const name of ["CreateNoteBody", "NoteDto", "NotesResponse", "ErrorDto"]) {
+      expect(types).toContain(`export type ${name} = FromSchema<`);
+      expect(schema).not.toContain(`export type ${name} =`);
+    }
+  });
+});
+
 describe("system server runtime renderer", () => {
   it("uses the configured root public module entry throughout generated server wiring", () => {
     const architecture = createServerArchitecture({ units: ["notes"], entries: { public: "module-api.ts" } });
