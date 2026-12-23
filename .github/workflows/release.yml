@@ -28,6 +28,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Require successful manual CI for this commit
+        if: ${{ !github.event.act }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,7 +75,16 @@ jobs:
         with:
           name: monoatlas-${{ github.sha }}
           path: delivery
+      - name: Verify the downloaded ZIP
+        if: github.event.act
+        env:
+          TAG: v${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "delivery/monoatlas-${TAG#v}.zip"
       - name: Publish verified ZIP once per commit
+        if: ${{ !github.event.act }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

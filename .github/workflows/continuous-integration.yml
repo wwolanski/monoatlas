@@ -131,13 +131,25 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Publish line coverage on a separate branch
+      - name: Generate coverage badge
         env:
-          GH_TOKEN: ${{ github.token }}
           LINES: ${{ needs.coverage.outputs.lines }}
         run: |
           set -euo pipefail
           [[ "$LINES" =~ ^[0-9]+([.][0-9]+)?$ ]]
+          jq -n --arg pct "$LINES%" '{schemaVersion:1,label:"analyzer coverage",message:$pct,color:"6256ce"}' > "$RUNNER_TEMP/coverage.json"
+      - uses: actions/upload-artifact@v7
+        if: github.event.act
+        with:
+          name: coverage-badge
+          path: ${{ runner.temp }}/coverage.json
+          if-no-files-found: error
+      - name: Publish line coverage on a separate branch
+        if: ${{ !github.event.act }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
           gh auth setup-git
           git init -b coverage-badge
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
@@ -145,7 +157,7 @@ jobs:
             git fetch --depth=1 origin coverage-badge
             git checkout -B coverage-badge FETCH_HEAD
           fi
-          jq -n --arg pct "$LINES%" '{schemaVersion:1,label:"analyzer coverage",message:$pct,color:"6256ce"}' > coverage.json
+          cp "$RUNNER_TEMP/coverage.json" coverage.json
           git add coverage.json
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Coverage for $GITHUB_SHA"

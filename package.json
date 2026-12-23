@@ -10,6 +10,7 @@
   "scripts": {
     "build:packages": "node scripts/build-packages.mjs",
     "build:web": "node scripts/build-packages.mjs && npm run build --workspace @monoatlas/web",
+    "ci:local": "bash scripts/ci/local.sh",
     "check": "npm run typecheck:packages && npm run check:contract && npm run check:readiness && npm test && npm run check:monoatlas && npm run test:web && npm run test:acceptance -- lifecycle",
     "check:contract": "node scripts/build-packages.mjs && node scripts/check-contracts.mjs",
     "check:distribution": "node scripts/build-packages.mjs && node scripts/release/distribution.mjs",
