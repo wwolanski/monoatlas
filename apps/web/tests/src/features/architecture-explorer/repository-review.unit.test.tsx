@@ -241,6 +241,21 @@ describe("RepositoryReview", () => {
     expect(screen.queryByText("Import crosses a boundary.")).toBeNull();
   });
 
+  it("shows excluded paths and selection limitations from an imported report", () => {
+    const { config, baseline } = setup();
+    const selected = { ...report,
+      workspace: { selection: { status: "git", digest: "selection-1", limitations: ["Git membership is partial."] } },
+      coverage: { excluded: [{ path: "apps/store/src/generated.ts", owner: "store", reason: "gitignore" }] },
+    };
+    render(<Theme><RepositoryReview config={config as never} baseline={baseline as never} /></Theme>);
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(selected) } });
+    const section = screen.getByRole("region", { name: "Repository file selection" });
+    expect(section.textContent).toContain("selection-1");
+    expect(section.textContent).toContain("apps/store/src/generated.ts");
+    expect(section.textContent).toContain("gitignore");
+    expect(section.textContent).toContain("Git membership is partial.");
+  });
+
   it("shows the diagnostic filePath when the report uses that field", () => {
     const { config, baseline } = setup();
     const reportWithFilePath = { ...report, diagnostics: [{ ...report.diagnostics[0], location: undefined, filePath: "apps/store/src/features/orders/actual.ts", line: 7 }] };

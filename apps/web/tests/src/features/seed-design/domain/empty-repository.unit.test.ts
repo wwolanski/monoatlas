@@ -27,4 +27,11 @@ describe("empty repository setup", () => {
     expect(readRepositoryDesign(createRepositoryDesign(config))).toEqual(config);
     expect(createRepositorySeedProject(createRepositoryDesign(config)).entries.length).toBeGreaterThan(0);
   });
+
+  it("round-trips an explicit Git ignore choice in the browser repository design", () => {
+    const config = createEmptyRepositoryConfig();
+    const disabled = { ...config, tooling: { ...config.tooling, respectGitignore: false } };
+
+    expect(readRepositoryDesign(createRepositoryDesign(disabled)).tooling.respectGitignore).toBe(false);
+  });
 });

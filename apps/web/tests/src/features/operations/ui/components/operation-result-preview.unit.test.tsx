@@ -43,4 +43,14 @@ describe("operation result browser", () => {
       expectedVersion="monoatlas.analysis/v2" expectedFingerprint="evidence-1" expectedCommand="lint" />);
     expect(screen.queryByRole("region", { name: "Structured result" })).not.toBeInTheDocument();
   });
+
+  it("summarizes excluded path selection decisions in Operations output", async () => {
+    const user = userEvent.setup();
+    render(<OperationResultPreview stdout={JSON.stringify({ inspection: { path: "build/out.js",
+      fileSelection: { path: "build/out.js", visible: false, tracked: false, reason: "gitignore", rule: { path: ".gitignore", line: 2, pattern: "build/" } } } })} truncated={false} />);
+    await user.click(screen.getByRole("button", { name: "Open result field inspection" }));
+    expect(screen.getByText("Excluded · gitignore · untracked")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Open result field fileSelection" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Excluded · gitignore · untracked");
+  });
 });

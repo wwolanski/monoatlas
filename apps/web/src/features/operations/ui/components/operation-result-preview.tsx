@@ -34,9 +34,18 @@ function isCompleteAnalysisReport(value: unknown, version: string, fingerprint: 
     && value.evidenceFingerprint === fingerprint;
 }
 
+function selectionSummary(value: JsonValue): string | null {
+  if (!isRecord(value) || typeof value.path !== "string" || typeof value.visible !== "boolean" ||
+      !(value.tracked === null || typeof value.tracked === "boolean") || typeof value.reason !== "string") return null;
+  const tracked = value.tracked === true ? "tracked" : value.tracked === false ? "untracked" : "tracking unknown";
+  return `${value.visible ? "Included" : "Excluded"} · ${value.reason} · ${tracked}`;
+}
+
 function describeValue(value: JsonValue): string {
   if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? "item" : "items"}`;
   if (!isContainer(value)) return String(value);
+  const selection = selectionSummary(value);
+  if (selection) return selection;
   for (const key of ["summary", "message", "label", "path", "name", "id", "status"]) {
     if (typeof value[key] === "string" && value[key]) return value[key];
   }
@@ -57,6 +66,7 @@ function ResultFields({ result }: { result: JsonContainer }): ReactElement {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("");
   const value = valueAt(result, path);
+  const selectedPathSummary = selectionSummary(value);
   const fields = useMemo(() => {
     const term = filter.trim().toLowerCase();
     return Object.entries<JsonValue>(value).filter(([key, item]) =>
@@ -79,6 +89,7 @@ function ResultFields({ result }: { result: JsonContainer }): ReactElement {
       <input type="search" aria-label="Filter result fields" placeholder="Filter fields…" value={filter}
         onChange={(event) => { setFilter(event.target.value); setPage(0); }} />
     </div>
+    {selectedPathSummary && <p className={styles.selectionSummary} role="status">{selectedPathSummary}</p>}
     <dl className={styles.fields}>{fields.slice(start, start + pageSize).map(([key, item]) =>
       <div key={key}><dt>{key}</dt><dd>{isContainer(item)
         ? <button type="button" aria-label={`Open result field ${key}`} onClick={() => open([...path, key])}>

@@ -7,13 +7,15 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, test } from "vitest";
 
-import { createRepositoryDesign, materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerSeedDesign, createServerSeedProject, materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
 import { createWorkspaceServer } from "../../src/app/assembly/workspace.ts";
 
 type WorkspaceServerHandle = Awaited<ReturnType<typeof createWorkspaceServer>>;
@@ -62,15 +64,15 @@ async function temporaryDirectory(): Promise<string> {
   return directory;
 }
 
-async function startServer(maxOutputFileBytes?: number): Promise<{ handle: WorkspaceServerHandle; origin: string; token: string; root: string }> {
+async function startServer(maxOutputFileBytes?: number, configuredCliPath?: string): Promise<{ handle: WorkspaceServerHandle; origin: string; token: string; root: string }> {
   const root = await temporaryDirectory();
   const staticRoot = join(root, "static");
   await mkdir(staticRoot);
   await writeFile(join(staticRoot, "operations.html"), "<h1>Workspace</h1>");
   await writeFile(join(staticRoot, "index.html"), "<h1>Rules</h1>");
   await writeFile(join(root, "outside.txt"), "outside the static root");
-  const cliPath = join(root, "cli.js");
-  await writeFile(cliPath, `
+  const cliPath = configuredCliPath ?? join(root, "cli.js");
+  if (!configuredCliPath) await writeFile(cliPath, `
     import { appendFileSync, existsSync, unlinkSync } from "node:fs";
     const [mode, logFile, label] = process.argv.slice(2);
     if (mode === "events") {
@@ -145,6 +147,18 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
   handles.push(handle);
   const origin = `http://127.0.0.1:${handle.address().port}`;
   return { handle, origin, token: handle.token, root };
+}
+
+async function writeServerSeed(root: string): Promise<void> {
+  const project = createServerSeedProject(createServerSeedDesign({ applicationId: "api", root: "server", units: [] }));
+  for (const entry of project.entries) {
+    const target = join(root, entry.path);
+    if (entry.kind === "directory") await mkdir(target, { recursive: true });
+    else {
+      await mkdir(join(target, ".."), { recursive: true });
+      await writeFile(target, entry.content ?? "");
+    }
+  }
 }
 
 function apiHeaders(origin: string, token: string): Record<string, string> {
@@ -247,6 +261,32 @@ test("executes exact CLI arguments from the fixed repository root and streams co
   assert.equal(downloaded.headers.get("x-monoatlas-output-bytes"), String(Buffer.byteLength(String(completed.stdout))));
   assert.equal(await downloaded.text(), completed.stdout);
   assert.equal(await readFile(marker, "utf8"), "exact args\n");
+});
+
+test("runs real inspect through Operations and preserves Git exclusion provenance", async () => {
+  const cliPath = fileURLToPath(new URL("../../../../packages/cli/bin/matlas.js", import.meta.url));
+  const { origin, token, root } = await startServer(undefined, cliPath);
+  await writeServerSeed(root);
+  const target = "server/src/app/plugins/ignored-selection.ts";
+  await mkdir(join(root, "server/src/app/plugins"), { recursive: true });
+  await writeFile(join(root, target), "export {};\n");
+  await writeFile(join(root, ".gitignore"), `${target}\n`);
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  const response = await fetch(`${origin}/api/runs`, {
+    method: "POST",
+    headers: { ...apiHeaders(origin, token), "content-type": "application/json" },
+    body: JSON.stringify({ args: ["inspect", target, "--format=json"] }),
+  });
+  assert.equal(response.status, 202);
+  const { id } = await response.json() as { id: string };
+  const run = await waitForRun(origin, token, id);
+  assert.equal(run.exitCode, 0);
+  const report: unknown = JSON.parse(String(run.stdout));
+  assert.ok(isRecord(report) && isRecord(report.overview) && isRecord(report.overview.fileSelection));
+  assert.deepEqual(report.overview.fileSelection, {
+    path: target, visible: false, tracked: false, reason: "gitignore",
+    rule: { path: join(root, ".gitignore"), line: 1, pattern: target },
+  });
 });
 
 test("deduplicates request UUIDs, supports reconciliation and exposes an unsupported event page for legacy CLI", async () => {

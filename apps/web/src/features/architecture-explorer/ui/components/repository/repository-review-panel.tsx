@@ -52,7 +52,7 @@ function Finding({ value }: { value: unknown }): ReactElement {
 function StatusLegend({ projection }: { projection: AnalysisReviewProjection | null }): ReactElement {
   const report = isRecord(projection?.report) ? projection?.report : {};
   const coverage = projection?.analysis?.coverage ?? report.coverage;
-  const statuses: Array<[string, string]> = [["disabled", "Disabled"], ["excepted", "Excepted"], ["unknown", "Unknown"], ["error", "Error"], ["not-run", "Not run"]];
+  const statuses: Array<[string, string]> = [["disabled", "Disabled"], ["excepted", "Excepted"], ["ignored", "Excluded from discovery"], ["unknown", "Unknown"], ["error", "Error"], ["not-run", "Not run"]];
   const collect = (value: unknown): JsonRecord[] => {
     if (Array.isArray(value)) return value.flatMap(collect);
     if (!isRecord(value)) return [];
@@ -88,6 +88,24 @@ function AnalysisProblems({ projection }: { projection: AnalysisReviewProjection
     {problems.slice(0, PAGE_SIZE).map((problem, index) => <article className={styles.finding} key={`${problem.source}-${index}`}><div className={styles.findingHeading}><strong>{problem.category}</strong><span>{problem.source}</span></div><pre>{pretty(problem.value)}</pre></article>)}
     {problems.length > PAGE_SIZE && <p className={styles.legend}>Showing the first {PAGE_SIZE} records. Narrow the report or export the full JSON to inspect all records.</p>}
     {problems.length === 0 && <p className={styles.empty}>No provider errors or unknown evidence were reported.</p>}
+  </section>;
+}
+
+function SelectionObservations({ projection }: { projection: AnalysisReviewProjection }): ReactElement | null {
+  const report = isRecord(projection.report) ? projection.report : {};
+  const coverage = isRecord(report.coverage) ? report.coverage : {};
+  const workspace = isRecord(report.workspace) ? report.workspace : {};
+  const selection = isRecord(workspace.selection) ? workspace.selection
+    : isRecord(coverage.selection) ? coverage.selection : null;
+  const excluded = list(coverage.excluded).filter(isRecord);
+  if (!selection && excluded.length === 0) return null;
+  return <section className={styles.section} aria-label="Repository file selection">
+    <div className={styles.sectionHeading}><h3>Repository file selection</h3><span className={styles.badge}>{selection ? text(selection.status) || "observed" : "partial"}</span></div>
+    <p className={styles.legend}>{selection ? `Selection digest: ${text(selection.digest) || "unavailable"}.` : "This report predates repository selection evidence; coverage may be incomplete."}</p>
+    {selection && list(selection.limitations).length > 0 && <ul className={styles.limitations}>{list(selection.limitations).map((limitation, index) => <li key={index}>{text(limitation) || pretty(limitation)}</li>)}</ul>}
+    {excluded.length > 0 ? <ul className={styles.limitations}>{excluded.map((entry, index) => <li key={`${text(entry.path)}-${index}`}>
+      <code>{text(entry.path) || "unknown path"}</code> — {text(entry.reason) || "excluded"}{text(entry.owner) ? ` · ${text(entry.owner)}` : ""}
+    </li>)}</ul> : <p className={styles.empty}>No excluded discovery paths were recorded.</p>}
   </section>;
 }
 
@@ -236,6 +254,7 @@ export function RepositoryReviewPanel({ config, baseline, children }: Repository
     {projection && <>
       {projection.validation.status === "invalid" && <section className={styles.error} role="alert">{projection.validation.issues.map((issue) => issue.message).join(" ")}</section>}
       <AnalysisProblems projection={projection} />
+      <SelectionObservations projection={projection} />
       <StyleObservations projection={projection} />
       <section className={styles.section} aria-label="Findings"><div className={styles.sectionHeading}><h3>Findings</h3><small>{visibleFindings.length} / {allFindings.length}</small></div>
         <label className={styles.diagnosticSearch}>Search diagnostics<input aria-label="Search diagnostics" value={diagnosticQuery} onChange={(event) => { setDiagnosticQuery(event.target.value); setFindingsLimit(PAGE_SIZE); }} /></label>

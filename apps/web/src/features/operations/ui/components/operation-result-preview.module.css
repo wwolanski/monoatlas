@@ -7,6 +7,7 @@
 .path button, .fields button, .pager button { border: 0; border-radius: 3px; background: transparent; color: var(--accent); font: inherit; text-align: left; }
 .path svg, .fields svg { flex: 0 0 14px; }
 .path button:hover, .pager button:hover:enabled { text-decoration: underline; }
+.selectionSummary { margin: 0; padding: 7px 12px; border-top: 1px solid var(--border); font-size: 12px; }
 .fields { margin: 0; }
 .fields > div { display: grid; grid-template-columns: minmax(5rem, 27%) minmax(0, 1fr); align-items: baseline; gap: 12px; border-top: 1px solid var(--border); padding: 7px 12px; }
 .fields dt { font: 500 11px/1.5 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }

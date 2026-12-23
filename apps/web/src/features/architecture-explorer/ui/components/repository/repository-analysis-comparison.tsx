@@ -18,6 +18,7 @@ type ImportedReport = {
   scope: string;
   selectedOwners: string;
   coverage: string;
+  selection: string;
   configFingerprint: string;
   inputFingerprint: string;
   freshnessStatus: string;
@@ -30,6 +31,12 @@ function importedReport(report: JsonRecord, name: string): ImportedReport {
   const scope = isRecord(report.scope) ? report.scope : {};
   const owners = list(scope.selectedWorkspaceIds).filter((owner): owner is string => typeof owner === "string");
   const coverage = isRecord(report.coverage) ? report.coverage : {};
+  const workspace = isRecord(report.workspace) ? report.workspace : {};
+  const selection = isRecord(workspace.selection) ? workspace.selection
+    : isRecord(coverage.selection) ? coverage.selection : null;
+  const selectionCounts = selection && isRecord(selection.counts) ? selection.counts : {};
+  const excludedFiles = typeof selectionCounts.excludedFiles === "number" ? selectionCounts.excludedFiles : 0;
+  const excludedDirectories = typeof selectionCounts.excludedDirectories === "number" ? selectionCounts.excludedDirectories : 0;
   const coveredOwners = list(coverage.owners).filter(isRecord);
   const selectedCount = coveredOwners.filter((owner) => owner.selected === true).length;
   const selectedStatusKnown = coveredOwners.every((owner) => typeof owner.selected === "boolean");
@@ -44,6 +51,11 @@ function importedReport(report: JsonRecord, name: string): ImportedReport {
     coverage: coveredOwners.length || repositoryChecks
       ? `${coveredOwners.length} owner records${selectedStatusKnown ? ` · ${selectedCount} selected` : ""} · ${repositoryChecks} repository checks`
       : "coverage details unavailable",
+    selection: selection
+      ? `${text(selection.status) || "observed"} · ${text(selection.digest) || "digest unavailable"}` +
+        (typeof selectionCounts.excludedFiles === "number" || typeof selectionCounts.excludedDirectories === "number"
+          ? ` · ${excludedFiles} files / ${excludedDirectories} directories excluded` : "")
+      : "selection evidence unavailable (older report)",
     configFingerprint: text(isRecord(report.configuration) ? report.configuration.fingerprint : "") || "unknown",
     inputFingerprint: text(freshness.fingerprint) || "unknown",
     freshnessStatus: text(freshness.status) || "unknown",
@@ -223,7 +235,7 @@ export function RepositoryAnalysisComparison({ children }: { children: (panel: R
           <h4>{side === "before" ? "Baseline" : "After the change"}</h4>
           <FileImportField label={`Choose ${side} report`} inputLabel={`Choose ${side} report JSON`} hint="Drop an analysis report · JSON up to 64 MiB" onFile={(file) => void onFile(file, side)} />
           {report && <div className={styles.reportMeta}><strong title={report.name}>{report.name}</strong><span>{report.command} · {report.scope}</span>
-            <span>Owners: {report.selectedOwners}</span><span>Coverage: {report.coverage}</span><span title={report.configFingerprint}>Config: {report.configFingerprint}</span>
+            <span>Owners: {report.selectedOwners}</span><span>Coverage: {report.coverage}</span><span>Repository selection: {report.selection}</span><span title={report.configFingerprint}>Config: {report.configFingerprint}</span>
             <span data-state={report.freshnessStatus}>Input: {report.freshnessStatus} · {report.inputFingerprint}</span></div>}
           <details className={styles.disclosure}><summary>Paste {side} report</summary><label>{reportLabel(side)} report JSON<textarea aria-label={`${reportLabel(side)} report JSON`} rows={4} value={side === "before" ? beforeDraft : afterDraft} onChange={(event) => onPaste(event.target.value, side)} /></label></details>
         </div>;

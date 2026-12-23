@@ -8,7 +8,7 @@
 
 import { createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, type RepositoryDesign } from "@monoatlas/analyzer/architecture";
 import { expect, test } from "./test-fixtures.ts";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { strFromU8, unzipSync } from "fflate";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -104,6 +104,23 @@ export default async function probePlugin(app: FastifyInstance): Promise<void> {
   await symlink(join(repositoryRoot, "node_modules"), join(root, "server/node_modules"), process.platform === "win32" ? "junction" : "dir");
 }
 
+async function createIgnoredInspectionWorkspace(root: string): Promise<string> {
+  const project = createServerSeedProject(createServerSeedDesign({ applicationId: "api", root: "server", units: [] }));
+  for (const entry of project.entries) {
+    const target = join(root, entry.path);
+    if (entry.kind === "directory") await mkdir(target, { recursive: true });
+    else {
+      await mkdir(join(target, ".."), { recursive: true });
+      await writeFile(target, entry.content ?? "");
+    }
+  }
+  const target = "server/src/app/plugins/ignored-selection.ts";
+  await writeFile(join(root, target), "export {};\n");
+  await writeFile(join(root, ".gitignore"), `${target}\n`);
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  return target;
+}
+
 test("runs a guided read-only command through the built local workspace", async ({ page }) => {
   test.setTimeout(60_000);
   const workspace = await startWorkspace();
@@ -192,6 +209,31 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
     await expect(output).toContainText("dryRuntrue");
     await expect(output).toContainText("exit 0");
     await expect(readFile(configurationPath)).resolves.toEqual(before);
+  } finally {
+    await stopWorkspace(workspace.child);
+    await rm(targetRoot, { recursive: true, force: true });
+  }
+});
+
+test("shows actual Git ignore provenance from inspect through Operations", async ({ page }) => {
+  test.setTimeout(60_000);
+  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-explorer-inspect-ignore-"));
+  const target = await createIgnoredInspectionWorkspace(targetRoot);
+  const workspace = await startWorkspace(targetRoot);
+  try {
+    await page.goto(`${workspace.origin}/operations?command=inspect&format=json`);
+    await page.getByLabel("Argument path", { exact: true }).fill(target);
+    await page.getByRole("button", { name: "Run operation", exact: true }).click();
+    const output = page.getByRole("region", { name: "Operation result" });
+    await expect(output).toContainText("exit 0", { timeout: 30_000 });
+    await page.getByRole("button", { name: "Open result field overview", exact: true }).click();
+    await page.getByRole("button", { name: "Open result field fileSelection", exact: true }).click();
+    await expect(output).toContainText("Excluded · gitignore · untracked");
+    await expect(output).toContainText("reasongitignore");
+    await page.getByRole("button", { name: "Open result field rule", exact: true }).click();
+    await expect(output).toContainText(`pattern${target}`);
+    await expect(output).toContainText(`${targetRoot}/.gitignore`);
+    await expect(output).toContainText("line1");
   } finally {
     await stopWorkspace(workspace.child);
     await rm(targetRoot, { recursive: true, force: true });
