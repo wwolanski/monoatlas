@@ -34,7 +34,7 @@ function repository() {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("readChangedRepositoryPaths", () => {
-  it("includes modifications, both rename paths, deletions and nonignored untracked files", () => {
+  it("includes modifications, both rename paths, deletions and ignored untracked inputs", () => {
     const root = repository();
     fs.writeFileSync(path.join(root, "retained.txt"), "updated\n");
     fs.renameSync(path.join(root, "renamed.txt"), path.join(root, "new-name.txt"));
@@ -43,8 +43,20 @@ describe("readChangedRepositoryPaths", () => {
     fs.writeFileSync(path.join(root, "ignored.txt"), "ignored\n");
 
     const changed = readChangedRepositoryPaths({ root: path.join(root, "."), revision: "HEAD" });
-    expect(changed.paths).toEqual(["new-name.txt", "removed.txt", "renamed.txt", "retained.txt", "untracked\nname.txt"]);
+    expect(changed.paths).toEqual(["ignored.txt", "new-name.txt", "removed.txt", "renamed.txt", "retained.txt", "untracked\nname.txt"]);
     expect(changed.baseRevision).toMatch(/^[a-f0-9]{40,64}$/);
+  });
+
+  it("keeps explicitly required inputs and nested rule files even when ignored", () => {
+    const root = repository();
+    fs.writeFileSync(path.join(root, ".gitignore"), "ignored.txt\nprivate/\n");
+    fs.mkdirSync(path.join(root, "private"));
+    fs.writeFileSync(path.join(root, "private", ".gitignore"), "secret.ts\n");
+    fs.writeFileSync(path.join(root, "private", "secret.ts"), "export {}\n");
+
+    const changed = readChangedRepositoryPaths({ root, revision: "HEAD", requiredPaths: ["private/secret.ts"] });
+    expect(changed.paths.some((filename) => filename === "private" || filename.startsWith("private/"))).toBe(true);
+    expect(changed.paths).toContain("private/secret.ts");
   });
 
   it("returns an empty list for a clean worktree and accepts a nested invocation directory", () => {

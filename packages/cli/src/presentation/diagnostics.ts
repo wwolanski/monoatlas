@@ -55,6 +55,7 @@ export function analysisOverview(result: {
   summary?: Summary;
   freshness?: object;
   configuration?: object;
+  workspace?: { selection?: { status: string; digest: string; counts?: object } };
   scope?: {
     mode?: string; full?: boolean; selectedWorkspaceIds?: string[]; selected?: string[];
     fallbackReasons?: unknown[]; fallbackFacts?: unknown[];
@@ -93,6 +94,8 @@ export function analysisOverview(result: {
     } : {}),
     ...(result.freshness ? { freshness: previewFields(result.freshness, ["status"]) } : {}),
     ...(result.configuration ? { configuration: previewFields(result.configuration, ["status"]) } : {}),
+    ...(result.workspace?.selection ? { selection: { status: result.workspace.selection.status,
+      digest: result.workspace.selection.digest, counts: result.workspace.selection.counts } } : {}),
   };
 }
 

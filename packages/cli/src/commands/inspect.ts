@@ -23,6 +23,12 @@ function inspectionText(inspection: Inspection) {
     `Role: ${inspection.role ?? "unclassified"}; catalog module: ${inspection.module ?? "none"}`,
   ];
   if (inspection.existence) lines.push(`Existence: ${inspection.existence.exists ? "present" : "missing"} (${inspection.existence.kind})`);
+  if (inspection.fileSelection) {
+    const selection = inspection.fileSelection;
+    lines.push(`File selection: ${selection.visible ? "included" : "excluded"}; reason: ${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"}`);
+    if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
+  }
+  for (const limitation of inspection.selectionLimitations ?? []) lines.push(`Selection limitation: ${limitation}`);
   if (inspection.node) {
     lines.push(`Boundary: ${inspection.node.path}`);
     const presence = "presence" in inspection.node ? inspection.node.presence : undefined;
@@ -118,6 +124,12 @@ function pathSummary(command: string, inspection: Inspection) {
     `${inspection.path} — ${inspection.status}`,
     `Owner: ${qualifiedOwner || "unassigned"}`,
   ];
+  if (inspection.fileSelection) {
+    const selection = inspection.fileSelection;
+    lines.push(`File selection: ${selection.visible ? "included" : "excluded"} (${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"})`);
+    if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
+  }
+  for (const limitation of inspection.selectionLimitations ?? []) lines.push(`Selection limitation: ${limitation}`);
   if (command === "options") {
     const view = optionsOverview({ ...inspection });
     for (const choice of view.decisions) {

@@ -70,7 +70,7 @@ export const commandCatalog: Record<string, CommandDefinition> = {
     notes: ["Runs in the foreground until stopped with Ctrl+C or a termination signal.",
       "Each refresh runs in a fresh Node.js process and requires MONOATLAS_ANALYSIS_CACHE to remain enabled.",
       "After 300 ms of quiet, watch logs the number of distinct changed paths. Changes during a refresh queue one more run.",
-      "The watcher skips .cache, .git, node_modules, .codegraph, test-results and playwright-report. It watches .monoatlas configuration."],
+      "The watcher skips .git, .codegraph, node_modules, .monoatlas-cache and .monoatlas/.cache. It observes repository ignore rules, configuration and Git index changes, and keeps potentially imported ignored files in scope."],
   },
   lint: {
     group: "verify",

@@ -60,6 +60,7 @@ function projectInspectionOverview(value: Fields) {
   const node = fields(value.node);
   return {
     status: value.status, path: value.path, existence: value.existence, owner: value.owner, scope: value.scope,
+    fileSelection: value.fileSelection, selectionLimitations: value.selectionLimitations,
     boundaryPath: value.boundaryPath, role: value.role,
     node: value.node ? { path: node.path, role: node.role, presence: node.presence } : value.node == null ? value.node : undefined,
     module: value.module, analysis: value.analysis,
@@ -119,6 +120,7 @@ function contextOverview(value: Fields) {
   const testing = fields(verification.testing);
   return {
     status: value.status, query: value.query, owner: fields(value.owner).owner, scope: fields(value.owner).scope,
+    fileSelection: value.fileSelection, selectionLimitations: value.selectionLimitations,
     boundary: value.boundary && { path: boundary.path, role: boundary.role, module: boundary.module },
     declaration: value.declaration ? location(fields(value.declaration)) : null,
     declarations: sample(value.declarations, location),

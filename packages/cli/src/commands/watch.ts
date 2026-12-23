@@ -1,17 +1,46 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { type FSWatcher, watch as watchDirectory, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { observeRepositorySelection } from "@monoatlas/analyzer/workspace";
 
 import { createWatchQueue } from "#cli/commands/watch-queue.js";
 import { createSupervisor, relayWatchSupervisor } from "#cli/run-supervisor.js";
 import type { WorkerSupervisor } from "#cli/run-supervisor.types.js";
 
-const ignoredSegments = new Set([".cache", ".git", "node_modules", ".codegraph", "test-results", "playwright-report"]);
+import type { RepositorySelection } from "@monoatlas/analyzer/workspace";
+
+const ignoredSegments = new Set([".git", ".codegraph", "node_modules", ".monoatlas-cache"]);
 const workerPath = fileURLToPath(import.meta.url);
 
 export function ignoredWatchPath(relativePath: string): boolean {
-  return relativePath.split(/[\\/]+/).some((segment) => ignoredSegments.has(segment));
+  const segments = relativePath.split(/[\\/]+/);
+  return segments.some((segment) => ignoredSegments.has(segment)) ||
+    segments.some((segment, index) => segment === ".monoatlas" && segments[index + 1] === ".cache");
+}
+
+export function watchSelectionChanged(previous: { digest: string; summary: { membershipDigest: string } },
+  next: { digest: string; summary: { membershipDigest: string } }, previousPolicy: string, nextPolicy: string): boolean {
+  return previous.digest !== next.digest || previous.summary.membershipDigest !== next.summary.membershipDigest || previousPolicy !== nextPolicy;
+}
+
+export function ruleWatchDirectories(root: string, repositoryRoot: string, ruleFiles: readonly string[]): string[] {
+  const observedRoot = path.resolve(root);
+  const gitRoot = path.resolve(repositoryRoot);
+  const directories = new Set<string>();
+  const relativeRoot = path.relative(gitRoot, observedRoot);
+  if (relativeRoot === "" || (relativeRoot !== ".." && !relativeRoot.startsWith(`..${path.sep}`) && !path.isAbsolute(relativeRoot))) {
+    let cursor = gitRoot;
+    directories.add(cursor);
+    for (const part of relativeRoot.split(path.sep).filter(Boolean)) {
+      cursor = path.join(cursor, part);
+      directories.add(cursor);
+    }
+  } else directories.add(observedRoot);
+  for (const file of ruleFiles) directories.add(path.dirname(path.resolve(file)));
+  return [...directories].sort();
 }
 
 function closeWatchers(watchers: Map<string, FSWatcher>) {
@@ -65,16 +94,59 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
     throw new Error("matlas watch requires the analysis cache; unset MONOATLAS_ANALYSIS_CACHE=off before starting it.");
   }
   const absoluteRoot = path.resolve(repositoryRoot ?? root ?? process.cwd());
+  const loadSelection = (): { observation: RepositorySelection; policy: string; ruleDirectories: string[]; configurationError?: string } => {
+    let config: { tooling?: { respectGitignore?: boolean; ignores?: readonly string[] } } | undefined;
+    let configurationError: string | undefined;
+    try { config = loadConfig(absoluteRoot); }
+    catch (error) { configurationError = message(error); }
+    // Omission keeps the historical default: repository ignore rules apply.
+    const respectGitignore = config?.tooling?.respectGitignore ?? true;
+    const ignores = config?.tooling?.ignores ?? [];
+    const rootResult = spawnSync("git", ["-C", absoluteRoot, "rev-parse", "--show-toplevel"], { encoding: "utf8", windowsHide: true });
+    const gitRoot = rootResult.status === 0 ? path.resolve(rootResult.stdout.trim()) : absoluteRoot;
+    const observation = observeRepositorySelection(absoluteRoot, { respectGitignore, ignores });
+    return {
+      observation,
+      policy: JSON.stringify({ respectGitignore, ignores, configurationError }),
+      ruleDirectories: ruleWatchDirectories(absoluteRoot, gitRoot, observation.ruleFiles),
+      ...(configurationError ? { configurationError } : {}),
+    };
+  };
+  const initialSelection = loadSelection();
+  let selection = initialSelection.observation;
+  let selectionPolicy = initialSelection.policy;
+  let ruleDirectories = initialSelection.ruleDirectories;
+  let selectionConfigurationError = initialSelection.configurationError;
+  const reportedSelectionLimitations = new Set<string>();
+  const reportSelectionLimitations = () => {
+    if (selectionConfigurationError && !reportedSelectionLimitations.has(`config:${selectionConfigurationError}`)) {
+      reportedSelectionLimitations.add(`config:${selectionConfigurationError}`);
+      write(`[watch] configuration could not be read for selection; using repository default: ${selectionConfigurationError}`);
+    }
+    for (const limitation of selection.limitations) {
+      if (reportedSelectionLimitations.has(limitation)) continue;
+      reportedSelectionLimitations.add(limitation);
+      write(`[watch] repository selection limitation: ${limitation}`);
+    }
+    if (selection.status === "unavailable" && selection.limitations.length === 0 && !reportedSelectionLimitations.has("status:unavailable")) {
+      reportedSelectionLimitations.add("status:unavailable");
+      write("[watch] repository selection is unavailable; using conservative filesystem observation.");
+    }
+  };
+  reportSelectionLimitations();
   const watchers = new Map<string, FSWatcher>();
   let stopping = false;
   let rescanTimer: NodeJS.Timeout | undefined;
   let recoveryTimer: NodeJS.Timeout | undefined;
   let pollingTimer: NodeJS.Timeout | undefined;
+  let selectionTimer: NodeJS.Timeout | undefined;
+  let selectionFailure = "";
   let activeWorker: ChildProcess | null;
   let activeWorkerDone: Promise<number> = Promise.resolve(0);
   let polling = false;
   let previousSnapshot = new Map<string, string>();
 
+  const normalized = (absolute: string) => path.relative(absoluteRoot, absolute).split(path.sep).join("/");
   const queue = createWatchQueue({
     write,
     supersede: () => { if (!watchCheck) activeWorker?.kill("SIGTERM"); },
@@ -88,7 +160,10 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
     if (polling) return;
     clearTimeout(rescanTimer);
     rescanTimer = setTimeout(() => {
-      try { rebuildWatchers(); }
+      try {
+        refreshSelection(".");
+        rebuildWatchers();
+      }
       catch (error) {
         write(`[watch] directory scan failed; retrying: ${message(error)}`);
         clearTimeout(recoveryTimer);
@@ -97,6 +172,33 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
     }, delay);
   };
 
+  const refreshSelection = (reason: string) => {
+    try {
+      const loaded = loadSelection();
+      const next = loaded.observation;
+      const digestChanged = watchSelectionChanged(selection, next, selectionPolicy, loaded.policy);
+      const topologyChanged = JSON.stringify([loaded.ruleDirectories, next.indexPaths]) !== JSON.stringify([ruleDirectories, selection.indexPaths]);
+      selection = next;
+      selectionPolicy = loaded.policy;
+      ruleDirectories = loaded.ruleDirectories;
+      selectionConfigurationError = loaded.configurationError;
+      selectionFailure = "";
+      reportSelectionLimitations();
+      if (digestChanged) queue.change(reason);
+      return topologyChanged;
+    } catch (error) {
+      const description = message(error);
+      if (!selectionFailure) queue.change(reason);
+      if (selectionFailure !== description) write(`[watch] selection refresh failed; retaining conservative observation: ${description}`);
+      selectionFailure = description;
+      return false;
+    }
+  };
+  const pollSelection = () => {
+    if (stopping || polling) return;
+    if (refreshSelection(".")) scheduleRescan(0);
+    selectionTimer = setTimeout(pollSelection, 2000);
+  };
   const snapshotTree = () => {
     const snapshot = new Map<string, string>();
     const pending = [absoluteRoot];
@@ -113,10 +215,12 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
         let stats;
         try { stats = statSync(absolute); }
         catch { continue; }
-        if (entry.isDirectory()) pending.push(absolute);
-        else snapshot.set(relative, `${stats.mtimeMs}:${stats.ctimeMs}:${stats.size}:${stats.ino}`);
+        if (entry.isDirectory()) {
+          pending.push(absolute);
+        } else snapshot.set(relative, `${stats.mtimeMs}:${stats.ctimeMs}:${stats.size}:${stats.ino}`);
       }
     }
+    snapshot.set("\0selection", selection.digest);
     return snapshot;
   };
 
@@ -128,9 +232,10 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
     previousSnapshot = snapshotTree();
     const poll = () => {
       if (stopping) return;
+      refreshSelection(".");
       const next = snapshotTree();
-      for (const [file, value] of next) if (previousSnapshot.get(file) !== value) queue.change(file);
-      for (const file of previousSnapshot.keys()) if (!next.has(file)) queue.change(file);
+      for (const [file, value] of next) if (file !== "\0selection" && previousSnapshot.get(file) !== value) queue.change(file);
+      for (const file of previousSnapshot.keys()) if (file !== "\0selection" && !next.has(file)) queue.change(file);
       previousSnapshot = next;
       pollingTimer = setTimeout(poll, 1000);
     };
@@ -140,9 +245,28 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
   const onChange = (directory: string, eventType: string, filename: string | null) => {
     if (stopping) return;
     const target = filename === null ? directory : path.join(directory, String(filename));
-    const relative = path.relative(absoluteRoot, target);
-    if (relative && ignoredWatchPath(relative)) return;
-    if (filename === null || eventType === "rename") scheduleRescan();
+    const relative = normalized(target);
+    if (filename === null) {
+      scheduleRescan();
+      queue.change(".");
+      return;
+    }
+    if (selection.indexPaths.includes(path.resolve(target))) {
+      scheduleRescan();
+      return;
+    }
+    if (ignoredWatchPath(relative)) {
+      if (path.basename(target) === ".git") scheduleRescan();
+      return;
+    }
+    if (path.basename(target) === ".gitignore") {
+      scheduleRescan();
+      queue.change(relative || ".gitignore");
+      return;
+    }
+    if (eventType === "rename") {
+      scheduleRescan();
+    }
     queue.change(relative || ".");
   };
 
@@ -179,8 +303,49 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
         continue;
       }
       for (const entry of entries) {
-        if (!entry.isDirectory() || ignoredSegments.has(entry.name)) continue;
-        pending.push(path.join(directory, entry.name));
+        if (!entry.isDirectory()) continue;
+        const absolute = path.join(directory, entry.name);
+        const relative = normalized(absolute);
+        if (!ignoredWatchPath(relative)) pending.push(absolute);
+      }
+    }
+
+    for (const indexPath of selection.indexPaths) {
+      const directory = path.dirname(indexPath);
+      if (watchers.has(directory)) continue;
+      try {
+        const watcher = watchDirectory(directory, { persistent: true, encoding: "utf8" }, (_eventType, filename) => {
+          if (stopping || (filename !== null && String(filename) !== path.basename(indexPath))) return;
+          scheduleRescan(0);
+        });
+        watcher.on("error", (error) => {
+          if (stopping) return;
+          write(`[watch] Git index watcher error in ${directory}: ${message(error)}; recovering.`);
+          enablePolling(error instanceof Error && "code" in error ? String(error.code) : message(error));
+        });
+        watchers.set(directory, watcher);
+      } catch (error) {
+        write(`[watch] cannot watch Git index directory ${directory}: ${message(error)}; recovering.`);
+        enablePolling(error instanceof Error && "code" in error ? String(error.code) : message(error));
+        return;
+      }
+    }
+
+    for (const directory of ruleDirectories) {
+      if (watchers.has(directory)) continue;
+      try {
+        const watcher = watchDirectory(directory, { persistent: true, encoding: "utf8" }, (eventType, filename) =>
+          onChange(directory, eventType, filename));
+        watcher.on("error", (error) => {
+          if (stopping) return;
+          write(`[watch] ignore-rule watcher error in ${directory}: ${message(error)}; recovering.`);
+          enablePolling(error instanceof Error && "code" in error ? String(error.code) : message(error));
+        });
+        watchers.set(directory, watcher);
+      } catch (error) {
+        write(`[watch] cannot watch ignore-rule directory ${directory}: ${message(error)}; recovering.`);
+        enablePolling(error instanceof Error && "code" in error ? String(error.code) : message(error));
+        return;
       }
     }
   }
@@ -194,6 +359,7 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
     clearTimeout(rescanTimer);
     clearTimeout(recoveryTimer);
     clearTimeout(pollingTimer);
+    clearTimeout(selectionTimer);
     closeWatchers(watchers);
     activeWorker?.kill(signal);
     void activeWorkerDone.finally(() => resolveStop({ ok: true, command: "watch", diagnostics: [], errors: [] }));
@@ -209,6 +375,7 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
   try {
     rebuildWatchers();
     queue.start();
+    selectionTimer = setTimeout(pollSelection, 2000);
     return await stopped;
   } finally {
     process.removeListener("SIGINT", handleSignal);
@@ -218,6 +385,8 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
     queue.stop();
     clearTimeout(rescanTimer);
     clearTimeout(recoveryTimer);
+    clearTimeout(pollingTimer);
+    clearTimeout(selectionTimer);
   }
 }
 

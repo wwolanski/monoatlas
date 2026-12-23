@@ -467,7 +467,8 @@ describe("analysis CLI preparation", () => {
       workspaces: { client: { root: "client", manifest: "client/package.json" } },
       unmanaged: { client: { workspaceId: "client", reason: "Explicit root-discovery test scope." } },
     });
-    if (git) fs.mkdirSync(path.join(root, ".git"));
+    const initialized = git ? spawnSync("git", ["init", "--quiet"], { cwd: root, encoding: "utf8" }) : null;
+    expect(git ? initialized?.status : 0, initialized?.stderr).toBe(0);
     const nested = path.join(root, "client");
     fs.mkdirSync(nested);
     fs.writeFileSync(path.join(nested, "package.json"), "{}\n");

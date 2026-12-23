@@ -211,6 +211,11 @@ export async function runAnalysisCommand({
   if (showDetails) write(`Repository root: ${result.root}`);
   outputDiagnosticSummary({ diagnostics: result.diagnostics, summary: result.summary, write });
   write(`Analysis errors: ${result.errors.length}.`);
+  if (result.workspace?.selection) {
+    const selection = result.workspace.selection;
+    const ignored = result.workspace.excluded?.filter((entry) => isRecord(entry) && entry.reason === "gitignore").length ?? 0;
+    write(`Repository file selection: ${selection.status}; ${ignored} Git-excluded paths or directory trees. See --select /workspace/excluded or inspect PATH for reasons.`);
+  }
   write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
   const facts = result.unknown.filter(isRecord);
   const reviewedUnknowns = facts.filter((fact) => fact.dynamicLoadReview);

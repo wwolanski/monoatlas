@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { inspectionOverview, optionsOverview } from "#cli/presentation/discovery-overview.js";
+import { discoveryOverview, inspectionOverview, optionsOverview } from "#cli/presentation/discovery-overview.js";
 
 describe("options overview", () => {
   it("includes the shared structured UI decision schemas and explicit examples", () => {
@@ -18,13 +18,27 @@ describe("options overview", () => {
   it("preserves configured structured values and owner-scoped contract inspection", () => {
     const value = { moduleExports: null, cascadeConflicts: true, customProperties: null };
     const contract = { owner: "business-unit:web:shell", kind: "attribute", name: "data-state", paths: ["src"], origin: { kind: "decision", id: "ui-dom-contracts" } };
+    const fileSelection = { path: "src/file.ts", visible: false, tracked: false, reason: "gitignore" };
     const overview = inspectionOverview({
       context: { decisions: [{ id: "ui-style-integrity", value, source: "explicit" }], presets: [], rules: [] },
       uiContracts: [contract],
+      fileSelection, selectionLimitations: ["limited selection"],
     });
 
     expect(overview.decisions).toEqual([{ id: "ui-style-integrity", value, source: "explicit" }]);
     expect(overview.uiContracts).toEqual([contract]);
+    expect(overview.fileSelection).toEqual(fileSelection);
+    expect(overview.selectionLimitations).toEqual(["limited selection"]);
+  });
+
+  it("keeps file selection evidence in the compact agent context overview", () => {
+    const fileSelection = { path: "src/file.ts", visible: false, tracked: false, reason: "gitignore" };
+    const overview = discoveryOverview("context", {
+      apiVersion: "monoatlas.agent-context/v1", status: "found", fileSelection,
+      selectionLimitations: ["selection unavailable"], owner: {}, verification: {},
+    });
+
+    expect(overview).toMatchObject({ fileSelection, selectionLimitations: ["selection unavailable"] });
   });
 
   it("keeps typed switch options available for server and feature owners", () => {

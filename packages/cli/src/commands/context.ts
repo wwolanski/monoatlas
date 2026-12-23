@@ -28,17 +28,26 @@ function queryArguments(forwarded: string[]) {
 
 type Graph = NonNullable<Parameters<typeof portsAndAdaptersText>[1]>;
 interface ContextLocation { path?: string; file?: string; line?: number }
+interface ContextFileSelection {
+  visible: boolean;
+  tracked: boolean | null;
+  reason: string;
+  rule?: { path: string; line: number; pattern: string };
+}
 interface ContextDeclaration extends ContextLocation { kind: string; name: string; qualifiedName: string }
 interface ContextCandidateResult {
   status: string;
   query: { target: string | null; symbol: string | null };
   reason?: string;
+  fileSelection?: ContextFileSelection;
+  limitations?: string[];
   candidates: (ContextLocation & { qualifiedName: string })[];
 }
 interface ContextResolvedResult {
   status: string;
   query: { target: string | null; symbol: string | null };
   reason?: string;
+  fileSelection?: ContextFileSelection;
   candidates?: undefined;
   declaration?: ContextDeclaration | null;
   declarations: (ContextLocation & { qualifiedName: string })[];
@@ -98,14 +107,25 @@ function contextText(report: ContextResult, full: boolean) {
 
   const location = (item: { path?: string; file?: string; line?: number }) => [item.path ?? item.file, item.line].filter(Boolean).join(":");
   if ("candidates" in report && report.candidates) {
-    if ("reason" in report && report.reason === "missing-path") return `Path not found: ${report.query.target}`;
-    lines.push(`Symbol ${report.query.symbol}: ${report.status}`);
+    lines.push(report.query.symbol ? `Symbol ${report.query.symbol}: ${report.status}` : `${report.query.target ?? "Path"}: ${report.status}`);
+    if (report.fileSelection) {
+      const selection = report.fileSelection;
+      lines.push(`File selection: ${selection.visible ? "included" : "excluded"}; reason: ${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"}`);
+      if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
+    }
+    if ("reason" in report && report.reason === "missing-path") lines.push(`Path not found: ${report.query.target}`);
     section("Candidate declarations", "/candidates", report.candidates.map((item) => `${location(item)}  ${item.qualifiedName}`));
     if (report.candidates.length) lines.push("Supply the declaration path with --symbol to narrow the query.");
+    section("Evidence limits", "/limitations", (report.limitations ?? []));
     return lines.join("\n");
   }
   const selected = report.declaration;
   lines.push(selected ? `${selected.kind} ${selected.name}  ${location(selected)}` : report.query.target ?? "");
+  if (report.fileSelection) {
+    const selection = report.fileSelection;
+    lines.push(`File selection: ${selection.visible ? "included" : "excluded"}; reason: ${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"}`);
+    if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
+  }
   const owner = report.owner;
   lines.push(`Owner: ${[owner?.applicationId ?? owner?.packageId ?? owner?.owner?.kind, owner?.unitId].filter(Boolean).join(" / ") || "unknown"}`);
   if (report.boundary?.module || report.boundary?.role) {
