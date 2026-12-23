@@ -17,10 +17,10 @@ function fixture(content: string, buildApp = [
   "  const repository = options.repository ?? createMemoryNotesRepository();",
   "  return repository;",
   "}",
-].join("\n")) {
+].join("\n"), composition = "repository.ts") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-storage-facts-"));
   temporaryRoots.push(root);
-  const file = "apps/api/src/modules/notes/composition/repository.ts";
+  const file = `apps/api/src/modules/notes/composition/${composition}`;
   const absolute = path.join(root, file);
   fs.mkdirSync(path.dirname(absolute), { recursive: true });
   fs.writeFileSync(absolute, content);
@@ -46,6 +46,70 @@ afterEach(() => {
 });
 
 describe("bounded server storage facts", () => {
+  it("recognizes the default memory adapter selected inside Notes registration", () => {
+    const { application, facts, file } = fixture([
+      'import { createMemoryNotesRepository } from "../infrastructure/adapters/in-memory-notes-repository-adapter.ts";',
+      "const registerNotesModule = async (app, options) => {",
+      "  const repository = options.repository ?? createMemoryNotesRepository();",
+      "};",
+      "export default registerNotesModule;",
+    ].join("\n"), undefined, "fastify-plugin.ts");
+
+    expect(facts.facts).toMatchObject([{ unitId: "notes", declared: "memory", observed: "memory", path: file, line: 3 }]);
+    expect(evaluateServerStorage({ application, facts })).toEqual({ findings: [], unknown: [] });
+  });
+
+  it("recognizes the default PostgreSQL adapter even with the explicit memory override", () => {
+    const { application, facts, file } = fixture([
+      'import { createMemoryNotesRepository } from "../infrastructure/adapters/in-memory-notes-repository-adapter.ts";',
+      'import { createPostgresNotesRepository as createPostgresAdapter } from "../infrastructure/adapters/postgres-notes-repository-adapter.ts";',
+      "const registerNotesModule = async (app, options) => {",
+      "  const repository = options.repository ?? (() => {",
+      '    if (options.storage === "memory") return createMemoryNotesRepository();',
+      "    const databaseUrl = options.databaseUrl;",
+      "    return createPostgresAdapter({ connectionString: databaseUrl });",
+      "  })();",
+      "};",
+      "export default registerNotesModule;",
+    ].join("\n"), undefined, "fastify-plugin.ts");
+    const evaluation = evaluateServerStorage({ application, facts });
+
+    expect(facts.facts).toMatchObject([{ unitId: "notes", declared: "memory", observed: "postgres", path: file, line: 7 }]);
+    expect(evaluation.findings).toMatchObject([{ ruleId: "SERVER-003", path: file }]);
+    expect(evaluation.unknown).toEqual([]);
+  });
+
+  it("keeps a custom adapter selected in Notes registration unknown", () => {
+    const { application, facts } = fixture([
+      'import { createMemoryNotesRepository } from "@example/database";',
+      "const registerNotesModule = async (app, options) => {",
+      "  const repository = options.repository ?? createMemoryNotesRepository();",
+      "};",
+      "export default registerNotesModule;",
+    ].join("\n"), undefined, "fastify-plugin.ts");
+
+    expect(facts.facts).toEqual([]);
+    expect(evaluateServerStorage({ application, facts }).unknown).toMatchObject([{ ruleId: "SERVER-003", unitId: "notes" }]);
+  });
+
+  it("does not mistake a custom storage branch for the generated PostgreSQL default", () => {
+    const { application, facts } = fixture([
+      'import { createMemoryNotesRepository } from "../infrastructure/adapters/in-memory-notes-repository-adapter.ts";',
+      'import { createPostgresNotesRepository } from "../infrastructure/adapters/postgres-notes-repository-adapter.ts";',
+      "const registerNotesModule = async (app, options) => {",
+      "  const repository = options.repository ?? (() => {",
+      '    if (options.storage !== "postgres") return createMemoryNotesRepository();',
+      "    const databaseUrl = options.databaseUrl;",
+      "    return createPostgresNotesRepository({ connectionString: databaseUrl });",
+      "  })();",
+      "};",
+      "export default registerNotesModule;",
+    ].join("\n"), undefined, "fastify-plugin.ts");
+
+    expect(facts.facts).toEqual([]);
+    expect(evaluateServerStorage({ application, facts }).unknown).toMatchObject([{ ruleId: "SERVER-003", unitId: "notes" }]);
+  });
+
   it("recognizes the generated Notes memory repository wrapper", () => {
     const { application, facts } = fixture([
       'import { createMemoryNotesRepository as createMemoryAdapter } from "../infrastructure/adapters/in-memory-notes-repository.ts";',

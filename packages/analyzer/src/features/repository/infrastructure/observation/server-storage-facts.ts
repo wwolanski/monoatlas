@@ -68,70 +68,104 @@ function returnedAdapter(source: ts.SourceFile, exportedName: string, importedNa
   return matched;
 }
 
-export function notesRepositoryFact(root: string, compositionFile: string, applicationFile: string, unit: Unit, application: Application): { storage: string; path: string; line: number } | null {
-  const source = parseFile(root, compositionFile);
-  const applicationSource = parseFile(root, applicationFile);
-  if (!source || !applicationSource) return null;
+function notesAdapterTargets(unit: Unit, application: Application) {
   const boundaries = serverModuleBoundaryPaths(application.architecture, unit.id, unit.path);
-  const adapterDirectory = path.posix.relative(unit.path,
-    boundaries.adaptersOut ?? boundaries.adapters);
-  const targets = new Map<string, string | Set<string>>([
+  const adapterDirectory = path.posix.relative(unit.path, boundaries.adaptersOut ?? boundaries.adapters);
+  return new Map<string, string | Set<string>>([
     ["createMemoryNotesRepository", new Set(["in-memory-notes-repository.ts", "in-memory-notes-repository-adapter.ts"]
       .map((name) => `${unit.path}/${adapterDirectory}/${name}`))],
     ["createPostgresNotesRepository", new Set(["postgres-notes-repository.ts", "postgres-notes-repository-adapter.ts"]
       .map((name) => `${unit.path}/${adapterDirectory}/${name}`))],
   ]);
-  const imports = importedBindings(source, compositionFile, targets);
+}
+
+function recognizedMemoryOverride(statement: ts.ReturnStatement, body: ts.Block, imports: Map<string, string>) {
+  const branch = statement.parent;
+  if (!ts.isIfStatement(branch) || branch.parent !== body || branch.thenStatement !== statement || branch.elseStatement) return false;
+  const condition = unwrap(branch.expression);
+  if (!ts.isBinaryExpression(condition) || condition.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken) return false;
+  const left = unwrap(condition.left);
+  const right = unwrap(condition.right);
+  const returned = statement.expression && unwrap(statement.expression);
+  return ts.isPropertyAccessExpression(left) && identifierText(left.expression) === "options" && left.name.text === "storage" &&
+    ts.isStringLiteral(right) && right.text === "memory" && returned && ts.isCallExpression(returned) &&
+    returned.arguments.length === 0 && imports.get(identifierText(returned.expression) ?? "") === "createMemoryNotesRepository";
+}
+
+function selectedNotesRepository(source: ts.SourceFile, statements: readonly ts.Statement[], imports: Map<string, string>) {
+  const declarations = statements.flatMap((statement) => ts.isVariableStatement(statement)
+    ? [...statement.declarationList.declarations] : []);
+  const repository = declarations.find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === "repository");
+  if (!repository?.initializer) return null;
+  const initializer = unwrap(repository.initializer);
+  if (!ts.isBinaryExpression(initializer) || initializer.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken) return null;
+  const left = unwrap(initializer.left);
+  if (!ts.isPropertyAccessExpression(left) || identifierText(left.expression) !== "options" || left.name.text !== "repository") return null;
+  const fallback = unwrap(initializer.right);
+  if (!ts.isCallExpression(fallback) || fallback.arguments.length !== 0) return null;
+  let selectedCall = fallback;
+  const factory = unwrap(fallback.expression);
+  if (ts.isArrowFunction(factory) && ts.isBlock(factory.body)) {
+    // The generated PostgreSQL fallback ends with the default adapter call.
+    // Its optional memory override is an earlier conditional return.
+    const terminal = factory.body.statements.at(-1);
+    if (!terminal || !ts.isReturnStatement(terminal) || !terminal.expression) return null;
+    const body = factory.body;
+    const earlyReturns: ts.ReturnStatement[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isReturnStatement(node)) {
+        if (node !== terminal) earlyReturns.push(node);
+      } else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
+    };
+    visit(body);
+    if (earlyReturns.length > 1 || earlyReturns.some((statement) => !recognizedMemoryOverride(statement, body, imports))) return null;
+    const returned = unwrap(terminal.expression);
+    if (!ts.isCallExpression(returned) || returned.arguments.length !== 1) return null;
+    const argument = unwrap(returned.arguments[0]);
+    if (!ts.isObjectLiteralExpression(argument) || !argument.properties.some((property) =>
+      ts.isPropertyAssignment(property) && property.name.getText(source) === "connectionString" &&
+      identifierText(property.initializer) === "databaseUrl")) return null;
+    selectedCall = returned;
+  }
+  const imported = imports.get(identifierText(selectedCall.expression) ?? "");
+  if (imported === "createMemoryNotesRepository" && selectedCall.arguments.length === 0 ||
+      imported === "createPostgresNotesRepository" && selectedCall.arguments.length === 1) {
+    return { storage: imported === "createPostgresNotesRepository" ? "postgres" : "memory",
+      path: source.fileName, line: source.getLineAndCharacterOfPosition(selectedCall.getStart(source)).line + 1 };
+  }
+  return null;
+}
+
+export function notesRepositoryFact(root: string, compositionFile: string, applicationFile: string, unit: Unit, application: Application): { storage: string; path: string; line: number } | null {
+  const source = parseFile(root, compositionFile);
+  const applicationSource = parseFile(root, applicationFile);
+  if (!source || !applicationSource) return null;
+  const imports = importedBindings(source, compositionFile, notesAdapterTargets(unit, application));
   const memory = [...imports].some(([local, imported]) => imported === "createMemoryNotesRepository" &&
     returnedAdapter(source, "createMemoryNotesRepository", local));
   const postgres = [...imports].some(([local, imported]) => imported === "createPostgresNotesRepository" &&
     returnedAdapter(source, "createPostgresNotesRepository", local));
   if (!memory) return null;
   const publicEntry = `${unit.path}/${application.architecture.entries.public}`;
-  const appImports = importedBindings(applicationSource, applicationFile, new Map([
-    ["createMemoryNotesRepository", publicEntry], ["createPostgresNotesRepository", publicEntry],
-  ]));
-  const appFactory = application.architecture.fastify?.entry?.export;
-  const buildApp = exportedFunction(applicationSource, appFactory);
-  if (!buildApp?.body) return null;
-  let selection = null;
-  for (const statement of buildApp.body.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== "repository" || !declaration.initializer) continue;
-      const initializer = unwrap(declaration.initializer);
-      if (!ts.isBinaryExpression(initializer) || initializer.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken) return null;
-      const left = unwrap(initializer.left);
-      if (!ts.isPropertyAccessExpression(left) || left.expression.getText(applicationSource) !== "options" ||
-          left.name.text !== "repository") return null;
-      const fallback = unwrap(initializer.right);
-      let selectedCall = null;
-      if (ts.isCallExpression(fallback) && ts.isIdentifier(fallback.expression) && fallback.arguments.length === 0) {
-        selectedCall = fallback;
-      } else if (ts.isCallExpression(fallback) && fallback.arguments.length === 0 && ts.isParenthesizedExpression(fallback.expression)) {
-        const factory = unwrap(fallback.expression);
-        if (ts.isArrowFunction(factory) && ts.isBlock(factory.body)) {
-          for (const inner of factory.body.statements) {
-            if (!ts.isReturnStatement(inner) || !inner.expression) continue;
-            const returned = unwrap(inner.expression);
-            if (!ts.isCallExpression(returned) || !ts.isIdentifier(returned.expression) || returned.arguments.length !== 1) continue;
-            const argument = unwrap(returned.arguments[0]);
-            if (!ts.isObjectLiteralExpression(argument) || !argument.properties.some((property) =>
-              ts.isPropertyAssignment(property) && property.name.getText(applicationSource) === "connectionString" &&
-              identifierText(property.initializer) === "databaseUrl")) continue;
-            selectedCall = returned;
-          }
-        }
-      }
-      if (!selectedCall || !ts.isIdentifier(selectedCall.expression)) return null;
-      const imported = appImports.get(selectedCall.expression.text);
-      if (!imported || !["createMemoryNotesRepository", "createPostgresNotesRepository"].includes(imported)) return null;
-      if (imported === "createPostgresNotesRepository" && !postgres || imported === "createMemoryNotesRepository" && !memory) return null;
-      selection = { storage: imported === "createPostgresNotesRepository" ? "postgres" : "memory",
-        path: applicationFile, line: applicationSource.getLineAndCharacterOfPosition(selectedCall.getStart(applicationSource)).line + 1 };
-    }
-  }
-  return selection;
+  const publicTargets = new Map([["createMemoryNotesRepository", publicEntry]]);
+  if (postgres) publicTargets.set("createPostgresNotesRepository", publicEntry);
+  const appImports = importedBindings(applicationSource, applicationFile, publicTargets);
+  const buildApp = exportedFunction(applicationSource, application.architecture.fastify?.entry?.export);
+  return buildApp?.body ? selectedNotesRepository(applicationSource, buildApp.body.statements, appImports) : null;
+}
+
+function notesModuleStorageFact(root: string, file: string, unit: Unit, application: Application) {
+  const source = parseFile(root, file);
+  if (!source) return null;
+  const imports = importedBindings(source, file, notesAdapterTargets(unit, application));
+  const exported = source.statements.find(ts.isExportAssignment);
+  if (!exported || exported.isExportEquals || identifierText(exported.expression) !== "registerNotesModule") return null;
+  const declaration = source.statements.flatMap((statement) => ts.isVariableStatement(statement)
+    ? [...statement.declarationList.declarations] : []).find((item) => ts.isIdentifier(item.name) && item.name.text === "registerNotesModule");
+  if (!declaration?.initializer) return null;
+  const plugin = unwrap(declaration.initializer);
+  return ts.isArrowFunction(plugin) && ts.isBlock(plugin.body)
+    ? selectedNotesRepository(source, plugin.body.statements, imports) : null;
 }
 
 function inventoryCompositionFact(root: string, file: string, unit: Unit, application: Application) {
@@ -234,15 +268,16 @@ export function collectServerStorageFactsWith(useNotesRepositoryFact: typeof not
     const notesComposition = `${unit.path}/${application.architecture.layers.composition}/repository.ts`;
     const appFactory = application.root === "." ? application.architecture.fastify?.entry?.file
       : `${application.root}/${application.architecture.fastify?.entry?.file}`;
-    const inventoryComposition = `${unit.path}/${application.architecture.layers.composition}/fastify-plugin.ts`;
+    const httpComposition = `${unit.path}/${application.architecture.layers.composition}/fastify-plugin.ts`;
     const recognized = [
       fileSet.has(notesComposition) && appFactory && fileSet.has(appFactory) ? useNotesRepositoryFact(root, notesComposition, appFactory, unit, application) : null,
-      fileSet.has(inventoryComposition) ? inventoryCompositionFact(root, inventoryComposition, unit, application) : null,
+      fileSet.has(httpComposition) ? notesModuleStorageFact(root, httpComposition, unit, application) : null,
+      fileSet.has(httpComposition) ? inventoryCompositionFact(root, httpComposition, unit, application) : null,
     ].filter((fact) => fact != null);
     if (recognized.length === 1) facts.push({ unitId: unit.id, declared, observed: recognized[0].storage,
       path: recognized[0].path, line: recognized[0].line });
     else unknown.push({ ruleId: "SERVER-003", applicationId: application.id, unitId: unit.id,
-      path: fileSet.has(inventoryComposition) ? inventoryComposition : fileSet.has(notesComposition) ? notesComposition : unit.path,
+      path: fileSet.has(httpComposition) ? httpComposition : fileSet.has(notesComposition) ? notesComposition : unit.path,
       reason: recognized.length > 1 ? "Multiple generated storage bindings are recognized." :
         "Storage is not bound through a recognized generated Notes or Inventory composition." });
   }
