@@ -2,7 +2,7 @@ import type { analysisSnapshot } from "#src/features/repository/infrastructure/o
 
 export interface Stats {
   hits: Record<string, number>; misses: Record<string, number>; writes: Record<string, number>;
-  bypassed: Record<string, string>; invalid: number; freshness?: string;
+  bypassed: Record<string, string>; invalid: number; freshness?: string; freshnessCauses?: Array<"cache-input" | "installation" | "observed-dependency" | "dynamic-input" | "selection" | "cache-verification">;
 }
 
 export type AnalysisCache = ReturnType<typeof analysisSnapshot> & {

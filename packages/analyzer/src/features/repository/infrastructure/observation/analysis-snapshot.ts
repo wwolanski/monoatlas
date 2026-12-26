@@ -180,7 +180,7 @@ export function resolutionObservations(): ResolutionObservations {
       catch { complete = false; }
     },
     current(entries = files) {
-      if (!complete) return false;
+      if (!complete) throw new Error("Resolution observations could not be verified.");
       for (const [filename, identity] of entries) {
         if (typeof identity === "object" && identity?.fingerprint) {
           if (cacheDigest(fs.readFileSync(filename, "utf8")) !== identity.fingerprint) return false;

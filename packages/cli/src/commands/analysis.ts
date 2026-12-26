@@ -211,6 +211,9 @@ export async function runAnalysisCommand({
   if (showDetails) write(`Repository root: ${result.root}`);
   outputDiagnosticSummary({ diagnostics: result.diagnostics, summary: result.summary, write });
   write(`Analysis errors: ${result.errors.length}.`);
+  if (result.freshness?.causes?.length) {
+    write(`Input freshness: ${result.freshness.status} (${result.freshness.causes.map(({ kind }) => kind).join(", ")}). Paths unavailable. Retry with stable inputs.`);
+  }
   if (result.workspace?.selection) {
     const selection = result.workspace.selection;
     const ignored = result.workspace.excluded?.filter((entry) => isRecord(entry) && entry.reason === "gitignore").length ?? 0;
@@ -228,7 +231,7 @@ export async function runAnalysisCommand({
   if (command === "check" && detailed) {
     outputAnalysisExecution({ records, workspace: isWorkspace(result.workspace) ? result.workspace : undefined, limit: detailLimit, write });
   }
-  writeAnalysisRows<{ stage: string; field?: string; project?: string; message: string; hint?: string }>({ items: result.errors, limit: detailLimit, label: "analysis errors", pointer: "/errors",
+  writeAnalysisRows<{ stage: string; field?: string; project?: string; message: string; hint?: string }>({ items: result.errors.filter(({ code }) => code !== "stale-inputs" || !result.freshness?.causes?.length), limit: detailLimit, label: "analysis errors", pointer: "/errors",
     render: ({ stage, field, project, message, hint }) =>
       `ERROR ${[stage, field ?? project].filter(Boolean).join(" ")}\n${message}${hint ? `\nHint: ${hint}` : ""}`, write });
   outputDiagnostics({ diagnostics: result.diagnostics, limit: unlimited ? Infinity : 10, write });

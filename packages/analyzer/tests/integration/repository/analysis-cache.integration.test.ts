@@ -227,6 +227,31 @@ it("keeps a watcher on committed results while competing checks lose their sourc
   expect(watcher.get("test", key)).toBe("original");
 });
 
+it("retains independent cache freshness causes without recording input values", () => {
+  const { root, write, open } = fixture();
+  vi.stubEnv("MONOATLAS_CACHE_DYNAMIC", "repository");
+  vi.stubEnv("MONOATLAS_FRESHNESS_TEST_SECRET", "before-secret");
+  const cache = open(true);
+  const observed = path.join(root, "outside-observation");
+  cache.observeFile(observed, false);
+  write("outside-observation", "private file contents");
+  vi.stubEnv("MONOATLAS_FRESHNESS_TEST_SECRET", "after-secret");
+  expect(cache.commit()).toBe(false);
+  expect(cache.stats.freshnessCauses).toEqual(expect.arrayContaining(["observed-dependency", "dynamic-input"]));
+  expect(JSON.stringify(cache.stats)).not.toContain("secret");
+  expect(JSON.stringify(cache.stats)).not.toContain("private file contents");
+});
+
+it("reports uninspectable observed scripts as unknown rather than changed", () => {
+  const { root, write, open } = fixture();
+  write("observed-script", "contents");
+  const cache = open(true);
+  cache.observeScript(path.join(root, "observed-script"), "previous-fingerprint");
+  fs.unlinkSync(path.join(root, "observed-script"));
+  expect(cache.freshness()).toBe("unknown");
+  expect(cache.stats.freshnessCauses).toContain("cache-verification");
+});
+
 it("reports stale and unknown freshness separately from storage availability", () => {
   const { root, write, open } = fixture();
   const cache = open(true);

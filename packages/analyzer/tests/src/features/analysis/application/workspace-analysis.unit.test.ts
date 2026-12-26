@@ -400,8 +400,8 @@ describe("R2 analysis orchestration", () => {
     const { operations, context } = setup();
     operations.fingerprint.mockReturnValueOnce("before").mockReturnValueOnce("after");
     const result = await analyzeWorkspace(operations, context);
-    expect(result).toMatchObject({ ok: false, freshness: { status: "stale" } });
-    expect(result.errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: "stale-inputs" })]));
+    expect(result).toMatchObject({ ok: false, freshness: { status: "stale", causes: expect.arrayContaining([{ kind: "source", path: null }]) } });
+    expect(result.errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: "stale-inputs", message: expect.stringContaining("source") })]));
   });
   it("binds semantic compiler inputs before provider dispatch and rejects stale observations", async () => {
     const { operations, context } = setup();
@@ -417,7 +417,7 @@ describe("R2 analysis orchestration", () => {
     expect(providerIdentity).toHaveBeenCalledWith(expect.objectContaining({ semanticFingerprint: "compiler-input-digest" }));
     expect(operations.runClients).toHaveBeenCalledWith(expect.objectContaining({ semanticPortTypes: types }));
     expect(finish).toHaveBeenCalledWith(false, expect.anything());
-    expect(result).toMatchObject({ ok: false, freshness: { status: "stale" } });
+    expect(result).toMatchObject({ ok: false, freshness: { status: "stale", causes: expect.arrayContaining([{ kind: "semantic", path: null }]) } });
     expect(result.errors).toContainEqual(expect.objectContaining({ code: "stale-inputs" }));
   });
   it("keeps command selection independent of disabled controls", async () => {

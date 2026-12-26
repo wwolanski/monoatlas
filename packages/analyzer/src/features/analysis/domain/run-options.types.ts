@@ -50,7 +50,7 @@ export interface AnalysisReport {
   styleEvidence?: UiStyleEvidence[];
   limitations: (string | { owner: object; code: string; message: string } |
     { owner: object; ruleId: string; reason: string })[];
-  freshness: { status: "current" | "stale" | "unknown"; fingerprint: string | null };
+  freshness: { status: "current" | "stale" | "unknown"; fingerprint: string | null; causes?: Array<{ kind: "source" | "observed-dependency" | "semantic" | "toolchain" | "cache-input" | "installation" | "dynamic-input" | "selection" | "cache-verification" | "verification"; path: null }> };
   evidenceFingerprint?: string;
   scope?: {
     selectedWorkspaceIds: string[];

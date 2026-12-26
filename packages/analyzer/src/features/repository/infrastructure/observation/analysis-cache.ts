@@ -153,13 +153,22 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
       ...before, fileDigests: snapshotOptions.memo, generation, stats, dynamicInputs: declaredDynamicInputs, observeFile: observations.observeFile,
       observeScript: observations.observeScript,
       freshness() {
+        const causes: NonNullable<Stats["freshnessCauses"]> = [];
+        let unknown = false;
         try {
           const after = useAnalysisSnapshot(snapshotOptions);
-          if (before.selection.status === "unavailable" || after.selection.status === "unavailable") return "unknown";
-          if (before.snapshot !== after.snapshot || before.installation !== after.installation ||
-            !observations.current() || providers && declaredDynamicInputs !== dynamicInputs(root)) return "stale-inputs";
-          return "current";
-        } catch { return "unknown"; }
+          if (before.selection.status === "unavailable" || after.selection.status === "unavailable") {
+            causes.push("selection"); unknown = true;
+          }
+          if (before.snapshot !== after.snapshot) causes.push("cache-input");
+          if (before.installation !== after.installation) causes.push("installation");
+        } catch { causes.push("cache-verification"); unknown = true; }
+        try { if (!observations.current()) causes.push("observed-dependency"); }
+        catch { causes.push("cache-verification"); unknown = true; }
+        try { if (providers && declaredDynamicInputs !== dynamicInputs(root)) causes.push("dynamic-input"); }
+        catch { causes.push("cache-verification"); unknown = true; }
+        stats.freshnessCauses = [...new Set(causes)];
+        return unknown ? "unknown" : causes.length ? "stale-inputs" : "current";
       },
       get<T = unknown>(kind: string, id: string): T | undefined {
         if (before.selection.status === "unavailable") return undefined;

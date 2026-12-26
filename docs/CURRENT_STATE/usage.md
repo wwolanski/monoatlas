@@ -201,6 +201,28 @@ broader work. Knip and system checks still use checkout-wide inputs.
 The report's performance.resources.scheduled counts provider tasks started
 after cache lookup. A task may inspect only part of its previous file set.
 
+### Diagnosing changing inputs
+
+If a check cannot establish stable inputs, read `freshness.causes` in JSON
+or the input freshness line in text. The list identifies failed comparisons.
+A single edit can affect multiple comparisons. The workspace fingerprint
+covers selected sources (`source`), and the extended fingerprint also
+includes observed dependencies (`observed-dependency`). Other causes include
+semantic compiler observations (`semantic`), tools (`toolchain`), file
+selection (`selection`), and verification failures (`verification` or
+`cache-verification`). Aggregate comparisons report `path: null` when they
+cannot identify an individual file. They expose no file contents or
+environment values.
+
+Provider cache checks also compare the checkout snapshot (`cache-input`),
+installed dependencies (`installation`) and declared dynamic inputs
+(`dynamic-input`). An ignored file such as `tmp/run.log` can still be read
+by a tool, its configuration or an extension. Without a complete record of
+those reads, a provider snapshot includes such assets even when the workspace
+fingerprint remains unchanged. Write live logs outside the checkout to avoid
+invalidating the run. Pending cache entries are discarded when verification
+fails.
+
 Repository extension checks run every time. For custom ESLint extensions and
 executable Knip configs, the affected tasks are reusable only if the
 repository declares that their inputs are confined to the checkout, installed

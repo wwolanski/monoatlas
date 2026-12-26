@@ -183,15 +183,28 @@ export function finalizeWorkspace(operations: FinalizationOperations, execution:
     const [after, observedAfter] = measure("fingerprint-after", () => [operations.fingerprint(root), operations.fingerprint(root, observedPaths)]);
     const toolchainBefore = result.toolchain ? seedDataFingerprint(result.toolchain) : null;
     const toolchainAfter = result.toolchain && describeToolchain ? seedDataFingerprint(measure("toolchain-after", () => describeToolchain.call(operations, { ...context, inventory: workspace, projects: discovered.projects }))) : null;
-    const unchanged = observedBefore !== undefined && before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter &&
-      (semanticObservation?.current() ?? true);
+    const causes: NonNullable<WorkspaceReport["freshness"]["causes"]> = [];
+    const add = (kind: typeof causes[number]["kind"]) => {
+      if (!causes.some((cause) => cause.kind === kind)) causes.push({ kind, path: null });
+    };
+    if (before !== after) add("source");
+    if (observedBefore === undefined || observedBefore !== observedAfter) add("observed-dependency");
+    if (toolchainBefore !== toolchainAfter) add("toolchain");
+    if (!(semanticObservation?.current() ?? true)) add("semantic");
+    const unchanged = causes.length === 0;
     const stable = operations.finish?.(unchanged && !context.signal?.aborted && !result.errors.length, result.performance) ?? true;
+    const cache = result.performance.cache;
+    for (const kind of cache?.freshnessCauses ?? []) add(kind);
+    if (stable !== true && !cache?.freshnessCauses?.length) add("cache-verification");
     const selectionAvailable = workspace.selection?.status !== "unavailable";
+    if (!selectionAvailable) add("selection");
     const current = unchanged && stable === true && selectionAvailable;
     result.freshness = { status: observedBefore === undefined || stable === "unknown" || !selectionAvailable ? "unknown" : current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: semanticFingerprint ? seedDataFingerprint([observedBefore, semanticFingerprint]) : observedBefore,
+      ...(causes.length ? { causes } : {}),
       ...(result.toolchain ? { toolchainFingerprint: toolchainBefore, observedToolchainFingerprint: toolchainAfter } : {}) };
-    if (!current) result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: "Repository inputs changed during analysis; run analysis again against stable inputs." });
+    if (!current) result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: `Repository stability could not be established (${causes.map(({ kind }) => kind).join(", ")}). Paths unavailable. Run analysis again against stable inputs.` });
   } catch (error) {
+    result.freshness = { status: "unknown", fingerprint: before, causes: [{ kind: "verification", path: null }] };
     result.errors.push({ stage: "workspace-inputs", code: "input-error", message: errorMessage(error) });
     result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: "Repository stability could not be verified." });
   }

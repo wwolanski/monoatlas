@@ -158,7 +158,7 @@ interface Toolchain {
 }
 
 interface Performance {
-  cache?: object;
+  cache?: { freshnessCauses?: NonNullable<AnalysisReport["freshness"]["causes"]>[number]["kind"][] };
   apiVersion: "monoatlas.analysis-performance/v1";
   stages: Stage[];
   counts: Record<string, number>;
