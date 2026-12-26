@@ -10,6 +10,7 @@ import { createConfigSession } from "#src/features/analysis/infrastructure/eslin
 import { drainRuleObservations } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import { lintOwnerFiles, lintOwnerFilesBatch } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
+import { sourceSyntaxConfig } from "#src/features/analysis/infrastructure/eslint/source-syntax-config.js";
 import type { LintRequest } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.types.js";
 import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
@@ -56,7 +57,7 @@ async function createRunner({ root, config, semanticPortTypes, uiPolicyApplicati
     const app = applicationId ? applications.find(({ id }) => id === applicationId)
       : !packageId && applications.length === 1 && packages.length === 0 ? applications[0] : null;
     const ruleControls = normalizeRuleControls({ ...config.tooling.rules, ...(app?.rules ?? {}) });
-    return { root, files: input.files, config: createOwnerConfig(owner), registry, ruleControls, extensionModules,
+    return { root, sourceLint: input.sourceLint, typescriptProject, files: input.files, config: input.syntaxOnly ? sourceSyntaxConfig() : createOwnerConfig(owner), registry, ruleControls, extensionModules,
       fix: input.fix === true, eslintOnly: input.eslintOnly === true, runtimeExtension: typeof extension.extendConfig === "function",
       timeoutMs: input.timeoutMs, signal };
   };

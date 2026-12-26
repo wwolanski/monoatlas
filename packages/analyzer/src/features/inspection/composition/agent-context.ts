@@ -256,7 +256,8 @@ function projectContext({ initial, config, repositoryRoot, targetPath, symbol, c
   if (resolvedFileSelection.reason === "required-input" && isIgnoredPath(selectedPath, config.tooling.ignores ?? [])) {
     selectionLimitations.push("The selected symbol path is a required repository input but also matches tooling.ignores; required-input status does not establish that every provider includes it.");
   }
-  const inspection = inspectResolvedPath(initial, config, selectedPath, resolvedFileSelection);
+  const inspection = inspectResolvedPath(initial, config, selectedPath, resolvedFileSelection,
+    inventory.files.find((file) => file.path === selectedPath));
   const selectedTesting = testingContext(testingSystem, inspection,
     sourceIndex.tests.map(({ path: testPath }) => testPath), inventory.testingFiles);
   let semantic: SemanticPortObservation | undefined;

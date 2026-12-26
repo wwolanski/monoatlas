@@ -12,6 +12,8 @@ import { consumerProjectFiles } from "#src/features/analysis/composition/consume
 import { isTypeLocalitySource, TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import { hasUnknownLintCoverage } from "#src/features/analysis/domain/source-lint.js";
+import type { SourceLintInput } from "#src/features/analysis/domain/source-lint.types.js";
 import { attachUiPolicyExecutionRecords } from "#src/features/analysis/domain/ui-policy-execution.js";
 import { lintProjectIndex } from "#src/features/analysis/infrastructure/eslint/lint-project-index.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
@@ -58,6 +60,7 @@ interface Input {
   toolchain?: Parameters<typeof providerCompatibilityIssue>[0];
   extensionPath?: string | null;
   semanticPortTypes?: object;
+  sourceLint?: SourceLintInput;
   uiPolicyApplications?: ReturnType<typeof resolveUiPolicies>["applications"];
 }
 type Owner = { kind: "package"; packageId: string; workspaceId: string };
@@ -65,6 +68,8 @@ type Project = Omit<WorkspaceProject, "fileNames"> & { files?: string[]; fileNam
 type PackageContext = Pick<Input, "root" | "config"> & { pkg: Package };
 type Output = Pick<ProviderOutput, "diagnostics" | "errors" | "execution">;
 interface Request {
+  syntaxOnly?: boolean;
+  sourceLint?: SourceLintInput;
   packageId: string;
   extensionPath?: string | null;
   fix: boolean;
@@ -281,7 +286,7 @@ function addLintResult({ root, owner, files, lint, diagnostics, execution }: Pic
   return {
     messages,
     observedPaths: [...observed],
-    hasUnknownRules: observedRules.some((entry) => entry.status === "unknown" || entry.scope?.coverage === "unknown"),
+    hasUnknownRules: observedRules.some(hasUnknownLintCoverage),
   };
 }
 
@@ -299,7 +304,7 @@ export async function runWorkspacePackageAnalysis({
   toolchain,
   extensionPath,
   semanticPortTypes,
-  uiPolicyApplications = [],
+  sourceLint, uiPolicyApplications = [],
 }: Input): Promise<Output & { limitations: string[] }> {
   if (typeof root !== "string") {
     throw new TypeError("Package analysis requires a repository root.");
@@ -435,7 +440,7 @@ export async function runWorkspacePackageAnalysis({
     const runtimeIndexes = groups.size ? packageRuntimeIndexes(pkg, factsByPath!) : null;
     for (const [project, groupFiles] of groups) {
       try {
-        requests.push({ packageId: pkg.id, extensionPath, fix, eslintOnly: selectionFlags.eslintOnly,
+        requests.push({ sourceLint: (pkg.policy.sourceLint ?? pkg.policy.enabled) ? sourceLint : undefined, packageId: pkg.id, extensionPath, fix, eslintOnly: selectionFlags.eslintOnly,
           typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
           files: groupFiles, timeoutMs, clientRuntime: false,
           packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, runtimeIndexes!) });
@@ -443,13 +448,19 @@ export async function runWorkspacePackageAnalysis({
         lintMessages.push(error instanceof Error ? error.message : String(error));
       }
     }
+    if (!selectionFlags.eslintOnly && membershipErrors.length && (pkg.policy.sourceLint ?? pkg.policy.enabled)) {
+      const missing = membershipErrors.flatMap(({ execution }) => execution.scope.paths)
+        .filter(file => sourceLint?.byFile[file]).map(file => path.resolve(repositoryRoot, file));
+      if (missing.length) requests.push({ packageId: pkg.id, sourceLint, syntaxOnly: true,
+        typescriptProject: null, files: missing, timeoutMs, clientRuntime: false, packageRuntime: [], fix: false, eslintOnly: false });
+    }
     const finish: NonNullable<Plan["finish"]> = (responses) => {
       for (const [index, response] of responses.entries()) {
         try {
           if (response instanceof Error) throw response;
           const result = addLintResult({ root: repositoryRoot, owner, files: requests[index].files, lint: response, diagnostics, execution });
           lintMessages.push(...result.messages);
-          observedFiles.push(...result.observedPaths);
+          if (!requests[index].syntaxOnly) observedFiles.push(...result.observedPaths);
           hasUnknownRules ||= result.hasUnknownRules;
         } catch (error) {
           lintMessages.push(error instanceof Error ? error.message : String(error));

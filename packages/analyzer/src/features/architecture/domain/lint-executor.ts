@@ -1,5 +1,6 @@
 import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
 import { packageLayerRuleIds } from "#src/features/architecture/domain/package-layers.js";
+import { isSourceLintExecutor, sourceLintElements } from "#src/features/architecture/domain/source-lint.js";
 
 const ruleHosts = new Map<string, "eslint">([
   ["core-rule", "eslint"],
@@ -19,6 +20,7 @@ const oxlintNativeLintRules = new Set([
 /** Return the command tool that hosts a rule executor, when one is known. */
 export function lintToolForRuleExecutor(executor: { provider?: string; integration: string; rule?: string } | null | undefined): "eslint" | null {
   if (!executor) return null;
+  if (isSourceLintExecutor(executor)) return "eslint";
   if (executor.provider === "oxlint" && executor.integration === "native" && executor.rule && oxlintNativeLintRules.has(executor.rule)) return "eslint";
   return ruleHosts.get(executor.integration) ?? null;
 }
@@ -70,6 +72,9 @@ function local(element: ArchitectureElement, rules: string[]): Integration {
 
 // The registered adapter groups supply both their execution identities and inspected elements.
 export const lintIntegrations: readonly Integration[] = Object.freeze([
+  ...Object.entries(sourceLintElements).map(([rule, element]) => ({
+    provider: "oxlint", integration: "native", element, rules: [rule],
+  })),
   local("source", [aliasExecutor]),
   local("typeContract", Object.keys(productionTypeRules)),
   local("importSpecifier", [extensionExecutor]),

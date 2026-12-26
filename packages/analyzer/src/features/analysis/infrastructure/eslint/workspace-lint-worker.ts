@@ -6,6 +6,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import type { SourceLintInput } from "#src/features/analysis/domain/source-lint.types.js";
 import { createCommonTypeScriptConfig } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
 import { doubleAssertionRule } from "#src/features/analysis/infrastructure/eslint/double-assertion-config.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
@@ -17,6 +18,7 @@ import { localArchitectureRules } from "#src/features/analysis/infrastructure/es
 import { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
 import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
 import relativeImportExtensionRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import { sourceSyntaxConfig } from "#src/features/analysis/infrastructure/eslint/source-syntax-config.js";
 import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
 import { extensionExecutor, moduleEntryRules, moduleSourceRules, productionTypeRules } from "#src/features/architecture/contracts.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
@@ -40,6 +42,8 @@ interface WorkerInput {
   typescriptProject?: string | null;
   workspacePackages?: { name: string; root: string }[];
   application?: RepositoryModel["applications"][number];
+  sourceLint?: SourceLintInput;
+  syntaxOnly?: boolean;
   uiPolicyApplications?: {
     ruleId: string;
     target: { owner: string; paths: string[]; excludedPaths?: string[] };
@@ -137,9 +141,11 @@ const { files, fix, eslintOnly, timeoutMs, ...inputs } = JSON.parse(fs.readFileS
 const controller = new AbortController();
 process.once("SIGTERM", () => controller.abort());
 process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE] = "1";
-const { config, registry, customRules } = await createConfig({ root, ...inputs });
+const { config, registry, customRules } = inputs.syntaxOnly
+  ? { config: sourceSyntaxConfig(), registry: lintMessageRegistry, customRules: [] }
+  : await createConfig({ root, ...inputs });
 const { results, execution, errors }: { results: FileResult[]; execution: ExecutionRecord[]; errors: string[] } = await lintOwnerFiles({
-  root, files, fix, eslintOnly, timeoutMs, signal: controller.signal, registry, ruleControls: inputs.ruleControls,
+  root, files, sourceLint: inputs.sourceLint, typescriptProject: inputs.typescriptProject, fix, eslintOnly, timeoutMs, signal: controller.signal, registry, ruleControls: inputs.ruleControls,
   config,
 });
 process.stdout.write(JSON.stringify({

@@ -5,6 +5,7 @@ import { relativeImportMessages } from "#src/features/rules/domain/registry/rela
 describe("relativeImportMessages", () => {
   it("exports exactly the category rules", () => {
     expect(Object.keys(relativeImportMessages).sort()).toEqual([
+      "importTypeSideEffects",
       "missingExtension",
       "noRelativeInternalImports",
     ]);

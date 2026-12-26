@@ -1,6 +1,7 @@
 import { packageIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
-import type { RuleDefinitionInput } from "#src/features/rules/domain/registry/model.types.js";
+import type { RuleDefinition, RuleDefinitionInput } from "#src/features/rules/domain/registry/model.types.js";
+import { sourceLintRule } from "#src/features/rules/domain/registry/source-lint.js";
 
 const sharedExecutor = "monoatlas-react-hooks";
 const subjects: Partial<Record<string, string>> = {
@@ -105,4 +106,34 @@ const definitions = Object.fromEntries([
   withProjectionLimitation(definition,
     "React checks apply to the client baseline and declared package React sources. Spatial projection cannot determine React code quality.", packageIntegrationInputs) ]));
 
-export const reactMessages = Object.freeze(definitions);
+export const reactMessages: Readonly<Record<string, RuleDefinition>> = Object.freeze({
+  ...definitions,
+  "REACT-039": sourceLintRule({
+    code: "REACT-039", rule: "react/no-array-index-key",
+    summary: "Use stable record keys for rendered list items.",
+    reason: "Reordering items with positional keys can associate a row's local state with a different record.",
+    fix: "Use a unique record ID that survives edits and sorting. For new rows, assign the ID when creating the row, outside render. Keys derived from editable values can reset focus on every keystroke.",
+    limit: "Recognizes index keys in JSX list callbacks. Review static lists and composite keys separately.",
+  }),
+  "REACT-040": sourceLintRule({
+    code: "REACT-040", rule: "react/button-has-type",
+    summary: "Declare the intended button action.",
+    reason: "A button without an explicit type can submit its containing form unexpectedly.",
+    fix: "Set type to button, submit or reset according to the intended action.",
+    limit: "Checks native JSX buttons for missing or unrecognized types. Values forwarded through an identifier or property access are outside scope. Verify computed values and custom wrappers separately.",
+  }),
+  "REACT-041": sourceLintRule({
+    code: "REACT-041", rule: "react/jsx-no-constructed-context-values",
+    summary: "Review context values constructed during rendering.",
+    reason: "A fresh provider value can cause consumers to render when the underlying data is unchanged.",
+    fix: "Reuse a stable value when inputs are unchanged. Stabilize default props first (REACT-042). If memoizing, call the hook unconditionally with every reactive dependency.",
+    limit: "Detects recognized JSX provider constructions. It cannot determine business identity or measure render cost.",
+  }),
+  "REACT-042": sourceLintRule({
+    code: "REACT-042", rule: "react/no-object-type-as-default-prop",
+    summary: "Review object and array defaults created on each render.",
+    reason: "An omitted prop can create a new reference and invalidate memoization.",
+    fix: "Consider a read-only constant for invariant defaults. Keep mutable state local to each instance.",
+    limit: "Checks recognized JSX components and default prop expressions. Measure the effect, including compiler optimizations.",
+  }),
+});

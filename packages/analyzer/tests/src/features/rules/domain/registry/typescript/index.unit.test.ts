@@ -9,8 +9,11 @@ describe("typescriptMessages", () => {
       "doubleAssertion",
       "noFloatingPromises",
       "predicate",
+      "returnAwait",
       "spread",
       "switchExhaustiveness",
+      "unknownRejection",
+      "unsafeAdapterAssertion",
       "voidReturn",
     ]);
   });

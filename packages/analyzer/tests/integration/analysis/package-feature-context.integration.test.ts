@@ -40,10 +40,17 @@ it("returns public entries relative to the repository for the selected package f
     write(`${base}/types.ts`, 'export type { Order } from "./domain/id.js";');
     write("packages/core/src/features/users/index.ts", "export type User = string;");
     const context = await getAgentContext({ root, target });
+    if (!("verification" in context)) throw new Error("Expected context for the production file");
+    expect(context.verification.applicableRules.some(({ ruleId }) => ruleId === "QUALITY-005")).toBe(true);
     expect(context).toMatchObject({ publicEntries: [
       { source: `${base}/index.ts`, kind: "feature-public-entry" },
       { source: `${base}/types.ts`, kind: "feature-public-entry" },
     ] });
+    const testTarget = `${base}/domain/id.test.ts`;
+    write(testTarget, "export const example = 1;");
+    const testContext = await getAgentContext({ root, target: testTarget });
+    if (!("verification" in testContext)) throw new Error("Expected context for the test file");
+    expect(testContext.verification.applicableRules.some(({ ruleId }) => ruleId === "QUALITY-005")).toBe(false);
     write(".gitignore", `${target}\n`);
     const excluded = await getAgentContext({ root, target });
     expect(excluded).toMatchObject({ fileSelection: { path: target, visible: false, reason: "gitignore" } });

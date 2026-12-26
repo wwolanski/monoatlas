@@ -16,6 +16,7 @@ import { checkReactPlatform } from "#src/features/analysis/composition/operation
 import { checkReferenceStructure } from "#src/features/analysis/composition/operations/reference-structure.js";
 import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
 import { compositionBindingEntries, evaluateCompositionEntries, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
+import { sourceLintInputs } from "#src/features/analysis/composition/source-lint-inputs.js";
 import { resolverOptions } from "#src/features/analysis/composition/workspace-cache.js";
 import { runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
@@ -423,6 +424,7 @@ export async function runWorkspaceClientAnalysis({
   const lintGroups: LintGroups = new Map();
   const runsNative = clientPart !== "lint";
   const runsLint = clientPart !== "native";
+  const sourceLint = runsLint && config.model?.apiVersion === "monoatlas.repository-model/v1" ? sourceLintInputs(config.model, inventory.files, inventory.directories) : undefined;
   const uiPolicyApplications = config.model ? resolveUiPolicies(config.model).applications : [];
   const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config,
     uiPolicyApplications, semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs: timeout }) : null;
@@ -599,12 +601,14 @@ export async function runWorkspaceClientAnalysis({
           if (!groups.has(project)) groups.set(project, []);
           groups.get(project)!.push(file);
         }
+        const syntaxOnly = eslintArgs.includes("--eslint-only") ? [] : unverifiedTypescript
+          .map(({ file }) => file).filter(file => sourceLint?.byFile[relative(repositoryRoot, file)]);
         const allErrors = [];
         const observedFiles = [];
         const expectedFiles = [...eligibleFiles];
         for (const [project, files] of groups) {
           const key = JSON.stringify([application.id, project?.path]);
-          const lint = await lintChangedFiles(repositoryRoot, files, key, previousLint, (selected) => lintSession!.lint({ applicationId: application.id,
+          const lint = await lintChangedFiles(repositoryRoot, files, key, previousLint, (selected) => lintSession!.lint({ sourceLint, applicationId: application.id,
             fix: eslintArgs.includes("--fix"),
             eslintOnly: eslintArgs.includes("--eslint-only"),
             extensionPath, typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
@@ -618,6 +622,13 @@ export async function runWorkspaceClientAnalysis({
           for (const entry of lint.execution) {
             execution.push({ ...entry, owner: structuredClone(owner), scope: { ...entry.scope, paths: entry.scope?.paths ?? [] } });
           }
+        }
+        if (syntaxOnly.length) {
+          const lint = await lintSession!.lint({ applicationId: application.id, files: syntaxOnly, sourceLint,
+            syntaxOnly: true, typescriptProject: null, timeoutMs: timeout });
+          diagnostics.push(...lint.diagnostics);
+          allErrors.push(...lint.errors);
+          execution.push(...lint.execution.map(entry => ({ ...entry, owner: structuredClone(owner) })));
         }
         const observedSet = new Set(observedFiles);
         const missingResults = expectedFiles.filter((file) => !observedSet.has(file));

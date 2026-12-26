@@ -1,3 +1,4 @@
+import { isSourceLintExecutor } from "#src/features/architecture/contracts.js";
 import type { ArchitecturePolicyModel, DecisionReferenceArchitecture } from "#src/features/architecture/index.js";
 import {
   evaluatePolicyEffect, featurePublicEntryPaths, getCorePolicyEffectTargetRootIds,
@@ -133,7 +134,7 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     }
   }
   for (const definition of definitions) {
-    if (mapped.has(definition.code)) continue;
+    if (mapped.has(definition.code) || definition.executors.some(isSourceLintExecutor)) continue;
     // Testing policy rules are activated only by a resolved v2 all-managed-
     // Vitest profile. A repository registry fallback must not make them appear
     // active or unknown for a v1 declaration.

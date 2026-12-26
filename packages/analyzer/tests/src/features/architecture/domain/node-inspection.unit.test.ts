@@ -7,7 +7,9 @@ import {
   resolveArchitecturePath,
 } from "@monoatlas/analyzer/architecture";
 
-const reactRules = Object.values(lintMessageRegistry.react).map(({ code }) => code);
+// Native JSX requirements are selected on files, independently of blueprint hook checks.
+const reactRules = Object.values(lintMessageRegistry.react)
+  .filter(({ provider }) => provider === "eslint-plugin-react-hooks").map(({ code }) => code);
 
 const reference = createReferenceArchitecture({
   featureName: "orders",

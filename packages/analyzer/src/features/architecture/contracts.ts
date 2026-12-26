@@ -1,3 +1,4 @@
+export { isSourceLintExecutor } from "#src/features/architecture/domain/source-lint.js";
 export { elementSupportsOwner, workspaceProfiles } from "#src/features/architecture/domain/architecture-elements.js";
 export type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.types.js";
 export {

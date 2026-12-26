@@ -3,6 +3,7 @@ import path from "node:path";
 import { selectWorkspaceTools, workspaceCommandFlags } from "#src/features/analysis/application/command-selection.js";
 import type { ProviderContext, ProviderOutput, WorkspaceError, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
+import { sourceLintInputs } from "#src/features/analysis/composition/source-lint-inputs.js";
 import { runWorkspacePackageAnalysis } from "#src/features/analysis/composition/workspace-package-analysis.js";
 import type { ToolOutput } from "#src/features/analysis/composition/workspace-tools.types.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
@@ -99,6 +100,8 @@ export async function runWorkspaceTools({
   const tooling = workspaceToolConfig(config);
   const uiPolicyApplications = config.model?.apiVersion === "monoatlas.repository-model/v1"
     ? resolveUiPolicies(config.model).applications : [];
+  const sourceLint = config.model?.apiVersion === "monoatlas.repository-model/v1" && toolPart !== "knip"
+    ? sourceLintInputs(config.model, inventory.files ?? [], inventory.directories) : undefined;
   const effectiveTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS;
   const selected = selectWorkspaceTools(command, eslintArgs);
   const selectionFlags = workspaceCommandFlags(eslintArgs);
@@ -153,7 +156,7 @@ export async function runWorkspaceTools({
         return runWorkspaceEslint({ root: absoluteRoot, tooling,
           inventory: { ...scopedInventory, applications: config.model?.applications ?? [],
             workspacePackages: (config.model?.packages ?? []).map(({ name, root }) => ({ name, root })) },
-          uiPolicyApplications,
+          uiPolicyApplications, sourceLint,
           projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") });
       });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
@@ -161,7 +164,7 @@ export async function runWorkspaceTools({
     }
   }
   if (runs("packages")) {
-    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory, uiPolicyApplications, ownerWorkspaceIds, consumerProjectsIndex, projects: discovered.projects,
+    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory, uiPolicyApplications, sourceLint, ownerWorkspaceIds, consumerProjectsIndex, projects: discovered.projects,
       command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain, extensionPath, semanticPortTypes }));
     diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
     execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);

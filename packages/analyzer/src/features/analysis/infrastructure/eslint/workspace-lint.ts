@@ -5,6 +5,7 @@ import { escape, minimatch } from "minimatch";
 
 import type { Rules, WorkspaceConfig, WorkspaceError, WorkspaceInventory, WorkspaceNode, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
+import type { SourceLintInput } from "#src/features/analysis/domain/source-lint.types.js";
 import { attachUiPolicyExecutionRecords } from "#src/features/analysis/domain/ui-policy-execution.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.js";
 import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
@@ -36,6 +37,7 @@ interface LintInventory {
 type SourcePaths = ReturnType<typeof ownerSourcePaths>;
 type Alias = { alias: string | null; inactive?: boolean; reason: string; files?: unknown };
 interface Scope {
+  syntaxOnly?: boolean;
   owner: Owner;
   node: Node;
   files: string[];
@@ -43,6 +45,7 @@ interface Scope {
   sourceRoot: string | null;
   modulesRoot: string | null;
   application?: Application;
+  sourceLint?: SourceLintInput;
   uiPolicyApplications?: UiPolicyApplications;
   workspacePackages?: LintInventory["workspacePackages"];
   typescriptProject: string | null;
@@ -220,7 +223,7 @@ function controlsForOwner(ruleControls: Rules, importPolicy: Alias, sourcePaths:
 
 function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs,
   ruleControls, ownerRuleControls, importPolicy, fix, eslintOnly, respectGitignore,
-  application, uiPolicyApplications, workspacePackages, typescriptProject, sourceRoot, modulesRoot }: Options & Scope): ScopeResult {
+  application, uiPolicyApplications, sourceLint, syntaxOnly, workspacePackages, typescriptProject, sourceRoot, modulesRoot }: Options & Scope): ScopeResult {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
   try {
     const effectiveRuleControls = ownerRuleControls ?? ruleControls;
@@ -229,7 +232,7 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
     const asPattern = (file: string) => escape(relativeWorkspacePath(root, file));
     const typedPatterns = files.filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && projectFiles.has(file)).map(asPattern);
     const input = JSON.stringify({ files, patterns: files.map(asPattern), typedPatterns, ignored, environment, fix, eslintOnly, respectGitignore,
-      application, workspacePackages, typescriptProject, sourceRoot, modulesRoot,
+      application, sourceLint, syntaxOnly, workspacePackages, typescriptProject, sourceRoot, modulesRoot,
       uiPolicyApplications: uiPolicyApplications ?? [],
       timeoutMs, ruleControls: application ? effectiveRuleControls : builtinRuleControls, importAlias: importPolicy?.alias ?? null,
       importSourceFiles: importPolicy?.sourceFiles ?? null });
@@ -259,7 +262,7 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
     }
     const diagnostics: Diagnostic[] = [];
     const invalid = new Set<string>();
-    const attachPolicies = (records: WorkspaceRecord[], ownerStatus: string) => application
+    const attachPolicies = (records: WorkspaceRecord[], ownerStatus: string) => application && !syntaxOnly
       ? attachUiPolicyExecutionRecords({ records, policies: uiPolicyApplications ?? [], owner,
         ownerIdentity: { kind: "application", applicationId: application.id }, files, root, ownerStatus,
         executorForRule: (ruleId) => Object.values(lintMessageRegistry).flatMap((category) => Object.values(category))
@@ -309,7 +312,7 @@ function executeEslintScopes({ root, scopes, projectFiles, ignored, timeoutMs, r
   const controlGroups = new Map<string, { controls: Rules; scopes: Scope[] }>();
   for (const scope of scopes) {
     const controls = scope.ownerRuleControls ?? ruleControls;
-    const key = JSON.stringify([controls, scope.importPolicy?.alias, scope.sourceRoot, scope.application?.id, scope.typescriptProject]);
+    const key = JSON.stringify([controls, scope.importPolicy?.alias, scope.sourceRoot, scope.application?.id, scope.typescriptProject, scope.syntaxOnly]);
     if (!controlGroups.has(key)) controlGroups.set(key, { controls, scopes: [] });
     controlGroups.get(key)!.scopes.push(scope);
   }
@@ -351,8 +354,9 @@ function executeEslintScopes({ root, scopes, projectFiles, ignored, timeoutMs, r
   return scopes.map((scope) => resultByScope.get(scope)!);
 }
 
-export function runWorkspaceEslint({ root, inventory, tooling, projects = [], uiPolicyApplications = [], timeoutMs, fix = false, eslintOnly = false }: {
+export function runWorkspaceEslint({ root, inventory, tooling, projects = [], sourceLint, uiPolicyApplications = [], timeoutMs, fix = false, eslintOnly = false }: {
   root: string; inventory: LintInventory; tooling: Tooling;
+  sourceLint?: SourceLintInput;
   uiPolicyApplications?: UiPolicyApplications;
   projects?: { path: string; files: string[]; workspaceId?: string; aggregate?: boolean }[];
   timeoutMs?: number; fix?: boolean; eslintOnly?: boolean;
@@ -380,6 +384,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
     const app = inventory.applications?.find((entry) => entry.workspaceId === (node.workspaceId ?? node.id));
     const ownerProjects = lintProjectIndex(root, projects.filter((project) =>
       !project.aggregate && project.workspaceId === (node.workspaceId ?? node.id)), tooling);
+    const syntaxOnlyFiles = new Set<string>();
     const candidates = files.filter((file) => {
       if (!TS_EXTENSIONS.has(path.extname(file).toLowerCase())) return true;
       const inManifest = manifestPatterns.some((pattern) => minimatch(relativeWorkspacePath(root, file), pattern, { dot: true }));
@@ -390,6 +395,10 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
         : app && project === null ? "in multiple explicit application-owned TypeScript projects"
           : app ? "outside every explicit application-owned TypeScript project" : "outside all configured TypeScript projects";
       unownedTs.push({ file, node, reason });
+      if (app && !eslintOnly && sourceLint?.byFile[relativeWorkspacePath(root, file)]) {
+        syntaxOnlyFiles.add(file);
+        return true;
+      }
       return false;
     });
     if (!candidates.length) {
@@ -399,7 +408,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
     }
     const sourcePaths = ownerSourcePaths(root, node, app, tooling);
     const ownerRuleControls = { ...(tooling.rules ?? {}), ...(app?.rules ?? {}) };
-    const importAlias = ownerImportAliasPolicy({ root, sourcePaths, files: candidates, application: app,
+    const importAlias = ownerImportAliasPolicy({ root, sourcePaths, files: candidates.filter(file => !syntaxOnlyFiles.has(file)), application: app,
       tooling, ruleControls: ownerRuleControls });
     const effectiveRuleControls = controlsForOwner(ownerRuleControls, importAlias, sourcePaths);
     const importPolicy = {
@@ -415,8 +424,8 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
       const browserOnly = fileRow?.host === "browser" || Array.isArray(fileRow?.hosts) && fileRow.hosts.includes("browser") && !fileRow.hosts.includes("node");
       const environment = browserOnly || !fileRow?.host && !fileRow?.hosts && node.profile?.id === "react-client" || !fileRow?.host && !fileRow?.hosts && !node.profile && app?.profile?.id === "react-client" ? "client" : "node";
       const effectiveOwner = fileRow?.owner && typeof fileRow.owner === "object" ? fileRow.owner : owner;
-      const typescriptProject = app && TS_EXTENSIONS.has(path.extname(file).toLowerCase()) ? ownerProjects.get(file)?.path ?? null : null;
-      const groupKey = JSON.stringify([environment, effectiveOwner, typescriptProject]);
+      const typescriptProject = app && !syntaxOnlyFiles.has(file) && TS_EXTENSIONS.has(path.extname(file).toLowerCase()) ? ownerProjects.get(file)?.path ?? null : null;
+      const groupKey = JSON.stringify([environment, effectiveOwner, typescriptProject, syntaxOnlyFiles.has(file)]);
       if (!groups.has(groupKey)) groups.set(groupKey, { environment, owner: effectiveOwner, files: [], typescriptProject });
       groups.get(groupKey)!.files.push(file);
     }
@@ -424,9 +433,9 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
       const ownerScopedFiles = sourcePaths
         ? scopedFiles.filter((file) => inside(sourcePaths.sourceRoot, file))
         : [];
-      const scope = { owner: effectiveOwner, node, files: scopedFiles, environment,
+      const scope = { owner: effectiveOwner, node, files: scopedFiles, environment, syntaxOnly: syntaxOnlyFiles.has(scopedFiles[0]),
         sourceRoot: sourcePaths?.sourceRoot ?? null, modulesRoot: sourcePaths?.moduleRoot ?? null,
-        application: app, workspacePackages: inventory.workspacePackages, typescriptProject,
+        application: app, sourceLint: app ? sourceLint : undefined, workspacePackages: inventory.workspacePackages, typescriptProject,
         uiPolicyApplications: app ? uiPolicyApplications.filter(({ repositoryOwner }) =>
           ["application", "business-unit"].includes(repositoryOwner.kind) && repositoryOwner.applicationId === app.id) : [],
         ownerRuleControls: effectiveRuleControls,
@@ -450,6 +459,11 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ui
     diagnostics.push(...result.diagnostics);
     errors.push(...result.errors);
     const execution = result.execution ?? [];
+    if (scope.syntaxOnly) {
+      records.push(...execution);
+      if (result.errors.length) records.push(result.record);
+      continue;
+    }
     records.push(result.record, ...execution.filter(({ ruleId }) => ruleId !== IMPORT_ALIAS_RULE_ID));
     const ruleControl = getRuleControl(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID);
     const candidates = scope.files.filter((file) => scope.sourceRoot && inside(scope.sourceRoot, file))

@@ -10,11 +10,16 @@ import { ESLint } from "eslint";
 
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
+import { matchesSourceFinding } from "#src/features/analysis/domain/source-lint.js";
+import type { SourceLintInput } from "#src/features/analysis/domain/source-lint.types.js";
 import { applyLintFixes } from "#src/features/analysis/infrastructure/eslint/apply-lint-fixes.js";
 import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { oxlintFilePattern, oxlintInputBatches } from "#src/features/analysis/infrastructure/eslint/oxlint-input-batches.js";
+import { readSourceMeasurement } from "#src/features/analysis/infrastructure/eslint/oxlint-measurements.js";
 import { planOwnerLint } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.js";
 import type { OxlintFallbackPlan, OxlintFileScope, OxlintPlan, OxlintRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.types.js";
+import { sourceFacts, sourceTypeFacts } from "#src/features/analysis/infrastructure/eslint/oxlint-source-facts.js";
+import { oxlintVersion } from "#src/features/analysis/infrastructure/eslint/oxlint-source-rules.js";
 import { lintSourceError } from "#src/features/analysis/infrastructure/eslint/oxlint-source.js";
 import { sourceRuleEvidence } from "#src/features/analysis/infrastructure/eslint/source-rule-evidence.js";
 import type { RuleRegistry } from "#src/features/rules/index.js";
@@ -32,6 +37,8 @@ type LintExecutionRecord = ExecutionRecord & { fallback?: OxlintRouteReason & { 
 type LintPassResult = { results: FileResult[]; execution: LintExecutionRecord[]; errors: string[] };
 
 interface LintOwnerFilesRequest {
+  sourceLint?: SourceLintInput;
+  typescriptProject?: string | null;
   root: string;
   files: readonly string[];
   config: Linter.Config[];
@@ -78,7 +85,7 @@ interface OxlintDiagnostic {
   message: string;
   help?: string;
   severity?: string;
-  labels?: Array<{ span?: { line?: number; column?: number } }>;
+  labels?: Array<{ span?: { line?: number; column?: number; offset?: number; length?: number } }>;
 }
 interface ErrorWithProcessOutput extends Error { code?: string | number; stdout?: string; stderr?: string; killed?: boolean }
 interface FallbackReason { ids: string[]; reason: OxlintRouteReason }
@@ -134,6 +141,10 @@ function groupOverrides<T, U extends Record<string, unknown>>(plan: Iterable<[st
 function oxlintConfig(plan: Map<string, OxlintFileScope>, plugin: string): { aliases: Record<string, string>; config: Record<string, unknown> } {
   const aliases = new Map<string, string>();
   const typeAware = [...plan.values()].some(({ rules }) => rules.some(({ typeAware: selected }) => selected));
+  const plugins = new Set(["eslint", "typescript", "react"]);
+  for (const { rules } of plan.values()) for (const { native, target } of rules) {
+    if (native) plugins.add(target.split("/")[0]);
+  }
   const overrides = groupOverrides(plan, oxlintFilePattern, ({ rules, globals }) => ({
     globals,
     rules: {
@@ -151,7 +162,7 @@ function oxlintConfig(plan: Map<string, OxlintFileScope>, plugin: string): { ali
   return {
     aliases: Object.fromEntries([...aliases].map(([id, alias]) => [alias, id])),
     config: {
-      plugins: ["eslint", "typescript", "react"],
+      plugins: [...plugins],
       categories: { correctness: "off" },
       options: { respectEslintDisableDirectives: false, ...(typeAware ? { typeAware: true } : {}) },
       jsPlugins: [plugin],
@@ -182,10 +193,12 @@ function readOxlintResult({ root, stdout, metadataFile, plan, aliases }: {
   const metadata = parsedMetadata;
   const rejected = new Map(metadata.unsafeFiles.map((file) => [file, "The source gained inline lint configuration during execution."]));
   const invalidFiles = new Map<string, FileResult>();
-  const seen = new Set(metadata.files);
+  const seen = new Set(metadata.files.map(file => reportFile(root, file, plan)));
   const messages = new Map<string, LintMessage[]>();
   const verifyRules = new Map<string, Set<string>>();
   const reports = new Set<number>();
+  const factsFor = sourceFacts();
+  const reported = new Set<string>();
   for (const finding of diagnostics) {
     if (finding.code === "typescript(tsconfig-error)") {
       throw new Error(`${finding.filename}: ${finding.message}${finding.help ? `. ${finding.help}` : ""}`);
@@ -228,9 +241,21 @@ function readOxlintResult({ root, stdout, metadataFile, plan, aliases }: {
       if (!selected || typeof finding.message !== "string" || (finding.severity !== "warning" && finding.severity !== "error")) {
         throw new Error(`Oxlint returned an unexpected diagnostic: ${finding.code}`);
       }
+      if (selected.native && (!Number.isInteger(span?.line) || !Number.isInteger(span?.column) ||
+          (span?.line ?? 0) <= 0 || (span?.column ?? 0) <= 0)) throw new Error("Missing Oxlint source location for " + target);
+      const facts = selected.native && span ? factsFor(file, selected.native.ruleId, span) : undefined;
+      if (selected.native && facts) {
+        const key = JSON.stringify([selected.native.id, file, span?.offset, span?.length]);
+        if (reported.has(key) || !matchesSourceFinding(selected.native.ruleId, { ...facts, ...sourceTypeFacts(finding.message) })) continue;
+        reported.add(key);
+      }
+      const max = selected.native?.parameters.max;
+      const measurement = selected.native && typeof max === "number"
+        ? readSourceMeasurement(oxlintVersion, selected.native.ruleId, finding.message, max) : undefined;
       const selectedSeverity: unknown = Array.isArray(selected.setting) ? selected.setting[0] : selected.setting;
       message = { ruleId: selected.id, severity: selectedSeverity === 2 || selectedSeverity === "error" ? 2 as const : 1 as const, message: finding.message,
-        line: span?.line, column: span?.column, engine: "oxlint", oxlintRule: target };
+        line: facts?.line ?? span?.line, column: facts?.column ?? span?.column, engine: "oxlint", oxlintRule: target,
+        ...(selected.native ? { sourceApplication: selected.native.id, measurement, endLine: facts?.endLine, endColumn: facts?.endColumn } : {}) };
       if (selected.verificationReason) {
         if (!verifyRules.has(file)) verifyRules.set(file, new Set());
         for (const { id, target: configuredTarget } of rules) {
@@ -353,7 +378,7 @@ async function runEslintFallback({ root, planned, completed, verified, eslint, c
     rerun.set(file, { rules: scope.rules, verifyRuleIds });
   }
   const overrides = groupOverrides(rerun, (file) => file, ({ rules, verifyRuleIds }) => ({
-    rules: Object.fromEntries(rules.filter(({ id }) => !verifyRuleIds.has(id)).map(({ id }) => [id, "off"])),
+    rules: Object.fromEntries(rules.filter(({ id, native }) => !native && !verifyRuleIds.has(id)).map(({ id }) => [id, "off"])),
   })).map(({ files, rules }) => {
     const selected = new Set(files);
     const override: Linter.Config = { rules: {} };
@@ -405,6 +430,7 @@ async function lintPass(input: LintInput,
       recordFailure(batch.keys(), `Oxlint execution failed: ${error.message}`);
     }
   }
+  if (plan.sourceEvidence) execution.push(...plan.sourceEvidence(completed));
   if (completed.size) execution.push(oxlintEvidence(root, completed.keys()));
 
   const fallback = await runEslintFallback({ root, planned: eslintFallback, completed, verified, eslint, config });
@@ -507,9 +533,9 @@ export async function lintOwnerFilesBatch<T>(requests: readonly LintOwnerFilesBa
 }
 
 /** Split effective lint rules for exact owner files and execute each rule once per pass. */
-export async function lintOwnerFiles({ root, files: inputFiles, config, registry, ruleControls = {}, controlsByFile,
+export async function lintOwnerFiles({ root, files: inputFiles, config, sourceLint, typescriptProject, registry, ruleControls = {}, controlsByFile,
   extensionModules = {}, runtimeExtension = false, fix = false, eslintOnly = false, timeoutMs = DEFAULT_TIMEOUT_MS, signal }: LintOwnerFilesRequest): Promise<LintOwnerFilesResult> {
-  const input = lintInput({ root, files: inputFiles, config, registry, ruleControls, controlsByFile,
+  const input = lintInput({ root, files: inputFiles, config, sourceLint, typescriptProject, registry, ruleControls, controlsByFile,
     extensionModules, runtimeExtension, fix, eslintOnly, signal });
   const { files, eslint } = input;
   if (eslintOnly) {

@@ -3,6 +3,7 @@ import { projectHttpRuntimeOptionValues, projectHttpRuntimeOptionsDefinition, pr
 import { packagePortApplications, packagePortOptions } from "#src/features/architecture/composition/package-port-applications.js";
 import { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
 import { portableRuleApplications } from "#src/features/architecture/composition/portable-rule-applications.js";
+import { sourceLintApplications } from "#src/features/architecture/composition/source-lint-applications.js";
 import { resolveUiPolicies } from "#src/features/architecture/composition/ui-policy.js";
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
@@ -29,6 +30,7 @@ import type { OwnerHttpRuntimeOptionId, ServerArchitectureOptions, OwnerArchitec
 import { resolveServerLocation, serverGuideRole } from "#src/features/architecture/domain/server-architecture.js";
 import { serverRuleApplications } from "#src/features/architecture/domain/server-boundary-contract.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
+import { matchesSourceLintFile } from "#src/features/architecture/domain/source-lint.js";
 import { systemRuleIds } from "#src/features/architecture/domain/system-rule-applications.js";
 import { resolveTestingSystem, testingExecutionPolicyRuleIds, vitestExecutionPolicyRuleIds } from "#src/features/architecture/domain/testing-system.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
@@ -60,6 +62,9 @@ interface ProjectionOptions {
     ruleApplications: readonly RuleApplication[]; tooling: RepositoryModel["tooling"];
     architecture: ResolvedRepositoryApplication["architecture"] }) => ControlCoverage | null) | null;
 }
+interface PathProjectionOptions extends ProjectionOptions {
+  sourceFileFacts?: { readonly testOnly?: boolean; readonly toolingConfig?: boolean };
+}
 
 function isRegistryOrigin(origin: unknown) {
   return typeof origin === "object" && origin !== null && "kind" in origin && origin.kind === "registry";
@@ -67,13 +72,13 @@ function isRegistryOrigin(origin: unknown) {
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap((category) => Object.values(category));
 
-function serverReference(model: RepositoryModel, app: ServerApp) {
+function serverReference(model: RepositoryModel, app: ServerApp, sources: ReturnType<typeof sourceLintApplications>) {
   const requirements = composeServerRuleApplications(model, app);
   const activations = serverRuleApplications(app);
   const ruleApplications = [...requirements, ...moduleApplications(model, app), ...portableRuleApplications(model, { application: app })];
   return { ...app, references: [], policy: null, ruleApplications,
     server: { profile: app.architecture.profile, version: app.architecture.version, architecture: app.architecture,
-      roles: app.roles, activations, requirements: ruleApplications,
+      roles: app.roles, activations, requirements: [...ruleApplications, ...sources],
       effects: requirements.map((requirement) => ({
         id: JSON.stringify(["server-effect", requirement.id]),
         definitionId: `server:${requirement.ruleId}`,
@@ -399,8 +404,10 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
     }).applications;
     return { ...application, repositoryOwner: target.owner, repositoryScope: location.scope, entry };
   });
+  const sourceApplications = Map.groupBy(sourceLintApplications(model), application => application.workspaceId);
   const withSystemApplications = <T extends { workspaceId: string; ruleApplications?: readonly Pick<RepositoryRuleApplication, "id" | "ruleId">[] }>(entry: T, ownerId: string) => ({ ...entry,
     ruleApplications: [...(entry.ruleApplications ?? []),
+      ...(sourceApplications.get(entry.workspaceId) ?? []),
       ...operationApplications.filter(({ repositoryOwner }) => "workspaceId" in repositoryOwner && repositoryOwner.workspaceId === entry.workspaceId),
       ...uiApplications.filter((application) =>
       application.repositoryScope.kind === "application" || application.repositoryScope.kind === "business-unit" ? application.repositoryScope.applicationId === ownerId
@@ -420,7 +427,10 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
     // references, but only project effects and rule applications for the owner.
     if (!selected && (!target.packageId || app.profile.id !== "react-client" || app.support === "contract-only")) return app;
     if (app.support === "contract-only") return withSystemApplications({ ...app, ownerChoices: choicesByApplication.get(app.id), references: [], policy: null, ruleApplications: [] }, app.id);
-    if (app.profile.id === "node-server") return withSystemApplications({ ...serverReference(model, app as ServerApp), ownerChoices: choicesByApplication.get(app.id) }, app.id);
+    if (app.profile.id === "node-server") {
+      const server = serverReference(model, app as ServerApp, sourceApplications.get(app.workspaceId) ?? []);
+      return withSystemApplications({ ...server, ownerChoices: choicesByApplication.get(app.id) }, app.id);
+    }
     const paths = { source: app.paths.source, features: app.paths.units, tests: app.paths.tests, packages: null, tsconfig: null };
     const references = (app.units.length ? app.units.map(({ id }) => id) : [null]).map((unitId) =>
       createReferenceArchitecture({ architecture: app.architecture as ArchitectureInput, paths, ...(unitId ? { featureName: unitId } : {}) }));
@@ -505,14 +515,15 @@ function inputApplications(reference: RepositoryModelReference, path: string, lo
 }
 
 /** Inspect one path using an already resolved repository reference. */
-export function inspectRepositoryModelReference(input: RepositoryModel, path: string, { directories = null, resolveCoverage = null }: ProjectionOptions = {}): ReturnType<typeof projectWorkspaceRuleInspection> {
+export function inspectRepositoryModelReference(input: RepositoryModel, path: string, { directories = null, resolveCoverage = null, sourceFileFacts }: PathProjectionOptions = {}): ReturnType<typeof projectWorkspaceRuleInspection> {
   const reference = input as InspectionReference;
   const inspectionReference = { ...reference,
     packages: reference.packages.map((pkg) => {
       const roleResolution = resolvePackageRoleSelection(pkg, directories);
       const observed = { ...pkg, roleResolution, observedRoles: roleResolution.roles };
       if (!pkg.ruleApplications || pkg.policy.layout !== "auto" || !roleResolution.roles.infrastructure) return observed;
-      const resolved = packageApplications(reference, observed);
+      const resolved = [...packageApplications(reference, observed),
+        ...sourceLintApplications({ ...reference, applications: [], packages: [observed] })];
       const updated = new Set(resolved.map(item => item.id));
       return { ...observed, ruleApplications: [...pkg.ruleApplications.filter(item => !updated.has(item.id)), ...resolved] };
     }) };
@@ -528,9 +539,11 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
   const packagePorts = pkg ? packagePortReference(pkg, feature) : null;
   const app = inspectionReference.applications.find(({ id }) => id === location.applicationId);
   const inputs = inputApplications(inspectionReference, path, location, app);
+  const sourceFile = !sourceFileFacts?.testOnly && !sourceFileFacts?.toolingConfig;
   if (app?.profile.id === "node-server") {
     const serverApp = app as typeof app & ServerApp;
     const ruleApplications = [...app.ruleApplications, ...inputs].filter((application) =>
+      (application.target.module !== "source-lint" || sourceFile && matchesSourceLintFile(application.ruleId, path)) &&
       application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)) &&
       !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)));
     const serverLocation = resolveServerLocation(serverApp, path);
@@ -582,6 +595,7 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     .flatMap((boundary) => boundary.rules ?? [])])];
   const importScopes = importRuleScopesForPath(unitReference ?? null, node, path);
   const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? []), ...(reference.operationApplications ?? []), ...inputs].filter((application) =>
+    (application.target.module !== "source-lint" || sourceFile && matchesSourceLintFile(application.ruleId, path)) &&
     (!pkg && ["API-001", "API-025"].includes(application.ruleId) && application.owner === location.unitId ||
       application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`))) &&
     !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
@@ -614,7 +628,9 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     ? getPortableArchitectureOptions(portable, "package", pkg.policy.layout) : null;
   return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, uiContracts, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
-    context, options, policy, portableOptions,
+    context: context ? { ...context, rules: [...new Set([...context.rules, ...ruleApplications
+      .filter(application => application.target.module === "source-lint").map(application => application.ruleId)])] } : null,
+    options, policy, portableOptions,
     ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices, null, feature) : ownerChoicesFor(app?.ownerChoices, location.unitId),
     portsAndAdapters: packagePorts ? declaredPackagePorts(packagePorts) : location.unitId && unitReference ? getDeclaredPortAdapterRelations(unitReference) : createPortAdapterGraph(),
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,

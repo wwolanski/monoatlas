@@ -45,7 +45,8 @@ describe("shipped ESLint integration descriptors", () => {
     expect(shippedResults).toEqual(shippedEslint.map(() => ({
       identityRegistered: true, builtin: true, availability: "available", coreRuleLoads: true,
     })));
-    expect(shippedNative).toHaveLength(4);
+    expect(shippedNative).toHaveLength(24);
+    expect(new Set(shippedNative.map(key)).size).toBe(24);
     for (const executor of shippedNative) {
       expect(identities.has(key(executor)), key(executor)).toBe(true);
       expect(hasBuiltinEslintExecutor(executor), key(executor)).toBe(false);

@@ -76,6 +76,7 @@ import { workflowIntegrationInputs, withProjectionLimitation } from "#src/featur
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
 import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
 import { architectureOperations, packageExportCatalog } from "#src/features/rules/domain/registry/operation-contracts.js";
+import { sourceLintRule } from "#src/features/rules/domain/registry/source-lint.js";
 
 const architectureInputs = [
   {
@@ -150,6 +151,21 @@ const externalPackageInputs = [
 ];
 
 export const architectureMessages: Record<string, RuleDefinition> = {
+  innerSideEffects: sourceLintRule({
+    code: "BOUNDARY-076", rule: "import/no-unassigned-import", subject: "import-specifier",
+    summary: "Keep side-effect-only imports out of domain and application layers.",
+    reason: "Loading an inner module should not silently initialize another service.",
+    fix: "Move initialization to composition or bootstrap. If the inner layer needs an operation, inject it through the owner's declared boundary. Keep global styles at the declared bootstrap.",
+    input: "architecture.layers",
+    limit: "Only static imports without a binding inside recognized production domain and application layers are checked.",
+  }),
+  mutableExports: sourceLintRule({
+    code: "API-026", rule: "import/no-mutable-exports", subject: "export-declaration",
+    summary: "Avoid exporting a mutable module binding.",
+    reason: "A shared binding can change behind the caller’s back and couple otherwise independent requests.",
+    fix: "Export a constant for fixed data or expose a factory and let composition own the instance lifetime.",
+    limit: "Only direct exported let and var declarations are checked. Mutations of properties on a constant object are outside this check.",
+  }),
   ...architectureOperations,
   packageExportCatalog,
   ...serverBoundaryMessages,

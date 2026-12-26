@@ -1,7 +1,9 @@
 import path from "node:path";
 
+import { sourceLintMessage } from "#src/features/analysis/domain/source-lint.js";
 import type { FileResult, Position, Registry } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
 import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/features/analysis/infrastructure/eslint/provider-rule-inspection.js";
+import { isSourceLintExecutor } from "#src/features/architecture/contracts.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { collectRuleDefinitions, validateRuleData } from "#src/features/rules/validation.js";
@@ -33,9 +35,11 @@ export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRe
         const fatal = message.fatal === true;
         const executorRule = ["monoatlas-boundaries/dependencies", "monoatlas-boundaries/dependencies-warning"].includes(message.ruleId ?? "")
           ? "boundaries/dependencies" : message.ruleId?.replace(/--monoatlas-(?:error|warning)$/, "");
-        const candidates = definitions.filter((definition) => definition.executors.some((executor) =>
+        const matching = definitions.filter(definition => definition.executors.some(executor =>
+          executor.rule === executorRule && isSourceLintExecutor(executor) === Boolean(message.sourceApplication)));
+        const candidates = matching.filter(definition => definition.executors.some(executor =>
           executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId ?? ""))));
-        if (!fatal && candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === executorRule))) {
+        if (!fatal && candidates.length === 0 && matching.length) {
           throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
         }
         if (!fatal && candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
@@ -46,6 +50,9 @@ export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRe
           throw new TypeError(`Unknown ESLint provider rule ${message.ruleId ?? "<missing ruleId>"}`);
         }
         const definition = candidates[0];
+        if (message.sourceApplication && (!definition || message.oxlintRule !== executorRule)) {
+          throw new TypeError("Unregistered native source diagnostic " + executorRule);
+        }
         const registered = definition?.executors.find((executor) => executor.rule === executorRule &&
           (!executor.messageIds || executor.messageIds.includes(message.messageId ?? "")));
         const logicalExecutor = registered && { provider: registered.provider, integration: registered.integration, rule: registered.rule };
@@ -62,8 +69,8 @@ export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRe
           severity: configured ?? (message.severity === 2 ? "error" : "warning"),
           certainty: (definition?.certainty ?? "deterministic") as Certainty,
           location: location(root, file.filePath, message),
-          message: message.message,
-          evidence: { fatal, ...(logicalExecutor ? { logicalExecutor } : {}), ...(message.engine ? { engine: message.engine } : {}),
+          message: message.sourceApplication ? sourceLintMessage(definition, message.message, message.measurement) : message.message,
+          evidence: { fatal, ...(message.sourceApplication ? { ruleApplicationId: message.sourceApplication, providerMessage: message.message, ...(message.measurement ? { measurement: message.measurement } : {}) } : {}), ...(logicalExecutor ? { logicalExecutor } : {}), ...(message.engine ? { engine: message.engine } : {}),
             ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}),
             ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
           fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },

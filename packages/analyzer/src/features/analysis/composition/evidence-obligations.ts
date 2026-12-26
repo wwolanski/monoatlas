@@ -8,6 +8,7 @@ import { isProductionStyleAsset } from "#src/features/analysis/domain/ui-style-s
 import { isTypeRuleFile } from "#src/features/analysis/infrastructure/eslint/rules/type-rules/type-file-utils.js";
 import { fingerprintEvidenceTuple } from "#src/features/analysis/infrastructure/repository/analysis-measurement.js";
 import { packageBoundaryRuleIds, packageFeatureRulePaths, resolvePackageRoles } from "#src/features/architecture/index.js";
+import { matchesSourceLintFile } from "#src/features/architecture/inspection.js";
 import { matchesVitestPolicyPath } from "#src/features/rules/applications.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { inspectedElement, lintMessageRegistry, type RuleApplication } from "#src/features/rules/index.js";
@@ -65,6 +66,9 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
     let declared = files.get(node.id) ?? [];
+    if (application.target.module === "source-lint") {
+      declared = declared.filter(file => !nonProduction.has(file) && matchesSourceLintFile(application.ruleId, file));
+    }
     if (uiNativeStyleRule.test(application.ruleId)) {
       declared = [...declared, ...(styleFiles.get(node.id) ?? [])];
     }

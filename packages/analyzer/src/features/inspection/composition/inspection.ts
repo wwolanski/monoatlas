@@ -55,14 +55,14 @@ function sourceForUiOwner(owner: string, entry: { section: "definitions" | "exte
 
 /** A symbol lookup can select another path under the same validated configuration. */
 export function inspectResolvedPath(initial: ReturnType<typeof observeConfiguredInspectionTarget>, config: ReturnType<typeof resolveRepositoryConfig>, selectedPath = initial.relativePath,
-  selectedFileSelection?: PathObservation["fileSelection"]): PathInspection {
+  selectedFileSelection?: PathObservation["fileSelection"], sourceFileFacts?: ProjectionOptions["sourceFileFacts"]): PathInspection {
   const ignores = Array.isArray(config.tooling.ignores)
     ? config.tooling.ignores.filter((pattern): pattern is string => typeof pattern === "string") : [];
   const pathObservation = selectedPath === initial.relativePath ? initial
     : { ...initial, ...observeInspectionPath({ root: initial.repositoryRoot, target: selectedPath,
       selectionOptions: { ignores }, selection: initial.selection }) };
   const observed = selectedFileSelection ? { ...pathObservation, fileSelection: selectedFileSelection } : pathObservation;
-  const result = inspectRepositoryPath({ observed, model: config.model }, {
+  const result = inspectRepositoryPath({ observed, model: config.model, sourceFileFacts }, {
     observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
   });
   if (!observed.configurationMounts) return result;

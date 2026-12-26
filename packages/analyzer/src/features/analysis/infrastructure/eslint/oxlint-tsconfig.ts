@@ -4,7 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import type { OxlintParserConfig, ProjectRouteReason } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.types.js";
-type ProjectLookupResult = { project: string | null; reason: ProjectRouteReason | null };
+type ProjectLookupResult = { verbatimModuleSyntax?: boolean; project: string | null; reason: ProjectRouteReason | null };
 interface ParsedProject { options: ts.CompilerOptions; files: Set<string> }
 interface OxlintProjectLookup {
   (config: OxlintParserConfig, file: string, root: string): string | null;
@@ -91,7 +91,7 @@ export function createOxlintProjectLookup(): OxlintProjectLookup {
       return { project: null, reason: { code: "oxlint-tsconfig-baseUrl-unsupported", kind: "capability",
         message: "The pinned Oxlint type-aware backend rejects tsconfig.json files with baseUrl (Option 'baseUrl' has been removed)." } };
     }
-    return { project, reason: null };
+    return { project, reason: null, verbatimModuleSyntax: parsed.options.verbatimModuleSyntax === true };
   };
   return Object.assign((config: OxlintParserConfig, file: string, root: string) => explain(config, file, root).project, { explain });
 }

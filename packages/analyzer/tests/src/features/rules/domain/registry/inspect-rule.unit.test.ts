@@ -134,7 +134,7 @@ describe("rule inspection API", () => {
   it("gives every public rule an explicit and valid configuration contract", () => {
     expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
     const definitions = collectRuleDefinitions(lintMessageRegistry);
-    expect(definitions).toHaveLength(400);
+    expect(definitions).toHaveLength(420);
     for (const { definition } of definitions) {
       expect(definition.configuration).toMatchObject({
         optionsSchema: {
@@ -150,7 +150,7 @@ describe("rule inspection API", () => {
       });
       expect(() =>
         validateRuleConfiguration(lintMessageRegistry, {
-          [definition.code]: { enabled: true, severity: definition.defaultSeverity, exceptions: [], options: {} },
+          [definition.code]: { enabled: true, severity: definition.defaultSeverity, exceptions: [], options: definition.configuration.optionsSchema.default ?? {} },
         }),
       ).not.toThrow();
       const rejectsUnknownOptions = definition.configuration.optionsSchema.additionalProperties === false;

@@ -149,7 +149,12 @@ describe("React hook rules through the shipped configuration", () => {
     const expected = Object.keys(reactHooks.configs.flat.recommended.rules)
       .map((rule) => rule.replace("react-hooks/", "monoatlas-react-hooks/"));
     expect(active.sort()).toEqual(expected.sort());
-    for (const definition of Object.values(lintMessageRegistry.react)) {
+    const definitions = Object.values(lintMessageRegistry.react);
+    for (const definition of definitions.filter(item => item.provider === "oxlint")) {
+      expect(config.rules[definition.executors[0].rule]).toBeUndefined();
+    }
+    for (const definition of definitions.filter(item => item.provider !== "oxlint")) {
+      expect(definition.provider).toBe("eslint-plugin-react-hooks");
       expect(config.rules[definition.executors[0].rule][0]).toBe(definition.defaultSeverity === "error" ? 2 : 1);
     }
   });

@@ -31,7 +31,9 @@ describe("React upstream adapter", () => {
   it("keeps provider routes and registered React IDs in exact agreement", () => {
     const mappings = Object.values(reactProviderMappings);
     const mappedIds = mappings.flatMap(({ publicIds }) => publicIds).sort();
-    expect(mappedIds).toEqual(Object.keys(reactMessages).sort());
+    const nativeIds = ["REACT-039", "REACT-040", "REACT-041", "REACT-042"];
+    expect([...mappedIds, ...nativeIds].sort()).toEqual(Object.keys(reactMessages).sort());
+    for (const id of nativeIds) expect(reactMessages[id].provider).toBe("oxlint");
 
     for (const mapping of mappings) {
       const providerMessageIds = mapping.providerMessageIds ?? {};

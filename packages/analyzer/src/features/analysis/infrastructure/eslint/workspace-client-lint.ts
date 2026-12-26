@@ -52,13 +52,13 @@ function readPayload(body: string) {
 
 const failedResult = (message: string): ChildResult => ({ results: [], execution: [], errors: [message] });
 
-function runChild({ root, config, semanticPortTypes, uiPolicyApplications, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
+function runChild({ root, config, semanticPortTypes, uiPolicyApplications, sourceLint, syntaxOnly, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
   fix = false, eslintOnly = false }: LintRequest & SessionOptions): ChildResult {
   if (!files.length) return { results: [], execution: [], errors: [] };
   const result = spawnSync(process.execPath, [WORKER], {
     cwd: root,
     encoding: "utf8",
-    input: JSON.stringify({ root, config, semanticPortTypes, uiPolicyApplications, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
+    input: JSON.stringify({ root, config, semanticPortTypes, uiPolicyApplications, sourceLint, syntaxOnly, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
       fix, eslintOnly, timeoutMs }),
     timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,

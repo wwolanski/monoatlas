@@ -1,5 +1,5 @@
 import {
-  type ArchitectureElement, elementSupportsOwner, graphRuleElement, lintElement, moduleRules,
+  type ArchitectureElement, elementSupportsOwner, graphRuleElement, isSourceLintExecutor, lintElement, moduleRules,
   systemRuleElement, workspaceProfiles,
 } from "#src/features/architecture/contracts.js";
 import { lintToolForRuleExecutor } from "#src/features/architecture/primitives.js";
@@ -72,7 +72,7 @@ export function executorProducer(code: string, executor: Executor, profile: stri
       if (profile === workspaceProfiles.package) return "tools";
       return;
     }
-    if (oxlintTypedRuleIds.has(code)) {
+    if (oxlintTypedRuleIds.has(code) || isSourceLintExecutor(executor)) {
       if (profile === workspaceProfiles.client) return "clients";
       if (profile === workspaceProfiles.package || profile === workspaceProfiles.server) return "tools";
       return;
@@ -142,7 +142,7 @@ interface Target extends Executor {
   recognition: string;
 }
 
-export function ruleTargets({ code, executors }: Pick<RuleDefinition, "code" | "executors">): Target[] {
+export function ruleTargets({ code, executors, details }: Pick<RuleDefinition, "code" | "executors"> & Partial<Pick<RuleDefinition, "details">>): Target[] {
   if (!executors.length) throw new RangeError("Missing executor for " + code);
   return executors.map(({ provider, integration, rule }) => {
     const executor = { provider, integration, rule };
@@ -152,6 +152,6 @@ export function ruleTargets({ code, executors }: Pick<RuleDefinition, "code" | "
     const profiles = (Object.keys(owners) as (Workspace | "repository")[])
       .filter((name) => executorProducer(code, executor, owners[name]) !== undefined);
     if (!profiles.length) throw new RangeError(`Missing execution route for ${code} (${provider}/${rule})`);
-    return { ...executor, element, profiles, recognition: recognitionLimits[element] };
+    return { ...executor, element, profiles, recognition: isSourceLintExecutor(executor) && details?.length ? details.join(" ") : recognitionLimits[element] };
   });
 }

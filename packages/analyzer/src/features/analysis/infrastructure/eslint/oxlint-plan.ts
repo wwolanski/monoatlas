@@ -1,9 +1,11 @@
 import fs from "node:fs";
 
+import type { SourceLintInput } from "#src/features/analysis/domain/source-lint.types.js";
 import { oxlintConsistentTypeImportsRoute } from "#src/features/analysis/infrastructure/eslint/oxlint-consistent-type-imports.js";
 import type { OxlintFallbackPlan, OxlintFileScope, OxlintPlan, OxlintRouteReason, RuleSetting } from "#src/features/analysis/infrastructure/eslint/oxlint-plan.types.js";
 import { dependsOnSharedLiveness, isExternalPluginRule, oxlintRule, ruleImplementation } from "#src/features/analysis/infrastructure/eslint/oxlint-rules.js";
 import { isJsonData, oxlintBridgeSettings } from "#src/features/analysis/infrastructure/eslint/oxlint-settings.js";
+import { sourceRulePlan } from "#src/features/analysis/infrastructure/eslint/oxlint-source-rules.js";
 import { inspectOxlintSource, lintSourceError } from "#src/features/analysis/infrastructure/eslint/oxlint-source.js";
 import { createOxlintProjectLookup } from "#src/features/analysis/infrastructure/eslint/oxlint-tsconfig.js";
 import { oxlintTypeAwareRoute, typeAwareRegistrationId } from "#src/features/analysis/infrastructure/eslint/oxlint-type-aware.js";
@@ -118,24 +120,32 @@ function nativeGlobals(globals: Record<string, unknown> | undefined): OxlintFile
     value === "off" ? "off" : value === true || value === "writable" || value === "writeable" ? "writable" : "readonly"]));
 }
 
-export async function planOwnerLint({ eslint, files, registry, ruleControls, controlsByFile, root, extensionModules, runtimeExtension }: {
+export async function planOwnerLint({ eslint, files, sourceLint, typescriptProject, registry, ruleControls, controlsByFile, root, extensionModules, runtimeExtension }: {
+  sourceLint?: SourceLintInput; typescriptProject?: string | null;
   eslint: { calculateConfigForFile(file: string): Promise<EffectiveLintConfig | undefined> };
   files: readonly string[]; registry: RuleRegistry; ruleControls: unknown; controlsByFile?: Map<string, unknown>;
   root: string; extensionModules: Record<string, unknown>; runtimeExtension: boolean;
 }): Promise<OxlintPlan> {
   const registered = new Map<string, LintExecutor>();
-  for (const { definition } of collectRuleDefinitions(registry)) {
+  const definitions = collectRuleDefinitions(registry);
+  for (const { definition } of definitions) {
     for (const executor of definition.executors) registered.set(executor.rule, executor);
   }
   const projectForFile = createOxlintProjectLookup();
+  const source = sourceRulePlan(root, sourceLint, typescriptProject, projectForFile,
+    new Map(definitions.map(({ definition }) => [definition.code, definition])));
   const effectiveConfigs = new WeakMap<object, { active: Array<[string, RuleSetting]>; bridge: ReturnType<typeof oxlintBridgeSettings>; globals: OxlintFileScope["globals"] }>();
   const oxlint = new Map<string, OxlintFileScope>();
   const eslintFallback = new Map<string, OxlintFallbackPlan>();
   const invalidFiles: OxlintPlan["invalidFiles"] = [];
   for (const file of new Set(files)) {
     const config = await eslint.calculateConfigForFile(file);
-    if (!config) continue;
+    if (!config) {
+      source.select(file, "No effective lint configuration for this file.");
+      continue;
+    }
     const { reason: fileReason, invalid } = fileFallback(config, file);
+    const nativeRules = source.select(file, fileReason?.message ?? invalid?.messages[0]?.message);
     if (invalid) {
       invalidFiles.push(invalid);
       continue;
@@ -164,6 +174,7 @@ export async function planOwnerLint({ eslint, files, registry, ruleControls, con
       continue;
     }
     const rules = routes.filter((route): route is PlannedRoute & { target: string; setting: RuleSetting } => route.target !== undefined && route.setting !== undefined);
+    rules.push(...nativeRules);
     const reasons = routes.filter((route): route is PlannedRoute & { reason: OxlintRouteReason } => route.reason !== undefined)
       .map(({ id, reason }) => ({ ids: [id], reason }));
     if (reasons.length) eslintFallback.set(file, { wholeFile: !rules.length, reasons });
@@ -172,5 +183,5 @@ export async function planOwnerLint({ eslint, files, registry, ruleControls, con
         languageOptions: bridge.languageOptions, ruleControls: controlsByFile?.get(file) ?? ruleControls });
     }
   }
-  return { oxlint, eslintFallback, invalidFiles };
+  return { oxlint, eslintFallback, invalidFiles, ...(sourceLint ? { sourceEvidence: source.evidence } : {}) };
 }

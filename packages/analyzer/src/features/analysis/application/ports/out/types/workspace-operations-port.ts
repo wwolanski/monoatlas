@@ -108,6 +108,7 @@ export type WorkspaceNode = ScopeInventory["nodes"][number] & {
 };
 
 export interface WorkspaceInventory {
+  directories?: readonly string[];
   assetFiles?: readonly string[];
   selection?: RepositorySelection["summary"];
   repositorySelection?: RepositorySelection;

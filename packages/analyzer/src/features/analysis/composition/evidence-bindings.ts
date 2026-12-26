@@ -48,7 +48,7 @@ export function bindExecutor(input: PlanningInput, application: RuleApplication,
     ? config.model.packages.find((pkg) => pkg.workspaceId === node.id)?.policy : undefined;
   const sourceLintElement = ["source", "sourceFile", "typeScriptSource", "typedExpression", "typeContract", "importSpecifier"]
     .includes(element ?? "");
-  if (packagePolicy && workspaceToolForExecutor(executor) && sourceLintElement) {
+  if (packagePolicy && workspaceToolForExecutor(executor) && (sourceLintElement || application.target.module === "source-lint")) {
     state.enabled = state.enabled && (packagePolicy.sourceLint ?? packagePolicy.enabled);
   }
   const selected = state.selected ?? null;

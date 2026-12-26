@@ -1,6 +1,6 @@
 import type { Executor } from "#src/features/analysis/domain/evidence-plan.types.js";
+import { isSourceLintExecutor } from "#src/features/architecture/contracts.js";
 import { lintToolForRuleExecutor } from "#src/features/architecture/primitives.js";
-
 
 type StageSelection = { id: string; tool?: string; nativeChecks?: boolean };
 const WORKSPACE_TOOL_NAMES = ["eslint", "typecheck", "knip"];
@@ -41,6 +41,7 @@ export function workspaceToolForExecutor(executor: Executor): "eslint" | null {
 /** Resolve control-coverage selection using the same policy as runtime execution. */
 export function isStageExecutorSelected(stage: StageSelection, executor: Executor, command: string, eslintArgs: readonly string[] = []): boolean {
   if (stage.id === "lint") {
+    if (isSourceLintExecutor(executor) && workspaceCommandFlags(eslintArgs).eslintOnly) return false;
     const workspaceTool = workspaceToolForExecutor(executor);
     return workspaceTool
       ? selectWorkspaceTools(command, eslintArgs).has(workspaceTool)
