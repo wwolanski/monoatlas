@@ -101,8 +101,8 @@ async function fingerprintSuite(context: Context, runner: Runner, selectedFiles:
     ...(runner?.manifest ? [path.relative(context.root, runner.manifest)] : []),
     ...(runner?.id === "node-test" && context.suite.coverage?.mode !== "none"
       ? [path.relative(context.root, resolvePackage(path.dirname(fileURLToPath(import.meta.url)), "v8-to-istanbul").manifest)] : [])];
-  const observed = await fingerprintInputs(context.root, { ...context.suite, fingerprintInputs: inputs }, selectedFiles);
   const selection = observeRepositorySelection(context.root);
+  const observed = await fingerprintInputs(context.root, { ...context.suite, fingerprintInputs: inputs }, selectedFiles, selection);
   const environmentInputs = Object.entries(context.suite.environmentVariables ?? {}).sort(([left], [right]) => left.localeCompare(right))
     .map(([name, declaration]) => {
       const value = process.env[name];

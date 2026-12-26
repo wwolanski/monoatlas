@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 
 import type { TestingSuiteDeclaration } from "#src/features/architecture/index.js";
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import { buildOutputFilter } from "#src/features/testing/infrastructure/runner/build-outputs.js";
 import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 
 interface FingerprintSuite extends Partial<Pick<TestingSuiteDeclaration, "id" | "runnerVersion" | "cwd" | "config" | "command" | "timeoutMs" | "retryPolicy" | "executionPolicy">> {
@@ -109,24 +110,9 @@ async function gitFiles(root: string, system: SessionOptions["system"], selectio
   // Keep the conservative disk scan so ignored local runner fixtures remain
   // dependencies, and add indexed paths so deletions remain fingerprint inputs.
   const files = [...new Set([...disk, ...indexed])].sort(compareText);
-  // Ignore only repository-ignored build products. A blanket Git exclusion would
-  // also hide local source, configuration, and test fixtures used by runners.
-  const buildRoots = new Set<string>();
-  for (const owner of system?.owners ?? []) {
-    if (owner?.root === undefined) continue;
-    for (const directory of ["build", "release", "releases", ".cache"]) buildRoots.add(path.posix.join(owner.root, directory));
-  }
-  for (const file of disk) {
-    if (!/\.(?:cs|fs|vb)proj$/i.test(file)) continue;
-    for (const directory of ["bin", "obj"]) buildRoots.add(path.posix.join(path.posix.dirname(file), directory));
-  }
-  const isIgnoredOutput = (file: string) => {
-    if (selection.classify(file).visible) return false;
-    for (let parent = path.posix.dirname(file); parent !== "."; parent = path.posix.dirname(parent)) {
-      if (buildRoots.has(parent)) return true;
-    }
-    return false;
-  };
+  const { observeProject, isIgnoredOutput } = buildOutputFilter(selection,
+    (system?.owners ?? []).flatMap((owner) => owner?.root === undefined ? [] : [owner.root]));
+  for (const file of disk) observeProject(file);
   return { files, isIgnoredOutput };
 }
 

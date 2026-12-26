@@ -267,6 +267,12 @@ against current inputs and the gate contract. `import` treats an uploaded
 receipt as untrusted unless the integration independently verifies its origin. Changes to inputs during
 a run make the resulting evidence stale.
 
+Compare `inputChanges` for the shared inputs with `runnerInputChanges` for
+the runner's own scan. Both scans exclude Git-ignored build products under
+`bin` and `obj` next to a `.csproj`, `.fsproj` or `.vbproj`. Tracked files,
+explicit inputs and selected tests still count. A directory named `bin` in
+a source tree without a project file receives no such exemption.
+
 The CLI returns status 0 when the requested operation is satisfied, 1 for a
 violation or test failure, 2 for configuration or execution errors, and 3
 when evidence is insufficient, partial or stale. Discovery, execution,

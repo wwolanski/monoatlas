@@ -550,6 +550,27 @@ async function main() {
   assert.match(configurationText, /^ERROR .*\.monoatlas\/config\.yaml/m);
   writeJson(".monoatlas/config.yaml", config);
 
+  // Simulate build products changing under a declared source root during the test itself.
+  const betaPath = "tests/scripts/beta-a.unit.test.mjs";
+  const betaSource = fs.readFileSync(path.join(consumer, betaPath), "utf8");
+  write("scripts/Example.csproj", "<Project />");
+  write("scripts/.gitignore", "bin/\nobj/\n");
+  write("scripts/obj/project.assets.json", "{}");
+  write(betaPath, betaSource + `
+    import { writeFileSync, mkdirSync } from "node:fs";
+    mkdirSync("scripts/bin", { recursive: true });
+    writeFileSync("scripts/bin/Example.dll", "output");
+    writeFileSync("scripts/obj/project.assets.json", '{"changed":true}');
+  `);
+  const built = cli(["run", "--suite", "beta", "--variant", "node"]);
+  passed(built, "ignored build outputs during execution");
+  assert.equal(built.runs[0].inputsUnchanged, true);
+  assert.equal(built.runs[0].runnerInputChanges, undefined);
+  write(betaPath, betaSource);
+  for (const file of ["Example.csproj", ".gitignore", "bin/Example.dll", "obj/project.assets.json"]) {
+    fs.rmSync(path.join(consumer, "scripts", file));
+  }
+
   if (process.argv.includes("--benchmark")) {
     const testing = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/testing")).href);
     for (const count of [1, 10, 50]) {

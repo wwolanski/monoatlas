@@ -17,7 +17,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 import { createTestInputFingerprintSession, fingerprintTestInputs, fingerprintTestInputsCheckpoint, fingerprintTestInputsMany } from "#src/features/testing/infrastructure/evidence/fingerprint.js";
+import { fingerprintInputs } from "#src/features/testing/infrastructure/runner/contract.js";
 import type { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
+import { testingSuite } from "#tests/support/testing-system.js";
 
 type Measurement = Parameters<NonNullable<Parameters<typeof createTestInputFingerprintSession>[0]["onMeasurement"]>>[0];
 const temporaryDirectories: string[] = [];
@@ -220,6 +222,32 @@ describe("testing input fingerprints", () => {
     expect(diffTestingInputs(before, await fingerprint())).toMatchObject({
       added: [], removed: [], modified: [".monoatlas/.cache/analysis.sqlite.fixture", ".monoatlas/config.yaml"],
     });
+  });
+
+  it("excludes only ignored .NET outputs from recursive runner inputs and preserves explicit files", async () => {
+    const root = await temporaryDirectory();
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    const write = async (file: string, value = "original") => {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), value);
+    };
+    await write("service/.gitignore", "**/bin/\n**/obj/\n*.local\n");
+    await write("service/Core/Core.csproj", "<Project />");
+    const inputs = ["service/Core/Code.cs", "service/Core/data.local", "service/Core/obj/explicit.json",
+      "service/Core/bin/Release/tracked.dll", "service/scripts/bin/helper", "service/Core/obj/Selected.cs"];
+    for (const file of inputs) await write(file);
+    execFileSync("git", ["add", "-f", "service/Core/bin/Release/tracked.dll"], { cwd: root });
+    const suite = { ...testingSuite({ id: "dotnet", owner: "repository" }), config: null,
+      fingerprintRoots: ["service"], fingerprintInputs: ["service/Core/obj/explicit.json"] };
+    const snapshot = () => fingerprintInputs(root, suite, ["service/Core/obj/Selected.cs"]);
+    const initial = await snapshot();
+    await write("service/Core/bin/Release/Core.dll");
+    await write("service/Core/obj/project.assets.json");
+    expect(await snapshot()).toEqual(initial);
+    for (const file of inputs) await write(file, "changed");
+    expect(diffTestingInputs(initial, await snapshot())?.modified).toEqual([...inputs].sort());
+    await write("service/.gitignore", "");
+    expect((await snapshot()).inputs.map(({ path }) => path)).toContain("service/Core/bin/Release/Core.dll");
   });
 
   it("keeps ignored build products out of owner and prerequisite scans without hiding execution inputs", async () => {

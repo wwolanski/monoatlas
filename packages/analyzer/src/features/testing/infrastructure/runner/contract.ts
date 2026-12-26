@@ -5,7 +5,9 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 
 import type { TestingParticipant } from "#src/features/architecture/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import type { FingerprintInput, RunnerSuite, RunnerVariant } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
+import { buildOutputFilter } from "#src/features/testing/infrastructure/runner/build-outputs.js";
 import type { RunReport, RunReportInput, RunScope, RunnerIdentity } from "#src/features/testing/infrastructure/runner/contract.types.js";
 
 export const TEST_RUN_API_VERSION = "monoatlas.test-run/v1";
@@ -87,15 +89,17 @@ export function prepareInvocation({ root, suite, variant }: SuiteInvocation): Pr
   return Promise.resolve({ ...validateSuite(root, suite, variant), explicitInputs: [...new Set(inputs)] });
 }
 
-export async function fingerprintInputs(root: string, suite: RunnerSuite, selectedFiles: readonly string[] = []): Promise<{ algorithm: "sha256"; value: string; inputs: FingerprintInput[] }> {
+export async function fingerprintInputs(root: string, suite: RunnerSuite, selectedFiles: readonly string[] = [],
+  selection = observeRepositorySelection(root)): Promise<{ algorithm: "sha256"; value: string; inputs: FingerprintInput[] }> {
+  const { observeProject, isIgnoredOutput } = buildOutputFilter(selection);
   const paths = new Set([...selectedFiles, suite.config, suite.lockfile, suite.manifest,
-    ...(suite.fingerprintInputs ?? []), ...(suite.fingerprintRoots ?? [])].filter((value): value is string => Boolean(value)));
+    ...(suite.fingerprintInputs ?? [])].filter((value): value is string => Boolean(value)));
   for (const candidate of ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"]) {
     try { await fs.access(path.join(root, candidate)); paths.add(candidate); } catch { /* absent lockfile */ }
   }
   const entries: FingerprintInput[] = [];
   const visited = new Set<string>();
-  const visit = async (relative: string) => {
+  const visit = async (relative: string, recursiveInput: boolean) => {
     const absolute = path.resolve(root, relative);
     if (!isInside(root, absolute)) throw new TypeError(`Fingerprint path escapes the repository: ${relative}`);
     relative = path.relative(root, absolute).split(path.sep).join("/");
@@ -107,16 +111,21 @@ export async function fingerprintInputs(root: string, suite: RunnerSuite, select
     if (stat.isDirectory()) {
       const children = (await fs.readdir(absolute, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
       for (const child of children) {
+        if (child.isFile()) observeProject(path.posix.join(relative, child.name));
+      }
+      for (const child of children) {
         if (["node_modules", ".git", "coverage", "dist", "test-results", "playwright-report"].includes(child.name)) continue;
-        await visit(path.posix.join(relative.split(path.sep).join("/"), child.name));
+        await visit(path.posix.join(relative, child.name), recursiveInput);
       }
       return;
     }
-    if (!stat.isFile()) return;
+    if (!stat.isFile() || (recursiveInput && isIgnoredOutput(relative))) return;
     const bytes = await fs.readFile(absolute);
     entries.push({ path: relative.split(path.sep).join("/"), sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
   };
-  for (const item of [...paths].sort()) await visit(item);
+  // Visit explicit inputs first, even if they live inside an ignored build tree.
+  for (const item of paths) await visit(item, false);
+  for (const item of suite.fingerprintRoots ?? []) await visit(item, true);
   entries.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
   const fingerprint = crypto.createHash("sha256").update(JSON.stringify(entries)).digest("hex");
   return { algorithm: "sha256", value: fingerprint, inputs: entries };
