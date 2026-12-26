@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { sourceLintInputs } from "../../../src/features/analysis/composition/source-lint-inputs.js";
 import { createWorkspaceClientLintSession, runWorkspaceClientLint } from "../../../src/features/analysis/infrastructure/eslint/workspace-client-lint.js";
 
 import type * as childProcess from "node:child_process";
@@ -130,6 +131,25 @@ describe("workspace ESLint session", () => {
     fs.writeFileSync(file, "export const value = ;\n");
     expect(await session.lintBatch([input, { ...input, files: [second] }])).toEqual([broken, added]);
     expect(children).toHaveLength(1);
+  });
+
+  it("reports all parseable siblings before and after a syntax repair", async () => {
+    const { root, config } = fixture();
+    const paths = ["apps/storefront/src/Broken.tsx", "apps/storefront/src/Review.tsx"];
+    const broken = put(root, paths[0], "export const broken = ;");
+    const sibling = put(root, paths[1], hookViolation + '\nexport const Action = () => <button />;');
+    const sourceLint = sourceLintInputs(config.model, paths.map(path => ({ path, workspaceId: "storefront" })));
+    const input = { applicationId: "storefront", typescriptProject: "apps/storefront/tsconfig.json", files: [broken, sibling], sourceLint };
+    const session = sessionFor(root, config);
+    const before = await session.lint(input);
+    expect(before.errors).toContainEqual(expect.stringContaining("Parsing error"));
+    expect(before.paths).toEqual([sibling]);
+    expect(before.diagnostics.map(item => item.ruleId)).toEqual(expect.arrayContaining(["REACT-017", "REACT-040"]));
+    expect(before.diagnostics.every(item => item.location?.file === paths[1])).toBe(true);
+    fs.writeFileSync(broken, "export const fixed = 1;");
+    const after = await session.lint(input);
+    expect(after.errors).toEqual([]);
+    expect(after.diagnostics).toEqual(before.diagnostics);
   });
 
   it("isolates extension module state and recovers after a timeout or crash", async () => {

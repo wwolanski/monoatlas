@@ -82,10 +82,15 @@ function lintResult(child: ChildResult, root: string) {
   const results = parserErrors.length
     ? child.results.filter((file) => !(file.messages ?? []).some((message) => message.fatal === true))
     : child.results;
-  const diagnostics = parserErrors.length ? [] : child.diagnostics ?? [];
-  return { diagnostics, errors, execution: excludeSuppressedEslintEvidence(results, child.execution, root), paths: results
+  const paths = results
     .filter((file) => typeof file.filePath === "string")
-    .map((file) => path.resolve(file.filePath)) };
+    .map((file) => path.resolve(root, file.filePath));
+  // A syntax error invalidates findings for that file only. Keep the results
+  // already observed on its siblings in the same project.
+  const parsed = parserErrors.length ? new Set(paths) : null;
+  const diagnostics = (child.diagnostics ?? []).filter(({ location }) =>
+    !parsed || location?.file && parsed.has(path.resolve(root, location.file)));
+  return { diagnostics, errors, execution: excludeSuppressedEslintEvidence(results, child.execution, root), paths };
 }
 
 /** Run one isolated request; also used to verify session/standalone parity. */
