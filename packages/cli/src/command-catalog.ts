@@ -14,7 +14,7 @@ export const presentationOptions: Record<string, CommandOption> = {
 };
 
 const eslintOptions = {
-  "--checks-only": { description: "Run lint checks without ESLint." },
+  "--checks-only": { description: "Skip ESLint and native Oxlint source rules during lint." },
   "--eslint-only": { description: "Run ESLint without the other lint checks." },
 };
 const analysisOptions = {
@@ -42,7 +42,7 @@ const analysisNotes = [
 ];
 const eslintNotes = [
   "--cache and additional file patterns are rejected before execution; file selection and rule controls come from .monoatlas.",
-  "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
+  "--checks-only and --eslint-only are mutually exclusive. Both omit native Oxlint source rules. Use the full lint or check command to verify a repair.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
 
@@ -74,7 +74,7 @@ export const commandCatalog: Record<string, CommandDefinition> = {
   },
   lint: {
     group: "verify",
-    summary: "Run ESLint, type-locality and repository extension lint checks.",
+    summary: "Run ESLint, native Oxlint source rules, type-locality and repository extension lint checks.",
     arguments: [],
     passthrough: true,
     mutation: { effect: "conditional", writeWhen: [{ flag: "--fix", present: true }] },

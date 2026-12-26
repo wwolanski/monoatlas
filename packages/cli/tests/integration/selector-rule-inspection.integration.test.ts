@@ -54,6 +54,21 @@ function inspectedRule(result: unknown) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("selector pilot CLI rule inspection", () => {
+  it("shows related requirements before a repair and prints each reason and fix once", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-related-rules-"));
+    roots.push(root);
+    const text: string[] = [];
+    const result = await runMonoAtlas({ root, argv: ["inspect-rule", "QUALITY-006", "--format=text", "--full"], write: line => text.push(line) });
+    const { reason, fix } = inspectedRule(result);
+    expect(text[0].split(reason)).toHaveLength(2);
+    expect(text[0].split(fix)).toHaveLength(2);
+    expect(text[0]).toContain("Related requirements: TYPESCRIPT-005, TYPESCRIPT-007");
+    expect(text[0]).toContain("tooling.rules.QUALITY-006");
+    const json: string[] = [];
+    await runMonoAtlas({ root, argv: ["rules", "--search", "QUALITY-006", "--format=json"], write: line => json.push(line) });
+    expect(JSON.parse(json[0])).toMatchObject({ rules: [{ catalog: { relatedRules: ["TYPESCRIPT-005", "TYPESCRIPT-007"] } }] });
+  });
+
   it("keeps discovery and static inspection metadata consistent in text and JSON", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-static-metadata-"));
     roots.push(root);

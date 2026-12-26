@@ -36,11 +36,16 @@ function candidateRequirements(decision: Decision) {
 }
 
 function ruleInspectionText(inspection: ReturnType<typeof inspectRule>, architecture?: RuleArchitectureMetadata) {
-  const lines = [formatRuleInspection(inspection),
-    `Reason: ${inspection.rule.reason}`,
-    `Fix: ${inspection.rule.fix}`,
-    `Resolved parameter schema: ${JSON.stringify(inspection.rule.parametersSchema)}`];
+  const { rule } = inspection;
+  const formatted = formatRuleInspection(inspection);
+  const lines = [formatted];
+  for (const detail of [`Reason: ${rule.reason}`, `Fix: ${rule.fix}`]) {
+    if (!formatted.includes(detail)) lines.push(detail);
+  }
+  lines.push(`Resolved parameter schema: ${JSON.stringify(rule.parametersSchema)}`);
   if (!architecture) return lines.join("\n");
+  const related = getRuleGuide().find(entry => entry.code === rule.id)?.relatedRules;
+  if (related?.length) lines.push(`Related requirements: ${related.join(", ")}. Check the file with matlas context PATH.`);
   lines.push(
     "Application conditions (static dependencies; effective activation requires path inspection):",
     `Architecture support: ${architecture.status} — ${architecture.reason}`,
