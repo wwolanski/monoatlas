@@ -98,6 +98,67 @@ Use `node scripts/baselines/rule-coverage.mjs analysis.json` on a saved JSON rep
 - BOUNDARY-024 checks whether a recognized library import has an active integration at the importing production file. A flat or auto package's `sourceRoots` limits the selection to those directories. For example, selecting XState in `lib` still leaves an import in the same package's `other/work.ts` unselected. Test files, workspace tooling entries and files owned by another workspace fall outside this check for that package. BOUNDARY-025 separately evaluates allowed import roles. If a selected source root lacks a declared role, role coverage remains unknown.
 - ENV-001 checks the declaration of a secret in `browserExports` once for the named browser application. ENV-002 checks direct static `import.meta.env` reads in the client and package files reachable via browser value imports. Evaluation uses the consuming client’s declarations. A type-only edge supplies no browser runtime reachability. Node-only usage supplies no evidence about the browser. Computed keys and runtime indirection can escape static recognition.
 
+## Production source checks in Oxlint
+
+`matlas lint` and `matlas check` run these native checks by default as warnings in eligible production sources of the selected client, server and packages with source lint enabled. The owner inventory excludes tests, tooling configuration, declarations and ignored files. A production module named `testing` remains eligible. No consumer Oxlint configuration is needed. The existing `--fix` path does not apply repairs for these IDs.
+
+| IDs | Recognition and review |
+|---|---|
+| IMPORT-003 | With `verbatimModuleSyntax` enabled, inline type-only bindings can leave a runtime import. Prefer a declaration-level type import. The graph independently records what the compiler keeps. Another value import can still initialize the same module. |
+| API-026 | Directly exported mutable variable declarations. Mutations of a constant object's fields and later export lists are outside this check. |
+| QUALITY-004…006 | Lost error causes in recognized wrappers, discarded error constructions, and missing returns in recognized array callbacks. Check the target runtime, custom constructors and receiver type. Keep internal causes private when reporting public errors. |
+| QUALITY-007…009 | Recognized global GET or HEAD requests with bodies, fresh listener references on removal, and shared reference values in array fills. Dynamic options, wrapper APIs, capture flags and intentional sharing require review. |
+| TYPESCRIPT-009…010 | Missing awaits on returned promises in error-handling contexts and unknown values in rejection callbacks. Check both `.catch(handler)` and the second argument to `.then(success, handler)`. Redundant awaits on non-promises fall outside TYPESCRIPT-009. |
+| BOUNDARY-076 | Bare initialization imports inside recognized domain and application layers. Move initialization to composition. A flat package has no implicit inner layers. Global style policies remain independent. |
+| TYPESCRIPT-011 | Unsafe narrowing in adapters selected by the active ports and adapters policy. Validate incoming unknown values before use. Assertions to `any` are outside this check. The TypeScript lint profile separately forbids explicit `any`. |
+| REACT-039…042 | Positional list keys, missing or unrecognized native button types, constructed provider values and object-like default props in production JSX (`.js`, `.mjs`, `.jsx`, `.tsx`). Applies to React clients and confirmed React package scopes. Review static lists, forwarded button props and intentional identity changes. Measure render cost before changing memoization or hook dependencies. |
+
+`QUALITY-010…013` are separate heuristics. A value equal to its threshold passes. Each finding includes its location and the observed and configured values when the pinned provider format is recognized. Otherwise the diagnostic preserves the provider message and explains the measurement limitation. Count distinct IDs per file for a summary and retain individual locations for review.
+
+| ID | Metric | Complete default options |
+|---|---|---|
+| QUALITY-010 | Cyclomatic complexity per function | `{ "max": 50 }` |
+| QUALITY-011 | Lines per function | `{ "max": 200, "skipComments": true, "skipBlankLines": true }` |
+| QUALITY-012 | Block nesting depth | `{ "max": 5 }` |
+| QUALITY-013 | Distinct imported module specifiers with bindings per file | `{ "max": 20, "ignoreTypeImports": true }` |
+
+By default, `QUALITY-010` warns at 51 points. Set `tooling.rules.QUALITY-010.options.max` in a complete rule declaration to choose another limit for the project.
+
+Local paths count even within one feature and layer. Several imported names or repeated imports from one specifier count once. Side-effect-only imports and re-exports do not increase the count. By default the check also skips type-only imports including inline types. Composition and registry files often have a legitimate reason to import many modules.
+
+Omit a rule to use its defaults. A complete override under `tooling.rules` can set a threshold from 1 to 4,294,967,295 inclusive, boolean switches, severity and repository-relative exceptions. Other new checks accept only an empty options object. For example, this declaration requests the default review of function length.
+
+```yaml
+tooling:
+  rules:
+    QUALITY-011:
+      enabled: true
+      severity: warning
+      exceptions: []
+      options:
+        max: 200
+        skipComments: true
+        skipBlankLines: true
+```
+
+`inspect-rule` describes the contract. `inspect` and `context` show owner policy before execution. Use `execution.records` to confirm the actual paths, provider version, selected project where relevant and completion, including clean files. A missing or ambiguous project leaves project-dependent coverage unknown. Typed checks require verified membership and compatible project discovery. Inline directives can prevent native execution and leave a visible gap. Exceptions and disabled rules provide no passing evidence. The ESLint-only and checks-only modes, repository checks, type checking and dead-code analysis do not select these native checks.
+
+### Checking a repair across rules
+
+Start with `matlas context PATH --select /verification/applicableRules` for the file and `matlas inspect-rule ID --format text` for the repair, recognition limits and a complete configuration example. Read all findings for the affected owner before editing. A parser error can leave one file unchecked while findings for its siblings are already available.
+
+| First finding | Check in the same edit |
+|---|---|
+| QUALITY-005 inside a catch | When wrapping a failure, keep the caught value as `cause` (QUALITY-004). If the only operation would be `throw error`, remove the redundant catch and keep any finally cleanup. |
+| QUALITY-006 with asynchronous work | Return each promise and await the group when independent, or use a sequential loop. An async `forEach` callback discards its result (TYPESCRIPT-007). A returned promise may also need an await before cleanup (TYPESCRIPT-009). |
+| TYPESCRIPT-011 at an adapter | Assign untrusted input to `unknown`, validate it, and use the narrowed value. Casting through `unknown` to the desired type also triggers TYPESCRIPT-003. Keep validation helpers private unless they implement a declared port. |
+| IMPORT-003 in an inner layer | Use a declaration-level type import. Move any required initialization to composition or bootstrap. Adding a bare import in the same layer can trigger BOUNDARY-076. |
+| REACT-039 in an editable list | Keep row identity independent of the current field values. Test focus after editing and state after insertion or reordering. |
+| REACT-041 and REACT-042 | Stabilize invariant defaults first. If memoizing the provider value, call the hook unconditionally with the reactive inputs it reads (REACT-017 and REACT-022). |
+| QUALITY-010…013 together | Review the function, file and owner together. Try a local guard or private helper before introducing a new module. Creating a barrel to reduce the dependency count can violate API-005 or API-024. |
+
+Save two reports outside the repository with the same scope, for example `matlas check --owner application:web --output /tmp/before.json` and the same command with `/tmp/after.json` after the edit. Use `matlas review /tmp/before.json /tmp/after.json` to look for new findings and coverage changes. If an edit crosses an owner boundary, include the affected owners in both checks.
+
 ## Architecture effects and controls
 
 Architecture policy effects express responsibilities, allowed or forbidden activities, conditions, and structural presence in a declared scope. The model records the owner, scope, and affected targets in separate fields. Evaluators combine constraints on the same subject and evaluate each different subject on its own terms.
