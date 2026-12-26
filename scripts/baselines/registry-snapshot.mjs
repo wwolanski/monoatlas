@@ -18,6 +18,7 @@ import {
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const acceptanceCorpusFiles = [
   ["rule-coverage", "scripts/acceptance/rule-coverage-consumer.mjs", "Cross-profile installed-consumer checks for public entries, typed sources and integrations."],
+  ["source-lint", "scripts/acceptance/fixtures/source-lint.mjs", "Installed owner source diagnostics, controls, inspection, evidence and emitted imports."],
   ["core-boundaries", "scripts/acceptance/core-boundaries.mjs", "Core module-boundary installed-consumer scenarios."],
   ["ports-and-adapters", "scripts/acceptance/ports-and-adapters.mjs", "Ports-and-adapters installed-consumer scenarios."],
   ["composition-port-bindings", "scripts/acceptance/composition-port-bindings.mjs", "Installed composition port binding recognition, inspection, and configured rule controls."],

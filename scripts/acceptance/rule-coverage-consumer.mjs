@@ -6,6 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { verifySourceLint } from "./fixtures/source-lint.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { appendixBScenarios, assertCompletedEvidenceForPath, assertHasRule, assertNoRule, assertScenarioEqual, scenarioFailures } from "./fixtures/rule-coverage-scenarios.ts";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
@@ -361,6 +362,9 @@ try {
     assertHasRule(result, "BOUNDARY-025", integration, "F09: selected integration used outside composition must be diagnosed");
   }
   checks.push("F09 dependency-only use requires selection; selected use passes in composition and fails in infrastructure");
+
+  await verifySourceLint({ analyze, cliPath, configFor, consumer, json, run, sourcePath, workspaces, write });
+  checks.push("Native production rules, controls, owner evidence, inspection, TypeScript emit and graph agree");
 
   const failures = scenarioFailures();
   console.log(JSON.stringify({ result: failures.length ? "failed" : "passed", consumer: "installed analyzer + CLI", checks, failures }, null, 2));

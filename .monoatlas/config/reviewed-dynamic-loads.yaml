@@ -360,7 +360,7 @@
   code: "import(pathToFileURL(path.join(source, \"..\", file)).href)"
   reason: "Load each runtime file named by the analyzer export map to record the public entrypoint inventory."
 - path: scripts/acceptance/rule-coverage-consumer.mjs
-  line: 123
+  line: 124
   column: 39
   code: "import(pathToFileURL(analyzerPath).href)"
   reason: "Exercise the analyzer tarball resolved from the isolated consumer after installation."
