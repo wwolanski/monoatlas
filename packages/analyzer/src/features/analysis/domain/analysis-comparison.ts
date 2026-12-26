@@ -1,3 +1,4 @@
+import type { CompletedRulePaths } from "#src/features/analysis/domain/comparison-public-contract.types.js";
 import { readAnalysisReviewReport } from "#src/features/inspection/index.js";
 
 type Evidence = Record<string, unknown>;
@@ -28,7 +29,7 @@ type ReportComparison = {
   policyChanges: Changes & Evidence;
   dependencies: Changes;
   publicContracts: Changes & { evidence: string; typeSurface: string };
-  verification: Changes;
+  verification: Changes & { completedRulePaths?: CompletedRulePaths };
   freshness: { before: Freshness; after: Freshness; sourceChanged?: boolean | null };
   limitations: string[];
 };
@@ -47,6 +48,7 @@ function comparisonInput(value: unknown) {
     throw new TypeError("Validated analysis report lacks its configuration fingerprint.");
   }
   return {
+    analyzer: object(value.toolchain) && object(value.toolchain.analyzer) ? value.toolchain.analyzer : null,
     root: value.root,
     diagnostics: records(value.diagnostics),
     errors: records(value.errors),
@@ -215,6 +217,36 @@ function executionCoverage(value: unknown) {
       exceptions, coverage: scope.coverage ?? null } };
 }
 
+// Count explicit completed scopes only. This projection intentionally ignores
+// executor grouping and cannot establish the comparability of findings.
+function completedRulePaths(entries: Evidence[], root: unknown) {
+  const paths = new Map<string, Set<string>>();
+  for (const { status, ruleId, scope } of entries) {
+    if (status !== "completed" || typeof ruleId !== "string" || !ruleId || !object(scope) || !array(scope.paths)) continue;
+    const files = paths.get(ruleId) ?? new Set<string>();
+    for (const file of scope.paths) if (typeof file === "string" && file) files.add(reportPathForComparison(file, root));
+    paths.set(ruleId, files);
+  }
+  return paths;
+}
+
+function compareCompletedRulePaths(before: Report, after: Report, previous: Evidence[], current: Evidence[]): CompletedRulePaths {
+  const earlier = completedRulePaths(previous, before.root);
+  const later = completedRulePaths(current, after.root);
+  let sharedCount = 0;
+  const lost: { ruleId: string; path: string }[] = [];
+  for (const [ruleId, files] of earlier) {
+    const next = later.get(ruleId);
+    for (const path of files) {
+      if (next?.has(path)) sharedCount++;
+      else lost.push({ ruleId, path });
+    }
+  }
+  lost.sort((a, b) => a.ruleId.localeCompare(b.ruleId) || a.path.localeCompare(b.path));
+  const addedCount = [...later.values()].reduce((count, files) => count + files.size, 0) - sharedCount;
+  return { sharedCount, addedCount, lost };
+}
+
 function compareStable(left: unknown, right: unknown) {
   return stable(left).localeCompare(stable(right));
 }
@@ -315,7 +347,9 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const executionCoverageChanged = verification.introduced.length > 0 || verification.resolved.length > 0 ||
     verification.changed.some(({ before: previous, after: next }) => previous.status !== next.status ||
       previous.scope?.coverage !== next.scope?.coverage);
-  const findingsComparable = sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged;
+  const analyzerChanged = ["version", "sourceFingerprint"].some((key) =>
+    typeof before.analyzer?.[key] === "string" && typeof after.analyzer?.[key] === "string" && before.analyzer[key] !== after.analyzer[key]);
+  const findingsComparable = sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged && !analyzerChanged;
   const findings = {
     ...findingChanges,
     status: findingsComparable ? "comparable" : "partial",
@@ -330,6 +364,7 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
     .some((section) => section.introduced.length || section.resolved.length || section.changed.length) || configurationChanged;
   const limitations: string[] = [];
   if (!policyObserved && configurationChanged) limitations.push("The configuration fingerprint changed, but one or both reports lack explicit rule-control snapshots, so the specific policy changes cannot be identified.");
+  if (analyzerChanged) limitations.push("Analyzer version or source fingerprint changed. The same rule and path may have been assessed differently.");
   if (!sameScope) limitations.push("The reports lack matching analysis scopes. Directional finding changes may reflect selected workspace or path coverage changes, so they are marked uncertain.");
   if (!sameCoverage) limitations.push("The reports lack matching coverage evidence. Directional finding changes may reflect checks that ran or paths observed, so they are marked uncertain.");
   if (!selectionComparable) limitations.push("The reports lack matching repository selection evidence. A changed or unavailable ignore policy may have removed findings from observation, so directional changes are uncertain.");
@@ -352,7 +387,8 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
     dependencies: { status: dependencyStatus, ...dependencies },
     publicContracts: { status: contractStatus,
       evidence: "declared-package-entries-and-declarations", typeSurface: "not-provided", ...publicContracts },
-    verification: { status: verificationObserved ? "observed" : "unknown", ...verification },
+    verification: { status: verificationObserved ? "observed" : "unknown", ...verification,
+      ...(verificationObserved ? { completedRulePaths: compareCompletedRulePaths(before, after, beforeExecution, afterExecution) } : {}) },
     freshness: { before: beforeProjection.freshness, after: afterProjection.freshness, sourceChanged },
     limitations,
   };

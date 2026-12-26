@@ -231,7 +231,7 @@ try {
   assert.ok(policyReport.verification.applicableRules.some((rule) => rule.ruleId === "BOUNDARY-006" &&
     rule.importSource.sourceType === "feature-ui" && rule.applicability === "applicable"));
   assert.ok(!policyReport.verification.applicableRules.some((rule) => rule.ruleId === "BOUNDARY-022"));
-  const policyText = run(process.execPath, [cli, "context", component], fixtureRoot).stdout;
+  const policyText = run(process.execPath, [cli, "context", component, "--full"], fixtureRoot).stdout;
   assert.match(policyText, /BOUNDARY-006 \(violation severity: error\)/);
   assert.doesNotMatch(policyText, /BOUNDARY-022|\(unknown, error\)/);
   const missingContext = cliJson(cli, fixtureRoot, ["context", "packages/contracts/src/index.ts", "--symbol", "MissingContract"]);
@@ -315,6 +315,8 @@ try {
     `review must expose a policy change even when findings are absent: ${JSON.stringify(review.policyChanges)}`);
   assert.ok(review.dependencies.introduced.some((edge) => edge.path === "services/api/src/index.ts"),
     `review must identify the newly observed consumer edge: ${JSON.stringify(review.dependencies)}`);
+  assert.ok(review.verification.completedRulePaths.sharedCount > 0);
+  assert.deepEqual(installedComparison.verification.completedRulePaths, review.verification.completedRulePaths);
   assert.ok(Array.isArray(review.verification.changed));
   assert.ok(Array.isArray(review.limitations));
   record("installed compareAnalysisReports matches CLI review for real object and serialized reports", {

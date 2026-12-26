@@ -270,6 +270,19 @@ statuses. Use `matlas inspect` and `matlas inspect-rule` to understand the
 applicable requirement and its repair guidance. The [rule guide](rules.md)
 describes activation, controls, and execution evidence.
 
+### Comparing completed paths
+
+`matlas review BEFORE.json AFTER.json` reports the number of shared and
+added rule/path pairs and lists paths that lost a completed record. The JSON
+field `verification.completedRulePaths` is available when both reports supply
+execution records. It counts each explicit pair once across owners and
+executors. The text view shows up to five losses. Read `lost` for the full list.
+
+A completed record can still have limited coverage or exceptions. Review the
+original scopes before drawing conclusions about a finding. Changes to the
+analyzer version or source fingerprint also make directional findings
+uncertain, even when all paths are shared.
+
 ## Seed a project
 
 Run the seed from the target directory. The default profile produces a React

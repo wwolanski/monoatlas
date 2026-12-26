@@ -315,6 +315,27 @@ describe("browser-safe repository review API", () => {
     expect(comparison.verification.unchangedCount).toBe(1);
     expect(comparison.verification.changed).toEqual([]);
     expect(comparison.findings.status).toBe("comparable");
+    const changed = compareAnalysisReports({ ...before, toolchain: { analyzer: { sourceFingerprint: "a" } } },
+      { ...after, toolchain: { analyzer: { sourceFingerprint: "b" } } });
+    expect(changed.findings.status).toBe("partial");
+    expect(changed.limitations.join(" ")).toContain("source fingerprint changed");
+    expect(changed.verification.completedRulePaths).toEqual({ sharedCount: 1, addedCount: 0, lost: [] });
+  });
+
+  it("counts unique completed rule/path pairs across scope changes without upgrading findings", () => {
+    const record = (ruleId: string, paths: string[], status = "completed") => ({ ruleId, status, scope: { kind: "paths", paths } });
+    const before = report({ root: "/old", execution: { records: [
+      record("RULE-A", ["/old/src/a.ts", "src/b.ts"]), record("RULE-A", ["src/a.ts"]),
+      record("RULE-B", ["src/a.ts"]), record("RULE-C", ["src/c.ts"], "unknown"),
+    ] } });
+    const after = report({ execution: { records: [
+      record("RULE-A", ["src\\a.ts", "src/c.ts"]), record("RULE-A", ["src/b.ts"], "failed"),
+    ] } });
+    const comparison = compareAnalysisReports(before, after);
+    expect(comparison.verification.completedRulePaths).toEqual({ sharedCount: 1, addedCount: 1,
+      lost: [{ ruleId: "RULE-A", path: "src/b.ts" }, { ruleId: "RULE-B", path: "src/a.ts" }] });
+    expect(comparison.findings.status).toBe("partial");
+    expect(compareAnalysisReports(before, report()).verification.completedRulePaths).toBeUndefined();
   });
 
   it("returns validation details for invalid analysis reports", () => {

@@ -7,6 +7,12 @@ export interface AnalysisReportChanges {
   readonly uncertain?: { readonly introduced: number; readonly resolved: number };
 }
 
+export interface CompletedRulePaths {
+  readonly sharedCount: number;
+  readonly addedCount: number;
+  readonly lost: readonly { readonly ruleId: string; readonly path: string }[];
+}
+
 export interface AnalysisReportComparison {
   readonly apiVersion: "monoatlas.analysis-comparison/v1";
   readonly status: "invalid" | "changed" | "unchanged";
@@ -15,7 +21,9 @@ export interface AnalysisReportComparison {
   readonly policyChanges: AnalysisReportChanges & Readonly<Record<string, unknown>>;
   readonly dependencies: AnalysisReportChanges & Readonly<Record<string, unknown>>;
   readonly publicContracts: AnalysisReportChanges & Readonly<Record<string, unknown>>;
-  readonly verification: AnalysisReportChanges & Readonly<Record<string, unknown>>;
+  readonly verification: AnalysisReportChanges & Readonly<Record<string, unknown>> & {
+    readonly completedRulePaths?: CompletedRulePaths;
+  };
   readonly freshness: Readonly<Record<string, unknown>>;
   readonly limitations: readonly string[];
 }

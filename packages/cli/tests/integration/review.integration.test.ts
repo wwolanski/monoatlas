@@ -38,6 +38,8 @@ function fixture() {
     status: "complete",
     diagnostics,
     errors: [],
+    execution: { records: [{ status: "completed", ruleId: "IMPORT-001",
+      scope: { kind: "paths", paths: fingerprint === "before" ? ["src/old.js", "src/shared.js"] : ["src/shared.js"] } }] },
     configuration: { fingerprint },
     policy: { apiVersion: "monoatlas.analysis-policy/v1", status: "observed", controls },
   });
@@ -75,6 +77,8 @@ describe("CLI analysis review", () => {
     const root = fixture();
     const { output } = run(root, ["before.json", "after.json"]);
 
+    expect(output).toContain("Completed rule/path pairs: 1 shared, 0 added, 1 lost");
+    expect(output).toContain("No longer completed: IMPORT-001 src/old.js");
     expect(output).toContain("MonoAtlas change review");
     expect(output).toContain("introduced");
     expect(output).toContain("src/catalog.js");
