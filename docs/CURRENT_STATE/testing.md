@@ -58,6 +58,15 @@ one unknown fact with a sorted `tests` list of dependent test paths. Import
 locations, specifiers and resolution reasons distinguish separate facts.
 Execution records, rule controls and exceptions still apply per test.
 
+A test selected by an owner-matched Playwright or Vitest suite can supply
+TypeScript execution evidence for its own imports. For example, the runner
+can resolve a test's `./helper.js` to `helper.ts`. If that helper imports
+`./target.js`, reaching the helper from the test cannot establish which
+loader executes the second import. A production entry, an external host or
+a computed load can share the helper. Without independent execution evidence
+or an unambiguous output mapping, the target source may be known while Node
+resolution remains `unknown`.
+
 ### Participant topology (TEST-025)
 
 A suite's `participants` declare the expected real and mocked collaborators.

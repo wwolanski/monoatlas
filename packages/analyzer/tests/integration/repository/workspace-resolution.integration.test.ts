@@ -607,6 +607,45 @@ describe("R2 shared workspace resolver", () => {
       status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
     });
   });
+  it("keeps transitive Playwright helper loader mode unknown even when a selected test reaches it", () => {
+    const { root, config, inventory } = fixture();
+    const test = "services/api/tests/e2e/consumer.e2e.test.ts";
+    const helper = "services/api/tests/support/helper.ts";
+    const target = "services/api/tests/support/target.ts";
+    const production = "services/api/src/main.ts";
+    write(root, test, 'import { test } from "@playwright/test"; import { value } from "../support/helper.js"; test("consumer", () => { void value; });\n');
+    write(root, helper, 'export { value } from "./target.js";\n');
+    write(root, target, "export const value = 1;\n");
+    const suite: Suite = { ...testingSuite("api-e2e", "application:api", test), kind: "e2e", runner: "playwright",
+      runnerVersion: "1.64.1", config: "playwright.config.ts", environment: "browser" };
+    config.testingSystem = {
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [
+        { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+        { owner: "package:contracts", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "No fixture tests." },
+      ],
+      suites: [suite], gates: [], requirements: [], quarantine: [], deviations: [],
+    };
+    const observe = () => {
+      const observed = inventory();
+      const graph = observeWorkspaceImports({ root, config, inventory: observed, projects: [], resolverContext: createResolverContext() });
+      return { observed, graph };
+    };
+    const verify = ({ observed, graph }: ReturnType<typeof observe>) => {
+      expect(observed.files.find(({ path: filename }) => filename === test)).toMatchObject({ executesTypeScript: true });
+      expect(observed.files.find(({ path: filename }) => filename === helper)?.executesTypeScript).toBeUndefined();
+      expect(graph.edges).toContainEqual(expect.objectContaining({ path: test, specifier: "../support/helper.js", host: "node",
+        status: "resolved", sourceTarget: helper, sourceMode: "typescript-test-runner" }));
+      expect(graph.edges).toContainEqual(expect.objectContaining({ path: helper, specifier: "./target.js", host: "node",
+        status: "unknown", sourceTarget: target, reason: expect.stringContaining("rootDir/outDir mapping") }));
+    };
+    verify(observe());
+    write(root, production, 'import "../tests/support/helper.js";\n');
+    const shared = observe();
+    verify(shared);
+    expect(shared.graph.edges).toContainEqual(expect.objectContaining({ path: production, specifier: "../tests/support/helper.js",
+      host: "node", status: "unknown", sourceTarget: helper }));
+  });
   it("resolves test-runner .js imports to TypeScript sources when the workspace runs tests through tsx", () => {
     const { root, resolver } = fixture();
     const manifest = parseFixtureJson(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
