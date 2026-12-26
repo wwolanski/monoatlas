@@ -21,6 +21,12 @@ import { runMonoAtlas } from "#cli/run-cli.js";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots: string[] = [];
+function expectedCliVersion() {
+  const manifest: unknown = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  if (!isRecord(manifest) || typeof manifest.version !== "string") throw new Error("Missing CLI version");
+  return manifest.version;
+}
+
 const cliPath = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 const taskCommands = {
   explore: ["context", "inspect", "options", "reference", "decisions"],
@@ -97,7 +103,41 @@ describe("CLI help", () => {
     expect(help).not.toContain(".monoatlas/config.yaml");
     expect(help).not.toContain(".monoatlas/AGENTS.md");
     expect(help).toContain("matlas help output");
+    expect(help).toContain("matlas --version");
     expect(help.trim().split("\n").length).toBeLessThanOrEqual(15);
+  });
+
+  it("prints the CLI package version through the programmatic API", async () => {
+    const root = temporaryRoot();
+    const output: string[] = [];
+    const result = await runMonoAtlas({ root, argv: ["--version"], write: (line) => output.push(line) });
+    expect(result).toMatchObject({ command: "version", ok: true, errors: [], diagnostics: [] });
+    expect(output).toEqual([`MonoAtlas CLI ${expectedCliVersion()}`]);
+  });
+
+  it("prints the same version from the executable in empty and configured directories without writes", () => {
+    const root = temporaryRoot();
+    const empty = path.join(root, "empty");
+    const configured = path.join(root, "configured");
+    const state = path.join(root, "state");
+    fs.mkdirSync(empty);
+    fs.mkdirSync(path.join(configured, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(configured, ".monoatlas/config.yaml"), "not-valid: true\n");
+    const invoke = (cwd: string) => spawnSync(process.execPath, [cliPath, "--version"], {
+      cwd, encoding: "utf8", timeout: 5000,
+      env: { ...process.env, MONOATLAS_RUN_TRACE: "1", XDG_STATE_HOME: state },
+    });
+    const emptyResult = invoke(empty);
+    const configuredBefore = snapshot(configured);
+    const configuredResult = invoke(configured);
+    expect(emptyResult.status, emptyResult.stderr).toBe(0);
+    expect(configuredResult.status, configuredResult.stderr).toBe(0);
+    expect(emptyResult.stdout).toBe(`MonoAtlas CLI ${expectedCliVersion()}\n`);
+    expect(configuredResult.stdout).toBe(emptyResult.stdout);
+    expect(emptyResult.stderr).toBe("");
+    expect(configuredResult.stderr).toBe("");
+    expect(snapshot(configured)).toEqual(configuredBefore);
+    expect(fs.existsSync(path.join(state, "monoatlas"))).toBe(false);
   });
 
   it("discovers shared output options and documents the supported report options", async () => {

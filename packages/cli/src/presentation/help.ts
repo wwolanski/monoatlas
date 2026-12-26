@@ -29,7 +29,7 @@ function rootHelp() {
     "MonoAtlas — repository structure, architecture and code quality",
     `Usage:\n${rows([["matlas check [options]", commandCatalog.check.summary]])}\n  matlas <command> [arguments] [options]`,
     `More commands:\n${rows(Object.entries(helpGroups).map(([name, description]) => [`matlas help ${name}`, description]))}`,
-    ["Command help: matlas <command> --help", outputHint].join("\n"),
+    ["Command help: matlas <command> --help    CLI version: matlas --version", outputHint].join("\n"),
   ];
 }
 

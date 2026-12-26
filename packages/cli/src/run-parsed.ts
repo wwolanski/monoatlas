@@ -1,5 +1,6 @@
 import type { parseArguments } from "#cli/arguments.js";
 import type { CliOptions, CliResult } from "#cli/cli-contract.types.js";
+import { cliVersion } from "#cli/cli-version.js";
 import { printHelp } from "#cli/presentation/help.js";
 import type { RunObservation } from "#cli/run-observation.types.js";
 
@@ -14,6 +15,10 @@ type CommandInput = Extract<Parsed, { output: object }> & RunOptions & {
 export async function runParsed(parsed: Parsed, {
   root, write = (message) => console.log(message), writeOutput, signal, observation,
 }: RunOptions): Promise<CliResult> {
+  if (parsed.command === "version") {
+    write(`MonoAtlas CLI ${cliVersion()}`);
+    return { ok: true, command: "version", diagnostics: [], errors: [] };
+  }
   if (!("output" in parsed)) {
     await printHelp(write, parsed.helpCommand);
     return { ok: true, command: "help", diagnostics: [], errors: [] };

@@ -38,7 +38,10 @@ interface ParsedCommand {
   gitBase?: string;
 }
 
-export function parseArguments(argv: readonly string[], { root = process.cwd() } = {}): ParsedCommand | NonNullable<ReturnType<typeof resolveHelpRoute>> {
+type ParsedVersion = { command: "version"; forwarded: never[]; helpCommand?: undefined };
+
+export function parseArguments(argv: readonly string[], { root = process.cwd() } = {}): ParsedCommand | ParsedVersion | NonNullable<ReturnType<typeof resolveHelpRoute>> {
+  if (argv.length === 1 && argv[0] === "--version") return { command: "version", forwarded: [] };
   const help = resolveHelpRoute(argv);
   if (help) return help;
   const args = [...argv];

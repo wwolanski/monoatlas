@@ -15,6 +15,9 @@ For pnpm, use `pnpm exec matlas <command>`. The executable is the
 `@monoatlas/analyzer`. See [repository architecture](architecture.md) for
 package responsibilities and dependency boundaries.
 
+Run `matlas --version` on its own to print the installed CLI package version.
+It works outside a repository and skips configuration loading and analysis.
+
 ## Configuration
 
 The consumer-owned configuration lives at `.monoatlas/config.yaml`. Run
