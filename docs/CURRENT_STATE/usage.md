@@ -104,7 +104,10 @@ For an architecture explanation at a path, run `matlas inspect <path>`.
 Use `matlas options <path>` to inspect available architecture choices and
 `matlas context <path>` or `matlas context --symbol <name>` to see code
 ownership, consumers, and verification targets. These commands expose the
-declared model and observed repository facts.
+declared model and observed repository facts. A symbol query follows named
+aliases and star re-exports that carry a reachable name. A star re-export
+does not forward the default export. Path queries include direct file
+relationships regardless of the symbol selected in a separate query.
 
 For application-owned HTTP decisions, select the qualified owner explicitly.
 `matlas options --owner application:api` lists its HTTP options and can

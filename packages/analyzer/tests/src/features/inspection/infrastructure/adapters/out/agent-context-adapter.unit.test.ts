@@ -165,6 +165,33 @@ describe("observeAgentContextSources", () => {
     ]));
   });
 
+  it("follows only star re-exports that can carry the selected symbol", () => {
+    const root = repository({
+      "src/map.ts": "export function TacticalMap() {}\nexport default function DefaultMap() {}\n",
+      "src/facade.ts": "export * from './map.js';\n",
+      "src/consumer.ts": "import { TacticalMap as MapView } from './facade.js';\n",
+      "src/community.ts": "export function CommunityMap() {}\n",
+      "src/admin-contracts.ts": "export * from './community.js';\n",
+      "src/default-facade.ts": "export * from './map.js';\n",
+      "src/cycle-a.ts": "export * from './cycle-b.js';\n",
+      "src/cycle-b.ts": "export * from './cycle-a.js';\nexport { TacticalMap } from './map.js';\n",
+      "src/cycle-consumer.ts": "import { TacticalMap } from './cycle-a.js';\n",
+    });
+
+    const result = observe(root, "src/map.ts", "TacticalMap");
+
+    expect(result.importers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "src/facade.ts", evidence: "reexport", kind: "star-reexport" }),
+      expect.objectContaining({ path: "src/consumer.ts", evidence: "named-import", importedName: "TacticalMap" }),
+      expect.objectContaining({ path: "src/cycle-b.ts", evidence: "reexport" }),
+      expect.objectContaining({ path: "src/cycle-a.ts", evidence: "reexport", kind: "star-reexport" }),
+      expect.objectContaining({ path: "src/cycle-consumer.ts", evidence: "named-import" }),
+    ]));
+    expect(result.importers.map(({ path }) => path)).not.toContain("src/admin-contracts.ts");
+    expect(observe(root, "src/map.ts", "DefaultMap").importers.map(({ path }) => path))
+      .not.toContain("src/default-facade.ts");
+  });
+
   it("maps default imports and namespace member accesses to their declarations", () => {
     const root = repository({
       "src/model.ts": "export default class MainModel {}\nexport namespace Models { export interface Item {} }\n",

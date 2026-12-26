@@ -476,8 +476,9 @@ function projectContextIndex({ root, target, symbol, tests, index }: ProjectCont
   for (const edge of reexports) {
     const exportedNames = relevantPaths.get(edge.path);
     const targetNames = relevantPaths.get(edge.target);
-    const matchesSelectedExport = edge.kind === "star-reexport" ||
-      typeof edge.importedName === "string" && typeof edge.exportedName === "string" &&
+    const matchesSelectedExport = edge.kind === "star-reexport"
+      ? targetNames !== undefined && [...targetNames].some((name) => name !== "default" && exportedNames?.has(name) === true)
+      : typeof edge.importedName === "string" && typeof edge.exportedName === "string" &&
       targetNames?.has(edge.importedName) === true && exportedNames?.has(edge.exportedName) === true;
     if (pathQuery ? edge.target === effectivePath : matchesSelectedExport) {
       importers.push({
