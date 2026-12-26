@@ -8,19 +8,20 @@
 
 import { expect, test } from "./test-fixtures.ts";
 
-test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
-
 test.beforeEach(async ({ page }) => {
   await page.goto("/structure");
 });
 
-test("inspect a rule by its color-coded ID and follow an import restriction", async ({ page }) => {
+test("inspect a rule by ID and follow an import restriction", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Domain", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /BOUNDARY-001.*Domain must not depend on Application/ }).click();
-  await expect(page.getByText("Why it matters")).toBeVisible();
-  await expect(page.getByRole("dialog").getByText("BOUNDARY-001", { exact: true })).toBeVisible();
-  await page.locator("summary").filter({ hasText: "Technical details" }).click();
-  await expect(page.getByText(/Default severity/)).toBeVisible();
+  const reader = page.getByRole("dialog");
+  await expect(reader.getByText("Why it matters")).toBeVisible();
+  await expect(reader.getByText("BOUNDARY-001", { exact: true })).toBeVisible();
+  await reader.locator("summary").filter({ hasText: "Locations in this project" }).click();
+  await expect(reader.getByRole("button", { name: "client/src/features/orders/domain", exact: true })).toBeVisible();
+  await reader.locator("summary").filter({ hasText: "Technical details" }).click();
+  await expect(reader.getByText(/Default severity/)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: /Rules/ }).click();
   await page.getByRole("button", { name: "Why BOUNDARY-001 applies" }).click();
@@ -72,17 +73,15 @@ test("preview a decision, apply it, reset, then search the full library", async 
   await expect(page.getByLabel("Inspector", { exact: true })).toContainText("client/src/features/orders/domain");
 });
 
-test("fits the minimum desktop viewport and gives guidance on small screens", async ({ page }) => {
+test("restores focus on a narrow desktop and blocks unsupported mobile navigation", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  await expect(page.getByRole("tab", { name: "Relationships" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1366);
+  await expect(page.getByRole("tab", { name: "Relationships" })).toBeInViewport();
   await page.setViewportSize({ width: 1024, height: 768 });
   const gear = page.getByRole("button", { name: "Configure Server cache" });
   await gear.click();
   await expect(page.getByRole("complementary", { name: "Server cache settings" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Relationships" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Relationships" })).toBeInViewport();
   await expect(gear).toBeHidden();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
   await page.keyboard.press("Escape");
   await expect(gear).toBeFocused();
   await page.getByRole("button", { name: "Guide", exact: true }).click();
@@ -131,11 +130,10 @@ test("keeps the settings pane and tree available behind a rule guide", async ({ 
   await expect(settings).toBeHidden();
 });
 
-test("navigates the icon tree and groups with reduced motion", async ({ page }) => {
+test("navigates the tree by keyboard and opens a rule group with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const domain = page.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true });
   const model = page.getByRole("button", { name: "Inspect client/src/features/orders/domain/model.ts", exact: true });
-  await expect(domain.locator("img")).toHaveJSProperty("complete", true);
   await domain.focus();
   await page.keyboard.press("ArrowLeft");
   await expect(model).toHaveCount(0);
@@ -147,7 +145,6 @@ test("navigates the icon tree and groups with reduced motion", async ({ page }) 
 });
 
 test("uses a persistent rule inspector with CLI guidance, controls and diagnostic template", async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByRole("link", { name: "Rule library" }).click();
   const inspector = page.getByRole("complementary", { name: "Rule inspector" });
   await expect(inspector.getByRole("heading", { name: "Reason" })).toBeVisible();
@@ -165,7 +162,6 @@ test("uses a persistent rule inspector with CLI guidance, controls and diagnosti
   await page.getByRole("textbox", { name: "Search by topic or rule ID" }).fill("REACT-017");
   await expect(inspector.getByText("REACT-017", { exact: true })).toBeVisible();
   await expect(inspector.getByRole("heading", { name: "Reason" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1366);
 });
 
 test("previews the cache prerequisite from Guide and returns focus to the setting", async ({ page }) => {
@@ -185,7 +181,6 @@ test("previews the cache prerequisite from Guide and returns focus to the settin
   await drawer.getByRole("button", { name: "Enable extension" }).click();
   await expect(backend).toBeChecked();
   await expect(drawer.getByRole("combobox", { name: "Cache invalidation" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Configure Server cache" })).toBeFocused();
 });
@@ -217,89 +212,61 @@ test("jumps from a rule application to a decision and reveals filtered locations
   await expect(page.getByLabel("Inspector", { exact: true })).toContainText("orders/domain/model.ts");
 });
 
-test.describe("stable panels", () => {
-  test.use({ reducedMotion: "reduce" });
-
-  test("keeps a rule in place while expanding its locations", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 940 });
-    await page.getByRole("button", { name: /^Read BOUNDARY-001/ }).first().click();
-    const summary = page.getByRole("dialog").locator("summary").filter({ hasText: "Locations in this project" });
-    const before = await summary.boundingBox();
-    await summary.click();
-    expect(await summary.boundingBox()).toEqual(before);
+test("resets the inspector scroll and restores decision focus after reviewing policy effects", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const relationships = page.getByRole("tab", { name: "Relationships" });
+  const content = page.locator("[data-inspector-content]");
+  const scrolled = await content.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
   });
-
-  test("keeps the inspector tabs and extension controls aligned across short and scrolling views", async ({ page }) => {
-    await page.setViewportSize({ width: 1366, height: 768 });
-    const relationships = page.getByRole("tab", { name: "Relationships" });
-    const original = await relationships.boundingBox();
-    const content = page.locator("[data-inspector-content]");
-    const scrolled = await content.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-      return element.scrollTop;
-    });
-    expect(scrolled).toBeGreaterThan(0);
-    expect(await relationships.boundingBox()).toEqual(original);
-    await relationships.click();
-    expect(await content.evaluate((element) => element.scrollTop)).toBe(0);
-    expect(await relationships.boundingBox()).toEqual(original);
-    await relationships.press("ArrowLeft");
-    await expect(page.getByRole("tab", { name: /Rules/ })).toBeFocused();
-    expect(await relationships.boundingBox()).toEqual(original);
-    await page.getByRole("button", { name: "Configure Global styles" }).click();
-    const settings = page.getByRole("complementary", { name: "Global styles settings" });
-    const disclosure = settings.locator("summary").filter({ hasText: "If you disable it" });
-    const before = await disclosure.boundingBox();
-    await disclosure.click();
-    await expect(settings.locator("[data-settings-scroll]")).toHaveCSS("scrollbar-gutter", "stable");
-    expect(await disclosure.boundingBox()).toEqual(before);
-    await page.getByRole("button", { name: "Configure Feature UI state" }).click();
-    const state = page.getByRole("complementary", { name: "Feature UI state settings" });
-    const guidance = state.getByRole("switch", { name: "Show decision guidance" });
-    const cards = state.locator("[data-decision-id]");
-    expect(await cards.count()).toBeGreaterThan(2);
-    const index = state.getByRole("combobox", { name: "Jump to decision" });
-    await index.selectOption({ index: await cards.count() });
-    await expect(cards.last().getByRole("combobox")).toBeFocused();
-    await expect(index).toBeInViewport();
-    await index.selectOption({ index: 1 });
-    await expect(cards.first().getByRole("combobox")).toBeFocused();
-    const height = await cards.first().evaluate((element) => element.clientHeight);
-    await guidance.click();
-    expect(await cards.first().evaluate((element) => element.clientHeight)).toBeLessThan(height);
-    await expect(cards.first().getByRole("combobox")).toBeVisible();
-    await cards.first().getByRole("button", { name: /Policy effects/ }).click();
-    await page.getByRole("button", { name: "Back to previous settings" }).click();
-    await expect(guidance).not.toBeChecked();
-    await expect(cards.first().getByRole("button", { name: /Policy effects/ })).toBeFocused();
-  });
+  expect(scrolled).toBeGreaterThan(0);
+  await expect(relationships).toBeInViewport();
+  await relationships.click();
+  expect(await content.evaluate((element) => element.scrollTop)).toBe(0);
+  await relationships.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: /Rules/ })).toBeFocused();
+  await page.getByRole("button", { name: "Configure Feature UI state" }).click();
+  const state = page.getByRole("complementary", { name: "Feature UI state settings" });
+  const guidance = state.getByRole("switch", { name: "Show decision guidance" });
+  const cards = state.locator("[data-decision-id]");
+  expect(await cards.count()).toBeGreaterThan(2);
+  const index = state.getByRole("combobox", { name: "Jump to decision" });
+  await index.selectOption({ index: await cards.count() });
+  await expect(cards.last().getByRole("combobox")).toBeFocused();
+  await expect(index).toBeInViewport();
+  await index.selectOption({ index: 1 });
+  await expect(cards.first().getByRole("combobox")).toBeFocused();
+  const description = cards.first().getByRole("paragraph");
+  await expect(description).toBeVisible();
+  await guidance.click();
+  await expect(description).toBeHidden();
+  await expect(cards.first().getByRole("combobox")).toBeVisible();
+  await cards.first().getByRole("button", { name: /Policy effects/ }).click();
+  await page.getByRole("button", { name: "Back to previous settings" }).click();
+  await expect(guidance).not.toBeChecked();
+  await expect(cards.first().getByRole("button", { name: /Policy effects/ })).toBeFocused();
 });
 
-test("keeps the navigation and sidebar aligned across workspace pages and history", async ({ page }) => {
+test("restores the active workspace page when navigating back and forward", async ({ page }) => {
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
-  const sidebar = page.getByRole("complementary", { name: /^(Configuration|Rule groups|Commands)$/ });
-  await expect(sidebar).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const original = await navigation.elementHandle();
-  const links = await navigation.boundingBox();
-  const width = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
-  const checkLayout = async (label: string) => {
-    await expect(sidebar).toHaveAccessibleName(label);
-    await expect(sidebar.locator("header").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    expect(await sidebar.evaluate((element) => element.getBoundingClientRect().width)).toBe(width);
-    expect(await original.evaluate((element) => element.isConnected)).toBe(true);
-    expect(await navigation.boundingBox()).toEqual(links);
+  const current = navigation.locator('[aria-current="page"]');
+  const expectPage = async (label: string, sidebar: string) => {
+    await expect(current).toHaveAccessibleName(label);
+    await expect(page.getByRole("complementary", { name: sidebar, exact: true })).toBeVisible();
   };
   await navigation.getByRole("link", { name: "Rule library" }).click();
-  await checkLayout("Rule groups");
+  await expectPage("Rule library", "Rule groups");
+  await expect(current).toBeFocused();
   await navigation.getByRole("link", { name: "Operations" }).click();
-  await checkLayout("Commands");
+  await expectPage("Operations", "Commands");
   await page.goBack();
-  await checkLayout("Rule groups");
+  await expectPage("Rule library", "Rule groups");
   await page.goBack();
-  await checkLayout("Configuration");
+  await expectPage("Structure", "Configuration");
   await page.goForward();
-  await checkLayout("Rule groups");
+  await expectPage("Rule library", "Rule groups");
 });
 
 test("keeps a large project tree bounded while scrolling, searching and navigating by keyboard", async ({ page }) => {

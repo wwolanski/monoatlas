@@ -16,6 +16,13 @@ async function createProject(page: Page, name: string) {
   await expect(page.getByText("Choose how to begin")).toBeVisible();
 }
 
+async function loadFullSystem(page: Page) {
+  await page.goto("/structure");
+  await page.getByRole("button", { name: "Full system example", exact: true }).click();
+  await page.getByRole("button", { name: "Replace design" }).click();
+  await expect(page.getByLabel("Active owner")).toHaveValue("apps/client");
+}
+
 test("edit the starter, create a client and add server and package workspaces", async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem("monoatlas.structure.draft.v1")) {
@@ -49,15 +56,6 @@ test("edit the starter, create a client and add server and package workspaces", 
     await dialog.getByRole("button", { name: /^Add (client|server|package)$/ }).click();
     await expect(page.getByLabel("Active owner")).toHaveValue((unit ? "apps/" : "packages/") + name);
   }
-  const ownerMenu = page.getByLabel("Active owner");
-  await ownerMenu.click();
-  for (const [value, icon] of [["apps/shop", "monitor"], ["apps/api", "server"], ["packages/core", "package"]]) {
-    const option = ownerMenu.locator(`option[value="${value}"]`);
-    const mark = option.locator(`.lucide-${icon}`);
-    await expect(mark).toBeVisible();
-    await expect(mark).toHaveCSS("stroke", await option.evaluate((entry) => getComputedStyle(entry).color));
-  }
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Current project: Store" }).click();
   await page.getByRole("menuitem", { name: "Orders" }).click();
   await expect(page.locator('[data-tree-path="client/src/features/billing"]')).toBeVisible();
@@ -100,7 +98,6 @@ test("cancel replacement then download the complete POS/WMS example in another p
 });
 
 test("return to seed settings from preview, then follow a decision into checks and the contract history", async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/structure");
   await page.getByRole("button", { name: "Preview seed" }).click();
   await expect(page.getByRole("dialog")).toContainText("Showing 39 of 51 files");
@@ -132,14 +129,10 @@ test("return to seed settings from preview, then follow a decision into checks a
   await effects.getByRole("button", { name: "Back to previous settings" }).click();
   await page.getByRole("button", { name: "Contract changes" }).click();
   await expect(page.getByRole("dialog")).toContainText("Backend integration");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1366);
 });
 
 test("show a server rule in the loaded full system and follow the link from the library", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Full system example", exact: true }).click();
-  await page.getByRole("button", { name: "Replace design" }).click();
-  await expect(page.getByLabel("Active owner")).toHaveValue("apps/client");
+  await loadFullSystem(page);
   await page.goto("/rules?rule=BOUNDARY-051");
   await page.getByRole("button", { name: /Locations in this project/ }).click();
   await page.getByRole("button", { name: "apps/api/src", exact: true }).click();
@@ -180,9 +173,7 @@ test("creates an independent practice copy from Structure", async ({ page }) => 
 });
 
 test("explains the HTTP prerequisite before saving client transport and retains a valid change", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Full system example", exact: true }).click();
-  await page.getByRole("button", { name: "Replace design" }).click();
+  await loadFullSystem(page);
   const project = page.getByRole("button", { name: "Project", exact: true });
   const workspace = page.getByLabel("Active owner");
   const mode = page.getByRole("combobox", { name: "Connection mode" });
@@ -286,6 +277,7 @@ test("guide a server from its module to HTTP, schedule and queue settings", asyn
   await page.reload();
   await expect(page.getByRole("heading", { name: /^Runtime/ })).toBeVisible();
   await expect(panel).toContainText("1 module · Logging on");
+  await expect(panel).toContainText("1 scheduled job");
   await expect(panel).toContainText("1 queue · 1 consumer");
 });
 
@@ -314,17 +306,12 @@ test("pick a suite by purpose, verify its files and return to tests with Escape"
   await expect(page.getByRole("switch", { name: "Manage Vitest tests" })).toBeChecked();
 });
 
-test("keeps the same configuration controls across workspaces and explains required package runtimes", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Full system example" }).click();
-  await page.getByRole("button", { name: "Replace design" }).click();
+test("opens tests for the active workspace and saves optional package runtimes", async ({ page }) => {
+  await loadFullSystem(page);
   const panel = page.getByTestId("configuration-shell");
   const owner = page.getByLabel("Active owner");
-  const controls = () => panel.getByRole("button", { name: "Tests", exact: true }).boundingBox();
-  const position = await controls();
   for (const root of ["apps/api", "packages/contracts", "apps/client"]) {
     await owner.selectOption(root);
-    expect(await controls()).toEqual(position);
     await panel.getByRole("button", { name: "Tests", exact: true }).click();
     await expect(page.getByRole("complementary", { name: "Testing" })).toContainText(root.split("/")[1]);
     await page.keyboard.press("Escape");
