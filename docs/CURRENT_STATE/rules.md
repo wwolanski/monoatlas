@@ -145,6 +145,11 @@ precedence. An unbound `Response` in the return type remains
 The static collector cannot infer a standard global from its spelling across
 projects with different libraries or ambient declarations.
 
+The UI binding graph follows explicit named re-exports, including aliases,
+through local facades. A call to an external export reached this way is
+treated like a direct external import. Missing local targets, cycles,
+ambiguous exports and unresolved wildcard exports retain unknown evidence.
+
 For `z.infer<typeof schema>` and the equivalent Zod `output` type, MonoAtlas
 uses the result type from its TypeScript compiler in the uniquely discovered
 project containing the definition. Named, namespace, aliased and inline imports

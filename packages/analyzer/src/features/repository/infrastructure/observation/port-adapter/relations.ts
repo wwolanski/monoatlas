@@ -157,8 +157,9 @@ export function collectUiBindings(collector: PortAdapterFactCollector): void {
           const containing = enclosingFunction(current) ?? module.sourceFile;
           const source = sourceSymbol(collector, file, containing, "inbound-adapter", `<binding@${collector.location(file, current).line}>`);
           collector.addRelation("binding", source.id, app.id, collector.location(file, current), "direct-ui-application-call");
-        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, module, origin.imported.from)) {
-          collector.addUnknown(file, current, "unresolved-ui-application-binding", { reasonDetail: origin.reason });
+        } else if ((origin.status === "missing" || origin.status === "unknown" && origin.reason !== "external-module") &&
+          origin.imported && isLocalSpecifier(collector, module, origin.imported.from)) {
+          collector.addUnknown(file, current, "unresolved-ui-application-binding", { reasonDetail: origin.reason ?? "missing-export" });
         }
       }
       ts.forEachChild(current, visit);
