@@ -726,6 +726,22 @@ function isAsyncFunction(fn: Helper) {
   return Boolean(fn?.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword));
 }
 
+function nodeAssertionMethod(path: string[], bindings: Imports) {
+  const root = path[0];
+  const imported = bindings.bindings.get(root);
+  const moduleBinding = bindings.moduleBindings.has(root);
+  const namespace = bindings.namespaces.has(root);
+  if (imported === "strict") {
+    if (path.length === 1) return "assert";
+    return path.length === 2 && ASSERTION_METHODS.has(path[1]) ? path[1] : null;
+  }
+  if (imported && path.length === 1 && ASSERTION_METHODS.has(imported)) return imported;
+  if (moduleBinding && path.length === 1) return "assert";
+  if ((moduleBinding || namespace) && path.length === 2 && ASSERTION_METHODS.has(path[1])) return path[1];
+  if ((moduleBinding || namespace) && path.length === 3 && path[1] === "strict" && ASSERTION_METHODS.has(path[2])) return path[2];
+  return null;
+}
+
 function executesUnconditionally(node: ts.Node, boundary: Helper) {
   for (let current = node; current && current !== boundary; current = current.parent) {
     const parent = current.parent;
@@ -754,16 +770,11 @@ function helperHasAssertion(fn: Helper, helpers: Helpers, assertBinding: Imports
       if (!executesUnconditionally(node, fn)) return false;
       const path = calleePath(node.expression);
       const root = path[0];
-      const imported = assertBinding.bindings.get(root);
-      const importedAssert = assertBinding.moduleBindings.has(root) || assertBinding.namespaces.has(root);
       const observed = hasObservedPromise(node, fn, undefined, observesReturn);
-      const assertionName = imported ?? path.at(-1) ?? "";
-      const knownMethod = ASSERTION_METHODS.has(assertionName);
-      const importedAssertion = importedAssert && (knownMethod && path.length > 1 || assertBinding.moduleBindings.has(root) && path.length === 1);
-      const namedAssertion = ASSERTION_METHODS.has(imported ?? "");
+      const assertionName = nodeAssertionMethod(path, assertBinding);
       const contextAssertion = fn === contextFunction && isBoundNodeTestContextCall(node, fn, path.at(-1));
-      const activeImport = (importedAssertion || namedAssertion) && !bindingShadowedAt(node, null, root) && !bindingIsWritten(fn, root);
-      if ((contextAssertion || activeImport) && (!["rejects", "doesNotReject"].includes(assertionName) || observed)) return true;
+      const activeImport = assertionName !== null && !bindingShadowedInFunction(node, fn, root);
+      if ((contextAssertion || activeImport) && (!["rejects", "doesNotReject"].includes(assertionName ?? path.at(-1) ?? "") || observed)) return true;
 
       if (fn === contextFunction && observed && isNodeTestSubtestCall(node, fn) &&
           !nodeTestFlagIsActiveOrUnknown(node, "skip") && !nodeTestFlagIsActiveOrUnknown(node, "todo")) {
@@ -837,17 +848,13 @@ function assertCalls(sourceFile: ts.SourceFile, runner: Runner, testBinding: Imp
         const path = calleePath(node.expression);
         const root = path[0];
         const imported = assertBinding.bindings.get(root);
-        const callbackAssert = runner === "node-test" && nodeTestContextName(callback) === root && path[1] === "assert" &&
-          !(callback.body && ts.isBlock(callback.body) && bindingShadowedAt(node, callback.body, root)) && !bindingIsWritten(callback, root);
-        const importedAssert = assertBinding.moduleBindings.has(root) || assertBinding.namespaces.has(root);
+        const assertionName = runner === "node-test" ? nodeAssertionMethod(path, assertBinding) : null;
+        const callbackAssert = runner === "node-test" && isBoundNodeTestContextCall(node, callback, path.at(-1));
         const expectBinding = imported === "expect" || assertBinding.namespaces.has(root) && path[1] === "expect";
         const isVitestExpect = runner === "vitest" && expectBinding;
         const isPlaywrightExpect = runner === "playwright" && expectBinding;
-        const isAssertCall = runner === "node-test" && (callbackAssert || importedAssert && path.length > 1 ||
-          assertBinding.moduleBindings.has(root) && path.length === 1) ||
-          runner === "node-test" && ASSERTION_METHODS.has(imported ?? "");
+        const nodeAssertion = callbackAssert || assertionName !== null && !bindingShadowedInFunction(node, callback, root);
         const matcher = (isVitestExpect || isPlaywrightExpect) && EXPECT_MATCHER.test(path.at(-1) ?? "");
-        const nodeAssertion = isAssertCall && !["test", "todo", "skip", "describe", "it"].includes(path.at(-1) ?? "");
         if (matcher || nodeAssertion) {
           const { conditional, excluded } = assertionBranches(node, callback, registration);
           const variantCount = registration?.variants.length ?? 1;
@@ -857,7 +864,7 @@ function assertCalls(sourceFile: ts.SourceFile, runner: Runner, testBinding: Imp
           if (conditional) found.push({ ruleId: "VITEST-003", node, callback, kind: "conditional-assertion" });
           const asyncPlaywrightAssertion = isPlaywrightExpect &&
             (PLAYWRIGHT_ASYNC_MATCHERS.has(path.at(-1) ?? "") || path.some((part) => ["poll", "resolves", "rejects"].includes(part)));
-          const asyncNodeAssertion = runner === "node-test" && ["rejects", "doesNotReject"].includes(path.at(-1) ?? "");
+          const asyncNodeAssertion = nodeAssertion && ["rejects", "doesNotReject"].includes(assertionName ?? path.at(-1) ?? "");
           if ((asyncPlaywrightAssertion || asyncNodeAssertion) && !hasObservedPromise(node, callback) &&
               !(asyncNodeAssertion && hasObservedStoredNodeAssertion(node, callback))) {
             found.push({ ruleId: "TEST-035", node, callback, kind: "unawaited-assertion" });

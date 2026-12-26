@@ -18,6 +18,48 @@ describe("Node test assertion helper recognition", () => {
     expect(result.map(({ ruleId }) => ruleId)).not.toContain("VITEST-001");
   });
 
+  it("recognizes the strict Node assert object under any local name", () => {
+    const result = diagnostics(`
+      import { test } from "node:test";
+      import { strict as check } from "node:assert";
+      import { strict as verify } from "node:assert/strict";
+      import assert from "node:assert/strict";
+      test("equal", () => check.equal(1, 1));
+      test("deep equal", () => verify.deepEqual({ value: 1 }, { value: 1 }));
+      test("observed rejection", async () => { await verify.rejects(Promise.reject(new Error("expected"))); });
+      test("strict callable", () => check(true));
+      test("default callable", () => assert(true));
+    `);
+
+    expect(result.filter(({ ruleId }) => ruleId === "VITEST-001")).toEqual([]);
+    expect(result.filter(({ ruleId }) => ruleId === "TEST-035")).toEqual([]);
+  });
+
+  it("does not treat unrelated or shadowed strict bindings, or unknown methods, as assertions", () => {
+    const result = diagnostics(`
+      import { test } from "node:test";
+      import { strict as check } from "other-assert";
+      import { strict as verify } from "node:assert/strict";
+      test("foreign module", () => check.equal(1, 1));
+      test("shadowed binding", () => { const verify = { equal() {} }; verify.equal(1, 1); });
+      test("shadowed parameter", verify => { verify.equal(1, 1); });
+      test("unknown strict method", () => verify.compare(1, 1));
+      test("unknown nested method", () => verify.unrelated.equal(1, 1));
+      test("no assertion", () => {});
+    `);
+
+    expect(result.filter(({ ruleId }) => ruleId === "VITEST-001")).toHaveLength(6);
+  });
+
+  it("requires observation of a rejection called through the strict object", () => {
+    const result = diagnostics(`
+      import { test } from "node:test";
+      import { strict as check } from "node:assert";
+      test("unobserved", () => { check.rejects(Promise.reject(new Error())); });
+    `);
+    expect(result.map(({ ruleId }) => ruleId)).toContain("TEST-035");
+  });
+
   it("resolves every direct constant function in a multi-declarator statement", () => {
     const result = diagnostics(`
       import { test } from "node:test";
@@ -140,6 +182,7 @@ describe("Node test assertion helper recognition", () => {
       });
     `);
 
+    console.log(result.filter(({ ruleId }) => ruleId === "VITEST-001").map(({ location }) => location.line));
     expect(result.filter(({ ruleId }) => ruleId === "VITEST-001")).toHaveLength(4);
   });
 

@@ -67,6 +67,12 @@ a computed load can share the helper. Without independent execution evidence
 or an unambiguous output mapping, the target source may be known while Node
 resolution remains `unknown`.
 
+VITEST-001 recognizes Node assertion calls through named `strict` imports
+such as `import { strict as check } from "node:assert"`. Supported methods
+include `check.equal`, `check.deepEqual` and `check.rejects`. Observe the
+returned promise for asynchronous assertions. A shadowing local binding or
+an unrecognized method provides no assertion evidence.
+
 ### Participant topology (TEST-025)
 
 A suite's `participants` declare the expected real and mocked collaborators.
