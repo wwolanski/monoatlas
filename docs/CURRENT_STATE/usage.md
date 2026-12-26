@@ -173,7 +173,9 @@ least 1024 MiB. The automatic heap limit per worker is the smaller of
 3072 MiB and the entire budget. Even a single selected package may require a
 TypeScript index across all consumer projects. For example, a 6144 MiB budget
 allows two automatic slots on a host with enough CPUs. Each supplied flag
-overrides its own setting.
+overrides its own setting. If a single worker cannot fit, `invalid-execution`
+reports both sizes in MiB. Check available host memory before increasing
+`--memory-budget`. Lowering `--worker-memory` can cause a heap failure.
 The pool admits at most the requested worker count and the number of
 whole slots that fit the budget. The budget governs worker reservations.
 Native tools and subprocesses can consume additional memory. Concurrent

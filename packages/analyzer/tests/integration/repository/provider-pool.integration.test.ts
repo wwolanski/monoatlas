@@ -554,6 +554,10 @@ describe("default check resources", () => {
     assert.equal(workspaceProviderCapacity(checkResources({ concurrency: 8, memoryBudgetMb: 6144 }, host).execution), 2);
     assert.equal(checkResources({ concurrency: 3 }, host).execution.concurrency, 3);
     assert.equal(checkResources({ workerMemoryMb: 2048 }, host).execution.concurrency, 5);
-    assert.throws(() => workspaceProviderCapacity(checkResources({ memoryBudgetMb: 512, workerMemoryMb: 1024 }, host).execution));
+    assert.throws(() => workspaceProviderCapacity(checkResources({ memoryBudgetMb: 512, workerMemoryMb: 1024 }, host).execution),
+      /512 MiB.*1024 MiB.*--memory-budget.*--worker-memory/);
+    const constrained = checkResources({ workerMemoryMb: 4096 }, { ...host, availableMb: 5000 });
+    assert.throws(() => workspaceProviderCapacity(constrained.execution), /3000 MiB.*4096 MiB.*--memory-budget/);
+    assert.equal(workspaceProviderCapacity({ memoryBudgetMb: 4096, workerMemoryMb: 4096 }), 1);
   });
 });

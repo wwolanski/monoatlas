@@ -36,7 +36,8 @@ export function executionSettings(execution: Partial<Settings> = {}): Settings {
     throw new RangeError(`Provider execution timeoutMs must not exceed ${MAX_TIMER_DELAY_MS} ms.`);
   }
   if (settings.workerMemoryMb > settings.memoryBudgetMb) {
-    throw new RangeError("Provider memory budget cannot support one provider worker.");
+    throw new RangeError(`Provider memory budget (${settings.memoryBudgetMb} MiB) cannot support one provider worker (${settings.workerMemoryMb} MiB). ` +
+      "Increase --memory-budget if the host has enough free memory, or lower --worker-memory.");
   }
   return settings;
 }
