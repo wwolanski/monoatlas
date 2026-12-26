@@ -260,7 +260,7 @@
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-architecture.mjs
-  line: 341
+  line: 343
   column: 39
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer\")).href)"
   reason: *installed-consumer

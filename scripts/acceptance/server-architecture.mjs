@@ -254,6 +254,8 @@ try {
   const moduleImportsHttpEntry = write(`${billing}/infrastructure/adapters/import-http-registration-adapter.ts`, `import registerOrders from "../../../orders/register-http.ts"; export const register = registerOrders;\n`);
   const publicHttpReexport = write(`${billing}/application/public-http-reexport.ts`, `export { default as registerOrders } from "../../orders/register-http.ts";\n`);
   const crossModuleLegacyDeepImport = write(`${billing}/infrastructure/adapters/legacy-order-import-adapter.ts`, `import { placeOrder } from "../../../orders/application/index.ts"; export const operation = placeOrder;\n`);
+  const probeAdapter = write(`${orders}/infrastructure/adapters/probe-adapter.ts`,
+    "export async function readProbe(): Promise<boolean> { return true; }\n");
   const missingPortAdapter = write(`${orders}/infrastructure/adapters/untyped-adapter.ts`, `export function createUntypedAdapter() { return { load() { return null; } }; }\n`);
   write(`${orders}/infrastructure/adapters/dynamic-adapter.ts`, `
     import type { OrderPort } from "../../application/ports/order-port.ts";
@@ -414,6 +416,8 @@ try {
   assert.deepEqual(diagnosticsAt(violations, assemblyImportsModule).map(({ ruleId }) => ruleId), [],
     "application assembly may import the module's single public entry");
   assert.deepEqual(diagnosticsAt(violations, missingPortAdapter).map(({ ruleId }) => ruleId), ["API-006"]);
+  oneRule(violations, probeAdapter, "API-006");
+  assert.ok(command(["inspect", probeAdapter]).ruleApplications.some((entry) => entry.ruleId === "API-006"));
   const postViolations = await analyzeRepository({ root: consumer, command: "repo" });
   assert.ok(postViolations.server.portsAndAdapters.unknown.some((entry) => entry.reason === "class-adapter-unsupported"),
     "unsupported adapter classes must remain unknown rather than produce an implementation edge");
@@ -476,10 +480,17 @@ try {
   assertSameSnapshot(pureOnly, snapshot(), "options");
   assertions.push("inspect-options-remain-read-only-and-analysis-not-run");
 
+  saveConfig((config) => {
+    config.tooling.rules["API-006"] = { enabled: true, severity: "error", options: {}, exceptions: [probeAdapter] };
+  });
+  const excepted = command(["repo"], 1);
+  assert.deepEqual(diagnosticsAt(excepted, probeAdapter), []);
+  oneRule(excepted, missingPortAdapter, "API-006");
   const controlsOff = saveConfig((config) => { config.tooling.rules["API-006"] = false; });
   assert.ok(controlsOff.applications.api.architecture.modules.orders.portsAndAdapters,
     "a rule control must not deactivate the server module extension");
   const controlled = command(["repo"], 1);
+  assert.deepEqual(diagnosticsAt(controlled, probeAdapter), []);
   assert.deepEqual(diagnosticsAt(controlled, missingPortAdapter), [],
     "an explicit rule control must disable only the configured port declaration requirement");
   const controlledAnalysis = await analyzeRepository({ root: consumer, command: "repo" });

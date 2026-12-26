@@ -695,7 +695,11 @@ export class PortAdapterFactCollector {
           visit(node.type, currentModule);
           return;
         }
-        if (ts.isTypeLiteralNode(node)) return;
+        // These explicit types cannot name a port, including inside Promise<T>.
+        // Keep unknown, any and unsupported type computations unresolved.
+        if (ts.isTypeLiteralNode(node) || node.kind === ts.SyntaxKind.BooleanKeyword || node.kind === ts.SyntaxKind.VoidKeyword ||
+          node.kind === ts.SyntaxKind.StringKeyword || node.kind === ts.SyntaxKind.NumberKeyword || node.kind === ts.SyntaxKind.BigIntKeyword ||
+          node.kind === ts.SyntaxKind.SymbolKeyword || node.kind === ts.SyntaxKind.UndefinedKeyword) return;
         if (ts.isTypeNode(node) && !ts.isImportTypeNode(node) && !ts.isTypeReferenceNode(node) &&
           !ts.isExpressionWithTypeArguments(node)) {
           markUnknown("unsupported-adapter-type-wrapper");

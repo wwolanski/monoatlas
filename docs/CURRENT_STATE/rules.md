@@ -198,6 +198,13 @@ edges. `API-006` checks outbound adapter declarations in this layout, and
 `API-010` checks recognized exported inbound adapter signatures for an
 application-owned inbound port. Declaration evidence establishes a static
 relationship. Runtime binding and behavior require execution evidence.
+A named exported function in the outbound adapter directory returning
+`boolean`, `void`, or a promise of either declares no port. API-006 reports
+that missing contract. Keep internal helpers private or place shared
+infrastructure helpers outside the adapter directory. A factory returning
+`Promise<StorePort>` can establish a declaration through its own named port.
+Unresolved wrappers retain unknown coverage.
+
 For API-006, a factory can accept a `Response` parameter and declare its
 outbound port as its return type. Returning `Promise<Response>` alone cannot
 establish that relationship. Explicit imports and local declarations take

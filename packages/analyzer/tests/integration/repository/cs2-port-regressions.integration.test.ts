@@ -162,6 +162,27 @@ describe("cs2 ports-and-adapters regressions", () => {
     }));
   });
 
+  it("distinguishes plain adapter results from unknown wrappers and promised ports", () => {
+    const root = repository();
+    const base = "src/features/capture";
+    const port = write(root, `${base}/application/ports/probe-port.ts`, "export interface Probe { check(): boolean }");
+    const file = write(root, `${base}/infrastructure/adapters/probe-adapter.ts`, `
+      import type { Probe } from "../../application/ports/probe-port.js";
+      export async function readProbe(): Promise<boolean> { return true; }
+      export async function release(): Promise<void> {}
+      export function name(): string { return "name"; }
+      export function uncertain(): Promise<unknown> { throw new Error(); }
+      export function wrapped(): Partial<Probe> { throw new Error(); }
+      export function create(): Promise<Probe> { throw new Error(); }
+    `);
+    const graph = collectPortAdapterFacts({ root, settings: settings(root),
+      references: [{ nodes: featureNodes("capture") }], files: [port, file] });
+    const point = (name: string) => graph.adapterPoints.find((entry) => entry.name === name);
+    for (const name of ["readProbe", "release", "name"]) expect(point(name)).toMatchObject({ status: "invalid", ports: [] });
+    for (const name of ["uncertain", "wrapped"]) expect(point(name)).toMatchObject({ status: "unknown" });
+    expect(point("create")).toMatchObject({ status: "declared" });
+  });
+
   it("recognizes an own operation-bearing intersection port without widening unsupported declarations", () => {
     const root = repository();
     const capture = "src/features/capture";
