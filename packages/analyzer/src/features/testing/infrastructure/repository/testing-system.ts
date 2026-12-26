@@ -36,6 +36,7 @@ interface Config {
 interface Edge {
   path: string; sourceTarget?: string | null; status?: string; installedManifest?: unknown;
   public?: boolean | null; toWorkspaceId?: string | null; specifier?: string | null;
+  reason?: string | null; runtimeReason?: string;
   toOwner?: {kind?: string; applicationId?: string; unitId?: string} | null;
   line?: number; column?: number; dynamicLoadReview?: unknown;
 }
@@ -56,7 +57,8 @@ type PathCheck = { file: string; owner?: OwnerId; status: string };
 type Finding = {ruleId: string; file?: string; line?: number; column?: number; status: string; observed: unknown; expected: unknown; reason?: string; message?: string};
 interface UnknownFact {
   ruleIds: string[]; path: string | null; reason: string; observed?: unknown; line?: number; column?: number;
-  dynamicLoadReview?: unknown; specifier?: string | null;
+  dynamicLoadReview?: unknown; specifier?: string | null; tests?: string[];
+  resolutionReason?: string | null; runtimeReason?: string;
 }
 
 type ParticipantInspection = ReturnType<typeof inspectTestingParticipants>;
@@ -315,6 +317,7 @@ function testImportFindings(system: System, model: Model, testFiles: Candidate[]
     edgesByPath.get(edge.path)!.push(edge);
   }
   const reported = new Set<string>();
+  const unresolvedEdges = new Map<string, { fact: UnknownFact; tests: Set<string> }>();
   const graphStatus = graph?.status === "not-run" ? "not-selected" : graph ? "completed" : "unknown";
   for (const testFile of testFiles) {
     const check = { file: testFile.path, owner: testFile.owner, status: graphStatus };
@@ -331,9 +334,21 @@ function testImportFindings(system: System, model: Model, testFiles: Candidate[]
             !edge.toWorkspaceId && !edge.toOwner) continue;
         if (edge.status === "unknown" || edge.status === "unresolved" || !edge.sourceTarget) {
           check.status = "unknown";
-          unknown.push({ ruleIds: ["TEST-001"], path: edge.path,
-            reason: "The test import target is unresolved; private-access ownership cannot be established.", specifier: edge.specifier,
-            ...(edge.dynamicLoadReview ? { line: edge.line, column: edge.column, dynamicLoadReview: edge.dynamicLoadReview } : {}) });
+          const reason = "The test import target is unresolved; private-access ownership cannot be established.";
+          const key = JSON.stringify([edge.path, edge.line, edge.column, edge.specifier, reason,
+            edge.reason, edge.runtimeReason, edge.dynamicLoadReview]);
+          let group = unresolvedEdges.get(key);
+          if (!group) {
+            const fact: UnknownFact = { ruleIds: ["TEST-001"], path: edge.path, reason, specifier: edge.specifier,
+              ...(edge.line !== undefined ? { line: edge.line } : {}),
+              ...(edge.column !== undefined ? { column: edge.column } : {}),
+              ...(edge.reason !== undefined ? { resolutionReason: edge.reason } : {}),
+              ...(edge.runtimeReason !== undefined ? { runtimeReason: edge.runtimeReason } : {}),
+              ...(edge.dynamicLoadReview ? { dynamicLoadReview: edge.dynamicLoadReview } : {}) };
+            group = { fact, tests: new Set<string>() };
+            unresolvedEdges.set(key, group);
+          }
+          group.tests.add(testFile.path);
           continue;
         }
         const isPrivateBusinessUnit = edge.toOwner?.kind === "business-unit" && edge.public !== true;
@@ -358,6 +373,7 @@ function testImportFindings(system: System, model: Model, testFiles: Candidate[]
       }
     }
   }
+  for (const { fact, tests } of unresolvedEdges.values()) unknown.push({ ...fact, tests: [...tests].sort() });
   return { diagnostics, unknown, findings, checks };
 }
 

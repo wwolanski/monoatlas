@@ -238,6 +238,49 @@ describe("checkTestingSystem", () => {
       ]);
   });
 
+  it("groups unresolved helper imports by location and specifier while retaining dependent tests", () => {
+    const root = repository();
+    const first = "apps/client/tests/src/features/orders/domain/a.unit.test.ts";
+    const second = "apps/client/tests/src/features/orders/domain/b.unit.test.ts";
+    const helper = "apps/client/tests/support/load-order.ts";
+    for (const file of [first, second]) write(root, file, 'import { test } from "vitest"; test("order", () => {});');
+    write(root, helper, "export const helper = true;");
+    const edges = [
+      ...[first, second].map((file) => ({ path: file, status: "resolved", sourceTarget: helper })),
+      { path: helper, status: "unresolved", line: 1, column: 1, specifier: "./missing" },
+      { path: helper, status: "unresolved", line: 2, column: 1, specifier: "./missing" },
+      { path: helper, status: "unresolved", line: 1, column: 1, specifier: "./other" },
+      { path: helper, status: "unresolved", line: 1, column: 1, specifier: "./missing", reason: "Missing file" },
+      { path: helper, status: "unresolved", line: 1, column: 1, specifier: "./missing", reason: "Missing package" },
+      { path: helper, status: "unresolved", line: 1, column: 1, specifier: "./missing", runtimeReason: "Runtime unknown" },
+    ];
+    const result = checkTestingSystem({ root, config: config(), graph: { edges } });
+    const facts = result.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-001"));
+    expect(facts).toHaveLength(6);
+    expect(facts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: helper, line: 1, column: 1, specifier: "./missing", tests: [first, second] }),
+      expect.objectContaining({ path: helper, line: 2, column: 1, specifier: "./missing", tests: [first, second] }),
+      expect.objectContaining({ path: helper, line: 1, column: 1, specifier: "./other", tests: [first, second] }),
+      expect.objectContaining({ path: helper, resolutionReason: "Missing file", tests: [first, second] }),
+      expect.objectContaining({ path: helper, resolutionReason: "Missing package", tests: [first, second] }),
+      expect.objectContaining({ path: helper, runtimeReason: "Runtime unknown", tests: [first, second] }),
+    ]));
+    expect(result.records.filter(({ ruleId, owner }) => ruleId === "TEST-001" && owner === "application:client"))
+      .toEqual([expect.objectContaining({ status: "unknown", scope: expect.objectContaining({ paths: [first, second] }) })]);
+    const input = config();
+    input.tooling.rules["TEST-001"] = { exceptions: [first] };
+    const excepted = checkTestingSystem({ root, config: input, graph: { edges } });
+    expect(excepted.records.filter(({ ruleId, owner }) => ruleId === "TEST-001" && owner === "application:client"))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ status: "excepted", scope: expect.objectContaining({ paths: [first] }) }),
+        expect.objectContaining({ status: "unknown", scope: expect.objectContaining({ paths: [second] }) }),
+      ]));
+    input.tooling.rules["TEST-001"] = { enabled: false };
+    const disabled = checkTestingSystem({ root, config: input, graph: { edges } });
+    expect(disabled.records.filter(({ ruleId, owner }) => ruleId === "TEST-001" && owner === "application:client")
+      .every(({ status }) => status === "disabled")).toBe(true);
+  });
+
   it("accepts a test under the source responsibility mirror without treating its runner as execution proof", () => {
     const root = repository();
     write(root, "apps/client/src/features/orders/domain/total.js", "export const total = (items) => items.length;\n");

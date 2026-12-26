@@ -51,6 +51,13 @@ schema. Use `tests inspect` to review resolved suites and gates, and use
 `tests discover` only when intentionally asking a configured runner to
 discover tests.
 
+### Test imports and runner evidence
+
+For TEST-001, an unresolved import reached through a shared helper produces
+one unknown fact with a sorted `tests` list of dependent test paths. Import
+locations, specifiers and resolution reasons distinguish separate facts.
+Execution records, rule controls and exceptions still apply per test.
+
 ### Participant topology (TEST-025)
 
 A suite's `participants` declare the expected real and mocked collaborators.
