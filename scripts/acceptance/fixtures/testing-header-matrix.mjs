@@ -130,7 +130,13 @@ export async function verifyTestingHeaderMatrix({ testing, root, config }) {
   };
 
   const requirementHeader = header({ covers: requirement.id });
-  const positive = await withVariant(testSource(requirementHeader), configFor(config));
+  const sample = header({ id: "${file}" });
+  const examples = [
+    'const label = file => `input: ${file}`;',
+    'const source = file => `' + sample + '`;',
+    'const lines = ' + JSON.stringify(sample.split("\n")) + '.join("\\n");',
+  ].join("\n");
+  const positive = await withVariant(testSource(requirementHeader) + examples, configFor(config));
   for (const ruleId of HEADER_RULES) {
     const finding = targetFinding(positive, ruleId);
     assert.equal(finding.status, "passed", `${ruleId} should pass for a valid scenario header: ${JSON.stringify(finding)}`);

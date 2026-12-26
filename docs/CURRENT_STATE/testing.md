@@ -20,7 +20,9 @@ Unit tests may omit scenario headers. Integration and end-to-end tests declare
 their scenario, targets, flow and expected outcome in a header. A `@covers`
 field can connect a scenario to a behavior requirement. These annotations are
 inputs to static checks. Review the assertions and execution evidence for
-the described behavior.
+the described behavior. For JavaScript and TypeScript, the parser reads
+comments in the source file. Example headers inside strings or template
+text are data. Comments inside interpolation expressions still count.
 
 The TypeScript and JavaScript naming profiles distinguish `unit`,
 `integration` and `e2e` tests. The configured runner and suite selectors

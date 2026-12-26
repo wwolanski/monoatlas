@@ -16,6 +16,20 @@ import { collectTestingInventory } from "#src/features/repository/composition/op
 import { parseScenarioHeader } from "#src/features/repository/infrastructure/observation/testing-system-scenario.js";
 
 describe("scenario header parser", () => {
+  it("distinguishes interpolated sample files from real comments after and inside templates", () => {
+    const file = "discovery.integration.test.mjs";
+    const header = "/* @scenario-id actual */";
+    const prefix = header + '\nconst first = `path ${name}`;\n';
+    const lines = ["/*", " * @scenario-id ${file}", " * @targets repository", " */"];
+    const ids = (source: string) => parseScenarioHeader(source, { file }).blocks.map((block) => block.fields["scenario-id"]);
+    const template = 'const sample = file => `' + lines.join("\n") + '`;';
+    expect(ids(prefix + template)).toEqual(["actual"]);
+    expect(ids(prefix + 'const sample = ' + JSON.stringify(lines) + '.join("\\n");')).toEqual(["actual"]);
+    expect(ids(template)).toEqual([]);
+    expect(ids(header + "\n" + template + "\n/* @scenario-id second */")).toEqual(["actual", "second"]);
+    expect(ids(prefix + 'const nested = `hi ${`${/* @scenario-id inner */ name}`}!`;')).toEqual(["actual", "inner"]);
+  });
+
   it.each([["sample.tsx", ts.ScriptKind.TSX], ["sample.TSX", ts.ScriptKind.TS]])(
     "keeps JSX text opaque when reusing a source AST for %s", (file, kind) => {
       const source = '/* @scenario-id actual-header */\nconst view = <div>/* @scenario-id hidden */</div>;';

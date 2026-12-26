@@ -43,15 +43,21 @@ function commentRecords(source: string, language: string, file: string, supplied
     const scanner = ts.createScanner(ts.ScriptTarget.Latest, false,
       kind === ts.ScriptKind.TSX ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard, source);
     const records: CommentRecord[] = [];
-    let token = scanner.scan();
-    while (token !== ts.SyntaxKind.EndOfFileToken) {
-      if (token === ts.SyntaxKind.MultiLineCommentTrivia || token === ts.SyntaxKind.SingleLineCommentTrivia) {
-        const start = scanner.getTokenPos();
-        const end = scanner.getTextPos();
-        const opaque = excluded.some((range) => start >= range.start && end <= range.end);
-        if (!opaque) records.push({ start, end, text: source.slice(start, end), kind: token === ts.SyntaxKind.MultiLineCommentTrivia ? "block" : "line" });
+    // A standalone scanner cannot resume template text after an interpolation
+    // without parser context. Skip only literal spans, leaving expressions visible.
+    let index = 0;
+    for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+      const start = scanner.getTokenPos();
+      while (index < excluded.length && excluded[index].end <= start) index++;
+      const literal = excluded[index];
+      if (literal && literal.start <= start) {
+        scanner.resetTokenState(literal.end);
+        continue;
       }
-      token = scanner.scan();
+      if (token === ts.SyntaxKind.MultiLineCommentTrivia || token === ts.SyntaxKind.SingleLineCommentTrivia) {
+        const end = scanner.getTextPos();
+        records.push({ start, end, text: source.slice(start, end), kind: token === ts.SyntaxKind.MultiLineCommentTrivia ? "block" : "line" });
+      }
     }
     return { records, sourceFile };
   }

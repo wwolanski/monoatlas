@@ -74,7 +74,9 @@ const VENDOR_DIRECTORIES = new Set([".git", ".codegraph", "node_modules", "vendo
 const VIRTUAL_ENV_DIRECTORIES = new Set([".venv", ".tox", ".nox"]);
 const MARKED_VIRTUAL_ENV_DIRECTORIES = new Set(["venv", "env", "virtualenv"]);
 const GENERATED_CACHE_DIRECTORIES = new Set(["__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"]);
-const recognizerDigest = createHash("sha256").update(fs.readFileSync(new URL(import.meta.url))).digest("hex");
+const inventorySource = new URL(import.meta.url);
+const scenarioSource = new URL(`./testing-system-scenario${path.extname(inventorySource.pathname)}`, inventorySource);
+const recognizerDigest = createHash("sha256").update(fs.readFileSync(inventorySource)).update(fs.readFileSync(scenarioSource)).digest("hex");
 
 function normalizePath(value: string) {
   return value.split(path.sep).join("/").replace(/^\.\//, "");
