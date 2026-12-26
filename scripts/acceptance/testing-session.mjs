@@ -427,6 +427,24 @@ async function main() {
     return;
   }
 
+  const limited = structuredClone(config);
+  limited.testingSystem.apiVersion = "monoatlas.testing-system/v3";
+  limited.testingSystem.vitestPolicy = null;
+  for (const suite of limited.testingSystem.suites) {
+    suite.executionPolicy = { environmentProof: "none", maxWorkers: 1, maxConcurrency: null,
+      budget: { reserveCpu: 0, reserveMiB: 1024, workerMiB: 1_000_000_000 } };
+  }
+  writeJson(".monoatlas/config.yaml", limited);
+  const refused = cli(["run", "--gate", gate.id], [2]);
+  assert.ok(refused.results.length > 0);
+  for (const result of refused.results) {
+    const reasons = result.suites[0].reasons;
+    assert.match(reasons[0], /preflight:TEST_BUDGET_OVER_BUDGET.*MiB.*1000001024 MiB/);
+    assert.ok(!reasons.includes("runner-version-mismatch"));
+    assert.ok(result.runs.every((run) => run.attempts.length === 0));
+  }
+  writeJson(".monoatlas/config.yaml", config);
+
   const cache = "tests/scripts/__pycache__";
   write(`${cache}/identity.cpython-324.pyc`, "compiled Python payload\n");
   const inspection = cli(["inspect"]);

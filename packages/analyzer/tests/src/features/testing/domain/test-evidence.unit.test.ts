@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { calculateTestWorkerBudget } from "#src/features/testing/domain/test-budget.js";
 import { aggregateTestRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestExecution, evaluateTestingGate, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
 import { testingOwner, testingSuite } from "#tests/support/testing-system.js";
 
@@ -32,6 +33,27 @@ const evidence = (overrides: EvidenceOverrides = {}) => {
 };
 
 describe("test execution evidence", () => {
+  it("reports memory refusal before starting a runner without inventing a version mismatch", () => {
+    const policy = { maxWorkers: 2, maxConcurrency: null, budget: { reserveMiB: 512, workerMiB: 1024, reserveCpu: 0 } };
+    const host = { availableParallelism: 4, availableMemoryMiB: 1200, userLimit: null, ciLimit: null };
+    const decision = calculateTestWorkerBudget(policy, host);
+    expect(decision.status).toBe("over-budget");
+    const failed = evidence({ status: "incomplete", runner: { id: suite.runner, version: null }, cases: [],
+      errors: [{ code: "TEST_BUDGET_OVER_BUDGET", phase: "preflight", message: decision.warnings[0] }] });
+    const result = evaluateTestExecution({ suite, variant, evidence: failed });
+    expect(result.status).toBe("execution-error");
+    expect(result.reasons[0]).toMatch(/preflight.*TEST_BUDGET_OVER_BUDGET.*1200 MiB.*1536 MiB/);
+    expect(result.reasons).not.toContain("runner-version-mismatch");
+    expect(result.reasons).not.toContain("no-active-cases");
+    const wrong = { ...failed, runner: { id: suite.runner, version: "different" } };
+    expect(evaluateTestExecution({ suite, variant, evidence: wrong }).reasons).toContain("runner-version-mismatch");
+    expect(calculateTestWorkerBudget(policy, { ...host, availableMemoryMiB: 1536 }).maxWorkers).toBe(1);
+    for (const version of ["different", null]) {
+      const completed = evidence({ runner: { id: suite.runner, version } });
+      expect(evaluateTestExecution({ suite, variant, evidence: completed }).reasons).toContain("runner-version-mismatch");
+    }
+  });
+
   it("accepts complete local evidence and rejects stale, empty, skipped, focused, and untrusted runs", () => {
     expect(evaluateTestExecution({ suite, variant, evidence: evidence(), expectedFingerprint: fingerprint }).passed).toBe(true);
     for (const change of [

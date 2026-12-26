@@ -320,7 +320,7 @@
   code: "import(pathToFileURL(path.join(consumer, \"fixture.mjs\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/testing-session.mjs
-  line: 536
+  line: 554
   column: 27
   code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer/testing\")).href)"
   reason: *installed-consumer

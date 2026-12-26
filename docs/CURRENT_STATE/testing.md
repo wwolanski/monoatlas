@@ -188,7 +188,10 @@ The optional memory model uses `budget: { reserveCpu: 1, reserveMiB: 2048, worke
 as an example. Measure the entire process tree including child tools. Reserve
 memory for the OS and services. The effective count is the smallest of the
 CPU slots after reserve (at least one), whole memory slots and declared,
-operator and CI caps. A known shortfall stops preparation. Unknown available
+operator and CI caps. A known shortfall stops preparation. The first suite
+reason identifies `preflight:TEST_BUDGET_OVER_BUDGET` and gives available
+memory and the minimum for the reserve plus one worker in MiB. A runner that
+could not start provides no version for comparison. Unknown available
 memory with an active budget selects one worker and emits a warning. A heap
 limit applies to one runtime and cannot enforce a machine-wide memory budget.
 

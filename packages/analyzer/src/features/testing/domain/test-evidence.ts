@@ -64,8 +64,14 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   const unavailableSelection = (fingerprint: RuntimeFingerprint | null | undefined) =>
     fingerprint?.inputs?.some((input) => input.path === "repository:selection" && input.status === "unavailable") === true;
   if (runSuiteId !== suite.id || runVariantId !== variant.id) reasons.push("scope-mismatch");
+  const preflight = evidence.errors?.find((error) => error?.phase === "preflight");
+  if (preflight) {
+    const detail = preflight.code === "TEST_BUDGET_OVER_BUDGET" && text(preflight.message) ? ` — ${preflight.message}` : "";
+    reasons.push(`preflight:${preflight.code ?? "TEST_RUNNER_PREFLIGHT"}${detail}`);
+  }
   if (evidence.runner?.id !== suite.runner) reasons.push("runner-mismatch");
-  if (suite.runnerVersion && evidence.runner?.version !== suite.runnerVersion) reasons.push("runner-version-mismatch");
+  const versionUnavailable = preflight && evidence.runner?.version == null;
+  if (suite.runnerVersion && !versionUnavailable && evidence.runner?.version !== suite.runnerVersion) reasons.push("runner-version-mismatch");
   if (runStatus !== "completed") reasons.push(runStatus === "running" ? "run-incomplete" : "execution-failed");
   if (!text(evidence.runId) || !text(evidence.startedAt ?? evidence.execution?.startedAt) || !text(evidence.finishedAt ?? evidence.execution?.finishedAt)) reasons.push("missing-run-identity-or-final-result");
   if (!/^[a-f0-9]{64}$/i.test(runHash ?? "")) reasons.push("missing-fingerprint");
@@ -99,7 +105,7 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   if (evidence.focused === true) reasons.push("focused-tests-present");
   const cases: readonly RuntimeTestCase[] | undefined = evidence.cases ?? evidence.attempts;
   if (!Array.isArray(cases)) reasons.push("missing-case-results");
-  else if (cases.length === 0 || evidence.result === "empty") reasons.push("no-active-cases");
+  else if (!preflight && (cases.length === 0 || evidence.result === "empty")) reasons.push("no-active-cases");
   reasons.push(...discoveryResultIssues(evidence));
   for (const file of evidence.discovery?.expectedFiles ?? []) {
     if (!evidence.discovery?.selectedFiles?.includes(file)) reasons.push(`missing-discovered-file:${file}`);
@@ -149,7 +155,7 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   // A runner that claims completion but drops a discovered result broke the protocol.
   // An absent receipt is insufficient, while a genuine empty discovery violates the suite.
   const droppedResult = reasons.some((reason) => reason.startsWith("missing-discovered-case-result:"));
-  const status = reasons.length ? collectionFailure || droppedResult ? "execution-error" : reasons.some((reason) => /failed-case|skipped-case|todo-case|expected-failure-case|flaky-case|focused-tests|retry-limit|no-active-cases/.test(reason))
+  const status = reasons.length ? preflight || collectionFailure || droppedResult ? "execution-error" : reasons.some((reason) => /failed-case|skipped-case|todo-case|expected-failure-case|flaky-case|focused-tests|retry-limit|no-active-cases/.test(reason))
     ? "failed" : reasons.some((reason) => /execution-failed|run-incomplete|runner-errors|timed-out|cancelled|interrupted|scope-mismatch|runner-mismatch|runner-version-mismatch|missing-project-identity|project-mismatch|unexpected-shard|duplicate-shard/.test(reason)) ? "execution-error" : "insufficient" : "passed";
   return { status, passed: status === "passed", reasons: [...new Set(reasons)], limitations: [...new Set(limitations)], errors,
     observedCases: seenCases.size, fingerprint: runHash ?? null };

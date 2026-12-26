@@ -67,7 +67,10 @@ export function calculateTestWorkerBudget(
       if (memory < 1) {
         return { status: "over-budget", maxWorkers: null, maxConcurrency, limits: {
           cpu, memory, policy: maxWorkers, user: userLimit, ci: ciLimit,
-        }, sources: ["memory"], warnings: ["The available memory budget cannot fit one worker tree."] };
+        }, sources: ["memory"], warnings: [
+          `The available memory budget (${Math.floor(availableMiB)} MiB) cannot fit one worker tree. It requires ${budget.reserveMiB + budget.workerMiB} MiB ` +
+          `(${budget.reserveMiB} MiB reserved and ${budget.workerMiB} MiB for the worker).`,
+        ] };
       }
     }
   }
