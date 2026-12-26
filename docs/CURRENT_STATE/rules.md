@@ -137,6 +137,14 @@ edges. `API-006` checks outbound adapter declarations in this layout, and
 `API-010` checks recognized exported inbound adapter signatures for an
 application-owned inbound port. Declaration evidence establishes a static
 relationship. Runtime binding and behavior require execution evidence.
+For API-006, a factory can accept a `Response` parameter and declare its
+outbound port as its return type. Returning `Promise<Response>` alone cannot
+establish that relationship. Explicit imports and local declarations take
+precedence. An unbound `Response` in the return type remains
+`unresolved-type:Response`, even when the project includes DOM declarations.
+The static collector cannot infer a standard global from its spelling across
+projects with different libraries or ambient declarations.
+
 For `z.infer<typeof schema>` and the equivalent Zod `output` type, MonoAtlas
 uses the result type from its TypeScript compiler in the uniquely discovered
 project containing the definition. Named, namespace, aliased and inline imports
