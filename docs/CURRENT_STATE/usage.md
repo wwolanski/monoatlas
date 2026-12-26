@@ -166,7 +166,11 @@ that detects changing inputs reports `stale` and discards pending writes.
 With no flags, check leaves one logical CPU free when possible and budgets
 the smaller of 60% of the memory available to the process and 50% of total
 memory under the host or container limit. The automatic budget reserves at
-least one 1024 MiB slot. Each supplied flag overrides its own setting.
+least 1024 MiB. The automatic heap limit per worker is the smaller of
+3072 MiB and the entire budget. Even a single selected package may require a
+TypeScript index across all consumer projects. For example, a 6144 MiB budget
+allows two automatic slots on a host with enough CPUs. Each supplied flag
+overrides its own setting.
 The pool admits at most the requested worker count and the number of
 whole slots that fit the budget. The budget governs worker reservations.
 Native tools and subprocesses can consume additional memory. Concurrent

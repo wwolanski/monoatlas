@@ -134,7 +134,7 @@ describe("analysis CLI preparation", () => {
     const manual: string[] = [];
     await runMonoAtlas({ root, argv: ["check", "--workers", "8", "--memory-budget", "2048"],
       write: (line) => manual.push(line) });
-    expect(manual[0]).toBe("Running check | --workers 8 (manual) | --memory-budget 2048 MiB (manual) | --worker-memory 1024 MiB (auto) | effective worker limit 2");
+    expect(manual[0]).toBe("Running check | --workers 8 (manual) | --memory-budget 2048 MiB (manual) | --worker-memory 2048 MiB (auto) | effective worker limit 1");
     writeConfig(root, { tooling: { tools: { output: { format: "json" } } } });
     const json: string[] = [];
     await runMonoAtlas({ root, argv: ["check"], write: (line) => json.push(line) });

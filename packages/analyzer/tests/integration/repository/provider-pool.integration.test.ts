@@ -534,12 +534,13 @@ describe("default check resources", () => {
   const host = { processors: 20, availableMb: 20_000, totalMb: 32_000 };
 
   it("reserves CPU and RAM for other processes and respects constrained memory", () => {
-    assert.deepEqual(checkResources({}, host).execution, { concurrency: 11, memoryBudgetMb: 12000, workerMemoryMb: 1024 });
+    assert.deepEqual(checkResources({}, host).execution, { concurrency: 3, memoryBudgetMb: 12000, workerMemoryMb: 3072 });
     assert.equal(checkResources({}, { ...host, processors: 4 }).execution.concurrency, 3);
     assert.equal(checkResources({}, { ...host, processors: 1 }).execution.concurrency, 1);
     const limited = checkResources({}, { ...host, totalMb: 4096 }).execution;
     assert.equal(limited.memoryBudgetMb, 2048);
-    assert.equal(limited.concurrency, 2);
+    assert.equal(limited.workerMemoryMb, 2048);
+    assert.equal(limited.concurrency, 1);
     assert.equal(checkResources({}, { ...host, availableMb: 1200 }).execution.concurrency, 1);
   });
 
@@ -547,7 +548,10 @@ describe("default check resources", () => {
     const manual = { concurrency: 8, memoryBudgetMb: 1024, workerMemoryMb: 512, timeoutMs: 456 };
     assert.deepEqual(checkResources(manual, host).execution, manual);
     assert.equal(workspaceProviderCapacity(checkResources(manual, host).execution), 2);
-    assert.equal(checkResources({ memoryBudgetMb: 2048 }, host).execution.concurrency, 2);
+    assert.deepEqual(checkResources({ memoryBudgetMb: 512 }, host).execution,
+      { concurrency: 1, memoryBudgetMb: 512, workerMemoryMb: 512 });
+    assert.equal(workspaceProviderCapacity(checkResources({ concurrency: 8, memoryBudgetMb: 6143 }, host).execution), 1);
+    assert.equal(workspaceProviderCapacity(checkResources({ concurrency: 8, memoryBudgetMb: 6144 }, host).execution), 2);
     assert.equal(checkResources({ concurrency: 3 }, host).execution.concurrency, 3);
     assert.equal(checkResources({ workerMemoryMb: 2048 }, host).execution.concurrency, 5);
     assert.throws(() => workspaceProviderCapacity(checkResources({ memoryBudgetMb: 512, workerMemoryMb: 1024 }, host).execution));
