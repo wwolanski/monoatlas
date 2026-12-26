@@ -59,7 +59,9 @@ export const observeInspectionTarget: InspectTargetPort = (input: InspectionTarg
   observeRepositoryPath(repositoryRoot, absoluteTarget);
   const targetPath = path.relative(repositoryRoot, absoluteTarget).split(path.sep).join("/") || ".";
   const selectionOptions = input.selectionOptions ?? {};
-  const selection = observeRepositorySelection(repositoryRoot, { ...selectionOptions,
+  // A full selection feeds the same inventory cache as check. The inventory walk
+  // applies configured ignores after Git visibility. Inspection passes them explicitly.
+  const selection = observeRepositorySelection(repositoryRoot, { respectGitignore: selectionOptions.respectGitignore,
     requiredPaths: input.requiredPaths,
     ...(!input.fullSelection ? { queryPaths: [targetPath, ...(input.roleDirectoryPaths ?? [])] } : {}) });
   const observed = observeInspectionPath({ ...input, selectionOptions, selection });

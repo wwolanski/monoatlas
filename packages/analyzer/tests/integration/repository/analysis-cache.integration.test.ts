@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { analyzeRepository } from "@monoatlas/analyzer";
+import { analyzeRepository, getAgentContext } from "@monoatlas/analyzer";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
@@ -110,6 +110,29 @@ it("does not publish cache evidence when Git metadata is present but unavailable
   expect(cache.freshness()).toBe("unknown");
   expect(cache.commit()).toBe(false);
   expect(cache.get("test", cache.snapshot)).toBeUndefined();
+});
+
+it("keeps exclusion provenance when context populates the inventory before check", async () => {
+  const { root, write } = fixture();
+  linkConsumerTypeScript(root);
+  const config = explicitFixtureConfig({ applications: {}, ignores: ["build-cache/**", "tools/**"],
+    typescript: { projects: [], lintProject: null },
+    tools: { eslint: { enabled: false }, typecheck: { enabled: false, projects: [] }, knip: { enabled: false } } });
+  write(".monoatlas/config.yaml", JSON.stringify(config));
+  write(".gitignore", "/build-cache/\n");
+  write("build-cache/temporary.js", "");
+  write("tools/sample.js", "");
+  await getAgentContext({ root, target: "entry.js", requireIndex: true });
+  const warm = await analyzeRepository({ root });
+  expect(warm.performance).toHaveProperty("cache.hits.inventory", 1);
+  vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", "off");
+  const uncached = await analyzeRepository({ root });
+  expect(uncached.workspace?.excluded).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path: "build-cache", reason: "gitignore" }),
+    expect.objectContaining({ path: "tools", reason: "configured-ignore" }),
+  ]));
+  expect(warm.workspace?.excluded).toEqual(uncached.workspace?.excluded);
+  expect(warm.evidenceFingerprint).toBe(uncached.evidenceFingerprint);
 });
 
 it("keeps cached and uncached analysis equivalent after nested rule and tracking changes", async () => {
