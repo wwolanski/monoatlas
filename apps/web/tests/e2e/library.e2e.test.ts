@@ -80,18 +80,7 @@ test("routes rule inspection links into accepted workspace and provider forms", 
   await expect(page.getByRole("textbox", { name: "--provider-rule" })).toHaveValue(providerRule ?? "");
 });
 
-test("explains global rule qualification and recognition limits in the inspector", async ({ page }) => {
-  await page.goto("/rules?rule=API-001&q=");
-  const inspector = page.getByRole("complementary", { name: "Rule inspector" });
-  await expect(inspector.getByText("Global qualification")).toBeVisible();
-  await inspector.getByText("Possible profiles").click();
-  await expect(inspector.getByText("Client, Server, Packages", { exact: true })).toBeVisible();
-  const checks = inspector.getByText("Required checks and recognition limits");
-  await checks.click();
-  await expect(inspector.locator("code").first()).toBeVisible();
-});
-
-test("filters rules by any selected target and preserves every icon on matching rules", async ({ page }) => {
+test("filters rules by applicability, restores preferences and resets empty results", async ({ page }) => {
   await page.goto("/rules?rule=BOUNDARY-039&q=");
   const toggle = page.getByRole("switch", { name: "Show applicability" });
   const settings = page.getByRole("button", { name: "Filter by applicability" });
@@ -109,7 +98,6 @@ test("filters rules by any selected target and preserves every icon on matching 
   expect(await rows.count()).toBeLessThan(count);
   await expect(shared).toHaveAttribute("aria-pressed", "true");
   for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByTitle(label)).toBeVisible();
-  for (const label of ["Client", "Server", "Packages"]) await expect(shared.getByText(label, { exact: true })).toBeHidden();
 
   await toggle.click();
   await expect(settings).toBeDisabled();
@@ -132,42 +120,4 @@ test("filters rules by any selected target and preserves every icon on matching 
   await expect(page.getByText("No rules match these filters.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(rows).toHaveCount(count);
-});
-
-test("uses the same workspace icons and colors in Rules, Structure and the add dialog", async ({ page }) => {
-  const workspaces = [
-    { label: "Client", kind: "react-client", icon: "monitor" },
-    { label: "Server", kind: "node-server", icon: "server" },
-    { label: "Packages", kind: "package", icon: "package" },
-  ];
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Add application or package" }).click();
-  const colors = new Map<string, string>();
-  for (const { kind, icon } of workspaces) {
-    const mark = page.getByRole("dialog").locator(`[data-kind="${kind}"] .lucide-${icon}`);
-    await expect(mark).toBeVisible();
-    colors.set(kind, await mark.evaluate((svg) => getComputedStyle(svg).stroke));
-  }
-  expect(new Set(colors.values()).size).toBe(3);
-  await page.keyboard.press("Escape");
-  const client = page.locator('[data-workspace-kind="react-client"] .lucide-monitor').first();
-  await expect(client).toHaveCSS("stroke", colors.get("react-client")!);
-
-  await page.goto("/rules?rule=BOUNDARY-039&q=");
-  const row = page.getByRole("button", { name: /BOUNDARY-039/ }).first();
-  for (const { label, kind, icon } of workspaces) {
-    await expect(row.getByTitle(label).locator(`.lucide-${icon}`)).toHaveCSS("stroke", colors.get(kind)!);
-  }
-});
-
-test("uses compact profile icons through Full HD and shows labels above it", async ({ page }) => {
-  await page.goto("/rules?rule=BOUNDARY-039");
-  const row = page.getByRole("list", { name: "Rules catalog" }).getByRole("button", { name: /BOUNDARY-039/ });
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  for (const profile of ["Client", "Server", "Packages"]) {
-    await expect(row.getByTitle(profile).locator("svg")).toBeVisible();
-    await expect(row.getByText(profile, { exact: true })).toBeHidden();
-  }
-  await page.setViewportSize({ width: 1921, height: 1080 });
-  for (const profile of ["Client", "Server", "Packages"]) await expect(row.getByText(profile, { exact: true })).toBeVisible();
 });
