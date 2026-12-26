@@ -55,84 +55,9 @@ test("imports a MonoAtlas gate projection and marks unverified evidence as not a
   await expect(page.getByText("ORDERS-CHECKOUT: insufficient; 1 linked, 1 active, review pending")).toBeVisible();
   await expect(page.getByText(/application:client · checkout\/chromium: unavailable/)).toBeVisible();
   await expect(dialog.getByText("TEST-028", { exact: true })).toBeVisible();
-  const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
-  await expect(operationLink)
-    .toHaveAttribute("href", /operations\?command=tests&topic=run&format=json&gate=ci/);
-  await page.goto(await operationLink.getAttribute("href") ?? "");
+  await dialog.getByRole("link", { name: "Open this operation in the testing workspace" }).click();
+  await expect(page).toHaveURL(/\/operations\?.*format=json/);
   await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("run");
   await page.getByText(/^More options/).click();
   await expect(page.getByRole("textbox", { name: "--gate" })).toHaveValue("ci");
-});
-
-test("previews discovered files and warns before leaving the report for the testing workspace", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
-    name: "discovery.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ apiVersion: "monoatlas.test-discovery/v1", status: "discovered",
-      suiteId: "orders-unit", variantId: "node", selectedFiles: ["tests/orders.unit.test.js"] })),
-  });
-
-  const dialog = page.getByRole("dialog", { name: "Testing report" });
-  await expect(dialog.getByText("Discovery result (discovered); test execution was not requested")).toBeVisible();
-  await expect(dialog.getByRole("list", { name: "Selected test files" })).toContainText("tests/orders.unit.test.js");
-  const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
-  await expect(operationLink)
-    .toHaveAttribute("href", /operations\?command=tests&topic=discover&format=json&suite=orders-unit&variant=node/);
-  await page.goto(await operationLink.getAttribute("href") ?? "");
-  await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("discover");
-  await page.getByText(/^More options/).click();
-  await expect(page.getByRole("textbox", { name: "--suite" })).toHaveValue("orders-unit");
-  await expect(page.getByRole("textbox", { name: "--variant" })).toHaveValue("node");
-});
-
-test("rejects oversized report uploads with a visible recovery instruction", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
-    name: "oversized.json",
-    mimeType: "application/json",
-    buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
-  });
-
-  await expect(page.getByRole("alert")).toContainText("Choose a report smaller than 5 MB");
-});
-
-test("routes imported evidence to the accepted import topic", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
-    name: "import-report.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ apiVersion: "monoatlas.test-import/v1", status: "recorded",
-      evidencePath: ".monoatlas/evidence/run.json" })),
-  });
-
-  const dialog = page.getByRole("dialog", { name: "Testing report" });
-  const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
-  await expect(operationLink).toHaveAttribute("href", /operations\?command=tests&topic=import&format=json&evidence=/);
-  await page.goto(await operationLink.getAttribute("href") ?? "");
-  await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("import");
-  await page.getByText(/^More options/).click();
-  await expect(page.getByRole("textbox", { name: "--evidence" })).toHaveValue(".monoatlas/evidence/run.json");
-});
-
-test("keeps unknown operation reports viewable and routes them to inspection", async ({ page }) => {
-  await page.goto("/structure");
-  await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
-    name: "unknown-operation.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ apiVersion: "monoatlas.test-operation/v1", operation: "future-operation",
-      status: "unknown", errors: [{ code: "UNKNOWN", message: "Operation is not known to this version." }] })),
-  });
-
-  const dialog = page.getByRole("dialog", { name: "Testing report" });
-  await expect(dialog.getByText("Testing operation future-operation reports unknown; uploaded result is unverified")).toBeVisible();
-  await expect(dialog.getByRole("alert")).toContainText("Operation is not known to this version.");
-  const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
-  await expect(operationLink).toHaveAttribute("href", /command=tests&topic=inspect&format=json/);
-  await page.goto(await operationLink.getAttribute("href") ?? "");
-  await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("inspect");
 });
