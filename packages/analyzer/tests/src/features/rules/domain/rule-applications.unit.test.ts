@@ -287,17 +287,19 @@ describe("resolved architecture application contract", () => {
     expect(comparison.unresolved.some(({ ruleId }) => ruleId === "PURITY-002")).toBe(false);
   });
 
-  it("resolves component and hook paths while excluding specialized shared runtimes from STATE-011", () => {
+  it("includes the UI root and ordinary directories while excluding specialized shared runtimes from STATE-011", () => {
     const references = [createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" },
     } })];
     const application = resolveRuleApplications({ references }).applications.find(({ ruleId }) => ruleId === "STATE-011");
     if (!application) throw new Error("Missing STATE-011 application");
-    expect(application.target.paths).toContain("src/features/orders/ui/components");
-    expect(application.target.paths).toContain("src/features/orders/ui/hooks");
-    expect(application.target.paths).not.toContain("src/features/orders/ui/providers/ui-state");
-    expect(application.target.paths).not.toContain("src/features/orders/ui/hooks/ui-state");
-    expect(application.target.paths.every((path) => path.startsWith("src/features/orders/ui/"))).toBe(true);
+    expect(application.target.paths).toEqual([
+      "src/features/orders/ui",
+      "src/features/orders/ui/components",
+      "src/features/orders/ui/hooks",
+      "src/features/orders/ui/providers",
+      "src/features/orders/ui/state",
+    ]);
   });
 
   it("keeps feature UI placement stable when another layer is renamed", () => {

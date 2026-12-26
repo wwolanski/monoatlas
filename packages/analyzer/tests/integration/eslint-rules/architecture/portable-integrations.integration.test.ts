@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { drainRuleObservations, ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
-import { getRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
+import { getRepositoryModelReference, inspectRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
 import { createPortableArchitecture, packageLayerDefaults, portableArchitectureIssue, portableScopes, resolvePortableIntegrations, resolveRepositoryModel } from "#src/features/architecture/index.js";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -63,6 +63,48 @@ afterEach(() => {
 });
 
 describe("portable library scopes", () => {
+  it("projects hook and state requirements across the owning UI boundary", () => {
+    const config = repositoryModelConfig();
+    const portable = createPortableArchitecture({ ui: true, react: true }, { "ui-hooks": "directory" });
+    Object.assign(config.packages.domain.policy, {
+      layout: "feature-layered", layers: packageLayerDefaults(true),
+      features: { orders: { portsAndAdapters: false, portsAndAdaptersLayout: null, portable } },
+    });
+    const excepted = "packages/domain/src/features/orders/ui/tactical-map/use-probe.ts";
+    config.tooling.rules["PLACEMENT-001"] = { enabled: false, options: {}, severity: "error", exceptions: [] };
+    config.tooling.rules["STATE-011"] = { enabled: true, options: {}, severity: "error", exceptions: [excepted] };
+    const reference = getRepositoryModelReference(config);
+    for (const directory of ["components", "tactical-map", "hooks"]) {
+      const path = `packages/domain/src/features/orders/ui/${directory}/use-probe.ts`;
+      const inspection = inspectRepositoryModelReference(reference, path);
+      for (const ruleId of ["PLACEMENT-001", "STATE-011"]) {
+        expect(inspection.ruleApplications.find((entry) => entry.ruleId === ruleId)).toMatchObject({
+          applicability: "applicable", execution: { status: "not-run" },
+          controls: ruleId === "PLACEMENT-001" ? { enabled: false } : { enabled: true, exceptions: [excepted] },
+        });
+      }
+    }
+  });
+
+  it("recognizes hook and state facts separately from UI path applicability", () => {
+    const owner = portableUiOwner({ ui: true, react: true }, { "ui-hooks": "directory" });
+    const hook = 'import { useState } from "react"; export function useProbe() { return useState(0); }';
+    const plain = "export function probe() { return 0; }";
+    const root = "packages/domain/src/features/orders/ui";
+    const rules = (filename: string, code: string) => new Linter({ cwd: process.cwd() }).verify(code, [
+      { files: ["**/*.ts"], languageOptions: { parser: tseslint.parser }, plugins: { local: eslintPlugin(localArchitectureRules.rules) } },
+      ...createPortableEslintConfigs({ root: process.cwd(), ...owner }),
+    ], { filename }).map(({ ruleId }) => ruleId);
+    for (const directory of ["components", "tactical-map", "hooks"]) {
+      const file = `${root}/${directory}/use-probe.ts`;
+      const messages = rules(file, hook);
+      expect(messages.includes("local/ui-hook-placement")).toBe(directory !== "hooks");
+      expect(messages.includes("local/state-011")).toBe(directory !== "hooks");
+      expect(rules(file, plain)).not.toContain("local/ui-hook-placement");
+      expect(rules(file, plain)).not.toContain("local/state-011");
+    }
+  });
+
   it("does not activate React hook decisions or applications for a framework-independent UI", () => {
     const portable = createPortableArchitecture({ ui: true });
     expect(portable.decisions).not.toHaveProperty("ui-hooks");

@@ -422,6 +422,12 @@ read its scope and coverage before drawing conclusions. A disabled rule, an
 exception, an unavailable executor, and an unrecognized fact are distinct
 states.
 
+With React enabled and `ui-hooks: directory`, inspect shows the hook
+placement and local state requirements throughout the applicable UI boundary,
+including custom subdirectories. PLACEMENT-001 requires a recognized hook
+declaration. STATE-011 depends on a recognized React state call and its
+enclosing function. Inspection alone leaves execution at `not-run`.
+
 Stylelint can be used as an optional consumer-owned stylesheet quality check
 alongside MonoAtlas. Configure and run it independently for the consumer's
 stylesheet syntax and conventions; it does not supply MonoAtlas owner, DOM

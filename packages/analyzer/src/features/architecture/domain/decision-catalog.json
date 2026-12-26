@@ -20,10 +20,6 @@
         "targets": {
           "role": [
             "ui"
-          ],
-          "uiRole": [
-            "components",
-            "hooks"
           ]
         },
         "parameters": {
@@ -599,13 +595,6 @@
         "targets": {
           "role": [
             "ui"
-          ],
-          "uiRole": [
-            "components",
-            "hooks"
-          ],
-          "stateRole": [
-            "runtime"
           ]
         },
         "establishedBy": "hooks",
