@@ -372,16 +372,20 @@ export function UnsafeRender(): ReactElement {
   clean([seed.projection]);
   console.log("PASS framework boundary, React hook and compiler-analysis violations are detected, corrected code is clean");
 
-  write("change.request.json", JSON.stringify({ kind: "add-feature", feature: "billing",
+  write("change.request.json", JSON.stringify({ kind: "add-feature", feature: "support",
     scope: { kind: "application", applicationId: "client" } }));
   const plan = command(["plan", "change.request.json", "--save", "change.plan.json"]);
   assert.equal(plan.status, "reviewable");
   assert.equal(command(["validate-plan", "change.plan.json"]).valid, true);
   assert.equal(command(["apply", "change.plan.json", "--dry-run"]).ok, true);
-  assert.equal(fs.existsSync(path.join(consumer, "client/src/features/billing")), false);
+  const support = "client/src/features/support";
+  assert.equal(fs.existsSync(path.join(consumer, support)), false);
   assert.equal(command(["apply", "change.plan.json"]).ok, true);
   assert.equal(fs.readFileSync(path.join(consumer, component), "utf8"), original);
-  clean([seed.projection], plan.operations.filter(({ path: file }) => file.startsWith("client/src/features/billing/")));
+  clean([seed.projection], plan.operations.filter(({ path: file }) => file.startsWith(`${support}/`)));
+  const supportEntry = `${support}/index.ts`;
+  const supportInventory = command(["tests", "inspect", "--file", supportEntry]);
+  assert.equal(supportInventory.files.find(({ path: file }) => file === supportEntry)?.role, "production");
   run(npm, ["run", "build"]);
   run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
   run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);

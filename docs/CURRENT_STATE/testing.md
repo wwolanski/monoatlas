@@ -28,7 +28,9 @@ The TypeScript and JavaScript naming profiles distinguish `unit`,
 `integration` and `e2e` tests. The configured runner and suite selectors
 determine executable files. Fixtures and support files are
 kept under the test root and excluded from execution unless a suite selects
-them.
+them. A `support` directory under a declared source root keeps its
+production role by default. A declared test root or recognized test evidence
+can still classify files inside that directory as test support or tests.
 
 Owners and their roots are shared with workspace and architecture analysis.
 Nested workspaces use the most specific declared owner. A technical owner can

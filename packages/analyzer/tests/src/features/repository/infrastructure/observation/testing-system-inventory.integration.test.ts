@@ -97,6 +97,33 @@ describe("real repository test inventory", () => {
     });
   });
 
+  it("keeps declared support modules in production while recognizing test support", () => {
+    const root = makeRoot();
+    const production = "apps/api/src/modules/support/service.ts";
+    const control = "apps/api/src/modules/service-desk/service.ts";
+    const helper = "apps/api/src/tests/support/service.ts";
+    const assigned = "apps/api/src/modules/support/service.unit.test.ts";
+    const discovered = "apps/api/src/modules/support/runner-case.ts";
+    const registered = "apps/api/src/modules/support/registered.ts";
+    const legacy = "legacy/support/service.ts";
+    for (const file of [production, control, helper, assigned, discovered, legacy]) {
+      write(root, file, "export const value = true;");
+    }
+    write(root, registered, "import { test } from 'node:test'; test('case', () => {});");
+    const owner = { owner: "application:api", root: "apps/api", sourceRoots: ["src"], testRoot: "src/tests", management: "managed" };
+    const inventory = collectTestingInventory({ root, owners: [owner],
+      assignedTestFiles: [assigned], discoveredFiles: [discovered] });
+    const file = (name: string) => inventory.files.find(({ path }) => path === name);
+    const productionFacts = { role: "production", owner: "application:api", sourceRoot: "apps/api/src", candidate: false, executable: false };
+    expect(file(production)).toMatchObject(productionFacts);
+    expect(file(control)).toMatchObject(productionFacts);
+    expect(file(helper)).toMatchObject({ role: "support", testRoot: "apps/api/src/tests", executable: false });
+    expect(file(assigned)).toMatchObject({ role: "test", roleOrigin: "assigned-support-test", executable: true });
+    expect(file(discovered)).toMatchObject({ role: "test", roleOrigin: "runner-discovery", executable: true });
+    expect(file(registered)).toMatchObject({ role: "test", roleOrigin: "runner-api", executable: true });
+    expect(file(legacy)).toMatchObject({ role: "support", roleOrigin: "path-segment", executable: false });
+  });
+
   it("retains the shared repository selection summary with test inventory facts", () => {
     const root = makeRoot();
     const observed = observeRepositorySelection(root).summary;

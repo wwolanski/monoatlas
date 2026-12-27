@@ -394,7 +394,8 @@ function recognizedTestRunner(sourceFile: ts.SourceFile, { root, filename, modul
   return found && runner ? { runner, topLevel } : null;
 }
 
-function defaultRole(root: string, file: string, segments: string[], ownerRoot: string | null, testRoot: string | undefined, detectedTest: boolean, discoveredTest: boolean, namedCandidate: boolean, assignedTest: boolean) {
+function defaultRole(root: string, file: string, ownerRoot: string | null, sourceRoot: string | undefined, testRoot: string | undefined, detectedTest: boolean, discoveredTest: boolean, namedCandidate: boolean, assignedTest: boolean) {
+  const segments = file.split("/");
   const lower = file.toLowerCase();
   if (segments.some((part) => VENDOR_DIRECTORIES.has(part.toLowerCase())) ||
       segments.some((_, index) => isVirtualEnvironmentDirectory(root, segments.slice(0, index + 1).join("/")))) return ["vendor", "path-segment"];
@@ -406,7 +407,7 @@ function defaultRole(root: string, file: string, segments: string[], ownerRoot: 
       /\.generated\./i.test(file)) return ["generated", "path-or-name"];
   if (segments.some((part) => part.toLowerCase() === "support")) {
     if (detectedTest || discoveredTest || namedCandidate && assignedTest) return ["test", detectedTest ? "runner-api" : assignedTest ? "assigned-support-test" : "runner-discovery"];
-    return ["support", "path-segment"];
+    if (testRoot || !sourceRoot) return ["support", "path-segment"];
   }
   if (detectedTest || discoveredTest) return ["test", detectedTest ? "runner-api" : "runner-discovery"];
   if (/^(?:vitest|playwright|jest|eslint|tsconfig|vite)\.config\./i.test(path.posix.basename(file))) return ["setup", "recognized-config-name"];
@@ -618,7 +619,7 @@ function ownerRootPath(owner: Owner, declaredPath: string) {
 function sourceRootFor(file: string, owners: Owners) {
   return owners.flatMap((owner) => (owner.sourceRoots ?? []).map((sourceRoot) => ({
     owner: owner.owner ?? owner.id, root: ownerRootPath(owner, sourceRoot),
-  }))).filter(({ root }) => file === root || file.startsWith(`${root}/`)).sort((a, b) => b.root.length - a.root.length)[0] ?? null;
+  }))).filter(({ root }) => inside(root, file)).sort((a, b) => b.root.length - a.root.length)[0] ?? null;
 }
 
 function testRootFor(file: string, owners: Owners, roots: Roots = ownerRootIndex(owners)) {
@@ -919,7 +920,6 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
     if (!record.stat) { files.push(record); continue; }
     const file = record.path;
     const language = sourceLanguage(file);
-    const segments = file.split("/");
     const { candidate: namedCandidate, level } = testNameFacts(file, language);
     const { runnerFacts, scenario, parseError } = ["javascript", "python", "csharp"].includes(language)
       ? testSyntaxFacts(absoluteRoot, file, language, cache, moduleCache, dependencyCache) : { runnerFacts: null, scenario: null };
@@ -929,8 +929,9 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
     const astTest = runnerFacts?.topLevel === true;
     const recognizedCandidate = namedCandidate || astTest || discoveredTest || assignedTest;
     const ownerRoot = ownerRootFor(file, owners, ownerRoots);
+    const sourceRoot = sourceRootFor(file, owners);
     const testRoot = testRootFor(file, owners, ownerRoots);
-    const [baseRole, baseRoleOrigin] = defaultRole(absoluteRoot, file, segments, ownerRoot, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
+    const [baseRole, baseRoleOrigin] = defaultRole(absoluteRoot, file, ownerRoot, sourceRoot?.root, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
     const ignoredByConfiguration = configuredIgnoreApplies(file, ignoreOptions);
     const selectedByDeclaration = discoveredTest || assignedTest;
     const role = ignoredByConfiguration && selectedByDeclaration && !["fixture", "vendor", "generated", "snapshot"].includes(baseRole)
@@ -943,10 +944,10 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
       source: discoveredTest ? "runner-discovery" : "suite-declaration" });
     const activeSupportTest = role === "test" && ["discovered-support-test", "assigned-support-test", "runner-api", "runner-discovery"].includes(roleOrigin);
     const active = candidate && !payload && (role !== "support" || activeSupportTest) && role !== "setup";
-    const ownerMatch = testRoot ?? sourceRootFor(file, owners);
+    const ownerMatch = testRoot ?? sourceRoot;
     const result = {
       path: file, role, roleOrigin, owner: ownerMatch?.owner ?? null,
-      sourceRoot: sourceRootFor(file, owners)?.root ?? null,
+      sourceRoot: sourceRoot?.root ?? null,
       testRoot: testRoot?.root ?? null,
       language, level: level ?? null, executable: Boolean(active), candidate: Boolean(candidate),
       recognition: discoveredTest ? "runner-discovery" : astTest ? "recognized-api" : runnerFacts ? "deferred-registration" : namedCandidate ? "legacy-name" : assignedTest ? "suite-selector" : "none",
