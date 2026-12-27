@@ -161,6 +161,54 @@ it("replays the exact observed scope without converting limited coverage into a 
   expect(changed.cacheHit).toBeUndefined();
 });
 
+it("reuses observed static policy limits and rejects a failed or altered observation", async () => {
+  const { task, cache, context } = fixture();
+  task.id = "testing-static";
+  task.context = { expectedRecordIds: ["tests"] };
+  const scope = { kind: "paths", paths: ["tests/example.ts"], coverage: "unknown" };
+  const policy = { executor: { provider: "monoatlas", integration: "native", rule: "testing-static-policy" },
+    ruleId: "TEST-039", owner: "repository", status: "unknown", scope };
+  const output = { diagnostics: [], capabilities: {}, unknown: [{ reason: "dynamic write target" }], records: [
+    { ...policy, executor: { ...policy.executor, rule: "testing-system" }, ruleId: "TEST-001", status: "completed" }, policy,
+  ] };
+  const run = (tasks: ProviderTask[]) => Promise.resolve(tasks.map((job) =>
+    job.cached?.result ?? { id: job.id, output: recordProviderObservations(job.id, job.context, output) }));
+  const request = { tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords: matchesProviderObservations };
+  await runCachedProviders(request);
+  const [hit] = await runCachedProviders(request);
+  expect(hit.cacheHit).toBeDefined();
+  expect(hit.output).toMatchObject(output);
+  cache.put.mock.calls[0][2].output.records = [output.records[0]];
+  Object.assign(policy, { error: { message: "incomplete" } });
+  const [miss] = await runCachedProviders(request);
+  expect(miss.cacheHit).toBeUndefined();
+  expect(cache.put).toHaveBeenCalledOnce();
+});
+
+it("keeps an Oxlint project limitation only for an identified and observed package rule", async () => {
+  const { task, cache, context } = fixture();
+  task.context = { toolPart: "packages", ownerWorkspaceIds: ["library"], expectedRecordIds: ["lint"] };
+  const owner = { kind: "package", workspaceId: "library" };
+  const scope = { kind: "paths", paths: ["library/example.ts"], coverage: "unknown" };
+  const limit = { owner, scope, status: "unknown", ruleApplicationId: "library:lint",
+    executor: { provider: "oxlint", integration: "native", rule: "typescript/return-await" } };
+  const output = toolOutput({ execution: [
+    { owner, scope, status: "completed", executor: { provider: "eslint", integration: "command", rule: "eslint" } },
+    { owner, scope, status: "completed", executor: { provider: "monoatlas", rule: "type-locality" } },
+    limit,
+  ] });
+  const run = (tasks: ProviderTask[]) => Promise.resolve(tasks.map((job) =>
+    job.cached?.result ?? { id: job.id, output: recordProviderObservations(job.id, job.context, output) }));
+  const request = { tasks: [task], cache, context, run, validateExpectedRecords: matchesProviderObservations };
+  await runCachedProviders({ ...request, identity: "first" });
+  const [hit] = await runCachedProviders({ ...request, identity: "first" });
+  expect(hit.cacheHit).toBeDefined();
+  expect(hit.output).toMatchObject({ execution: expect.arrayContaining([limit]) });
+  Reflect.deleteProperty(limit, "ruleApplicationId");
+  await runCachedProviders({ ...request, identity: "second" });
+  expect(cache.put).toHaveBeenCalledOnce();
+});
+
 it("does not certify a package batch missing an owner", () => {
   const output = toolOutput({ execution: [{ executor: { provider: "eslint", integration: "command", rule: "eslint" },
     owner: { kind: "package", workspaceId: "a" }, status: "completed", scope: { kind: "paths", paths: ["a.ts"], coverage: "observed" } }] });

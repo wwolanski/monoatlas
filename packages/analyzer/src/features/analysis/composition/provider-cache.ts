@@ -1,5 +1,5 @@
 import type { ProviderReply } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
-import type { WorkspaceContext, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import type { WorkspaceContext, WorkspaceOperations, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import type { CachedOutput, ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
 import { isProviderOutput } from "#src/features/analysis/domain/provider-protocol.js";
 import { cacheDigest } from "#src/features/repository/cache.js";
@@ -54,6 +54,21 @@ function emptyGroupDeclared(task: ScheduledTask) {
   return false;
 }
 
+// A producer may finish with explicit recognition limits for some paths.
+// Only replay those limits as part of the verified observation, verbatim.
+function observedLimit(task: ScheduledTask, record: WorkspaceRecord): boolean {
+  const { executor, scope } = record;
+  if (record.status !== "unknown" || record.error || scope.coverage !== "unknown") return false;
+  if (task.id === "servers") return executor.rule === "server-architecture";
+  if (task.id === "testing-static") {
+    return executor.rule === "testing-system" || executor.rule === "testing-static-policy" &&
+      executor.provider === "monoatlas" && scope.kind === "paths" && scope.paths.length > 0;
+  }
+  if (task.context.toolPart !== "packages" || !scope.paths.length) return false;
+  return executor.rule === "eslint" || executor.provider === "oxlint" && executor.integration === "native" &&
+    Boolean(record.ruleApplicationId) && scope.kind === "paths";
+}
+
 function complete(value: unknown, task: ScheduledTask, validateExpectedRecords?: Validate): value is CachedOutput {
   const output = value as CachedOutput;
   if (!isProviderOutput(task.id, task.context, output) || output.errors?.length) return false;
@@ -62,10 +77,7 @@ function complete(value: unknown, task: ScheduledTask, validateExpectedRecords?:
   const records = output.execution ?? output.records ?? (output.record && [output.record]);
   if (!Array.isArray(records) || !records.every((record) =>
     record && typeof record === "object" && (cacheableStatuses.has(record.status) ||
-      output.observation && record.status === "unknown" && !record.error && record.scope.coverage === "unknown" &&
-      (task.id === "servers" && record.executor.rule === "server-architecture" ||
-        task.id === "testing-static" && record.executor.rule === "testing-system" ||
-        task.context.toolPart === "packages" && record.executor.rule === "eslint" && record.scope.paths.length > 0)))) return false;
+      output.observation && observedLimit(task, record)))) return false;
   if (records.length === 0 && !emptyGroupDeclared(task)) return false;
   return true;
 }

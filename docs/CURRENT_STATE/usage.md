@@ -198,6 +198,10 @@ still agree. The check also caches the workspace graph and complete provider
 outputs, including diagnostics and execution records. A cache hit reuses the
 original observations, including limited scopes and explicit unknowns. It
 does not extend rule coverage. Failed or timed-out jobs are never reused.
+For example, a static test policy can report an unresolved write target,
+and package lint can report an unsupported Oxlint project selection.
+These limits remain visible on a cache hit.
+
 When redirecting text output to a regular file, the CLI delays the resource
 banner until analysis finishes so its changing memory estimate cannot
 invalidate the checkout snapshot. Client lint and native
