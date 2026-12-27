@@ -19,7 +19,7 @@ import { analyzeRepository, getAgentContext } from "@monoatlas/analyzer";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { openAnalysisCache } from "../../../src/features/repository/composition/operations/cache.js";
-import { collectTestingInventory } from "../../../src/features/repository/composition/operations/typescript.js";
+import { collectTestingInventory, observeSemanticPortTypes } from "../../../src/features/repository/composition/operations/typescript.js";
 import { workspaceInputFingerprint } from "../../../src/features/repository/composition/operations/workspace.js";
 
 const roots: string[] = [];
@@ -304,6 +304,40 @@ it("shares inventory across queries and checks while tracking asset paths and pr
   expect(open().snapshot).toBe(query.snapshot);
   write("entry.js", "export const entry = 2;");
   expect(open().snapshot).not.toBe(query.snapshot);
+});
+
+it("reuses semantic projects across unrelated edits and rechecks missing and resolved dependencies", () => {
+  const { root, write, open } = fixture();
+  write("tsconfig.json", JSON.stringify({ compilerOptions: { types: [], skipLibCheck: true, module: "NodeNext" },
+    files: ["use.ts", "types.d.ts"] }));
+  write("types.d.ts", 'declare module "zod" { export type output<T> = T; }');
+  write("use.ts", 'import type { Payload } from "./payload.js"; export type Data = import("zod").output<Payload>;');
+  write("payload.d.ts", "export interface Payload { name: string }");
+  const projects = [{ path: "tsconfig.json", fileNames: ["use.ts", "types.d.ts"].map((file) => path.join(root, file)) }];
+  const inspect = () => {
+    const cache = open(true);
+    const result = observeSemanticPortTypes(root, projects, cache);
+    expect(result.current()).toBe(true);
+    expect(cache.commit()).toBe(true);
+    return { result, writes: cache.stats.writes["semantic-project"] ?? 0 };
+  };
+  const first = inspect();
+  expect(first.writes).toBe(1);
+  expect(first.result.paths).toContain(path.join(root, "payload.d.ts"));
+  write("entry.js", "export const entry = 3;");
+  const warm = inspect();
+  expect(warm.writes).toBe(0);
+  expect(warm.result.types).toEqual(first.result.types);
+  expect(warm.result.paths).toEqual(first.result.paths);
+  write("payload.ts", "export interface Payload { id: string }");
+  expect(warm.result.current()).toBe(false);
+  const redirected = inspect();
+  expect(redirected.writes).toBe(1);
+  expect(redirected.result.types).toEqual(observeSemanticPortTypes(root, projects).types);
+  expect(redirected.result.paths).toContain(path.join(root, "payload.ts"));
+  write("payload.ts", "export interface Payload { id: number }");
+  expect(redirected.result.current()).toBe(false);
+  expect(inspect().result.fingerprint).not.toBe(redirected.result.fingerprint);
 });
 
 it("reuses graph rows after an observed script edit while retaining path and helper probes", () => {

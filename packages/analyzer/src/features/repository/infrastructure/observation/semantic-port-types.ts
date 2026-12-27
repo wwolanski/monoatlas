@@ -5,12 +5,15 @@ import ts from "typescript";
 import type { Project } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
 import type { SemanticDeclaration, SemanticPortObservation, SemanticPortTypes, SemanticTypeFact } from "#src/features/repository/application/ports/in/types/semantic-port-observation-port.js";
 import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.types.js";
 import { isZodTypeComputation } from "#src/features/repository/infrastructure/observation/port-adapter/zod-type-computation.js";
-import { semanticDigest, semanticInputs } from "#src/features/repository/infrastructure/observation/semantic-inputs.js";
+import { currentSemanticProbes, semanticDigest, semanticInputs } from "#src/features/repository/infrastructure/observation/semantic-inputs.js";
+import type { SemanticProbes } from "#src/features/repository/infrastructure/observation/semantic-inputs.types.js";
 import type { typeScriptProjectMembership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
 
 type CompilerProject = Pick<Project, "path" | "fileNames"> & { options?: object; references?: readonly string[] };
 type ComputingNode = ts.TypeReferenceNode | ts.ImportTypeNode;
+interface ProjectFacts { files: SemanticPortTypes["files"]; probes: SemanticProbes }
 
 const containers = new Set(["Array", "ReadonlyArray", "Map", "ReadonlyMap", "Set", "ReadonlySet", "Promise", "Iterable", "AsyncIterable"]);
 const libraryData = new Set(["Date", "Uint8Array", "Error", "AbortSignal"]);
@@ -105,7 +108,8 @@ function semanticProgram(root: string, project: CompilerProject, system: typeof 
 /** Build only projects containing supported computing type expressions. The
  * returned snapshot contains plain facts, so no compiler program survives the
  * observation or crosses a worker boundary. */
-export function observeSemanticPortTypesWith(useMembership: typeof typeScriptProjectMembership, root: string, projects: readonly CompilerProject[]): SemanticPortObservation {
+export function observeSemanticPortTypesWith(useMembership: typeof typeScriptProjectMembership, root: string, projects: readonly CompilerProject[],
+  cache?: Pick<AnalysisCache, "get" | "put" | "installation"> | null): SemanticPortObservation {
   const inputs = semanticInputs();
   const membership = useMembership(projects, createResolverContext());
   const files: SemanticPortTypes["files"] = {};
@@ -128,8 +132,20 @@ export function observeSemanticPortTypesWith(useMembership: typeof typeScriptPro
     candidates.set(owners[0], selected);
   }
   for (const [project, selected] of candidates) {
+    // Keep compiler observations local to a project. A change elsewhere in
+    // the workspace need not invalidate these types. Recheck all compiler
+    // probes both on lookup and at the final freshness checkpoint.
+    const key = cache && semanticDigest(JSON.stringify([root, ts.version, ts.sys.getExecutingFilePath(),
+      cache.installation, project, selected.map((file) => [file, files[file].sourceDigest])]));
+    const stored = key && cache?.get<ProjectFacts>("semantic-project", key);
+    if (stored && currentSemanticProbes(stored.probes)) {
+      inputs.merge(stored.probes);
+      Object.assign(files, stored.files);
+      continue;
+    }
+    const local = semanticInputs();
     try {
-      const program = semanticProgram(root, project, inputs.system);
+      const program = semanticProgram(root, project, local.system);
       if (!program) continue;
       const diagnostics = ts.getPreEmitDiagnostics(program);
       const unreliable = diagnostics.some(({ category }) => category === ts.DiagnosticCategory.Error);
@@ -152,10 +168,13 @@ export function observeSemanticPortTypesWith(useMembership: typeof typeScriptPro
             : typeFacts(program, program.getTypeChecker().getTypeFromTypeNode(node), node, digest);
         }
       }
+      if (key && local.stable()) cache?.put("semantic-project", key, {
+        files: Object.fromEntries(selected.map((file) => [file, files[file]])), probes: local.observations,
+      });
     } catch {
       // The initial unknown facts remain when the compiler cannot establish
       // a program. No fallback guesses the result from the schema's spelling.
-    }
+    } finally { inputs.merge(local.observations, local.stable()); }
   }
   const fingerprint = inputs.fingerprint();
   return { types: { files, fingerprint }, fingerprint, paths: [...inputs.paths], current: inputs.current };

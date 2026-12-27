@@ -204,6 +204,12 @@ For example, a static test policy can report an unresolved write target,
 and package lint can report an unsupported Oxlint project selection.
 These limits remain visible on a cache hit.
 
+Check stores inferred port types per TypeScript project. Before reusing
+them and again before publishing the report, it verifies the compiler's
+file reads, directory listings, resolved paths and existence checks,
+including missing files. An edit outside those inputs can leave the
+project's observations reusable.
+
 When redirecting text output to a regular file, the CLI delays the resource
 banner until analysis finishes so its changing memory estimate cannot
 invalidate the checkout snapshot. Client lint and native
