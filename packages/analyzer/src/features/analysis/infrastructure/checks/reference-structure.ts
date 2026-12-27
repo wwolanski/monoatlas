@@ -42,10 +42,11 @@ interface PortableScopeInput {
 
 /** Evaluate portable server/package structure nodes against their declared owner paths. */
 export function checkPortableStructure({
-  root = process.cwd(), scope, rules = {}, ignores = [], files = [], featureRoot, onEvidence, respectGitignore,
+  root = process.cwd(), scope, rules = {}, ignores = [], files = [], featureRoot, onEvidence, respectGitignore, selection: providedSelection,
 }: { root?: string; scope: PortableScopeInput; rules?: object; ignores?: readonly string[];
   files?: readonly { path: string; testOnly?: boolean }[]; featureRoot?: string;
   respectGitignore?: boolean;
+  selection?: RepositorySelection;
   onEvidence?: (evidence: { paths: string[]; coverage: "observed" | "unknown" }) => void }): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const diagnostics: ReturnType<typeof createDiagnostic>[] = [];
@@ -73,7 +74,7 @@ export function checkPortableStructure({
   const reportSymlink = (relative: string) => report({ ruleId: "STRUCTURE-003", relative,
     message: `Inspected path "${relative}" is a symbolic link. Replace it with a real repository entry so the declared architecture stays inside the inspected workspace.`,
     evidence: { path: relative, kind: "symbolic-link" } });
-  const selection = respectGitignore !== false ? observeRepositorySelection(absoluteRoot, { respectGitignore }) : undefined;
+  const selection = respectGitignore !== false ? providedSelection ?? observeRepositorySelection(absoluteRoot, { respectGitignore }) : undefined;
   const snapshot = scanScope({ root: absoluteRoot, scope: scope.root, ignores: internalIgnores, reportSymlink, selection });
   const visited = snapshot.entries;
   if (featureRoot && featureRoot !== scope.root) {

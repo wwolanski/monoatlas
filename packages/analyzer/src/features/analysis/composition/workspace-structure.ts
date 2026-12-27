@@ -6,6 +6,7 @@ import type { ExecutionRecord } from "#src/features/analysis/domain/execution-ev
 import { checkPortableStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
 import { portableScopeNodes, portableScopes, type PortableScope, type RepositoryOwner } from "#src/features/architecture/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 const STRUCTURE_RULES = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"] as const;
@@ -118,12 +119,17 @@ export function checkWorkspaceStructure(context: ProviderContext): Pick<Provider
     }
   }
 
+  // Every scope uses the same Git policy. Observe it once for this pass,
+  // independently of the inventory's explicitly required paths.
+  const selection = selected && targets.length && config.tooling.respectGitignore !== false
+    ? observeRepositorySelection(root) : undefined;
   for (const target of targets) {
     let evidence: { paths: string[]; coverage: "observed" | "unknown" } = { paths: [], coverage: "unknown" };
     if (selected) {
       const files = inventory.files.filter((file) => file.workspaceId === target.workspaceId);
       const local = checkPortableStructure({ root, scope: { ...target.scope, publicEntry: target.publicEntry }, rules: target.rules,
-        ignores: config.tooling.ignores ?? [], files, featureRoot: target.featureRoot, respectGitignore: config.tooling.respectGitignore !== false, onEvidence: (value) => { evidence = value; } });
+        ignores: config.tooling.ignores ?? [], files, featureRoot: target.featureRoot, selection,
+        respectGitignore: config.tooling.respectGitignore, onEvidence: (value) => { evidence = value; } });
       for (const diagnostic of local) {
         const key = `${diagnostic.ruleId}\0${diagnostic.location?.file ?? ""}`;
         if (diagnosticKeys.has(key)) continue;
