@@ -148,7 +148,9 @@ the dependency graph and compiler observations of type consumers for
 on-demand checks. Both stages validate the checkout before publication.
 The first build can take longer while TypeScript reads all projects.
 After a source edit, unchanged modules keep their import relationships
-and only projects with changed inputs need new compiler observations.
+when the resolver layout and file lookups still match. The graph can reuse
+public package contracts when the resolved inputs, including emitted
+declarations and workspace links, are unchanged.
 No rule checks are run by default.
 
 Add `--check` to run a full check after context indexing, including the

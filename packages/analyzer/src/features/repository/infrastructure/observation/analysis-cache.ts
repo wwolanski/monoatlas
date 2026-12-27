@@ -72,6 +72,22 @@ function close(db?: DatabaseSync) {
   try { db?.close(); } catch { /* Optional cache. */ }
 }
 
+// Partial indexes compare module bytes per row. Retaining the inventory's
+// old script fingerprints here would invalidate every row on a single edit.
+// Keep resolution identity, negative lookups and all non-module dependencies.
+function entryProbes(kind: string, files: ReturnType<typeof resolutionObservations>["files"],
+  root: string, modules: ReadonlyMap<string, string>) {
+  if (["inventory", "context-index", "graph"].includes(kind)) return files;
+  if (!["context-parts", "graph-parts", "resolutions"].includes(kind)) return;
+  const probes = new Map(files);
+  for (const [file, value] of files) {
+    if (!value || typeof value !== "object" || !modules.has(path.relative(root, file).split(path.sep).join("/"))) continue;
+    if (value.identity === undefined) probes.delete(file);
+    else probes.set(file, value.identity);
+  }
+  return probes;
+}
+
 function publish(db: DatabaseSync, pending: Pending, used: Set<string>) {
   if (!pending.size) return true;
   try {
@@ -192,7 +208,7 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
         if (before.selection.status === "unavailable") return;
         try {
           const key = entryKey(kind, id);
-          const payload = pack({ value, probes: ["inventory", "context-index", "context-parts", "graph", "graph-parts", "resolutions"].includes(kind) ? observations.files : undefined });
+          const payload = pack({ value, probes: entryProbes(kind, observations.files, root, before.modules) });
           if (payload) pending.set(key, { kind, payload, digest: integrity(key, payload) });
         } catch { stats.invalid++; }
       },

@@ -69,6 +69,7 @@ export function analysisSnapshot({ root, config, providers, memo, selection = ob
 }): {
   namespace: string; layout: string; inventorySnapshot: string; snapshot: string; installation: string;
   common: string; modules: Map<string, string>; selection: RepositorySelection;
+  observedDigest(files: readonly string[]): string | undefined;
 } {
   const physical = fs.realpathSync(root);
   const namespace = cacheDigest(JSON.stringify([2, root, physical, process.versions.node,
@@ -78,6 +79,7 @@ export function analysisSnapshot({ root, config, providers, memo, selection = ob
   const layout = sources.copy();
   const common = sources.copy();
   const modules = new Map<string, string>();
+  const contents = new Map<string, string>();
   const excluded = path.join(physical, ".monoatlas", ".cache");
   const ignored = config.tooling?.ignores ?? [];
   const manifests = new Set(Object.values(config.workspaces ?? {}).flatMap(({ manifest }) =>
@@ -86,6 +88,21 @@ export function analysisSnapshot({ root, config, providers, memo, selection = ob
   const dependencies = createHash("sha256");
   const visited = new Set<string>();
   const buffer = Buffer.allocUnsafe(256 * 1024);
+  function visitFile(filename: string, name: string, dependency: boolean) {
+    const indexed = !dependency && (indexFile.test(name) || manifests.has(filename));
+    if (!providers && !indexed) return;
+    const digest = fileContentDigest(filename, buffer, memo);
+    if (providers) contents.set(filename, digest);
+    if (dependency) dependencies.update(digest);
+    else if (!indexed) assets.update(filename).update("\0").update(digest);
+    else {
+      sources.update(digest);
+      if (/\.[cm]?[jt]sx?$/i.test(name) && !/\.d\.[cm]?ts$/i.test(name)) {
+        modules.set(path.relative(physical, filename).split(path.sep).join("/"), digest);
+      } else common.update(filename).update("\0").update(digest);
+      if (name === "package.json") hashFile(layout, filename, buffer);
+    }
+  }
   function visit(directory: string, installed: boolean, linkedPackage = false) {
     if (visited.has(directory)) return;
     visited.add(directory);
@@ -113,18 +130,7 @@ export function analysisSnapshot({ root, config, providers, memo, selection = ob
         visit(filename, dependency);
       } else if (entry.isFile()) {
         hash.update("file\0");
-        if (dependency) hash.update(fileContentDigest(filename, buffer, memo));
-        else if (indexFile.test(entry.name) || manifests.has(filename)) {
-          const digest = fileContentDigest(filename, buffer, memo);
-          hash.update(digest);
-          if (/\.[cm]?[jt]sx?$/i.test(entry.name) && !/\.d\.[cm]?ts$/i.test(entry.name)) {
-            modules.set(path.relative(physical, filename).split(path.sep).join("/"), digest);
-          } else common.update(filename).update("\0").update(digest);
-          if (!dependency && entry.name === "package.json") hashFile(layout, filename, buffer);
-        } else if (providers) {
-          assets.update(filename).update("\0");
-          assets.update(fileContentDigest(filename, buffer, memo));
-        }
+        visitFile(filename, entry.name, dependency);
       } else if (entry.isSymbolicLink()) {
         hash.update("symlink\0").update(fs.readlinkSync(filename)).update("\0");
         if (!dependency && !selection.classify(path.relative(physical, filename).split(path.sep).join("/")).visible) continue;
@@ -142,11 +148,25 @@ export function analysisSnapshot({ root, config, providers, memo, selection = ob
     }
   }
   visit(physical, false);
+  // Package contracts also read emitted declarations and installed files.
+  // Resolve workspace links to the very bytes captured by this snapshot.
+  function observedDigest(files: readonly string[]) {
+    const hash = createHash("sha256");
+    try {
+      for (const file of files) {
+        const target = fs.realpathSync(path.resolve(physical, file));
+        const digest = contents.get(target);
+        if (!digest) return undefined;
+        hash.update(target).update("\0").update(digest);
+      }
+      return hash.digest("hex");
+    } catch { return undefined; }
+  }
   const inventorySnapshot = sources.digest("hex");
   common.update(assets.copy().digest());
   const snapshot = providers ? assets.update(inventorySnapshot).digest("hex") : inventorySnapshot;
   return { namespace, layout: layout.digest("hex"), inventorySnapshot, snapshot, installation: dependencies.digest("hex"),
-    common: common.digest("hex"), modules, selection };
+    common: common.digest("hex"), modules, selection, observedDigest };
 }
 
 function probe(filename: string, exists = fs.statSync(filename, { throwIfNoEntry: false })?.isFile() ?? false) {
@@ -189,7 +209,13 @@ export function resolutionObservations(): ResolutionObservations {
       }
       // Derived entries need the same probes even when all resolutions
       // came from a previously validated map.
-      if (entries !== files) for (const [filename, identity] of entries) files.set(filename, identity);
+      if (entries !== files) for (const [filename, identity] of entries) {
+        const previous = files.get(filename);
+        // A reused path lookup must not overwrite this run's script observation.
+        if (previous && typeof previous === "object" && (identity === null || typeof identity === "string")) {
+          files.set(filename, { ...previous, identity });
+        } else files.set(filename, identity);
+      }
       return true;
     },
   };

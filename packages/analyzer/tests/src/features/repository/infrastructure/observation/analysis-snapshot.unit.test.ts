@@ -30,6 +30,31 @@ it("ignores Vitest transforms in a linked installation but still fingerprints in
   expect(snapshot().snapshot).not.toBe(before.snapshot);
 });
 
+it("tracks the resolved inputs of package contracts independently of unrelated modules", ({ onTestFinished }) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-contract-inputs-"));
+  onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+  const pkg = path.join(root, "packages", "library");
+  fs.mkdirSync(path.join(pkg, "dist"), { recursive: true });
+  fs.mkdirSync(path.join(root, "node_modules"));
+  fs.symlinkSync(pkg, path.join(root, "node_modules", "library"), "junction");
+  const inputs = ["node_modules/library/package.json", "packages/library/dist/index.d.ts", "node_modules/library/index.ts"];
+  fs.writeFileSync(path.join(pkg, "package.json"), "{}");
+  fs.writeFileSync(path.join(pkg, "index.ts"), "export const id = 1;");
+  fs.writeFileSync(path.join(pkg, "dist", "index.d.ts"), "export declare const id: number;");
+  const read = () => analysisSnapshot({ root, config: { model: {} }, providers: true });
+  const first = read();
+  const key = first.observedDigest(inputs);
+  expect(key).toBeDefined();
+  expect(first.observedDigest([...inputs, "absent.ts"])).toBeUndefined();
+  fs.writeFileSync(path.join(root, "client.ts"), "export {};");
+  expect(read().observedDigest(inputs)).toBe(key);
+  fs.writeFileSync(path.join(pkg, "index.ts"), "export const id = 2;");
+  const edited = read();
+  expect(edited.observedDigest(inputs)).not.toBe(key);
+  fs.writeFileSync(path.join(pkg, "dist", "index.d.ts"), "export declare const id: 2;");
+  expect(read().observedDigest(inputs)).not.toBe(edited.observedDigest(inputs));
+});
+
 it("invalidates lightweight and provider snapshots on nested rules and index-only changes", ({ onTestFinished }) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-selection-snapshot-"));
   onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));

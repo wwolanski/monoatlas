@@ -18,11 +18,14 @@ export function resolverOptions(input: ResolverInput): ObservationOptions {
 }
 
 type Graph = ReturnType<typeof observeWorkspaceImports>;
-type GraphParts = Pick<Graph, "edges" | "featureFiles" | "packageContractFacts" | "declarations"> & { modules: Map<string, string> };
+type GraphParts = Pick<Graph, "edges" | "featureFiles" | "packageContractFacts" | "declarations"> & {
+  modules: Map<string, string>; contractDigest?: string;
+};
 
 // A new file, manifest, compiler option or installation may redirect an
 // unchanged import. Reuse rows only inside an identical resolver layout.
-function reusableRows(parts: GraphParts, modules: Map<string, string>, inventory: ObservationOptions["inventory"]) {
+function reusableRows(parts: GraphParts, cache: NonNullable<Cache>, inventory: ObservationOptions["inventory"]) {
+  const { modules } = cache;
   const edges = new Map<string, Graph["edges"]>();
   for (const file of inventory.files) {
     if (modules.has(file.path) && modules.get(file.path) === parts.modules.get(file.path)) edges.set(file.path, []);
@@ -30,8 +33,7 @@ function reusableRows(parts: GraphParts, modules: Map<string, string>, inventory
   for (const edge of parts.edges) edges.get(edge.path)?.push(edge);
   const features = new Map(parts.featureFiles.map((file) => [file.path, file]));
   const declarations = Object.fromEntries(Object.entries(parts.declarations).filter(([file]) => edges.has(file)));
-  const contracts = parts.packageContractFacts.observedPaths.every((file) =>
-    !file.startsWith("/") && !file.startsWith("../") && modules.has(file) && modules.get(file) === parts.modules.get(file))
+  const contracts = parts.contractDigest && cache.observedDigest(parts.packageContractFacts.observedPaths) === parts.contractDigest
     ? parts.packageContractFacts : undefined;
   return { edges, features, declarations, contracts };
 }
@@ -45,7 +47,7 @@ function cachedGraph(context: Observation, cache: Cache) {
   const resolver = cachedWorkspaceResolver(input, cache);
   const layout = cacheDigest(JSON.stringify(["export-surface-v3", cache.layout, cache.common, cache.installation, input.projects, input.inventory.files]));
   const parts = cache.get<GraphParts>("graph-parts", layout);
-  const previous = parts && reusableRows(parts, cache.modules, input.inventory);
+  const previous = parts && reusableRows(parts, cache, input.inventory);
   const graph = observeWorkspaceImports({ ...input, resolver, previous });
   resolver.persist?.();
   if (!graph.errors.length && !graph.prerequisites.length) {
@@ -53,6 +55,7 @@ function cachedGraph(context: Observation, cache: Cache) {
     cache.put("graph-parts", layout, { modules: cache.modules, edges: graph.edges,
       featureFiles: graph.featureFiles,
       declarations: graph.declarations,
+      contractDigest: previous?.contracts ? parts?.contractDigest : cache.observedDigest(graph.packageContractFacts.observedPaths),
       packageContractFacts: graph.packageContractFacts });
   }
   return graph;

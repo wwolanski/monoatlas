@@ -306,6 +306,33 @@ it("shares inventory across queries and checks while tracking asset paths and pr
   expect(open().snapshot).not.toBe(query.snapshot);
 });
 
+it("reuses graph rows after an observed script edit while retaining path and helper probes", () => {
+  const { root, write, open } = fixture();
+  const entry = path.join(root, "entry.js");
+  write("entry.js", "import './helper.custom';");
+  write("helper.custom", "export const test = true;");
+  const cache = open();
+  collectTestingInventory({ root, filePaths: ["entry.js"], observeScript: cache.observeScript });
+  cache.observeFile(entry, true);
+  cache.observeFile(path.join(root, "node_modules", "optional.js"), false);
+  const kinds = ["resolutions", "graph-parts", "context-parts"];
+  for (const kind of kinds) cache.put(kind, cache.layout, "prior");
+  expect(cache.commit()).toBe(true);
+  write("entry.js", "import './helper.custom'; export const answer = 42;");
+  const edited = open();
+  collectTestingInventory({ root, filePaths: ["entry.js"], observeScript: edited.observeScript });
+  for (const kind of kinds) expect(edited.get(kind, edited.layout)).toBe("prior");
+  expect(edited.freshness()).toBe("current");
+  write("node_modules/optional.js", "export {};");
+  expect(edited.freshness()).toBe("stale-inputs");
+  const redirected = open();
+  for (const kind of kinds) expect(redirected.get(kind, redirected.layout)).toBeUndefined();
+  fs.unlinkSync(path.join(root, "node_modules", "optional.js"));
+  write("helper.custom", "export const test = false;");
+  const changedHelper = open();
+  for (const kind of kinds) expect(changedHelper.get(kind, changedHelper.layout)).toBeUndefined();
+});
+
 it("validates unusual test helper imports before reusing inventory or derived indexes", () => {
   const { root, write, open } = fixture();
   write("entry.js", "import { test } from './helper.custom'; test('one', () => {});");
