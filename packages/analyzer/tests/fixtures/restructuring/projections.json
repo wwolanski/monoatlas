@@ -1,6 +1,6 @@
 {
   "apiVersion": "monoatlas.projection-baseline/v1",
-  "catalogFingerprint": "9e95fd778a51cc7f7ec31751e1ec2736bdb0f1ceace03ec5e4af24e02fa3ca33",
+  "catalogFingerprint": "97137bd3839e1d1ca19e78503c60f2c1a5c06ae938286c640f67f6ad9a4a640e",
   "seedEntryFields": [
     "path",
     "kind",
@@ -16,7 +16,7 @@
   ],
   "seeds": {
     "lightweight-injected-operation": {
-      "designSha256": "sha256:a4ff5cabcd349cca35b758f77375df27b97b3507741f6e82090fbfa5dedd61ea",
+      "designSha256": "sha256:23d48f5ba59a855c07601d625d606ace29bf0caefaee82b1d6e6445cd9d45daa",
       "referencesSha256": "sha256:dda15656d7876f9f038b474419d698ee9f9413033c2526c9c58b634669566df5",
       "references": [
         {
@@ -24,8 +24,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "0c6cd4fd5899b8897fde918fb958e1ba40b41d722dc5aa02c53d7f74b3a6120d",
-      "projectionSha256": "sha256:94939f8e24a3c34ebf56af416782d2f1431d9a90629313a36664224067a0770f",
+      "fingerprint": "ffa13a21d7b4b908615b358cdc1bf50eac9e9010b29d89fda27bfb26b76e6a31",
+      "projectionSha256": "sha256:51a3e9ee2b97c832fbe3134578a4f42b1798b9ec57d153e7b76d0f92ea90adc1",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -44,7 +44,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"1058b040c6f0d0f5aa4d44ce9f83a7bae0d4bc5ea0658a0cccf46f8e3efc5d04","sha256:1058b040c6f0d0f5aa4d44ce9f83a7bae0d4bc5ea0658a0cccf46f8e3efc5d04","sha256:3fbb459a6ee1f929fb3eb68f5ecb7e399f9f24f2ce1a0465c20b0636be36413e"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2","sha256:187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2","sha256:99353834fcf3b7b13cdaa2a5d412e54294f7f3c1953da4074e3a2c726a358f76"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108","sha256:4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108","sha256:4bd142331abd5a8a1d7b73f4c36ed123c4a3e214c9b7db9fbd2a2b47778162d0"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:4e658fe0d7f75c86e5e78d0b8d2fa07b2452f73e5c0c02071f3646a3aad051da"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:665fa93614add11cf13e67fe29c672d18fba1284c31c2c317c47cfc020d9d2cc"],
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:290524a42107b6ae76c876dc63b569cce74b3282e5e6feaf6e3001013c461a8f"],
@@ -89,7 +89,7 @@
       ]
     },
     "ports-and-adapters-injected-operation": {
-      "designSha256": "sha256:e8945c916866963abfe7df74d78fba47548e506c878f4c501fc3cb4ad8191b1b",
+      "designSha256": "sha256:158ddf96882eb4557c326fe3f041104d61ee4688996860f9b54f782749b35d0f",
       "referencesSha256": "sha256:0e5b7d8a9f284eddfb6da8c2e8027d698ebe7afcad23d5db93d26e1973d6b796",
       "references": [
         {
@@ -97,8 +97,8 @@
           "nodes": 54
         }
       ],
-      "fingerprint": "dd445ffbe80b80813f11aacf89575a41571db5c5db56b4890fcddead83d8bcef",
-      "projectionSha256": "sha256:07d1b6913ec8f0d9b222e5ceaac129be8b5a16da5c44fe379f3ea39867264607",
+      "fingerprint": "8724d48ee03b8372e6a8c2542775b63fdc28d2ce5d8f36c175148094cb18a41f",
+      "projectionSha256": "sha256:7e305dfa36684b18eaca8f06a332a9cda70920b516febc63bfe228a264589bdc",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -117,7 +117,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"1058b040c6f0d0f5aa4d44ce9f83a7bae0d4bc5ea0658a0cccf46f8e3efc5d04","sha256:1058b040c6f0d0f5aa4d44ce9f83a7bae0d4bc5ea0658a0cccf46f8e3efc5d04","sha256:3fbb459a6ee1f929fb3eb68f5ecb7e399f9f24f2ce1a0465c20b0636be36413e"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2","sha256:187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2","sha256:99353834fcf3b7b13cdaa2a5d412e54294f7f3c1953da4074e3a2c726a358f76"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108","sha256:4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108","sha256:4bd142331abd5a8a1d7b73f4c36ed123c4a3e214c9b7db9fbd2a2b47778162d0"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:4e658fe0d7f75c86e5e78d0b8d2fa07b2452f73e5c0c02071f3646a3aad051da"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:665fa93614add11cf13e67fe29c672d18fba1284c31c2c317c47cfc020d9d2cc"],
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:290524a42107b6ae76c876dc63b569cce74b3282e5e6feaf6e3001013c461a8f"],
@@ -169,7 +169,7 @@
       ]
     },
     "react-starters-off": {
-      "designSha256": "sha256:215b92cb1fc9bb5f20c0c45a8ea909cd2618f7370917e1e4f0eed62adbfdf321",
+      "designSha256": "sha256:554c4cda8a37574247b310ed89f5a35a0e2f6d87b82698666f367239983afbee",
       "referencesSha256": "sha256:dda15656d7876f9f038b474419d698ee9f9413033c2526c9c58b634669566df5",
       "references": [
         {
@@ -177,8 +177,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "4756e57f339a07d7d6837e7a5ab7ab0fd7a743247b055df1240dd958c2218247",
-      "projectionSha256": "sha256:c5398992f016ed8bbf58a611dda61dda25e6b64c6256a06f6515c2aee62469c7",
+      "fingerprint": "cdff7a4a4f31415153ae5f8964ac527e7150b105698f10c74291b19c8f5c0b86",
+      "projectionSha256": "sha256:2dba295493811acae64112a9cd524c8eb0bfb7dd14db31d8614111ce1a54104e",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -197,7 +197,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"1058b040c6f0d0f5aa4d44ce9f83a7bae0d4bc5ea0658a0cccf46f8e3efc5d04","sha256:1058b040c6f0d0f5aa4d44ce9f83a7bae0d4bc5ea0658a0cccf46f8e3efc5d04","sha256:3fbb459a6ee1f929fb3eb68f5ecb7e399f9f24f2ce1a0465c20b0636be36413e"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2","sha256:187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2","sha256:99353834fcf3b7b13cdaa2a5d412e54294f7f3c1953da4074e3a2c726a358f76"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108","sha256:4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108","sha256:4bd142331abd5a8a1d7b73f4c36ed123c4a3e214c9b7db9fbd2a2b47778162d0"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:4e658fe0d7f75c86e5e78d0b8d2fa07b2452f73e5c0c02071f3646a3aad051da"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:665fa93614add11cf13e67fe29c672d18fba1284c31c2c317c47cfc020d9d2cc"],
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:290524a42107b6ae76c876dc63b569cce74b3282e5e6feaf6e3001013c461a8f"],
@@ -233,7 +233,7 @@
       ]
     },
     "react-starters-on": {
-      "designSha256": "sha256:fc367011615ebdeed2915eeaa69a41663ccbd56f83b7a8dfb60bd39807491696",
+      "designSha256": "sha256:f7dd1b0155d72f596e7292d7894625914d54394977da3abd952070683355fffa",
       "referencesSha256": "sha256:dda15656d7876f9f038b474419d698ee9f9413033c2526c9c58b634669566df5",
       "references": [
         {
@@ -241,8 +241,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "e3b5db9781271b0abc7808799f4528fa1f6fe16fab8c75897022366287502c82",
-      "projectionSha256": "sha256:4a3977a7e80ddba077aa537eb5651114278322d83449385fb204c5061221c0a0",
+      "fingerprint": "5e82125b8b16d4371582d023a1ef1833a1e586c04a2b9cc256f5d9506abd99d9",
+      "projectionSha256": "sha256:312a1e7e0bdcfbcbb3b3957bb1d270066dc29bc05ed44748a335b1e39bcbd63a",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -261,7 +261,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"bf826ef6f7239cbf88d102062315a0456aa2ab7606225036ed7844f8b5001f1e","sha256:bf826ef6f7239cbf88d102062315a0456aa2ab7606225036ed7844f8b5001f1e","sha256:6291b9dfee50ba7d1024534c247f4822ecc6d15e8e111b8c1f0e5cb575a794eb"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"469a8230adb4f89660bbaca2063930df43e08ef54987e4497d0a28c97ff11210","sha256:469a8230adb4f89660bbaca2063930df43e08ef54987e4497d0a28c97ff11210","sha256:9134848ea4348bd9db9dbcd4241d62735c944f5e23267fdf7275a83ca54edc23"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"5109d2852ce4a84b93399bfdd519868122cc58fa573b8c5734210cabfb64857a","sha256:5109d2852ce4a84b93399bfdd519868122cc58fa573b8c5734210cabfb64857a","sha256:f98ffa7e99d5654f671473d37fcee398bc833f7b6023528b5b675348ac1d824f"],
         ["client/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:5192d672fe33228603317eb17cb36cba8deda30c103494691361f9557d496695"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:4e658fe0d7f75c86e5e78d0b8d2fa07b2452f73e5c0c02071f3646a3aad051da"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:665fa93614add11cf13e67fe29c672d18fba1284c31c2c317c47cfc020d9d2cc"],
@@ -325,7 +325,7 @@
       ]
     },
     "react-state-example": {
-      "designSha256": "sha256:09463e589ffd0b41bb7766e19970ff343408631edb0719e5b652e404ad50d0ab",
+      "designSha256": "sha256:451349d0d33b1232a0b1e3b03c31d103a8555d235db4a9b0eeee488f109402e0",
       "referencesSha256": "sha256:14168f8677f13a7943594f4ae57b3292edc0998d28be21f48dc5cf31b7806d51",
       "references": [
         {
@@ -333,8 +333,8 @@
           "nodes": 53
         }
       ],
-      "fingerprint": "86fa5abe098ef1daa0e4ce90ffebfbfe6efec8b66530373b805b7582575fc32e",
-      "projectionSha256": "sha256:0313a28b806451055eab6f556839736d6c939c7fbded37270181dc13a3bf8ab5",
+      "fingerprint": "a243df9557af34297568d24b8b98398fbd7e3288dca49108131c0a2dfdac737d",
+      "projectionSha256": "sha256:91741d7c5c6039c0f699b06f77c393c5138408b6ac9b6aaf5d9ce320e36ba022",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -353,7 +353,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"bf826ef6f7239cbf88d102062315a0456aa2ab7606225036ed7844f8b5001f1e","sha256:bf826ef6f7239cbf88d102062315a0456aa2ab7606225036ed7844f8b5001f1e","sha256:6291b9dfee50ba7d1024534c247f4822ecc6d15e8e111b8c1f0e5cb575a794eb"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"469a8230adb4f89660bbaca2063930df43e08ef54987e4497d0a28c97ff11210","sha256:469a8230adb4f89660bbaca2063930df43e08ef54987e4497d0a28c97ff11210","sha256:9134848ea4348bd9db9dbcd4241d62735c944f5e23267fdf7275a83ca54edc23"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"5109d2852ce4a84b93399bfdd519868122cc58fa573b8c5734210cabfb64857a","sha256:5109d2852ce4a84b93399bfdd519868122cc58fa573b8c5734210cabfb64857a","sha256:f98ffa7e99d5654f671473d37fcee398bc833f7b6023528b5b675348ac1d824f"],
         ["client/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:5192d672fe33228603317eb17cb36cba8deda30c103494691361f9557d496695"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:a07d327e6531c7c264ded4bcb10191e869fc09fbfda6e8358cc820f0ce10049f"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:f512af87fb6ea0eeef99cfd45fda06fa34b7514a9cb24cc210a62c2483eb8134"],
@@ -439,7 +439,7 @@
       ]
     },
     "renamed-paths-and-feature-overrides": {
-      "designSha256": "sha256:2da452921146898962cc56b9f373525b5ba1d35bdf2c2506e2731fccaa396cfd",
+      "designSha256": "sha256:dda318695c538ad410f781c9845b1c112745f302b33f163cac667e8614750f56",
       "referencesSha256": "sha256:e45c44a4e2c138f4362441955fb82f4e95d11a813f5886baac8ae879e10c52fa",
       "references": [
         {
@@ -451,8 +451,8 @@
           "nodes": 45
         }
       ],
-      "fingerprint": "03d56240ee218b98564326feb2c4118d77b06da6312611fe0e934d704ba84d67",
-      "projectionSha256": "sha256:67a04885973b6b079534c22bc9bca140f3b76d94949bef505961e5fc38854854",
+      "fingerprint": "47feef79cd563068290b24f2acb6b0cc5f248e09c19bc5437b297e5e79c919d5",
+      "projectionSha256": "sha256:1096eca4c8cb46d6918c8391ab2aba9c37739c4f574b38b2d875ffcd8f8e0ed2",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:23e58c6ad0d1dfd9de0122c390167f96ca6e8a38387f6aff553361f02196c565"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:29a8c46039db41fc2d65fcfaa847690888d80cf43d271529816c243a5f7e01b6"],
@@ -477,7 +477,7 @@
         [".github/workflows/verify.yml","file","repository.seed.repository-ci-workflow","repository","repository-metadata","base",null,[],"08cfa0d2a4047d732f97ae683e353eabe78ce84b3d302502d00c40a1158965a0","sha256:08cfa0d2a4047d732f97ae683e353eabe78ce84b3d302502d00c40a1158965a0","sha256:a054cdced75c5150644bfc6093d54ef797cc375ea74c1a7fa6d474d67e9bf950"],
         ["web/storefront/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"2c27d05af8b7a15d05d5847eba59bcb98fe4e0272ae6f172d5820966590008bd","sha256:2c27d05af8b7a15d05d5847eba59bcb98fe4e0272ae6f172d5820966590008bd","sha256:bd54d0a97cb7908909a35c4a78d0277cb506fcfa54440ba11aaeb49fb28a6921"],
         ["web/storefront/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:201fc223e6a822d29e8e3317bf443fa59fe5612a2183c5c1c377fb4785830fad"],
-        ["web/storefront/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"39c579dfda35c6228914fc9bd85387670932eac88d1afb716ad5634c68899d94","sha256:39c579dfda35c6228914fc9bd85387670932eac88d1afb716ad5634c68899d94","sha256:712a15970281880c48f3d79ceac7bededc6e76256463d8a7ec1d5b7f44e6ac50"],
+        ["web/storefront/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"d8f4f88e0d01c9de30cb4ac436230ce6397a30ef4bfb0936162cf7796a2d232d","sha256:d8f4f88e0d01c9de30cb4ac436230ce6397a30ef4bfb0936162cf7796a2d232d","sha256:b9d976a29eb42009d65423370f41c9ac6eea859602dd213bcedce1f98f507f2d"],
         ["web/storefront/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:115d18843cc0afa00d11fde29ad7d2f1cddcb4a0c1451d6eb0d34a34ba2ece14"],
         ["web/storefront/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:d514be84df4d63578b599244b100ae998970b09680aa782d5e40a849be36b837"],
         ["web/storefront/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:2d1135182df4d57ef21fc806aa3089768080636b9f0aafdb7669c188af933a35"],
@@ -590,7 +590,7 @@
       ]
     },
     "zustand-state-examples": {
-      "designSha256": "sha256:cb036250afa4f507e70c3d8cfd2560d7b90f9c49278381fcec6c1eb0fbb62875",
+      "designSha256": "sha256:209fd9bd937a92fffaffd9e8fe2416d20de04bb46ec5d0305ce2687f1fb920e8",
       "referencesSha256": "sha256:35e8e549093171b17309a9a43e3bd3d18258c3a8b29119da75c32235fdf78bba",
       "references": [
         {
@@ -598,8 +598,8 @@
           "nodes": 53
         }
       ],
-      "fingerprint": "e99a9f5de8522173b665b8431f55c0b4bbfeff88d052db46b91f394240070a37",
-      "projectionSha256": "sha256:fddbfa3fbb1a6d9e334832d86f4f6117d8a874bcf9ddb02c063627ce1389116a",
+      "fingerprint": "55266c907663158655c1571ed0b3bee0bc5ea39700a06b7e0c6676c51f0de4be",
+      "projectionSha256": "sha256:a949ad6c58848862b3d4cad4f7dfc06250d5be2e5c191b3445b0555cd511aba6",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -618,7 +618,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"e8d7e48341ea33b74d48d871834a91461e5265c9f0cbf396e03c5ad62f101f1f","sha256:e8d7e48341ea33b74d48d871834a91461e5265c9f0cbf396e03c5ad62f101f1f","sha256:0e426b91c524b562079b3d8fe25113d13a9739c9bb48e1793c96c4bff96cb09b"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"f69587ad375730bd333c4ee23948faa1a8abbd92d17ed25e047724949318175d","sha256:f69587ad375730bd333c4ee23948faa1a8abbd92d17ed25e047724949318175d","sha256:03c04b2744ac5ab245978db6a2b23fb598872bc33b7d93b43922c2e75cd1de6b"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"7c184dd2efa271c46bb74245360f8aa03ad12fc12ba7031d9d9d8ffe904bd45f","sha256:7c184dd2efa271c46bb74245360f8aa03ad12fc12ba7031d9d9d8ffe904bd45f","sha256:897af3e56ac3c21e030db91d4fab5d6c6561e478b2e56f4e8469e5e3c367a6e3"],
         ["client/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:5192d672fe33228603317eb17cb36cba8deda30c103494691361f9557d496695"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:a07d327e6531c7c264ded4bcb10191e869fc09fbfda6e8358cc820f0ce10049f"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:f512af87fb6ea0eeef99cfd45fda06fa34b7514a9cb24cc210a62c2483eb8134"],
@@ -709,7 +709,7 @@
       ]
     },
     "tanstack-query-example": {
-      "designSha256": "sha256:23ff0fc88a73fe7fd4967caea560d14681d50a4d55368ef1f94ff3a4c1f99a47",
+      "designSha256": "sha256:95f742a694032f99dd18f8cfc37b245647e0524129caabd7ade67c3bdfd7151e",
       "referencesSha256": "sha256:dcb962f8c0d7a0f4c144cbd63c3b4464424887fbb3c8a68357354ab78883c3ac",
       "references": [
         {
@@ -717,8 +717,8 @@
           "nodes": 44
         }
       ],
-      "fingerprint": "48c1377aab355dbc38d3cbd6df2f82d426ed3fdf51bd970a585f842bcac3a3ca",
-      "projectionSha256": "sha256:72586aa9cb9ca2e8ecd2d0785270b59f40741ca4f006c1cb02fe7834921411aa",
+      "fingerprint": "64ac04b1fc6e967894f38547d41f12f4e657254d322ee9b05f85c06b96319d28",
+      "projectionSha256": "sha256:06877fca0d1867599f9fa4e7009d5735c2137f3ec19ce8fe7857aa6824f1bf27",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -738,7 +738,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"0d076a1223a9be66791e2bb0603172cbe9595f0dea64bd7a367ae29d08058b80","sha256:0d076a1223a9be66791e2bb0603172cbe9595f0dea64bd7a367ae29d08058b80","sha256:67988685a9c211919312aa36932c31708b5280eee0cfe1001f64654ba3e719ff"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"c3b81b7111d7ca38592cc05a0949b4de2a73b2cac74fd578d0e1fe281499ec82","sha256:c3b81b7111d7ca38592cc05a0949b4de2a73b2cac74fd578d0e1fe281499ec82","sha256:770f3f640906c625c0834065df5143cf18cc01cf2e9cf4145b9698f6e81f8c3a"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"58ac7c306b0b7fca1a6da3ecdfb3f5d2c1b0e6dce987026bd1771b405054a6e1","sha256:58ac7c306b0b7fca1a6da3ecdfb3f5d2c1b0e6dce987026bd1771b405054a6e1","sha256:ba312dab9f043e9ad0c77f9d77c333fa598890a9ece8bafde0c88893f0a8982a"],
         ["client/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:5192d672fe33228603317eb17cb36cba8deda30c103494691361f9557d496695"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:4e658fe0d7f75c86e5e78d0b8d2fa07b2452f73e5c0c02071f3646a3aad051da"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:665fa93614add11cf13e67fe29c672d18fba1284c31c2c317c47cfc020d9d2cc"],
@@ -824,7 +824,7 @@
       ]
     },
     "xstate-workflow-example": {
-      "designSha256": "sha256:6cbec8d506e3bcd9ae01bda0c674e7562086e57c96f45991b1e30d2402a0a9b4",
+      "designSha256": "sha256:8fde47638f885e8a55af0572440c0402e75397d1f7e835dde73c1d500a0132f8",
       "referencesSha256": "sha256:6df49cccca5465fec6b96ab196129380937c7f6957665723c98efdadf3fe4acc",
       "references": [
         {
@@ -832,8 +832,8 @@
           "nodes": 47
         }
       ],
-      "fingerprint": "bc135fe7f7c52087ff6b2bc29fd7d4e0035cfe414e9962636e5506658dd5dcea",
-      "projectionSha256": "sha256:f0943f869bff780bb08bf3ea17ff6157ac985038bdf294433618e0aecaa2c93f",
+      "fingerprint": "0ec8d4360ef9f975ae1c38a555b5018028069eb3e71ab3c0df30a6c81dc3879f",
+      "projectionSha256": "sha256:46394d3dc97c25acb7e62278131f8880003aa0b480c7c15b5308a43ceadcc643",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:195ea597be9caa5bede0e6eadab82bcb88013a491eef25adb8318febd4437224"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:8d08dd138d0d61a4281a3a460d4c63e6f8520dda6d27de5094bd788562e73469"],
@@ -852,7 +852,7 @@
         [".monoatlas/tsconfig.eslint.json","file","repository.seed.repository-root-eslint-typescript-config","repository","repository-metadata","base",null,[],"09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:09796bbcce29b59a4ae6bf38e4334fcbac0c2588b2809385e271f90f96c4dadc","sha256:0cdc028f6c88472e1a81763b12a0fdf135d906661972f9102ca09f4acedf0125"],
         ["client/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"e1ed8c089414bbcc3cd4250ecbecafd1c5ec82ae6d172e42c4e0674b07104c30","sha256:e1ed8c089414bbcc3cd4250ecbecafd1c5ec82ae6d172e42c4e0674b07104c30","sha256:86bfe58acb198fb164b539ade4b190918386bc76aafb9c0cd7c9dd64b319446b"],
         ["client/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:0fe9cfcf965082853bed548584cc6a9d86516f1407121e2f5b22b04d9362ecf7"],
-        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"7d5fe49824315f388b1a19dfbe08ad08c66c68d5dc2c9a6b76f96b87637fb241","sha256:7d5fe49824315f388b1a19dfbe08ad08c66c68d5dc2c9a6b76f96b87637fb241","sha256:2447dd6d226d4d4aafdcf36956461262264d006b51698e73a2714ba6f5b73581"],
+        ["client/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"f46ff539a26db9247aefa189f40d80999ad89ae7b0bb974db97a00320da4782e","sha256:f46ff539a26db9247aefa189f40d80999ad89ae7b0bb974db97a00320da4782e","sha256:036dc28c60405ef88419ffc4293af071b196a45afe50aa5cf4b7c8c57939f760"],
         ["client/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:5192d672fe33228603317eb17cb36cba8deda30c103494691361f9557d496695"],
         ["client/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:4e658fe0d7f75c86e5e78d0b8d2fa07b2452f73e5c0c02071f3646a3aad051da"],
         ["client/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:665fa93614add11cf13e67fe29c672d18fba1284c31c2c317c47cfc020d9d2cc"],
@@ -934,7 +934,7 @@
       ]
     },
     "mixed-query-zustand-xstate": {
-      "designSha256": "sha256:e603c80135449ad44cfb2f218f5b98a6c6b6196f22dab4ff537281e61b80abc1",
+      "designSha256": "sha256:52e2331156a936b695cfc6a32e832f211c5c90841029d24499f9a95dbbad6496",
       "referencesSha256": "sha256:2934dbbc6e88fb8c0ed12a5e26f0cfe437b8527f935238143e0fa4d51e6cb06e",
       "references": [
         {
@@ -942,8 +942,8 @@
           "nodes": 63
         }
       ],
-      "fingerprint": "44d17012aead11b0c00c117421b96a33404f3f606b35e7be3c77dc89c76a135f",
-      "projectionSha256": "sha256:bf514ac12a3d50279454f41678ef95e7a795d31a6b6909bc8a5d19cb711430fa",
+      "fingerprint": "08202a121cceb2dc05b282ab11ed7f08888e0814752f6bcfc2a99e30db3ba140",
+      "projectionSha256": "sha256:b6109c9aa531c5eab1a789c1011f958919d488560c6513ed266bb273018dfd8a",
       "entries": [
         [".github","directory","tooling..github","repository","directory","structural","optional",[],null,null,"sha256:319390e02cedc425c838e2acf844e68f62c4220eeab620b043803268247b66da"],
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:dc0e8fbd27d06eface24729d492dcb539807cbf041b11a947051c8038850c036","sha256:31ad1497bbf4fa4fe793bba48ae2a244bdbc22f8873e48c8815cc5276582dd2d"],
@@ -968,7 +968,7 @@
         [".github/workflows/verify.yml","file","repository.seed.repository-ci-workflow","repository","repository-metadata","base",null,[],"08cfa0d2a4047d732f97ae683e353eabe78ce84b3d302502d00c40a1158965a0","sha256:08cfa0d2a4047d732f97ae683e353eabe78ce84b3d302502d00c40a1158965a0","sha256:8061e008b70469ddd30c09e350e7a811ec6f914f0ef800d6c68daee5a0292886"],
         ["apps/portal/README.md","file","tooling.README.md","repository","tooling","structural","optional",[],"0004964238b85e87e47b7578707c1b782730efa85576bdeedc0f4955b46f636b","sha256:0004964238b85e87e47b7578707c1b782730efa85576bdeedc0f4955b46f636b","sha256:fdd3ef537ddd4f729ff2a8a2a2dd586d4b2d44b188d6404fa1e90ce83c880dac"],
         ["apps/portal/index.html","file","tooling.index.html","repository","tooling","structural","optional",[],"5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:5301449c1114683e8423837a223543426e0480e3a6b89a52dd7ce43803911192","sha256:138060c4f3148df9f79f684d718c56a962a2ad728f80b8e2da06c790280c9835"],
-        ["apps/portal/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"26aeb709777b57a0737585cda8663131c380fd8587cea375d357dd20e10fcfda","sha256:26aeb709777b57a0737585cda8663131c380fd8587cea375d357dd20e10fcfda","sha256:12306b28dc058b8c9adba9b7257a1137d040948ee83f591bc02f0f6e4125bff8"],
+        ["apps/portal/package.json","file","tooling.package.json","repository","tooling","structural","optional",[],"61719f1e0f1d761997956495c1f562374148715521d066f0273ae1d6c0e9bf98","sha256:61719f1e0f1d761997956495c1f562374148715521d066f0273ae1d6c0e9bf98","sha256:a6b9e300bf71a9665f4283ba96b55b1f768e0592277d3be1535c4bfaf3e252d3"],
         ["apps/portal/playwright.config.js","file","tooling.playwright.config.js","repository","tooling","structural","optional",[],"75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:75d2295ee349bf5c567764f3a189f151811784a4fa4aff1157018290d135eacf","sha256:066a0063702f354ab9442ffc384f944ac6a8517108555372e43518035bff7899"],
         ["apps/portal/src","directory","repository.source","repository","source","structural","required",null,null,null,"sha256:39e15caff9b51f1a122b329ca167a2d101254183a9fc88c976bf7fc60889e457"],
         ["apps/portal/tests","directory","repository.tests","repository","tests","structural","optional",null,null,null,"sha256:f7f1fd69c1adb1ec597b549ee22b837246e208fc9ac3cc3ad554cee3476f6ea1"],
@@ -1661,10 +1661,10 @@
         "fingerprints": {
           "configuration": "sha256:82746ca8d53f5c44462cec6e706c08b04e44a2381e828584d3949c6e38b89715",
           "catalog": "sha256:5e3961e2a3cbaba49738e2c801bc6738a7d1a18b504b81df1b67d779c392c907",
-          "files": "sha256:d8fb51a7030f3101b9a07b513de5dc00536aaa533b15f403e1b2a77f3b4314e6",
+          "files": "sha256:4ff3dff046dca247ae1201ac06fb9bbe518f5481ddefd8268117862737a9cb45",
           "selection": "e86f5e3e0de6ef09904a4a65ee36ea0567b35214379ef61103f2589266e83476"
         },
-        "id": "sha256:380d0305481bc487b90bea0e45951291f6f69d7293bdf00822ea8549b7860486",
+        "id": "sha256:693f0e2e6039700db11eb9d30ac895169dc0feb95752c8e896cb0fb48fb32491",
         "operations": [
           {
             "kind": "update-config",
@@ -1739,7 +1739,7 @@
           "policiesSha256": "sha256:cdc6188626f2a8cf4f8d1fd855abfc6f09a2ea5a18142587e0045c73930ad752",
           "impactSha256": "sha256:2db0f25dc92515892ec43b9d8ba3689ffa31e69449c3feed125eeada22575ee8",
           "limitationsSha256": "sha256:c462c267124d0d9ec66c7aea7dea63ff8f2e02c6217ce69ed4b8e918ac75cf03",
-          "preconditionsSha256": "sha256:d8fb51a7030f3101b9a07b513de5dc00536aaa533b15f403e1b2a77f3b4314e6"
+          "preconditionsSha256": "sha256:4ff3dff046dca247ae1201ac06fb9bbe518f5481ddefd8268117862737a9cb45"
         }
       }
     },
@@ -1868,10 +1868,10 @@
         "fingerprints": {
           "configuration": "sha256:82746ca8d53f5c44462cec6e706c08b04e44a2381e828584d3949c6e38b89715",
           "catalog": "sha256:5e3961e2a3cbaba49738e2c801bc6738a7d1a18b504b81df1b67d779c392c907",
-          "files": "sha256:cd81905eec9ef8707a8695230e9eb07357592b63f7749dd1006983529bbf4ebe",
+          "files": "sha256:12864f20626d9f41145641ae7a9b2f0856ee89be1abc143fb4486b70ca387f55",
           "selection": "e86f5e3e0de6ef09904a4a65ee36ea0567b35214379ef61103f2589266e83476"
         },
-        "id": "sha256:911bf66a9a2fe708f88241886bb747603b9d75c6fcb648be662a4aeb04a393ce",
+        "id": "sha256:c70c5132aadf25d1b6154b3537d727d45e6ca8ed798a2cdcfb4cd6765fffcebf",
         "operations": [
           {
             "kind": "create-directory",
@@ -1894,10 +1894,10 @@
           {
             "kind": "update-file",
             "path": "client/package.json",
-            "contentsSha256": "sha256:84d16b848a55e4ec5e10fceefac43fede076116dc337fdf1e3ddf7493a33500d",
+            "contentsSha256": "sha256:d18c2397beec8fcddf7ec9a9eeb1770e83b46bc9e78b9357cf9b1e261bc4c898",
             "automatic": true,
-            "sourceFingerprint": "sha256:187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2",
-            "contentFingerprint": "sha256:cdac82952611da3035c7e86b0d6d1170bb16ddfb58ad976502abc366dcd4ef7a",
+            "sourceFingerprint": "sha256:4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108",
+            "contentFingerprint": "sha256:2c34d90803ac4920e4c772c665ac2019b22ed3e97db0e650c4e123ebb1893152",
             "reason": {
               "code": "library-package-declarations",
               "message": "Add only missing, catalog-supported runtime package declarations; preserve compatible ranges and all other manifest fields."
@@ -2005,7 +2005,7 @@
           "libraryIntegrationSha256": "sha256:3eff33620eda51739e58c59457a9835467662741c49d7cb1c62681ab6a8abff3",
           "impactSha256": "sha256:6ef47f6e456639102f98b8b84751f0550cd37925f33284b236c55e441f7b9546",
           "limitationsSha256": "sha256:3e9c8ab0a6d4d38d0b6f33bfff605cfe3463508c884273ef80de60453fe6e1c0",
-          "preconditionsSha256": "sha256:cd81905eec9ef8707a8695230e9eb07357592b63f7749dd1006983529bbf4ebe"
+          "preconditionsSha256": "sha256:12864f20626d9f41145641ae7a9b2f0856ee89be1abc143fb4486b70ca387f55"
         }
       }
     },
@@ -2041,10 +2041,10 @@
         "fingerprints": {
           "configuration": "sha256:82746ca8d53f5c44462cec6e706c08b04e44a2381e828584d3949c6e38b89715",
           "catalog": "sha256:5e3961e2a3cbaba49738e2c801bc6738a7d1a18b504b81df1b67d779c392c907",
-          "files": "sha256:ae2f2df0af2f4c4b7f448564cfb24557981e5e60da6203f817ea87bfb50c0dda",
+          "files": "sha256:6fedb0d77f6ef16c73d39e882e75b04049084288c02857269887aaaa69154367",
           "selection": "e86f5e3e0de6ef09904a4a65ee36ea0567b35214379ef61103f2589266e83476"
         },
-        "id": "sha256:2b543545d8f140f118f61916dd19d21d5a113698c7e2daed0d8b6dc9f94021ea",
+        "id": "sha256:dd3f190e62de91041f27c5c0f6209b45280c86bd14f0061d88c5407c095928b2",
         "operations": [
           {
             "kind": "create-directory",
@@ -2116,10 +2116,10 @@
           {
             "kind": "update-file",
             "path": "client/package.json",
-            "contentsSha256": "sha256:b1473a31667d95e300fe96b5277b8a36f02aed580fb1e6f9e2add6bcdee3fba5",
+            "contentsSha256": "sha256:51f37c70b255c77085cefd0176dd8ee27b8bc65f248302a41f1d1e884bf1f205",
             "automatic": true,
-            "sourceFingerprint": "sha256:187303baebf9885442d532bb9c2cc63b255e2952b49dc29ec981d47c1b0f14b2",
-            "contentFingerprint": "sha256:10dd5bf941a517273c20682f1808d79cb802ad82d5fd2bbb3e24dc3e99aa25c9",
+            "sourceFingerprint": "sha256:4307734e9aeaba3f36201f2fd44e544cedf255fbf746333fb0a1177cba3c6108",
+            "contentFingerprint": "sha256:364130007b81ba71d097e2e460c57d30b0ae2871db2d8cc71b0060a2a448ba71",
             "reason": {
               "code": "library-package-declarations",
               "message": "Add only missing, catalog-supported runtime package declarations; preserve compatible ranges and all other manifest fields."
@@ -2185,7 +2185,7 @@
           "libraryIntegrationSha256": "sha256:231b95f77ffedd3ccaee6f73d3b07cca4018804f1b5d6ee93bcff1ee62947018",
           "impactSha256": "sha256:6ef47f6e456639102f98b8b84751f0550cd37925f33284b236c55e441f7b9546",
           "limitationsSha256": "sha256:3e9c8ab0a6d4d38d0b6f33bfff605cfe3463508c884273ef80de60453fe6e1c0",
-          "preconditionsSha256": "sha256:ae2f2df0af2f4c4b7f448564cfb24557981e5e60da6203f817ea87bfb50c0dda"
+          "preconditionsSha256": "sha256:6fedb0d77f6ef16c73d39e882e75b04049084288c02857269887aaaa69154367"
         }
       }
     }

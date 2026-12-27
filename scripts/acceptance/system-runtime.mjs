@@ -350,6 +350,7 @@ function installWorkspace(fixture, installed) {
     fastify: lock.packages?.["node_modules/fastify"]?.version,
     pg: lock.packages?.["node_modules/pg"]?.version,
   };
+  assert.equal(fixture.dependencies.vite, installed.architecture.seedRuntimeCatalog["react-vite"].devDependencies.vite);
   evidence.versions.consumer = fixture.dependencies;
   record(`install:${fixture.name}`, { lockfile: "package-lock.json", dependencyVersions: fixture.dependencies,
     installedToolTarballs: ["analyzer", "cli"], outputTail: [...result.stdout.trim().split("\n").slice(-1),

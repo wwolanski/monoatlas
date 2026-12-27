@@ -205,7 +205,7 @@
   code: "import(pathToFileURL(\n    consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 266
+  line: 267
   column: 36
   code: "import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)"
   reason: *installed-consumer
@@ -215,17 +215,17 @@
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 263
+  line: 264
   column: 29
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 264
+  line: 265
   column: 29
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/eslint\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 265
+  line: 266
   column: 31
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/registry\")).href)"
   reason: *installed-consumer
@@ -310,7 +310,7 @@
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 1526
+  line: 1527
   column: 29
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer

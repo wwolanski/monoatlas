@@ -62,6 +62,7 @@ try {
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
   const extensionWorker = path.join(analyzerRoot, "dist/features/analysis/infrastructure/extensions/run-extension-check.mjs");
   const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
+  assert.equal(consumerRequire("vite/package.json").version, architectureApi.seedRuntimeCatalog["react-vite"].devDependencies.vite);
   const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(authoredSeedConfig.applications.client.architecture.version, 2);
   assert.ok(Object.hasOwn(authoredSeedConfig.applications.client.architecture.features, "orders"));

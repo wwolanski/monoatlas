@@ -39,7 +39,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "5.1.2",
     "jsdom": "26.1.0",
-    "vite": "^6.4.4",
+    "vite": "^6.4.6",
     "vitest": "5.1.2"
   }
 }

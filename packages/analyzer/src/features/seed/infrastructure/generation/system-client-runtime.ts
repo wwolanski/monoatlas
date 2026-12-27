@@ -1,3 +1,4 @@
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import type { ExplicitArchitecture } from "#src/features/architecture/index.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/primitives.js";
 import type { SystemDesign } from "#src/features/seed/domain/generation/generation-model.types.js";
@@ -26,7 +27,8 @@ export function createSystemClientRuntime(design: SystemDesign, architecture: Ex
     file("apps/client/package.json", json({ name: "@example/client", version: "1.0.0", private: true, type: "module",
       scripts: { test: 'node --test "tests/src/**/*.unit.test.ts"', build: "tsc --noEmit && vite build", dev: "vite --host 127.0.0.1", typecheck: "tsc --noEmit" },
       dependencies: { "@example/contracts": "1.0.0", "@example/core": "1.0.0", react: "19.3.1", "react-dom": "19.3.1" },
-      devDependencies: { "@types/node": "24.19.2", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER, vite: "6.4.4" } })),
+      devDependencies: { "@types/node": "24.19.2", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER,
+        vite: seedRuntimeCatalog["react-vite"].devDependencies.vite } })),
     file("apps/client/tsconfig.json", json({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
       jsx: "react-jsx", strict: true, noEmit: true, lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client", "node"],
       skipLibCheck: true, allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true },
