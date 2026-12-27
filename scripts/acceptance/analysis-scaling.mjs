@@ -743,11 +743,13 @@ try {
   assert.equal(typeof getAgentContext, "function", "installed analyzer must expose getAgentContext");
   const analyze = (options = {}) => analyzeRepository({ root: fixture, command: "check", ...options });
 
-  const serial = await analyze({ scope: { mode: "selected", owners: workspaceIds }, execution: { concurrency: 1 } });
+  // Keep the worker heap (part of the provider identity) fixed while varying capacity.
+  const serial = await analyze({ scope: { mode: "selected", owners: workspaceIds },
+    execution: { concurrency: 1, memoryBudgetMb: 1024, workerMemoryMb: 1024 } });
   assertNoProviderErrors(serial, "serial baseline");
   assertReportContract(serial, workspaceIds, [], { full: true });
   const parallel = await analyze({ scope: { mode: "selected", owners: workspaceIds },
-    execution: { concurrency: 4, memoryBudgetMb: 4096 } });
+    execution: { concurrency: 4, memoryBudgetMb: 4096, workerMemoryMb: 1024 } });
   assertNoProviderErrors(parallel, "parallel baseline");
   assert.equal(parallel.performance.cache.hits.servers, 1, "unchanged tasks survive a different worker budget");
   assertReportContract(parallel, workspaceIds, [], { full: true });
