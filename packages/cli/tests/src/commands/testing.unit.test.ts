@@ -204,6 +204,32 @@ describe("tests command", () => {
     expect(write.mock.calls[0][0]).toContain("matlas tests run --gate release and then matlas tests verify --gate release");
   });
 
+  it("renders TEST-032 denominator and preflight gaps in both text and JSON", async () => {
+    const findings = [
+      { ruleId: "TEST-032", suiteId: "client", variantId: "unit", status: "unavailable", passed: null,
+        missing: ["preflight:TEST_RUNNER_PREFLIGHT"],
+        message: "Coverage denominator evidence is unavailable because runner preflight failed: TEST_RUNNER_PREFLIGHT." },
+      { ruleId: "TEST-032", suiteId: "server", variantId: "unit", status: "violation", passed: false,
+        missing: ["src/unreported.ts"],
+        message: "Coverage denominator is incomplete. Missing production coverage evidence: src/unreported.ts." },
+    ];
+    const missingMessageDiagnostic = { ruleId: "TEST-032", severity: "error" };
+    const verify = vi.fn(() => Promise.resolve({ status: "insufficient", exitCode: 3, gateId: "ci", findings,
+      diagnostics: [missingMessageDiagnostic] }));
+    const jsonWrite = vi.fn<(line: string) => void>();
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["verify", "--gate", "ci"], write: jsonWrite,
+      loadConfig: () => ({ parsed: {} }), api: { verify } });
+    expect(outputFrom(jsonWrite).findings).toEqual(findings);
+
+    const textWrite = vi.fn<(line: string) => void>();
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["verify", "--gate", "ci"], format: "text", write: textWrite,
+      loadConfig: () => ({ parsed: {} }), api: { verify } });
+    expect(textWrite.mock.calls[0][0]).toContain("TEST-032 client/unit unavailable: Coverage denominator evidence is unavailable because runner preflight failed");
+    expect(textWrite.mock.calls[0][0]).toContain("TEST-032 server/unit violation: Coverage denominator is incomplete. Missing production coverage evidence: src/unreported.ts.");
+    expect(textWrite.mock.calls[0][0]).toContain("error TEST-032: No detail reported.");
+    expect(textWrite.mock.calls[0][0]).not.toContain("undefined");
+  });
+
   it("explains a gate verification failure in text", async () => {
     const verify = vi.fn(() => Promise.resolve({ status: "configuration-error", exitCode: 2, reasons: ["unknown-gate"] }));
     const write = vi.fn<(line: string) => void>();

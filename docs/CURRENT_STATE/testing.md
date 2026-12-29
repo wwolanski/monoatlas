@@ -280,6 +280,25 @@ the runner's own scan. Both scans exclude Git-ignored build products under
 explicit inputs and selected tests still count. A directory named `bin` in
 a source tree without a project file receives no such exemption.
 
+When a trusted receipt is stale, inspect `runs[].verificationInputChanges`
+for differences since execution. The path lists identify additions,
+deletions and edits. A change to `repository:selection` identifies Git
+membership or selection rules. Check `metadataFields` for `revision`,
+`environment` and other execution changes. Values of environment variables
+are omitted. A Git commit can change the revision independently of file edits.
+
+Tests and prerequisites may read files dynamically. The shared input scan
+therefore retains files under `.monoatlas/reports/`, even Markdown without
+an observed import. Moving a report can invalidate evidence before committing
+it. Store disposable reports outside the checkout when they are unrelated
+to execution. Keep test fixtures and declared inputs in the measured roots.
+
+Native Node coverage records the analyzer's converter manifest under
+`runner-package:v8-to-istanbul` for both execution and verification.
+With `coverage.mode: none` there is no converter input. An interrupted
+preflight leaves coverage evidence unavailable. TEST-032 names missing
+production evidence when an actual coverage report omits required sources.
+
 The CLI returns status 0 when the requested operation is satisfied, 1 for a
 violation or test failure, 2 for configuration or execution errors, and 3
 when evidence is insufficient, partial or stale. Discovery, execution,

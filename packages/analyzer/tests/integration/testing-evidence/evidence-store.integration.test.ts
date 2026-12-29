@@ -205,6 +205,53 @@ describe("testing evidence adapters", () => {
 });
 
 describe("testing application use cases", () => {
+  it("reports TEST-032 as unavailable for preflight failure and as a violation for a missing denominator file", async () => {
+    const root = await temporaryDirectory();
+    const suite = { id: "client-unit", owner: "repository", kind: "unit", runner: "node-test", runnerVersion: "24.0.0",
+      bridgeVersion: null, cwd: ".", config: null, command: null, timeoutMs: 120_000, environment: "node", participants: [],
+      prerequisites: [], files: { include: ["tests/*.unit.test.js"], exclude: [] },
+      variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["default"] }],
+      requiredCapabilities: [], retryPolicy: { retries: 0 },
+      coverage: { mode: "report", metrics: ["lines"], thresholds: {}, include: ["src/**/*.js"], exclude: [] } } satisfies TestingSuiteDeclaration;
+    const system = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [{ owner: "repository", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null,
+        root: ".", ownerKind: "repository", units: [], unitPaths: {} }], suites: [{ ...suite, ownerRoot: null }],
+      gates: [{ id: "ci", scopeOwners: ["repository"], requiredSuites: [{ suite: suite.id, variants: ["default"] }],
+        requiredCapabilities: [], policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }],
+      requirements: [], quarantine: [], deviations: [] } satisfies TestingSystemModel;
+    const fingerprint = { algorithm: "sha256", value: "a".repeat(64), inputs: [] };
+    const api = createTestingUseCases({
+      resolveSystem: () => ({ testingSystem: system }),
+      repository: {
+        inventory: () => [
+          { path: "src/covered.js", role: "production", owner: "repository" },
+          { path: "src/unreported.js", role: "production", owner: "repository" },
+          { path: "tests/client.unit.test.js", role: "test", owner: "repository" },
+        ],
+        fingerprint: () => fingerprint,
+        evaluate: () => ({ status: "observed", findings: [] }),
+      },
+      runner: { discoverTestSuite: () => { throw new Error("Discovery is not requested by this verification test."); },
+        runTestSuite: () => { throw new Error("Execution is not requested by this verification test."); } },
+      evidenceStore: { save: () => undefined, read: () => [] },
+    });
+    const evidence = (overrides: Record<string, unknown> = {}) => ({ apiVersion: "monoatlas.test-run/v1", runId: "run-1",
+      suiteId: suite.id, variantId: "default", scope: { suiteId: suite.id, variantId: "default", shard: "default" },
+      fingerprint, status: "completed", execution: { status: "completed", result: "passed" },
+      discovery: { level: "cases", selectedFiles: ["tests/client.unit.test.js"], cases: [{ id: "client-case", file: "tests/client.unit.test.js" }] },
+      cases: [{ id: "client-case", file: "tests/client.unit.test.js", status: "passed" }], capabilities: [], errors: [], ...overrides });
+
+    const interrupted = requireDetailedVerification(await api.verify({ root, gateId: "ci", evidence: evidence({
+      status: "execution-error", errors: [{ phase: "preflight", code: "TEST_RUNNER_PREFLIGHT" }],
+    }) }));
+    expect(interrupted.findings).toContainEqual(expect.objectContaining({ ruleId: "TEST-032", status: "unavailable", passed: null,
+      message: expect.stringContaining("runner preflight failed: TEST_RUNNER_PREFLIGHT") }));
+
+    const incomplete = requireDetailedVerification(await api.verify({ root, gateId: "ci", evidence: evidence({ coverage: { files: [] } }) }));
+    expect(incomplete.findings).toContainEqual(expect.objectContaining({ ruleId: "TEST-032", status: "violation", passed: false,
+      missing: expect.arrayContaining(["src/unreported.js"]), message: expect.stringContaining("Coverage denominator is incomplete") }));
+  });
+
   it("checks authoritative expected files across disjoint shards and rejects an omitted file", async () => {
     const root = await temporaryDirectory();
     const files = ["tests/a.unit.test.js", "tests/b.unit.test.js"];

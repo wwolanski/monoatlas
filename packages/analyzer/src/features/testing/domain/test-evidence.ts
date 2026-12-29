@@ -161,6 +161,17 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
     observedCases: seenCases.size, fingerprint: runHash ?? null };
 }
 
+/** An absent report cannot identify which production files the runner omitted. */
+export function unavailableTestCoverage(preflightCodes: readonly string[] = []): TestCoverageEvaluation {
+  const codes = [...new Set(preflightCodes)];
+  const missing = codes.length ? codes.map((code) => `preflight:${code}`) : ["coverage-report-or-production-inventory"];
+  const message = codes.length
+    ? `Coverage denominator evidence is unavailable because runner preflight failed: ${codes.join(", ")}. Correct the runner error and rerun the suite.`
+    : "Coverage denominator evidence is unavailable. Collect a coverage report and the production inventory for this suite.";
+  return { status: "insufficient", passed: false, metrics: null, missing, limitations: [],
+    findings: [{ ruleId: "TEST-032", status: "unavailable", passed: null, message, missing }] };
+}
+
 /** Coverage denominators come from production inventory, including files absent from the runner report. */
 export function evaluateTestCoverage({ policy, sources, report, expectedFingerprint }: {
   policy?: Partial<TestingSuiteDeclaration["coverage"]>;
@@ -170,7 +181,7 @@ export function evaluateTestCoverage({ policy, sources, report, expectedFingerpr
 }): TestCoverageEvaluation {
   if (!policy || policy.mode === "none") return { status: "not-required", passed: true, metrics: null, missing: [], limitations: [] };
   if (!isList(sources) || !isObject(report) || !isList(report.files)) {
-    return { status: "insufficient", passed: false, metrics: null, missing: ["coverage-report-or-production-inventory"], limitations: [] };
+    return unavailableTestCoverage();
   }
   if (expectedFingerprint && (report.fingerprint?.sha256 ?? report.fingerprint?.value) !== (expectedFingerprint.sha256 ?? expectedFingerprint.value)) {
     return { status: "stale", passed: false, metrics: null, missing: ["fingerprint-mismatch"], limitations: [] };
@@ -224,10 +235,16 @@ export function evaluateTestCoverage({ policy, sources, report, expectedFingerpr
     Object.keys(thresholds).every((metric) => Object.hasOwn(metrics, metric) && Number.isFinite(metrics[metric]));
   return { status: missing.length ? "insufficient" : noOpportunityMetrics.length ? "observed-without-opportunities" : "observed", passed: missing.length === 0, metrics, missing: [...new Set(missing)],
     findings: [
-      { ruleId: "TEST-032", status: denominatorMissing.length ? "violation" : "observed", passed: denominatorMissing.length === 0, missing: denominatorMissing },
+      { ruleId: "TEST-032", status: denominatorMissing.length ? "violation" : "observed", passed: denominatorMissing.length === 0, missing: denominatorMissing,
+        message: denominatorMissing.length
+          ? `Coverage denominator is incomplete. Missing production coverage evidence: ${denominatorMissing.join(", ")}. Include these sources and metrics in the runner report.`
+          : "Coverage denominator evidence is complete." },
       ...(policy.mode === "enforce" ? [{ ruleId: "TEST-033" as const,
         status: !thresholdsAvailable ? "unavailable" : thresholdMissing.length ? "violation" : "observed",
-        passed: thresholdsAvailable ? thresholdMissing.length === 0 : null, missing: thresholdMissing }] : []),
+        passed: thresholdsAvailable ? thresholdMissing.length === 0 : null, missing: thresholdMissing,
+        message: !thresholdsAvailable ? "Complete the coverage denominator and collect measurable metrics before evaluating thresholds."
+          : thresholdMissing.length ? `Coverage thresholds were not met for ${thresholdMissing.join(", ")}. Add tests for the uncovered paths.`
+            : "Coverage thresholds were met." }] : []),
     ], exclusions: exclusions.map((entry) => ({ ...entry, matched: [...excludedSources]
       .filter(([, matching]) => matching.includes(entry)).map(([source]) => source) })),
     limitations: noOpportunityMetrics.map((metric) => `metric:${metric}:no-opportunities`) };

@@ -7,6 +7,9 @@ export type EvidenceFinding = {
   location?: {file?: string};
   status?: string;
   passed?: boolean | null;
+  message?: string;
+  missing?: readonly string[];
+  reason?: string;
   enabled?: boolean;
   excepted?: boolean;
   severity?: string;

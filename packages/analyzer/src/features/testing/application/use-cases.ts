@@ -6,7 +6,7 @@ import { describeTestSuites } from "#src/features/testing/application/suite-insp
 import type { InventoryFile, Snapshot, TestInvocation } from "#src/features/testing/application/use-cases.types.js";
 import type { TestBudgetInputs } from "#src/features/testing/domain/test-budget.types.js";
 import { evaluateVitestExecutionPolicy } from "#src/features/testing/domain/test-evidence-policy.js";
-import { aggregateRuntimeRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
+import { aggregateRuntimeRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports, unavailableTestCoverage } from "#src/features/testing/domain/test-evidence.js";
 import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport } from "#src/features/testing/domain/test-evidence.types.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 
@@ -399,9 +399,14 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
           format: run.coverage?.format ?? run.coverage?.data?.format };
       });
       const report = mergeTestCoverageReports(reports);
-      const evaluated = evaluateTestCoverage({ policy: suite.coverage,
-        sources: inventoryFiles.filter((entry) => entry.owner === suite.owner && entry.role === "production"), report,
-        expectedFingerprint: expectedFingerprints[`${suite.id}:${variantId}`] });
+      const preflight = shardRuns.flatMap((run) => (run.errors ?? [])
+        .filter((error) => error.phase === "preflight").map((error) => error.code || "TEST_RUNNER_PREFLIGHT"));
+      const evaluated = preflight.length || !shardRuns.length || shardRuns.some((run) => !run.coverage) ||
+        report.status === "unavailable" || report.status === "missing"
+        ? unavailableTestCoverage(preflight)
+        : evaluateTestCoverage({ policy: suite.coverage,
+          sources: inventoryFiles.filter((entry) => entry.owner === suite.owner && entry.role === "production"), report,
+          expectedFingerprint: expectedFingerprints[`${suite.id}:${variantId}`] });
       coverage.push({ ...evaluated, suiteId: suite.id, variantId, owner: suite.owner,
         findings: (evaluated.findings ?? []).map((finding) => ({ ...finding, suiteId: suite.id, variantId, owner: suite.owner })) });
     }

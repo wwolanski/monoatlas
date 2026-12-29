@@ -59,7 +59,8 @@ interface TestReport {
     ruleId: string; suiteId: string; variantId: string; shard: string; status: string; enabled?: boolean;
     expected: unknown; observed?: unknown; reason?: string; controlPath?: string;
   }[] };
-  diagnostics?: readonly { message: string; severity?: string; code?: string; ruleId?: string }[];
+  diagnostics?: readonly { message?: string; severity?: string; code?: string; ruleId?: string }[];
+  findings?: readonly Readonly<Record<string, unknown>>[];
   errors?: readonly Reason[];
   reasons?: readonly (Reason | string)[];
   limitations?: readonly unknown[];
@@ -264,6 +265,17 @@ function reasonText(entry: unknown) {
   return isRecord(entry) ? displayValue(entry.message ?? entry.reason ?? entry.code ?? "No detail reported.") : "No detail reported.";
 }
 
+function appendTestingFindings(result: TestReport, append: Append) {
+  const coverageGaps = result.findings?.filter((entry) => entry.ruleId === "TEST-032" && entry.enabled !== false &&
+    !entry.excepted && entry.status !== "observed" && typeof entry.message === "string" &&
+    !result.diagnostics?.some((diagnostic) => diagnostic.ruleId === entry.ruleId && diagnostic.message === entry.message));
+  append(coverageGaps ?? [], "coverage gaps", (entry) => {
+    const scope = [entry.suiteId, entry.variantId].filter((value) => typeof value === "string").join("/");
+    return `TEST-032${scope ? ` ${scope}` : ""}${typeof entry.status === "string" ? ` ${entry.status}` : ""}: ${typeof entry.message === "string" ? entry.message : "Coverage evidence is unavailable."}`;
+  });
+  append(result.diagnostics ?? [], "diagnostics", (entry) => `${entry.severity ?? "error"} ${entry.ruleId ?? entry.code ?? "TEST"}: ${entry.message || "No detail reported."}`);
+}
+
 function formatTestingResult(operation: string, result: TestReport, options: Options, full: boolean) {
   const lines = [`MonoAtlas tests ${operation}: ${result.status ?? (result.ok ? "passed" : "insufficient")}`];
   const append: Append = (entries, label, format, limit = 8) => {
@@ -286,7 +298,7 @@ function formatTestingResult(operation: string, result: TestReport, options: Opt
   const errors = [...(result.errors ?? []), ...runs.flatMap((run) => run.errors ?? [])];
   append(errors, "errors", (entry) => `ERROR ${entry.stage ?? entry.phase ?? "testing"}${entry.code ? ` ${entry.code}` : ""}: ${reasonText(entry)}`);
   append(result.reasons ?? [], "reasons", (entry) => `Reason: ${reasonText(entry)}`);
-  append(result.diagnostics ?? [], "diagnostics", (entry) => `${entry.severity ?? "error"} ${entry.ruleId ?? entry.code ?? "TEST"}: ${entry.message}`);
+  appendTestingFindings(result, append);
   const gaps = result.vitestExecutionPolicy?.findings?.filter((item) =>
     item.enabled !== false && ["stale", "unavailable", "execution-error"].includes(item.status)) ?? [];
   append(gaps, "execution evidence gaps", (item) =>

@@ -193,7 +193,7 @@ export interface TestCoverageEvaluation {
   readonly metrics: Readonly<Record<string, number | null>> | null;
   readonly missing: readonly string[];
   readonly limitations: readonly string[];
-  readonly findings?: readonly { readonly ruleId: "TEST-032" | "TEST-033"; readonly status: string; readonly passed: boolean | null; readonly missing: readonly string[] }[];
+  readonly findings?: readonly { readonly ruleId: "TEST-032" | "TEST-033"; readonly message: string; readonly status: string; readonly passed: boolean | null; readonly missing: readonly string[] }[];
   readonly exclusions?: readonly { readonly path: string; readonly reason: string; readonly matched: readonly string[] }[];
 }
 
