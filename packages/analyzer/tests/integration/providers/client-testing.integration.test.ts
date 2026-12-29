@@ -134,6 +134,22 @@ describe("atomic native client testing checks", () => {
     expect(checkClientTesting(config(root)).some(({ ruleId, evidence }) => ruleId === "DEPS-014" && isRecord(evidence) && evidence.kind === "incompatible-installed-pair")).toBe(true);
   });
 
+  it("accepts the supported jsdom major and rejects an unsupported jsdom major", () => {
+    const root = createRoot();
+    expect(clientTestingCatalog.devDependencies.jsdom).toBe("27.4.0");
+    expect(checkClientTesting(config(root))).toEqual([]);
+
+    const manifestValue: unknown = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    if (!isRecord(manifestValue) || !isRecord(manifestValue.devDependencies)) throw new Error("Fixture package manifest is invalid.");
+    const manifest = { ...manifestValue, devDependencies: { ...manifestValue.devDependencies, jsdom: "28.0.0" } };
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(path.join(root, "node_modules/jsdom/package.json"), JSON.stringify({ name: "jsdom", version: "28.0.0" }));
+
+    const diagnostics = checkClientTesting(config(root));
+    expect(diagnostics.some(({ ruleId, evidence }) => ruleId === "DEPS-009" && isRecord(evidence) && evidence.package === "jsdom" && evidence.kind === "unsupported-installed-major")).toBe(true);
+    expect(diagnostics.some(({ ruleId, evidence }) => ruleId === "DEPS-010" && isRecord(evidence) && evidence.package === "jsdom" && evidence.kind === "unsupported-declaration-range")).toBe(true);
+  });
+
   it("honors disabled controls, severity overrides, exceptions, and disabled coverage tooling", () => {
     const root = createRoot();
     touch(root, "client/src/app/illegal.test.ts");

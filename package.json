@@ -39,7 +39,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9.39.0",
     "globals": "^15.9.0",
-    "jsdom": "26.1.0",
+    "jsdom": "27.4.0",
     "knip": "^6.20.0",
     "publint": "0.3.25",
     "type-fest": "4.41.0",

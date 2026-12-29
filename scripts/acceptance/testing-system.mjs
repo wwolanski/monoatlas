@@ -165,7 +165,7 @@ async function main() {
   run(npmManager.executable, [...npmManager.args, "install", "--no-audit", "--no-fund", ...(npmOffline ? ["--offline"] : []),
     analyzer.filename, cliPackage.filename, "@typescript/native@npm:typescript@7.0.2",
     "vitest@5.1.2", "@vitest/coverage-v8@5.1.2", "@playwright/test@1.64.1", "react@19.3.1", "react-dom@19.3.1",
-    "@testing-library/react@16.3.3", "jsdom@26.1.0"], consumer,
+    "@testing-library/react@16.3.3", "jsdom@27.4.0"], consumer,
   [0], { timeout: 600_000 });
 
   const installedAnalyzer = path.join(consumer, "node_modules/@monoatlas/analyzer/package.json");

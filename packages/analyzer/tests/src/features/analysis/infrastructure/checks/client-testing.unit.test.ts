@@ -66,6 +66,14 @@ function scaffoldLayout() {
 }
 
 describe("application and package testing contracts", () => {
+  it("generates the supported jsdom dependency for a clean client install", () => {
+    const project = createSeedProject(createSeedDesign());
+    const manifestEntry = project.entries.find((entry) => entry.path === "client/package.json");
+    if (!manifestEntry?.content) throw new Error("Expected generated client package manifest.");
+    expect(parseJsonObject(manifestEntry.content).devDependencies).toMatchObject({ jsdom: "27.4.0" });
+    expect(parseJsonObject(manifestEntry.content).devDependencies).not.toHaveProperty("parse5");
+  });
+
   it("leaves testless React adoption unmanaged until explicit test intent exists", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-discovered-testing-"));
     roots.push(root);
