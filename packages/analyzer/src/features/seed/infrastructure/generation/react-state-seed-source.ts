@@ -169,7 +169,7 @@ export const UiStateContext = createContext<UiStateContextValue | null>(null);
 function sourceProvider(owner: string, contextPath: string, modelPath: string, sourceRoot: string) {
   const imports = renderSeedImportBlock(
     [
-      ["react", 'import { useReducer } from "react";'],
+      ["react", 'import { useMemo, useReducer } from "react";'],
       [alias(sourceRoot, contextPath), `import { UiStateContext } from ${quote(alias(sourceRoot, contextPath))};`],
       [alias(sourceRoot, modelPath), `import { createInitialUiState, uiStateReducer } from ${quote(alias(sourceRoot, modelPath))};`],
     ],
@@ -184,7 +184,8 @@ interface UiStateProviderProps {
 
 export function UiStateProvider({ children }: UiStateProviderProps): ReactElement {
   const [state, dispatch] = useReducer(uiStateReducer, null, () => createInitialUiState());
-  return <UiStateContext.Provider value={{ state, dispatch }}>{children}</UiStateContext.Provider>;
+  const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);
+  return <UiStateContext.Provider value={value}>{children}</UiStateContext.Provider>;
 }
 `;
 }

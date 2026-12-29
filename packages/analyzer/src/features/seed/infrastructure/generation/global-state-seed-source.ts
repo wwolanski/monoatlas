@@ -72,10 +72,10 @@ function reactRuntime(owner: string, typesPath: string, sourceRoot: string) {
 }
 
 function reactProvider(owner: string, contextPath: string, modelPath: string, sourceRoot: string) {
-  return `${renderSeedImportBlock([["react", 'import { useReducer } from "react";'],
+  return `${renderSeedImportBlock([["react", 'import { useMemo, useReducer } from "react";'],
     [alias(sourceRoot, contextPath), `import { GlobalStateContext } from ${quote(alias(sourceRoot, contextPath))};`],
     [alias(sourceRoot, modelPath), `import { initialGlobalState, reduceGlobalState } from ${quote(alias(sourceRoot, modelPath))};`],
-  ], [["react", 'import type { ReactElement, ReactNode } from "react";']])}\n\n// ${owner} mounts this provider once above all feature views; remounting resets repository state.\nexport function GlobalStateProvider({ children }: { children?: ReactNode }): ReactElement {\n  const [state, dispatch] = useReducer(reduceGlobalState, initialGlobalState);\n  return <GlobalStateContext.Provider value={{ state, dispatch }}>{children}</GlobalStateContext.Provider>;\n}\n`;
+  ], [["react", 'import type { ReactElement, ReactNode } from "react";']])}\n\n// ${owner} mounts this provider once above all feature views; remounting resets repository state.\nexport function GlobalStateProvider({ children }: { children?: ReactNode }): ReactElement {\n  const [state, dispatch] = useReducer(reduceGlobalState, initialGlobalState);\n  const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);\n  return <GlobalStateContext.Provider value={value}>{children}</GlobalStateContext.Provider>;\n}\n`;
 }
 
 function reactBinding(contextPath: string, selectorPath: string, sourceRoot: string) {

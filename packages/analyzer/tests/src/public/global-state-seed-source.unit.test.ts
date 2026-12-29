@@ -50,7 +50,10 @@ describe("repository global-state seed runtime", () => {
     expect(config).toHaveProperty(["applications", "client", "rules", "API-023", "exceptions"], ["client/src/app/main.ts"]);
     expect(output["client/src/app/state/store/state.ts"]).toContain("reduceGlobalState");
     expect(output["client/src/app/hooks/global-state/use-global-state.ts"]).toContain("global-state-binding=hooks");
-    expect(output["client/src/app/providers/global-state/global-state-provider.tsx"]).toContain("useReducer");
+    const provider = output["client/src/app/providers/global-state/global-state-provider.tsx"];
+    expect(provider).toContain("useReducer");
+    expect(provider).toContain("useMemo(() => ({ state, dispatch }), [state, dispatch])");
+    expect(provider).toContain("<GlobalStateContext.Provider value={value}>");
     parseSources(output);
   });
 
