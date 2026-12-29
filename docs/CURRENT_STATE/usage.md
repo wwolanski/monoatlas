@@ -118,7 +118,7 @@ Run `matlas --help` or `matlas help <topic>` for command-specific syntax.
 
 | Purpose | Commands |
 | --- | --- |
-| Check and inspect | `watch`, `check`, `lint`, `repo`, `typecheck`, `dead-code`, `inspect`, `options`, `context` |
+| Check and inspect | `watch`, `check`, `lint`, `repo`, `typecheck`, `dead-code`, `inspect`, `options`, `context`, `directories` |
 | Rule catalog | `rules`, `inspect-rule` |
 | Setup and configuration | `init`, `config`, `sync`, `seed` |
 | Plan and apply architecture changes | `plan`, `validate-plan`, `apply`, `recover-plan` |
@@ -149,6 +149,11 @@ testing declaration. For repository and technical tests these can identify
 an owner even when the path has no application or package. A suite with
 `linked-test` provenance has a selected executable test. An `owner-candidate`
 belongs to the owner. Check execution separately with `matlas tests verify`.
+
+Use `matlas directories --owner application:api` to list the directories
+declared by an existing Node server. The JSON result includes its architecture
+and custom routes. This is a read-only projection. Generating source still
+requires a supported runtime template for each route.
 
 For application-owned HTTP decisions, select the qualified owner explicitly.
 `matlas options --owner application:api` lists its HTTP options and can

@@ -154,6 +154,7 @@ export {
 export {
   evaluateServerArchitecture, serverRuleApplications, serverRuleIds,
 } from "#src/features/architecture/domain/server-boundary-contract.js";
+export { projectServerDirectories } from "#src/features/architecture/domain/server-directory-projection.js";
 export { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
 export { evaluateServerRuntime, serverRuntimeRuleIds } from "#src/features/architecture/domain/server-runtime-contract.js";
 export {

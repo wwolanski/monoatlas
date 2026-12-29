@@ -188,6 +188,15 @@ export const commandCatalog: Record<string, CommandDefinition> = {
       "--design preserves the design's owners, choices and selected fragments. Use --dry-run to preview it.",
       "Use matlas decisions --format text to discover decision IDs, choices and extension requirements."],
   },
+  directories: {
+    group: "explore",
+    summary: "List directories for a declared Node server, including custom routes.",
+    arguments: [],
+    usage: "--owner application:<id> [options]",
+    options: { "--owner": { value: "application:<id>", description: "Select an existing Node server application." }, "--format": textFormat },
+    examples: ["matlas directories --owner application:api", "matlas directories --owner application:api --format json"],
+    notes: ["Read-only. Lists the declared architecture without generating files or requiring a starter template for each route."],
+  },
   context: {
     group: "explore",
     summary: "Locate a declaration, its architectural owner, consumers and verification targets.",

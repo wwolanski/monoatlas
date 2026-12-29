@@ -62,6 +62,10 @@ async function executeCommand({ command, format: requestedFormat, detailed, outp
     return runReviewCommand({ root, forwarded, format: requestedFormat, write });
   }
 
+  if (command === "directories") {
+    const { runDirectoriesCommand } = await import("#cli/commands/directories.js");
+    return runDirectoriesCommand({ root, repositoryRoot, forwarded, format: requestedFormat, write });
+  }
   if (command === "config") {
     const { runConfigCommand } = await import("#cli/commands/config.js");
     return runConfigCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write });

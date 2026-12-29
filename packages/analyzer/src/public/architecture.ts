@@ -39,7 +39,7 @@ export {
   getTestingSystemProjection, importBoundaryPolicyCatalog,
   inspectTestFile, isArchitectureDecisionVisible,
   publicIsRepositoryDesign as isRepositoryDesign,
-  libraryIntegrationCatalog,
+  libraryIntegrationCatalog, projectServerDirectories,
   publicMaterializeArchitecture as materializeArchitecture,
   publicMaterializeRepositoryConfig as materializeRepositoryConfig,
   publicNormalizeApplications as normalizeApplications,
