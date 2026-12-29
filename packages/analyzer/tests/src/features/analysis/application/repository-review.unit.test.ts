@@ -28,7 +28,7 @@ function report(overrides = {}) {
       { ruleId: "RULE-EXCEPTED", status: "excepted" },
     ],
     configuration: { fingerprint: "config-a" },
-    freshness: { status: "current", fingerprint: "input-a" },
+    freshness: { status: "current", fingerprint: "input-a", toolchainFingerprint: "toolchain-a" },
     workspace: { selection: { status: "observed", digest: "selection-a" } },
     repository: { packages: [{ id: "contracts", name: "@example/contracts", policy: { allowedDependencies: ["@example/domain"] } }] },
     graph: {
@@ -298,7 +298,7 @@ describe("browser-safe repository review API", () => {
     const execution = (description: string) => ({ executor: { provider: "monoatlas", integration: "native", rule: "workspace-graph" },
       ruleId: "DEPS-003", owner: { kind: "application", applicationId: "storefront" }, status: "completed",
       scope: { kind: "paths", paths: ["src/module.ts"], exceptions: [], coverage: "observed", description } });
-    const common = { command: "check", scope: { full: true }, freshness: { status: "current", fingerprint: "input" } };
+    const common = { command: "check", scope: { full: true }, freshness: { status: "current", fingerprint: "input", toolchainFingerprint: "toolchain-a" } };
     const before = report({ ...common, diagnostics: [diagnostic(4)], coverage: coverage("0 finding(s) emitted"),
       graph: { apiVersion: "monoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(4)], unknown: [], errors: [] },
       execution: { records: [execution("0 finding(s) emitted")] } });
@@ -336,6 +336,89 @@ describe("browser-safe repository review API", () => {
       lost: [{ ruleId: "RULE-A", path: "src/b.ts" }, { ruleId: "RULE-B", path: "src/a.ts" }] });
     expect(comparison.findings.status).toBe("partial");
     expect(compareAnalysisReports(before, report()).verification.completedRulePaths).toBeUndefined();
+  });
+
+  it("compares only explicitly attributed owner evidence and exposes unbound paths", () => {
+    const owner = { kind: "application", applicationId: "storefront" };
+    const other = { kind: "package", packageId: "contracts" };
+    const record = (owner: unknown, paths: string[]) => ({ owner, ruleId: "RULE-A", status: "completed", scope: { kind: "paths", paths } });
+    const before = report({ execution: { records: [record(owner, ["src/a.ts", "src/b.ts"]), record(undefined, ["src/c.ts"])] } });
+    const after = report({ execution: { records: [record(owner, ["src/a.ts", "src/d.ts"]), record(other, ["src/b.ts"]), record(undefined, ["src/e.ts"])] } });
+    const result = compareAnalysisReports(before, after);
+    expect(result.verification.completedRulePathsByOwner).toEqual({ owners: [
+      { owner, sharedCount: 1, addedCount: 1, lostCount: 1, unknownExecution: { before: 0, after: 0 }, unknownBindings: { before: null, after: null } },
+      { owner: other, sharedCount: 0, addedCount: 1, lostCount: 0, unknownExecution: { before: 0, after: 0 }, unknownBindings: { before: null, after: null } },
+    ], unbound: { before: 1, after: 1 }, unboundUnknownExecution: { before: 0, after: 0 },
+      unboundUnknownBindings: { before: null, after: null } });
+    expect(result.findings.status).toBe("partial");
+  });
+
+  it("groups testing owner references with their structured owners across workspace moves", () => {
+    const owner = { kind: "package", packageId: "domain", workspaceId: "lib" };
+    const record = (owner: unknown, status = "completed") => ({ owner, ruleId: "RULE-A", status, scope: { kind: "paths", paths: ["src/item.ts"] } });
+    const before = report({ execution: { records: [record("package:domain"), record("package:domain", "unknown"), record({ ...owner, workspaceId: "old" })] } });
+    const after = report({ execution: { records: [record(owner), record("package:domain"), record("unknown:domain")] } });
+    expect(compareAnalysisReports(before, after).verification.completedRulePathsByOwner).toMatchObject({
+      owners: [{ owner, sharedCount: 1, addedCount: 0, lostCount: 0, unknownExecution: { before: 1, after: 0 } }],
+      unbound: { before: 0, after: 1 },
+    });
+  });
+
+  it("keeps features within one package distinct and leaves unfamiliar owner kinds unbound", () => {
+    const record = (owner: unknown) => ({ owner, ruleId: "RULE-A", status: "completed", scope: { kind: "paths", paths: ["src/item.ts"] } });
+    const orders = { kind: "package", packageId: "domain", workspaceId: "domain", feature: "orders" };
+    const billing = { ...orders, feature: "billing" };
+    const before = report({ execution: { records: [record(orders), record({ kind: "constructor" })] } });
+    const after = report({ execution: { records: [record(billing)] } });
+    expect(compareAnalysisReports(before, after).verification.completedRulePathsByOwner).toMatchObject({
+      owners: [{ owner: billing, sharedCount: 0, addedCount: 1 }, { owner: orders, sharedCount: 0, lostCount: 1 }],
+      unbound: { before: 1, after: 0 },
+    });
+  });
+
+  it("reports explicit unknown execution and port bindings by repository and technical owner", () => {
+    const technical = { kind: "technical", technicalId: "tools", workspaceId: "tooling" };
+    const repository = { kind: "repository" };
+    const unknown = (owner: unknown) => ({ owner, ruleId: "RULE-A", status: "unknown", scope: { kind: "paths", paths: [], coverage: "unknown" } });
+    const graph = (bindings: unknown[]) => ({ portsAndAdapters: { status: "observed", bindings } });
+    const before = report({ execution: { records: [unknown(technical), unknown(undefined)] },
+      server: graph([{ status: "unknown", repositoryOwner: technical }, { status: "unknown" }]) });
+    const after = report({ execution: { records: [unknown(repository), unknown(technical), unknown(technical)] },
+      server: graph([{ status: "bound", repositoryOwner: technical }, { status: "unknown", repositoryOwner: repository }]) });
+    const result = compareAnalysisReports(before, after).verification.completedRulePathsByOwner!;
+    expect(result.owners).toEqual(expect.arrayContaining([
+      expect.objectContaining({ owner: technical, unknownExecution: { before: 1, after: 2 }, unknownBindings: { before: 1, after: 0 } }),
+      expect.objectContaining({ owner: repository, unknownExecution: { before: 0, after: 1 }, unknownBindings: { before: 0, after: 1 } }),
+    ]));
+    expect(result.unboundUnknownExecution).toEqual({ before: 1, after: 0 });
+    expect(result.unboundUnknownBindings).toEqual({ before: 1, after: 0 });
+  });
+
+  it("marks directional changes uncertain for changed or missing toolchain fingerprints", () => {
+    const diagnostic = { ruleId: "RULE-A", message: "Finding", location: { file: "src/a.ts" } };
+    const common = { command: "check", scope: { full: true }, coverage: { repositoryExecutors: [], owners: [], excluded: [] } };
+    const make = (fingerprint: string | undefined, diagnostics: unknown[]) => report({ ...common, diagnostics,
+      freshness: { status: "current", fingerprint: "input", toolchainFingerprint: fingerprint } });
+    const before = make("tools-a", [diagnostic]);
+    expect(compareAnalysisReports(before, make("tools-a", [])).findings.status).toBe("comparable");
+    for (const fingerprint of ["tools-b", undefined]) {
+      const result = compareAnalysisReports(before, make(fingerprint, []));
+      expect(result.findings.status).toBe("partial");
+      expect(result.findings.uncertain.resolved).toBe(1);
+      expect(result.limitations.join(" ")).toContain("Toolchain fingerprint changed or is unavailable");
+    }
+  });
+
+  it("distinguishes recorded version and installation location changes", () => {
+    const make = (version: string, manifest: string, fingerprint: string) => report({
+      toolchain: { providers: [{ name: "eslint", version, manifest, resolvedFrom: manifest }] },
+      freshness: { status: "current", fingerprint: "input", toolchainFingerprint: fingerprint },
+    });
+    const before = make("1", "/one", "a");
+    expect(compareAnalysisReports(before, make("2", "/one", "b")).freshness.toolchain)
+      .toEqual({ status: "changed", versionsChanged: true, locationsChanged: false });
+    expect(compareAnalysisReports(before, make("1", "/two", "b")).freshness.toolchain)
+      .toEqual({ status: "changed", versionsChanged: false, locationsChanged: true });
   });
 
   it("returns validation details for invalid analysis reports", () => {

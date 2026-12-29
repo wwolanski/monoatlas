@@ -23,7 +23,19 @@ export interface AnalysisReportComparison {
   readonly publicContracts: AnalysisReportChanges & Readonly<Record<string, unknown>>;
   readonly verification: AnalysisReportChanges & Readonly<Record<string, unknown>> & {
     readonly completedRulePaths?: CompletedRulePaths;
+    readonly completedRulePathsByOwner?: {
+      readonly owners: readonly { readonly owner: unknown; readonly sharedCount: number; readonly addedCount: number; readonly lostCount: number; readonly unknownExecution: { readonly before: number; readonly after: number }; readonly unknownBindings: { readonly before: number | null; readonly after: number | null } }[];
+      readonly unbound: { readonly before: number; readonly after: number };
+      readonly unboundUnknownExecution: { readonly before: number; readonly after: number };
+      readonly unboundUnknownBindings: { readonly before: number | null; readonly after: number | null };
+    };
   };
-  readonly freshness: Readonly<Record<string, unknown>>;
+  readonly freshness: Readonly<Record<string, unknown>> & {
+    readonly toolchain?: {
+      readonly status: string;
+      readonly versionsChanged: boolean | null;
+      readonly locationsChanged: boolean | null;
+    };
+  };
   readonly limitations: readonly string[];
 }

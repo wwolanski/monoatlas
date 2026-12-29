@@ -40,11 +40,28 @@ interface Comparison {
   dependencies?: Section;
   publicContracts?: Section;
   verification?: Section & {
+    completedRulePathsByOwner?: { owners: readonly { owner: unknown; sharedCount: number; addedCount: number; lostCount: number; unknownExecution: { before: number; after: number }; unknownBindings: { before: number | null; after: number | null } }[]; unbound: { before: number; after: number }; unboundUnknownExecution: { before: number; after: number }; unboundUnknownBindings: { before: number | null; after: number | null } };
     completedRulePaths?: { sharedCount: number; addedCount: number; lost: readonly { ruleId: string; path: string }[] };
   };
   validation?: { status: string; before?: { field: string; message: string }[]; after?: { field: string; message: string }[] };
   limitations?: (string | { message?: string; code?: string })[];
-  freshness?: { before?: { status: string }; after?: { status: string } };
+  freshness?: { before?: { status: string }; after?: { status: string }; toolchain?: { status: string; versionsChanged: boolean | null; locationsChanged: boolean | null } };
+}
+
+function appendVerificationSummary(lines: string[], verification: Comparison["verification"]) {
+  const pairs = verification?.completedRulePaths;
+  if (pairs) {
+    lines.push(`Completed rule/path pairs: ${pairs.sharedCount} shared, ${pairs.addedCount} added, ${pairs.lost.length} lost`);
+    for (const { ruleId, path } of pairs.lost.slice(0, 5)) lines.push(`No longer completed: ${ruleId} ${path}`);
+    if (pairs.lost.length > 5) lines.push("See verification.completedRulePaths.lost in JSON for the complete list.");
+  }
+  const owners = verification?.completedRulePathsByOwner;
+  if (owners) {
+    for (const entry of owners.owners.slice(0, 20)) lines.push(`Completed rule/path pairs for ${JSON.stringify(entry.owner)}: ${entry.sharedCount} shared, ${entry.addedCount} added, ${entry.lostCount} lost; unknown execution before ${entry.unknownExecution.before}, after ${entry.unknownExecution.after}; unknown bindings before ${entry.unknownBindings.before ?? "unavailable"}, after ${entry.unknownBindings.after ?? "unavailable"}`);
+    if (owners.owners.length > 20) lines.push(`Additional owner summaries omitted: ${owners.owners.length - 20}; see verification.completedRulePathsByOwner.owners in JSON.`);
+    lines.push(`Completed rule/path pairs without explicit owner: before ${owners.unbound.before}, after ${owners.unbound.after}`);
+    lines.push(`Unknown execution without explicit owner: before ${owners.unboundUnknownExecution.before}, after ${owners.unboundUnknownExecution.after}; unknown bindings: before ${owners.unboundUnknownBindings.before ?? "unavailable"}, after ${owners.unboundUnknownBindings.after ?? "unavailable"}`);
+  }
 }
 
 function textReport(result: Comparison) {
@@ -58,12 +75,7 @@ function textReport(result: Comparison) {
     lines.push(`Directional findings uncertain: ${findings.uncertain?.introduced ?? 0} introduced, ${findings.uncertain?.resolved ?? 0} resolved`);
   }
 
-  const pairs = result.verification?.completedRulePaths;
-  if (pairs) {
-    lines.push(`Completed rule/path pairs: ${pairs.sharedCount} shared, ${pairs.addedCount} added, ${pairs.lost.length} lost`);
-    for (const { ruleId, path } of pairs.lost.slice(0, 5)) lines.push(`No longer completed: ${ruleId} ${path}`);
-    if (pairs.lost.length > 5) lines.push("See verification.completedRulePaths.lost in JSON for the complete list.");
-  }
+  appendVerificationSummary(lines, result.verification);
   appendDetails(lines, "Finding", findings, detailBudget);
   const policyChanges = result.policyChanges ?? {};
   if (policyChanges.configurationChanged) {
@@ -81,6 +93,7 @@ function textReport(result: Comparison) {
   for (const limitation of result.limitations ?? []) {
     lines.push(`Limitation: ${typeof limitation === "string" ? limitation : limitation.message ?? limitation.code ?? JSON.stringify(limitation)}`);
   }
+  if (result.freshness?.toolchain) lines.push(`Toolchain: ${result.freshness.toolchain.status}; recorded versions changed: ${result.freshness.toolchain.versionsChanged ?? "unknown"}; recorded locations changed: ${result.freshness.toolchain.locationsChanged ?? "unknown"}`);
   if (result.freshness?.before || result.freshness?.after) {
     lines.push(`Freshness: before ${result.freshness.before?.status ?? "unknown"}, after ${result.freshness.after?.status ?? "unknown"}`);
   }

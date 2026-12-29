@@ -88,6 +88,23 @@ describe("CLI analysis review", () => {
     expect(output).toContain('exceptions ["src/legacy/**"] → ["src/legacy/**", "src/generated/**"]');
   });
 
+  it("bounds owner summaries and retains the complete list in JSON", () => {
+    const root = fixture();
+    const report: unknown = JSON.parse(fs.readFileSync(path.join(root, "before.json"), "utf8"));
+    if (!isRecord(report)) throw new Error("Expected an analysis report");
+    report.execution = { records: Array.from({ length: 25 }, (_, index) => ({
+      owner: { kind: "technical", technicalId: `owner-${index}` }, status: "unknown", ruleId: "RULE-A",
+      scope: { kind: "paths", paths: [], coverage: "unknown" },
+    })) };
+    fs.writeFileSync(path.join(root, "owners.json"), JSON.stringify(report));
+    const { output } = run(root, ["owners.json", "owners.json"]);
+    expect(output.match(/Completed rule\/path pairs for /g)).toHaveLength(20);
+    expect(output).toContain("Additional owner summaries omitted: 5");
+    const parsed: unknown = JSON.parse(run(root, ["owners.json", "owners.json"], "json").output);
+    if (!isRecord(parsed) || !isRecord(parsed.verification) || !isRecord(parsed.verification.completedRulePathsByOwner)) throw new Error("Missing owner evidence");
+    expect(parsed.verification.completedRulePathsByOwner.owners).toHaveLength(25);
+  });
+
   it("reports unchanged counts without retaining unchanged entries", () => {
     const root = fixture();
     const same: unknown = JSON.parse(fs.readFileSync(path.join(root, "before.json"), "utf8"));

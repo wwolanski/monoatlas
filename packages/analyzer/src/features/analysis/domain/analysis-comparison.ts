@@ -12,6 +12,14 @@ type Review = {
   freshness: Freshness;
 };
 type DiagnosticEntry = { value: Evidence; file: string | null };
+type SideCounts = { before: number; after: number };
+type NullableSideCounts = { before: number | null; after: number | null };
+type OwnerComparison = {
+  owners: { owner: unknown; sharedCount: number; addedCount: number; lostCount: number; unknownExecution: SideCounts; unknownBindings: NullableSideCounts }[];
+  unbound: { before: number; after: number };
+  unboundUnknownExecution: SideCounts;
+  unboundUnknownBindings: NullableSideCounts;
+};
 type ComparisonOptions = { beforeInputRevision?: string; afterInputRevision?: string };
 
 type Changes = {
@@ -29,8 +37,8 @@ type ReportComparison = {
   policyChanges: Changes & Evidence;
   dependencies: Changes;
   publicContracts: Changes & { evidence: string; typeSurface: string };
-  verification: Changes & { completedRulePaths?: CompletedRulePaths };
-  freshness: { before: Freshness; after: Freshness; sourceChanged?: boolean | null };
+  verification: Changes & { completedRulePaths?: CompletedRulePaths; completedRulePathsByOwner?: OwnerComparison };
+  freshness: { before: Freshness; after: Freshness; sourceChanged?: boolean | null; toolchain?: { status: string; versionsChanged: boolean | null; locationsChanged: boolean | null } };
   limitations: string[];
 };
 
@@ -48,6 +56,8 @@ function comparisonInput(value: unknown) {
     throw new TypeError("Validated analysis report lacks its configuration fingerprint.");
   }
   return {
+    server: object(value.server) ? value.server : null,
+    toolchain: object(value.toolchain) ? value.toolchain : null,
     analyzer: object(value.toolchain) && object(value.toolchain.analyzer) ? value.toolchain.analyzer : null,
     root: value.root,
     diagnostics: records(value.diagnostics),
@@ -152,7 +162,7 @@ function collectChanges<Entry, Result>(
 
 function ownerIdentity(owner: unknown) {
   if (!object(owner)) return null;
-  return stable([owner.kind, owner.applicationId ?? null, owner.unitId ?? null, owner.packageId ?? null, owner.workspaceId ?? null]);
+  return stable([owner.kind, owner.applicationId ?? null, owner.unitId ?? null, owner.packageId ?? null, owner.feature ?? null, owner.technicalId ?? null, owner.workspaceId ?? null]);
 }
 
 function graphEdges(report: Report) {
@@ -247,6 +257,80 @@ function compareCompletedRulePaths(before: Report, after: Report, previous: Evid
   return { sharedCount, addedCount, lost };
 }
 
+// Owner attribution is taken only from explicit record owners, never inferred from paths.
+function compareOwnerPaths(before: Report, after: Report, previous: Evidence[], current: Evidence[]): OwnerComparison {
+  function identity(owner: unknown): string | null {
+    if (owner === "repository" || object(owner) && owner.kind === "repository") return stable(["repository"]);
+    // Testing records carry qualified owner references. Architecture records
+    // also include a workspace, which describes placement rather than identity.
+    if (typeof owner === "string") {
+      const match = /^(application|package|technical):([^:\s]+)$/.exec(owner);
+      return match ? stable([match[1], match[2]]) : null;
+    }
+    if (!object(owner)) return null;
+    const valid = (value: unknown) => typeof value === "string" && value.length > 0;
+    switch (owner.kind) {
+      case "application": return valid(owner.applicationId) ? stable([owner.kind, owner.applicationId]) : null;
+      case "technical": return valid(owner.technicalId) ? stable([owner.kind, owner.technicalId]) : null;
+      case "business-unit": return valid(owner.applicationId) && valid(owner.unitId)
+        ? stable([owner.kind, owner.applicationId, owner.unitId]) : null;
+      case "package":
+        if (!valid(owner.packageId)) return null;
+        if (owner.feature === undefined) return stable([owner.kind, owner.packageId]);
+        return valid(owner.feature) ? stable([owner.kind, owner.packageId, owner.feature]) : null;
+      default: return null;
+    }
+  }
+  function collect(report: Report, entries: Evidence[]) {
+    const owners = new Map<string, { owner: unknown; pairs: Set<string>; unknownExecution: number; unknownBindings: number }>();
+    const unbound = new Set<string>();
+    let unboundUnknownExecution = 0, unboundUnknownBindings = 0;
+    function entryFor(owner: unknown) {
+      const key = identity(owner);
+      if (!key) return null;
+      const entry = owners.get(key) ?? { owner, pairs: new Set<string>(), unknownExecution: 0, unknownBindings: 0 };
+      if (object(owner) && !object(entry.owner)) entry.owner = owner;
+      owners.set(key, entry);
+      return entry;
+    }
+    for (const { status, ruleId, scope, owner } of entries) {
+      if (status === "unknown") {
+        const entry = entryFor(owner);
+        if (entry) entry.unknownExecution++; else unboundUnknownExecution++;
+      }
+      if (status !== "completed" || typeof ruleId !== "string" || !ruleId || !object(scope) || !array(scope.paths)) continue;
+      const entry = entryFor(owner);
+      for (const path of scope.paths) {
+        if (typeof path !== "string" || !path) continue;
+        const pair = stable([ruleId, reportPathForComparison(path, report.root)]);
+        if (entry) entry.pairs.add(pair); else unbound.add(pair);
+      }
+    }
+    const graph = object(report.server?.portsAndAdapters) ? report.server.portsAndAdapters : null;
+    const bindingsAvailable = graph !== null && array(graph.bindings) && graph.status !== "not-run" && graph.status !== "error";
+    if (bindingsAvailable) for (const binding of records(graph.bindings)) {
+      if (binding.status !== "unknown") continue;
+      const entry = entryFor(binding.repositoryOwner);
+      if (entry) entry.unknownBindings++; else unboundUnknownBindings++;
+    }
+    return { owners, unbound, unboundUnknownExecution, unboundUnknownBindings, bindingsAvailable };
+  }
+  const left = collect(before, previous), right = collect(after, current);
+  const owners = [...new Set([...left.owners.keys(), ...right.owners.keys()])].sort().map((key) => {
+    const earlier = left.owners.get(key), later = right.owners.get(key);
+    const sharedCount = [...(earlier?.pairs ?? [])].filter((pair) => later?.pairs.has(pair)).length;
+    return { owner: object(later?.owner) ? later.owner : earlier?.owner ?? later?.owner, sharedCount,
+      addedCount: (later?.pairs.size ?? 0) - sharedCount, lostCount: (earlier?.pairs.size ?? 0) - sharedCount,
+      unknownExecution: { before: earlier?.unknownExecution ?? 0, after: later?.unknownExecution ?? 0 },
+      unknownBindings: { before: left.bindingsAvailable ? earlier?.unknownBindings ?? 0 : null,
+        after: right.bindingsAvailable ? later?.unknownBindings ?? 0 : null } };
+  });
+  return { owners, unbound: { before: left.unbound.size, after: right.unbound.size },
+    unboundUnknownExecution: { before: left.unboundUnknownExecution, after: right.unboundUnknownExecution },
+    unboundUnknownBindings: { before: left.bindingsAvailable ? left.unboundUnknownBindings : null,
+      after: right.bindingsAvailable ? right.unboundUnknownBindings : null } };
+}
+
 function compareStable(left: unknown, right: unknown) {
   return stable(left).localeCompare(stable(right));
 }
@@ -281,6 +365,39 @@ function selectionIdentity(report: Report): { digest: string; status: unknown } 
     ? { digest: selection.digest, status: selection.status ?? null,
       ...(typeof selection.membershipDigest === "string" ? { membershipDigest: selection.membershipDigest } : {}) }
     : null;
+}
+
+function toolchainDetails(before: Report, after: Report) {
+  function snapshot(report: Report) {
+    if (!array(report.toolchain?.providers)) return null;
+    const versions: unknown[] = [];
+    const locations = new Map<string, Set<string>>();
+    const addLocation = (key: unknown, value: unknown) => {
+      const identity = stable(key), values = locations.get(identity) ?? new Set<string>();
+      values.add(stable(value));
+      locations.set(identity, values);
+    };
+    const providers = records(report.toolchain.providers);
+    for (const provider of providers) {
+      versions.push([provider.name, provider.version]);
+      addLocation([provider.name], [provider.manifest, provider.resolvedFrom]);
+      if (object(provider.runtimeDependencies)) for (const dependency of records(provider.runtimeDependencies.packages)) {
+        versions.push([provider.name, dependency.name, dependency.version]);
+        addLocation([provider.name, dependency.name], dependency.manifest);
+      }
+    }
+    return { versions: versions.sort(compareStable), locations,
+      hasVersions: providers.some((provider) => typeof provider.version === "string"),
+      hasLocations: providers.some((provider) => typeof provider.manifest === "string" || typeof provider.resolvedFrom === "string") };
+  }
+  const left = snapshot(before), right = snapshot(after);
+  let commonLocationsChanged = false;
+  if (left && right) for (const [key, values] of left.locations) {
+    const other = right.locations.get(key);
+    if (other && (values.size !== other.size || [...values].some((value) => !other.has(value)))) commonLocationsChanged = true;
+  }
+  return { versionsChanged: left?.hasVersions && right?.hasVersions ? stable(left.versions) !== stable(right.versions) : null,
+    locationsChanged: left?.hasLocations && right?.hasLocations ? commonLocationsChanged : null };
 }
 
 function emptyChanges() {
@@ -349,7 +466,11 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
       previous.scope?.coverage !== next.scope?.coverage);
   const analyzerChanged = ["version", "sourceFingerprint"].some((key) =>
     typeof before.analyzer?.[key] === "string" && typeof after.analyzer?.[key] === "string" && before.analyzer[key] !== after.analyzer[key]);
-  const findingsComparable = sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged && !analyzerChanged;
+  const beforeToolchain = before.freshness?.toolchainFingerprint;
+  const afterToolchain = after.freshness?.toolchainFingerprint;
+  const toolchainComparable = typeof beforeToolchain === "string" && beforeToolchain.length > 0 &&
+    typeof afterToolchain === "string" && afterToolchain.length > 0 && beforeToolchain === afterToolchain;
+  const findingsComparable = toolchainComparable && sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged && !analyzerChanged;
   const findings = {
     ...findingChanges,
     status: findingsComparable ? "comparable" : "partial",
@@ -361,9 +482,11 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const sourceChanged = before.freshness?.fingerprint && after.freshness?.fingerprint
     ? before.freshness.fingerprint !== after.freshness.fingerprint : null;
   const hasChanges = [findings, policyChanges, dependencies, publicContracts, verification]
-    .some((section) => section.introduced.length || section.resolved.length || section.changed.length) || configurationChanged;
+    .some((section) => section.introduced.length || section.resolved.length || section.changed.length) || configurationChanged ||
+    typeof beforeToolchain === "string" && typeof afterToolchain === "string" && beforeToolchain !== afterToolchain;
   const limitations: string[] = [];
   if (!policyObserved && configurationChanged) limitations.push("The configuration fingerprint changed, but one or both reports lack explicit rule-control snapshots, so the specific policy changes cannot be identified.");
+  if (!toolchainComparable) limitations.push("Toolchain fingerprint changed or is unavailable. Directional finding changes are uncertain; a different installation or location may change the fingerprint.");
   if (analyzerChanged) limitations.push("Analyzer version or source fingerprint changed. The same rule and path may have been assessed differently.");
   if (!sameScope) limitations.push("The reports lack matching analysis scopes. Directional finding changes may reflect selected workspace or path coverage changes, so they are marked uncertain.");
   if (!sameCoverage) limitations.push("The reports lack matching coverage evidence. Directional finding changes may reflect checks that ran or paths observed, so they are marked uncertain.");
@@ -388,8 +511,11 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
     publicContracts: { status: contractStatus,
       evidence: "declared-package-entries-and-declarations", typeSurface: "not-provided", ...publicContracts },
     verification: { status: verificationObserved ? "observed" : "unknown", ...verification,
-      ...(verificationObserved ? { completedRulePaths: compareCompletedRulePaths(before, after, beforeExecution, afterExecution) } : {}) },
-    freshness: { before: beforeProjection.freshness, after: afterProjection.freshness, sourceChanged },
+      ...(verificationObserved ? { completedRulePaths: compareCompletedRulePaths(before, after, beforeExecution, afterExecution),
+        completedRulePathsByOwner: compareOwnerPaths(before, after, beforeExecution, afterExecution) } : {}) },
+    freshness: { before: beforeProjection.freshness, after: afterProjection.freshness, sourceChanged,
+      toolchain: { status: toolchainComparable ? "matching" : typeof beforeToolchain === "string" && typeof afterToolchain === "string" ? "changed" : "unknown",
+        ...toolchainDetails(before, after) } },
     limitations,
   };
 }

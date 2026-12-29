@@ -335,6 +335,24 @@ original scopes before drawing conclusions about a finding. Changes to the
 analyzer version or source fingerprint also make directional findings
 uncertain, even when all paths are shared.
 
+The `verification.completedRulePathsByOwner` breakdown compares each owner's
+explicit rule/path pairs. A testing reference such as `package:domain` and
+the corresponding package owner share a count, even if its workspace ID
+changes. Moving a file loses the old pair and adds the new
+one. Reassigning the same path loses a pair under the previous owner and
+adds one under the new owner. Distinct features within a package retain
+their own counts. Records without usable ownership are counted
+separately. Check the unknown execution and binding counts alongside these
+totals. An unavailable binding graph cannot establish a count of zero.
+
+A missing or changed toolchain fingerprint makes the overall findings
+`partial`. All introduced and resolved counts are uncertain in that case.
+`freshness.toolchain` separates recorded version and location differences
+when both descriptions are available. A change of installation path alone
+can affect the fingerprint. The comparison retains shared pairs and reports
+analyzer changes and stale inputs separately. To attribute a disappearing
+diagnostic to a repair, rerun both revisions with the same tools and scope.
+
 ## Seed a project
 
 Run the seed from the target directory. The default profile produces a React

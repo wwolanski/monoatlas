@@ -326,6 +326,31 @@ try {
     limitations: review.limitations.length,
   });
 
+  // Mutate one recorded identity field at a time; the installed CLI must retain
+  // the evidence boundary even when the reports otherwise describe the same run.
+  const baseline = structuredClone(beforeReviewResult.json);
+  const provider = baseline.toolchain.providers.find((entry) => typeof entry.version === "string" && typeof entry.manifest === "string");
+  assert.ok(provider, "fixture must expose a versioned provider and installation path");
+  const baselinePath = jsonFile(reportDirectory, "toolchain-baseline.json", baseline);
+  const identical = cliJson(cli, fixtureRoot, ["review", baselinePath, baselinePath]).json;
+  assert.equal(identical.freshness.toolchain.status, "matching");
+  for (const kind of ["version", "path", "missing"]) {
+    const changed = structuredClone(baseline);
+    const target = changed.toolchain.providers.find((entry) => entry.name === provider.name);
+    if (kind === "version") target.version += ".changed";
+    if (kind === "path") target.manifest += ".moved";
+    if (kind === "missing") delete changed.freshness.toolchainFingerprint;
+    else changed.freshness.toolchainFingerprint += ".changed";
+    const changedPath = jsonFile(reportDirectory, `toolchain-${kind}.json`, changed);
+    const comparison = cliJson(cli, fixtureRoot, ["review", baselinePath, changedPath]).json;
+    assert.equal(comparison.findings.status, "partial");
+    assert.equal(comparison.freshness.toolchain.status, kind === "missing" ? "unknown" : "changed");
+    assert.equal(comparison.freshness.toolchain.versionsChanged, kind === "version");
+    assert.equal(comparison.freshness.toolchain.locationsChanged, kind === "path");
+    assert.deepEqual(comparison.verification.completedRulePaths, identical.verification.completedRulePaths);
+  }
+  record("installed review identifies toolchain version, location, and missing fingerprint evidence");
+
   const withoutRevision = api.readAnalysisReviewReport(report, { expectedConfigFingerprint: report.configuration.fingerprint });
   assert.equal(withoutRevision.freshness.configuration.status, "current");
   assert.equal(withoutRevision.freshness.input.status, "unknown", "input freshness cannot be asserted without an independent revision");
@@ -406,6 +431,19 @@ try {
   const badArgs = run(process.execPath, [cli, "seed", "--unsupported-r9-flag"], seedRoot, [1]);
   assert.match(badArgs.stderr + badArgs.stdout, /unknown|option|usage/i);
   record("installed CLI seed help and argument errors are scoped");
+
+  const ownerProbe = structuredClone(beforeReviewResult.json);
+  const completed = ownerProbe.execution.records.find((entry) => entry.owner?.kind === "application" &&
+    entry.status === "completed" && entry.scope?.paths?.length);
+  assert.ok(completed, "the installed report must include a completed application record");
+  const referenceProbe = structuredClone(ownerProbe);
+  referenceProbe.execution.records = [{ ...completed, owner: "application:" + completed.owner.applicationId }];
+  ownerProbe.execution.records = [completed];
+  const grouped = api.compareAnalysisReports(ownerProbe, referenceProbe).verification.completedRulePathsByOwner;
+  assert.equal(grouped.owners.length, 1);
+  assert.equal(grouped.owners[0].sharedCount, new Set(completed.scope.paths).size);
+  assert.deepEqual(grouped.unbound, { before: 0, after: 0 });
+  record("qualified testing references and structured application owners share evidence");
 
   console.log(JSON.stringify({ ...evidence, status: "passed" }, null, 2));
 } catch (error) {
