@@ -93,7 +93,13 @@ function isContextResult(value: unknown): value is ContextResult {
 }
 interface OptionalEvidence {
   impact?: { observedExternalConsumers: { path: string }[]; unassignedConsumers: { path: string }[] } | null;
-  testing?: { suites?: { id: string; provenance: string }[]; gates?: { id: string }[] } | null;
+  testing?: { status?: string; owner?: { owner: string } | null; suites?: { id: string; provenance: string }[]; gates?: { id: string }[] } | null;
+}
+
+function appendFileSelection(lines: string[], selection: ContextResult["fileSelection"]) {
+  if (!selection) return;
+  lines.push(`File selection: ${selection.visible ? "included" : "excluded"}; reason: ${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"}`);
+  if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
 }
 
 function contextText(report: ContextResult, full: boolean) {
@@ -108,11 +114,7 @@ function contextText(report: ContextResult, full: boolean) {
   const location = (item: { path?: string; file?: string; line?: number }) => [item.path ?? item.file, item.line].filter(Boolean).join(":");
   if ("candidates" in report && report.candidates) {
     lines.push(report.query.symbol ? `Symbol ${report.query.symbol}: ${report.status}` : `${report.query.target ?? "Path"}: ${report.status}`);
-    if (report.fileSelection) {
-      const selection = report.fileSelection;
-      lines.push(`File selection: ${selection.visible ? "included" : "excluded"}; reason: ${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"}`);
-      if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
-    }
+    appendFileSelection(lines, report.fileSelection);
     if ("reason" in report && report.reason === "missing-path") lines.push(`Path not found: ${report.query.target}`);
     section("Candidate declarations", "/candidates", report.candidates.map((item) => `${location(item)}  ${item.qualifiedName}`));
     if (report.candidates.length) lines.push("Supply the declaration path with --symbol to narrow the query.");
@@ -121,13 +123,9 @@ function contextText(report: ContextResult, full: boolean) {
   }
   const selected = report.declaration;
   lines.push(selected ? `${selected.kind} ${selected.name}  ${location(selected)}` : report.query.target ?? "");
-  if (report.fileSelection) {
-    const selection = report.fileSelection;
-    lines.push(`File selection: ${selection.visible ? "included" : "excluded"}; reason: ${selection.reason}; tracked: ${selection.tracked === null ? "unknown" : selection.tracked ? "yes" : "no"}`);
-    if (selection.rule) lines.push(`Selection rule: ${selection.rule.path}:${selection.rule.line} ${JSON.stringify(selection.rule.pattern)}`);
-  }
+  appendFileSelection(lines, report.fileSelection);
   const owner = report.owner;
-  lines.push(`Owner: ${[owner?.applicationId ?? owner?.packageId ?? owner?.owner?.kind, owner?.unitId].filter(Boolean).join(" / ") || "unknown"}`);
+  lines.push(`Architecture owner (/owner): ${[owner?.applicationId ?? owner?.packageId ?? owner?.owner?.kind, owner?.unitId].filter(Boolean).join(" / ") || "unknown"}`);
   if (report.boundary?.module || report.boundary?.role) {
     const roles = new Set([report.boundary.module, report.boundary.role].filter(Boolean));
     lines.push(`Boundary: ${[...roles].join(" / ")}  ${report.boundary.path}`);
@@ -173,6 +171,7 @@ function contextText(report: ContextResult, full: boolean) {
   }
   section("Related test files", "/verification/relatedTests", report.verification.relatedTests);
   const testing = evidence.testing;
+  if (testing) lines.push(`Testing owner (/verification/testing/owner): ${testing.owner?.owner ?? "unknown"}; status: ${testing.status ?? "unknown"}`);
   section("Verification declared for the owner (not run)", "/verification/testing", [
     ...(testing?.suites ?? []).map((suite) => `matlas tests run --suite ${suite.id}  (${suite.provenance === "linked-test" ? "linked test" : "owner candidate"})`),
     ...(testing?.gates ?? []).map((gate) => `matlas tests run --gate ${gate.id}`),

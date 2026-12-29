@@ -143,6 +143,13 @@ aliases and star re-exports that carry a reachable name. A star re-export
 does not forward the default export. Path queries include direct file
 relationships regardless of the symbol selected in a separate query.
 
+In `context --format json`, `/owner` describes architectural ownership.
+Read `/verification/testing/owner` and `/verification/testing/status` for the
+testing declaration. For repository and technical tests these can identify
+an owner even when the path has no application or package. A suite with
+`linked-test` provenance has a selected executable test. An `owner-candidate`
+belongs to the owner. Check execution separately with `matlas tests verify`.
+
 For application-owned HTTP decisions, select the qualified owner explicitly.
 `matlas options --owner application:api` lists its HTTP options and can
 preview a single typed change with `--set 'rateLimit={"max":100,"timeWindowMs":60000}'`.

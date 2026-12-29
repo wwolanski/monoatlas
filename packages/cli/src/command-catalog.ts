@@ -200,6 +200,7 @@ export const commandCatalog: Record<string, CommandDefinition> = {
     options: { "--symbol": { value: "NAME", description: "Find an exact declaration name. Supply its path to disambiguate." }, "--format": textFormat },
     examples: ["matlas context --symbol OrderStore", "matlas context server/src/modules/orders/application/ports/store.ts --symbol OrderStore --format json"],
     notes: ["Reads local source and architecture declarations. Reported file and line locations point to relations in code.",
+      "Read /owner for architectural ownership and /verification/testing/owner for the testing declaration.",
       "Static test associations link to related suites and gates. Test execution evidence is available through matlas tests run."],
   },
   review: {

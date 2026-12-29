@@ -72,12 +72,15 @@ function resolveAgentTestingSystem(config: Config) {
 }
 
 function testingContext(system: ReturnType<typeof resolveAgentTestingSystem>, inspection: RepositoryModelInspection,
-  testPaths: readonly string[], testingFiles: Inventory["testingFiles"]) {
+  selectedPath: string, testPaths: readonly string[], testingFiles: Inventory["testingFiles"]) {
   if (!system) return { status: "not-declared", owner: null, suites: [], gates: [] };
-  const ownerId: TestingOwnerReference | null = inspection.packageId ? `package:${inspection.packageId}`
+  const selectedFile = testingFiles?.get(selectedPath);
+  const architectureOwner: TestingOwnerReference | null = inspection.packageId ? `package:${inspection.packageId}`
     : inspection.applicationId ? `application:${inspection.applicationId}` : null;
-  const owner = system.owners.find((entry) => entry.owner === ownerId) ?? null;
-  const linkedTests = testPaths.map((testPath) => testingFiles?.get(testPath))
+  const resolvedOwner = selectedFile ? selectedFile.owner ?? null : architectureOwner;
+  const owner = system.owners.find((entry) => entry.owner === resolvedOwner) ?? null;
+  const ownerId = owner?.owner ?? null;
+  const linkedTests = [selectedPath, ...testPaths].map((testPath) => testingFiles?.get(testPath))
     .filter((entry): entry is NonNullable<typeof entry> => entry !== undefined && entry.owner === ownerId && entry.executable === true);
   const linkedSuiteIds = new Set(linkedTests.flatMap((entry) => entry.assignedSuites ?? []));
   const ownerSuites = system.suites.filter((suite) => suite.owner === ownerId);
@@ -258,7 +261,7 @@ function projectContext({ initial, config, repositoryRoot, targetPath, symbol, c
   }
   const inspection = inspectResolvedPath(initial, config, selectedPath, resolvedFileSelection,
     inventory.files.find((file) => file.path === selectedPath));
-  const selectedTesting = testingContext(testingSystem, inspection,
+  const selectedTesting = testingContext(testingSystem, inspection, selectedPath,
     sourceIndex.tests.map(({ path: testPath }) => testPath), inventory.testingFiles);
   let semantic: SemanticPortObservation | undefined;
   const portsAndAdapters = portGraphFor({ repositoryRoot, config, inspection, inventory,
