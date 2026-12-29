@@ -62,14 +62,17 @@ one unknown fact with a sorted `tests` list of dependent test paths. Import
 locations, specifiers and resolution reasons distinguish separate facts.
 Execution records, rule controls and exceptions still apply per test.
 
-A test selected by an owner-matched Playwright or Vitest suite can supply
-TypeScript execution evidence for its own imports. For example, the runner
-can resolve a test's `./helper.js` to `helper.ts`. If that helper imports
-`./target.js`, reaching the helper from the test cannot establish which
-loader executes the second import. A production entry, an external host or
-a computed load can share the helper. Without independent execution evidence
-or an unambiguous output mapping, the target source may be known while Node
-resolution remains `unknown`.
+An owner-matched Vitest or Playwright suite can supply TypeScript runner
+evidence for a selected test. Suppose the test imports `./helper.js` and
+`helper.ts` imports `./target.js`. For an unambiguous relative value import
+through a test-only `support`, `fixture` or `setup` file, the resolver can
+follow the second edge to `target.ts` under `typescript-test-runner`.
+
+If an ordinary Node consumer also imports the helper, the Node path still
+needs an emitted artifact or an unambiguous output mapping. Without that
+evidence the target source may be known while Node resolution is `unknown`.
+Static analysis can miss computed loads and external hosts. Resolving a
+path alone establishes neither permission to import it nor actual execution.
 
 VITEST-001 recognizes Node assertion calls through named `strict` imports
 such as `import { strict as check } from "node:assert"`. Supported methods
