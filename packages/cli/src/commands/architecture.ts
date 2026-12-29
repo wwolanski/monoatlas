@@ -26,7 +26,8 @@ interface SeedResultDto {
 }
 interface RepositoryConfigDto {
   parsed?: Record<string, unknown>;
-  authored?: { architectureVersion?: 2 | 3 };
+  authored?: { architectureVersion?: 2 | 3 | 4 };
+  configurationMounts?: ReturnType<typeof readRepositoryConfig>["configurationMounts"];
 }
 
 const seedWorkspaceTyped = seedWorkspace as (root: string, options: unknown) => unknown;
@@ -51,7 +52,7 @@ function isRepositoryConfigDto(value: unknown): value is RepositoryConfigDto {
   const authored = value.authored;
   const parsed = value.parsed;
   return (parsed === undefined || isRecord(parsed)) && (authored === undefined || isRecord(authored) &&
-    (authored.architectureVersion === undefined || authored.architectureVersion === 2 || authored.architectureVersion === 3));
+    (authored.architectureVersion === undefined || authored.architectureVersion === 2 || authored.architectureVersion === 3 || authored.architectureVersion === 4));
 }
 
 const registry: Record<string, Record<string, { code: string }>> = lintMessageRegistry;
@@ -288,7 +289,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   const state = stateValue;
   if (state.parsed !== undefined) {
     if (forwarded.length) throw new TypeError("Repository reference uses each declared application and unit. Edit their explicit choices in the repository design instead of supplying unqualified feature overrides.");
-    const reference = getRepositoryModelReference(state.parsed, { ownerConfigurationVersion: state.authored?.architectureVersion });
+    const reference = getRepositoryModelReference(state.parsed, { ownerConfigurationVersion: state.authored?.architectureVersion,
+      authoredConfiguration: state.authored, configurationMounts: state.configurationMounts });
     if (format === "json") writeJson(write, reference);
     else write([
       `MonoAtlas repository — ${reference.fingerprint}`,

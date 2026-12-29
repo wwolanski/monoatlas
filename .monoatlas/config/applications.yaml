@@ -1,0 +1,2 @@
+web: !include config/applications/web.yaml
+server: !include config/applications/server.yaml

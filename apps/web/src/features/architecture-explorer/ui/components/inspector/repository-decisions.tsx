@@ -6,7 +6,7 @@ import { packageResponsibilities } from "@web/shared/ui/architecture/model/works
 import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { RepositoryBusinessUnit, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
+import type { OwnerArchitectureChoice, RepositoryBusinessUnit, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 function LocationLinks({ locations, onSelect }: { locations: readonly { label: string; path: string }[]; onSelect: (path: string) => void }): ReactElement {
@@ -52,7 +52,27 @@ function applicationRuntimeLocations(app: RepositoryModelReference["applications
   return [];
 }
 
-export function RepositoryDecisions({ inspection, app, config, onSelect }: {
+function ChoiceOrigins({ choices }: { choices: readonly OwnerArchitectureChoice[] }): ReactElement | null {
+  const declarations = choices.filter(({ edit }) => edit !== undefined);
+  if (!declarations.length) return null;
+  const levels = { profile: "Shared profile", owner: "Owner", "owner-template": "Owner template", unit: "Unit override", preset: "Preset" };
+  return <details className={cx("inspector-disclosure")}><summary>Configuration sources</summary>
+    <dl className={cx("inspection-facts")}>{declarations.map(({ id, kind, value, active, blockedBy, path, source, edit }) =>
+      <div key={`${kind}:${path}`}><dt>{id}</dt><dd>
+        <code>{JSON.stringify(value)}</code>{active === false && <small>{blockedBy?.length ? `Requires ${blockedBy.join(", ")}` : "Inactive"}</small>}
+        {source.level && <div>{levels[source.level]}{source.preset ? ` · ${source.preset.id} v${source.preset.version}` : ""}</div>}
+        {source.declared && <code>{source.file ? `${source.file}#${source.keys?.join(".")}` : source.path}</code>}
+        {edit && (!source.declared || path !== source.path) &&
+          <div>Edit <code>{edit.file ? `${edit.file}#${edit.keys.join(".")}` : edit.logicalKeys.join(".")}</code></div>}
+      </dd></div>)}</dl>
+  </details>;
+}
+
+export function RepositoryDecisions(props: Parameters<typeof RepositoryDecisionDetails>[0]): ReactElement {
+  return <><ChoiceOrigins choices={props.inspection.ownerChoices?.choices ?? []} /><RepositoryDecisionDetails {...props} /></>;
+}
+
+function RepositoryDecisionDetails({ inspection, app, config, onSelect }: {
   inspection: RepositoryModelInspection;
   app?: RepositoryModelReference["applications"][number];
   config: RepositoryModelConfig;

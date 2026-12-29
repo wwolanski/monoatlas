@@ -1,8 +1,9 @@
 import { resolveClientTesting } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
+import { configurationPatchIssue } from "#src/features/changes/application/configuration-execution-policy.js";
 import { eligibleMonorepoPlan } from "#src/features/changes/application/monorepo-execution-policy.js";
 import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
-import { CONFIG_FILE_NAME, isConfigFragmentPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { CONFIG_FILE_NAME, resolveRepositoryConfig } from "#src/features/configuration/index.js";
 
 const inside = (parent: string, target: string) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code: string, message: string) => ({ code, message });
@@ -92,20 +93,11 @@ export function eligible(plan: ChangePlan | undefined, contentFingerprint: (text
            !packageCreation.configurationPaths.includes(`workspaces.${plan.change.workspaceId}`))) {
         return [issue("unsupported-operation", "Configuration operations may only update the exact reviewed configuration paths.")];
       }
-      if (op.configurationFiles !== undefined) {
-        if (!packageCreation || !Array.isArray(op.configurationFiles) || op.configurationFiles.length === 0) {
-          return [issue("unsupported-operation", "Only package creation may update reviewed configuration fragments.")];
-        }
-        for (const file of op.configurationFiles) {
-          const safePath = file?.path === CONFIG_FILE_NAME || isConfigFragmentPath(file?.path);
-          const baseline = preconditions.get(file?.path);
-          if (!safePath || configurationOutputs.has(file.path.toLowerCase()) || baseline?.kind !== "file" ||
-              !/^sha256:[a-f0-9]{64}$/.test(file.sourceFingerprint ?? "") || baseline.fingerprint !== file.sourceFingerprint) {
-            return [issue("unsupported-operation", "Configuration fragments require unique existing files with matching reviewed preconditions.")];
-          }
-          configurationOutputs.add(file.path.toLowerCase());
-        }
+      if (op.configurationFiles !== undefined && !packageCreation) {
+        return [issue("unsupported-operation", "Only package creation may update reviewed configuration fragments.")];
       }
+      const invalid = configurationPatchIssue(plan, op, preconditions, configurationOutputs);
+      if (invalid) return [issue("unsupported-operation", invalid)];
       continue;
     }
     if (op.kind === "create-directory") {

@@ -110,7 +110,8 @@ function formatAdoptionProposal(proposal: ReturnType<typeof proposeWorkspaceAdop
   ];
   if (proposal.configCandidate) {
     lines.push("", "Canonical configuration candidate:", JSON.stringify(proposal.configCandidate, null, 2),
-      "", "No configuration files were written. Review the candidate before saving it.");
+      "", "Configuration files:", ...Object.keys(proposal.configurationFiles ?? {}).map((file) => `- ${file}`),
+      "", "Review these files before running matlas init. The proposal does not write files.");
   } else {
     lines.push("", "No configuration files were written. The configuration candidate remains incomplete until ownership declarations are reviewed.");
   }

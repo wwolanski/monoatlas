@@ -1,5 +1,5 @@
-import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
-import type { AuthoredRepositoryConfig } from "#src/features/architecture/index.js";
+import { assertArchitectureDefaultsEquivalent, hasAuthoredArchitecture, prepareArchitectureDefaults } from "#src/features/architecture/index.js";
+import type { AuthoredRepositoryConfig, AuthoredRepositoryConfigV4 } from "#src/features/architecture/index.js";
 import { canonicalJson, seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
 import { renderConfigurationLayout } from "#src/features/configuration/index.js";
 
@@ -13,7 +13,8 @@ const index = ".monoatlas/config.yaml";
 /** Keep owner composition independent of the file layout. Only the complete project is split. */
 export function fragmentSeedConfiguration<T extends { entries: readonly SeedEntry[]; fingerprint: string; config?: AuthoredRepositoryConfig }>(
   project: T,
-): T & { readonly config: AuthoredRepositoryConfig } {
+  declaration?: AuthoredRepositoryConfigV4,
+): T & { readonly config: AuthoredRepositoryConfig; readonly authoredConfig: AuthoredRepositoryConfigV4 } {
   if (new Set(project.entries.map(({ path }) => path)).size !== project.entries.length) {
     throw new Error("Seed contains duplicate paths before configuration finalization.");
   }
@@ -31,7 +32,9 @@ export function fragmentSeedConfiguration<T extends { entries: readonly SeedEntr
     throw new Error("Seed already contains configuration fragment paths.");
   }
   const entries = project.entries.filter((entry) => entry.path !== index);
-  const files = renderConfigurationLayout(persisted);
+  const authoredConfig = declaration ?? prepareArchitectureDefaults(persisted).config;
+  if (declaration) assertArchitectureDefaultsEquivalent(persisted, declaration);
+  const files = renderConfigurationLayout(authoredConfig);
   for (const [file, content] of Object.entries(files)) {
     const nodeId = source.nodeId && file !== index ? `${source.nodeId}.fragment.${file.slice(directory.length + 1)}` : source.nodeId;
     entries.push({ ...source, path: file, content, contentFingerprint: seedContentFingerprint(content), ...(nodeId ? { nodeId } : {}) });
@@ -39,9 +42,14 @@ export function fragmentSeedConfiguration<T extends { entries: readonly SeedEntr
   const metadata = { ...source };
   delete metadata.content;
   delete metadata.contentFingerprint;
-  entries.push({ ...metadata, kind: "directory", path: directory,
+  const directories = new Set([directory]);
+  for (const file of Object.keys(files)) {
+    const parent = file.slice(0, file.lastIndexOf("/"));
+    if (parent.startsWith(directory + "/")) directories.add(parent);
+  }
+  for (const path of directories) entries.push({ ...metadata, kind: "directory", path,
     ...(source.contentKind ? { contentKind: "structural", role: "directory" } : {}),
-    ...(source.nodeId ? { nodeId: `${source.nodeId}.fragments` } : {}) });
+    ...(source.nodeId ? { nodeId: `${source.nodeId}.fragments${path.slice(directory.length)}` } : {}) });
   entries.sort((a, b) => a.path.split("/").length - b.path.split("/").length || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { ...project, config, entries, fingerprint: seedDataFingerprint(entries) };
+  return { ...project, config, authoredConfig, entries, fingerprint: seedDataFingerprint(entries) };
 }

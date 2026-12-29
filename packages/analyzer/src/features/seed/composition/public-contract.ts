@@ -1,3 +1,4 @@
+import type { AuthoredRepositoryConfigV4, RepositoryDesignV3 } from "#src/features/architecture/index.js";
 import type {
   ServerArchitectureConfig, RepositoryDesign, AuthoredRepositoryConfig,
   ArchitectureContentKind, SystemSeedDesign, ReferenceArchitecture, SeedSelection,
@@ -22,6 +23,7 @@ export const publicCreateSystemSeedProject: (input: SystemSeedDesign) => {
   readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: SystemSeedDesign;
   readonly architecture: { readonly profile: "full-system"; readonly version: 1 };
   readonly config: AuthoredRepositoryConfig;
+  readonly authoredConfig: AuthoredRepositoryConfigV4;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string; readonly content?: string; readonly contentFingerprint?: string; readonly technical: true; readonly reason: { readonly code: string; readonly message: string } }[];
   readonly fingerprint: string;
 } = createSystemSeedProject;
@@ -43,12 +45,17 @@ export const publicCreateServerSeedProject: (input: ServerSeedDesign, declaredRu
   readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
   readonly config: AuthoredRepositoryConfig;
+  readonly authoredConfig: AuthoredRepositoryConfigV4;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
     readonly content?: string; readonly contentKind: ArchitectureContentKind;
     readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
 } = createServerSeedProject;
 
-export const publicCreateRepositorySeedProject: (design: RepositoryDesign) => RepositorySeedProject = createRepositorySeedProject;
+export const publicCreateRepositorySeedProject: {
+  (design: RepositoryDesign): RepositorySeedProject;
+  (design: RepositoryDesignV3): RepositorySeedProject<RepositoryDesignV3>;
+  (design: RepositoryDesign | RepositoryDesignV3): RepositorySeedProject<RepositoryDesign | RepositoryDesignV3>;
+} = createRepositorySeedProject;
 
 export const publicGetArchitectureSeedPlan: (reference: ReferenceArchitecture, options?: {
   readonly includeRoots?: readonly ("packages" | "tests")[];

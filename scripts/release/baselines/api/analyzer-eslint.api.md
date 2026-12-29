@@ -101,6 +101,8 @@ export function inspectEslintRule(ruleId: string, input?: {
             sourceDirectory: RuleDefinition;
             typeCheck: RuleDefinition;
             "TOOLING-013": RuleDefinition;
+            "TOOLING-014": RuleDefinition;
+            "TOOLING-015": RuleDefinition;
         };
         query: {
             [k: string]: RuleDefinition;
@@ -237,7 +239,7 @@ export { RuleTester }
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/composition/operations/rule-inspection.d.ts:89:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
+// dist/features/analysis/composition/operations/rule-inspection.d.ts:91:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
 
 // (No @packageDocumentation comment for this package)
 

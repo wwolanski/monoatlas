@@ -1,4 +1,4 @@
-import type { ArchitectureChangeComparison, ArchitectureSeedEntry, ArchitectureContractTransition, AuthoredRepositoryConfig,
+import type { ArchitectureChoiceEdit, ArchitectureChoiceRecipient, ArchitectureChangeComparison, ArchitectureSeedEntry, ArchitectureContractTransition, AuthoredRepositoryConfig, AuthoredRepositoryConfigV4,
   RepositoryModelConfig, TestingSystemMigrationProposal } from "#src/features/architecture/index.js";
 import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
 import type { DomainArchitectureContractComparison } from "#src/features/changes/domain/decision-preview.types.js";
@@ -44,6 +44,7 @@ export interface PlanRequest {
   examples?: boolean;
   scope?: { kind: string; applicationId?: string; packageId?: string; feature?: string };
   policy?: object;
+  edit?: ArchitectureChoiceEdit;
   migrationChoice?: "preserve" | "recommended";
 }
 interface ChangePlanSelectionEvidence {
@@ -106,12 +107,12 @@ export interface ChangePlan extends ChangeWork {
   limitations: { code?: string; path?: string | null; message?: string; reason?: string }[];
   scope: { path: string; kind: string; application?: string; feature?: string; packageId?: string; module?: string | null };
   change: PlanRequest;
-  targetContract: AuthoredRepositoryConfig | RepositoryModelConfig;
+  targetContract: AuthoredRepositoryConfig | AuthoredRepositoryConfigV4 | RepositoryModelConfig;
   preconditions: { path: string; kind: string; fingerprint?: string; code?: string }[];
   fingerprints: { configuration: string; catalog: string; files: string; selection?: string };
   selectionEvidence?: ChangePlanSelectionEvidence;
   policies: { controls: readonly unknown[]; requiresSeparateReview: boolean };
-  monorepoChange?: { testingSystemMigration?: TestingSystemMigrationProposal; agentGuide?: TestingAgentGuideRefresh; apiVersion: string; kind: string;
+  monorepoChange?: { architectureChoice?: { editKeys: string[]; changed: ArchitectureChoiceRecipient[]; overridden: ArchitectureChoiceRecipient[] }; testingSystemMigration?: TestingSystemMigrationProposal; agentGuide?: TestingAgentGuideRefresh; apiVersion: string; kind: string;
     consumers: string[]; configurationPaths: string[][]; inspectionInputs?: { path: string; fingerprint: string }[]; moves?: { from: string; to: string }[] };
   repositoryRequirements?: readonly ArchitectureSeedEntry[];
   packageCreation?: PackageCreation;

@@ -47,7 +47,10 @@ export function prepareReactPlatformFixture(root: string, sourcePath = "src"): v
     declaration("react", [".", "./jsx-runtime", "./jsx-dev-runtime"]);
     declaration("react-dom", ["./client"]);
     const mounted = configuration.configurationMounts?.find(({ keys }) => keys.length === 1 && keys[0] === "externalPackages");
-    const destination = mounted ? path.join(repositoryRoot, mounted.file) : configPath;
-    fs.writeFileSync(destination, `${JSON.stringify(mounted ? packages : config, null, 2)}\n`);
+    const newGroup = !mounted && config.architectureVersion === 4;
+    const v4Fragment = ".monoatlas/config/external-packages.yaml";
+    const destination = path.join(repositoryRoot, mounted?.file ?? (newGroup ? v4Fragment : ".monoatlas/config.yaml"));
+    if (newGroup) fs.appendFileSync(configPath, "externalPackages: !include config/external-packages.yaml\n");
+    fs.writeFileSync(destination, `${JSON.stringify(mounted || newGroup ? packages : config, null, 2)}\n`);
   }
 }

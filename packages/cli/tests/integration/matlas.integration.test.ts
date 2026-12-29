@@ -361,12 +361,13 @@ describe("monoatlas CLI", () => {
 
     expect(result).toMatchObject({ ok: true, command: "init" });
     expect(proposal.configCandidate).toMatchObject({
+      architectureVersion: 4,
       catalogVersion: 1,
       workspaces: { defaultclient: { root: ".", manifest: "package.json" } },
       applications: { defaultclient: {
         workspaceId: "defaultclient",
         profile: { id: "react-client", version: 1 },
-        architecture: { version: 2, features: { orders: expect.any(Object) } },
+        architecture: { features: { orders: expect.any(Object) } },
       } },
       packages: {},
       unmanaged: {},
@@ -374,6 +375,7 @@ describe("monoatlas CLI", () => {
     expect(object(proposal, "configCandidate", "applications", "defaultclient")).not.toHaveProperty("units");
     expect(proposal.configCandidate).not.toHaveProperty("configVersion");
     expect(proposal.candidateStatus).toBe("proposed");
+    expect(object(proposal, "configurationFiles")[".monoatlas/config/applications.yaml"]).toContain("defaultclient: !include config/applications/defaultclient.yaml");
     expect(snapshot(root)).toEqual(before);
   });
 

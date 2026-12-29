@@ -27,7 +27,7 @@ describe("configuration anchor regeneration", () => {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new TypeError("Expected YAML mapping");
     const target = { ...parsed, revision: 2 };
     const [{ contents }] = patchConfigurationFiles(config, target);
-    expect(evaluateYamlAnchors(collectYamlAnchors(contents))).toEqual([]);
+    expect(evaluateYamlAnchors(collectYamlAnchors(contents ?? ""))).toEqual([]);
     const next = readConfigurationFiles(() => fileContents(contents));
     expect(next.parsed).toEqual(target);
     expect(next.parsed).toMatchObject({ copy: ["browser", "node"], second: ["browser"], third: ["tooling"] });

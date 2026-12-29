@@ -65,7 +65,7 @@ export interface PlanningServices extends ComparisonServices {
   readText(root: string, file: string): string;
   listDirectory(root: string, directory: string): { name: string; isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean }[];
   loadConfigurationFiles(root: string): FileInventory;
-  patchConfigurationFiles(configuration: FileInventory, target: RepositoryModelConfig, scope?: "testingSystem"): { path: string; expected: string }[];
+  patchConfigurationFiles(configuration: FileInventory, target: unknown, scope?: "testingSystem"): { path: string; expected: string | null; contents: string | null }[];
   observeChangePath(root: string, relative: string): PathState;
   observeMonorepoChange(root: string, config: RepositoryModelConfig, request: { scope: object; change: object }): Observation & { consumers: string[] };
   observeArchitectureChange(root: string, config: object, comparison: object, proposed: object): Draft<ArchitectureChangeObservation>;
@@ -86,8 +86,8 @@ export interface PlanningServices extends ComparisonServices {
   projectFastifyOptions(options: FastifyRuntimeOptions | null, settings?: { environmentExpression: string }): FastifyProjection;
   projectServerRuntimeRegistration(kind: string, root: string | undefined, declarations: object, architecture: ServerArchitectureConfig): { path: string; content?: string } | null;
   createServerSeedProject(design: object): ServerProject;
-  createServerModuleSeed?(input: { root: string; unit: string; starters: boolean; architecture: ServerArchitectureConfig }): {
-    module: { portsAndAdapters: boolean; portsAndAdaptersLayout?: "flat" | "directional" }; entries: SeedFile[];
+  createServerModuleSeed?(input: { root: string; unit: string; starters: boolean; architecture: ServerArchitectureConfig; template?: Partial<ServerArchitectureConfig["modules"][string]> }): {
+    module: ServerArchitectureConfig["modules"][string]; entries: SeedFile[];
   };
   inspectFastifyRoutes(input: { root: string; applicationId: string }): FastifyRouteInspection;
   collectTestingInventory(input: { root: string; owners: readonly object[]; suites: TestingSystemDeclaration["suites"]; ignorePatterns: readonly string[] }): {

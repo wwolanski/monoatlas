@@ -1,6 +1,7 @@
-import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import type { AuthoredRepositoryConfigV4, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 export interface RestoredRepositoryDraft {
+  authoredConfig?: AuthoredRepositoryConfigV4;
   config: RepositoryModelConfig;
   baseline: RepositoryModelConfig;
   text: string;

@@ -1,4 +1,4 @@
-import { inspectRepositoryModelReference } from "@monoatlas/analyzer/architecture";
+import { editRepositoryArchitectureChoice, inspectRepositoryModelReference, readRepositoryConfiguration, updateArchitectureDefaultsConfiguration } from "@monoatlas/analyzer/architecture";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { RepositoryEditorActions, SeedDesignActions, SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -9,7 +9,7 @@ import type { RestoredRepositoryDraft } from "@web/features/seed-design/applicat
 import { projectRepositoryDraft } from "@web/features/seed-design/domain/repository-draft.js";
 import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import type { AuthoredRepositoryConfigV4, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 function nearestLocation(selected: string, before: SeedDesignState["repository"]["seedProject"], after: SeedDesignState["repository"]["seedProject"]): string {
   if (!after || !before?.entries.some((entry) => entry.path === selected)) return selected;
@@ -46,14 +46,20 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
     const seedConfig = seedProjectConfig(initialProjection.project);
     const initialConfig = restoredRepository?.config ?? seedConfig;
     const initialPath = restoredRepository?.selectedPath ?? initialProjection.project.entries.find((entry) => entry.role === "feature" && entry.owner === document.activeFeatureName)?.path ?? Object.values(initialConfig.workspaces)[0]?.root ?? ".";
-    const initialRepository = repositoryEditor(initialConfig, initialPath, restoredRepository?.baseline ?? initialConfig);
+    const initialRepository = repositoryEditor(initialConfig, initialPath, restoredRepository?.baseline ?? initialConfig,
+      restoredRepository ? restoredRepository.authoredConfig : initialProjection.project.authoredConfig);
     if (restoredRepository) {
       initialRepository.text = restoredRepository.text;
       initialRepository.error = restoredRepository.error;
       initialRepository.notice = restoredRepository.notice;
     }
-    const applyRepository = (config: RepositoryModelConfig, selectedPath: string, baseline = get().repository.baseline) => {
-      const repository = repositoryEditor(config, selectedPath, baseline);
+    const rebaseDeclaration = (config: RepositoryModelConfig) => {
+      const previous = get().repository;
+      return previous.authoredConfig ? updateArchitectureDefaultsConfiguration(previous.authoredConfig, config, previous.config) : undefined;
+    };
+    const applyRepository = (config: RepositoryModelConfig, selectedPath: string, baseline = get().repository.baseline,
+      declaration: AuthoredRepositoryConfigV4 | null = rebaseDeclaration(config) ?? null) => {
+      const repository = repositoryEditor(config, selectedPath, baseline, declaration ?? undefined);
       const document = repositoryClientDocument(config, repository.activeApplicationId, repository.inspection.unitId ?? (repository.activeApplicationId === get().repository.activeApplicationId ? get().document.activeFeatureName : undefined));
       return { repository, lastChange: null, ...(document ? { document, projection: projectSeedDesign(document) } : {}) };
     };
@@ -75,7 +81,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         try {
           const config = commitClientDocument(state.repository.config, applicationId, projection, state.repository.baseline);
           return { document, projection, lastChange: null,
-            repository: repositoryEditor(config, Object.values(document.applications)[0].root, state.repository.baseline) };
+            repository: repositoryEditor(config, Object.values(document.applications)[0].root, state.repository.baseline, rebaseDeclaration(config)) };
         } catch (error) { return { repository: { ...state.repository, notice: error instanceof Error ? error.message : String(error) } }; }
       }
       if (!state.repository.clientEditable || state.repository.error) return state;
@@ -91,7 +97,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
           const previousRoot = repository.config.workspaces[repository.config.applications[repository.activeApplicationId].workspaceId].root;
           const [[, client]] = Object.entries(projection.design.applications);
           const selectedPath = repository.selectedPath === previousRoot ? client.root : repository.selectedPath.startsWith(`${previousRoot}/`) ? client.root + repository.selectedPath.slice(previousRoot.length) : client.root;
-          repository = repositoryEditor(config, selectedPath, repository.baseline);
+          repository = repositoryEditor(config, selectedPath, repository.baseline, rebaseDeclaration(config));
           const path = nearestLocation(selectedPath, state.repository.seedProject, repository.seedProject);
           if (path !== selectedPath) repository = { ...repository, selectedPath: path, inspection: inspectRepositoryModelReference(repository.reference, path) };
         } catch (error) {
@@ -128,6 +134,16 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
       reset: () => edit({ type: "reset" }),
     };
     const repositoryActions: RepositoryEditorActions = {
+      editArchitectureChoice(request) {
+        const { repository } = get();
+        if (repository.error) return repository.error;
+        if (!repository.authoredConfig) return "Architecture inheritance requires configuration v4.";
+        try {
+          const edited = editRepositoryArchitectureChoice(repository.authoredConfig, request);
+          set(applyRepository(readRepositoryConfiguration(edited.config), repository.selectedPath, repository.baseline, edited.config));
+          return null;
+        } catch (error) { return error instanceof Error ? error.message : String(error); }
+      },
       editClientSeed: (applicationId, command) => {
         const { repository, projection } = get();
         if (repository.error || (repository.clientEditable && projection.error)) return repository.error ?? projection.error;
@@ -140,7 +156,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
           if (!target) return "This application has no editable React seed.";
           const next = projectSeedDesign(editSeedDesign(target, command));
           const config = commitClientDocument(repository.config, applicationId, next, repository.baseline);
-          set({ repository: repositoryEditor(config, repository.selectedPath, repository.baseline) });
+          set({ repository: repositoryEditor(config, repository.selectedPath, repository.baseline, rebaseDeclaration(config)) });
           return null;
         } catch (error) {
           return error instanceof Error ? error.message : String(error);
@@ -185,7 +201,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         const state = get();
         const parsed = projectRepositoryDraft(text);
         if (parsed.config) {
-          const next = applyRepository(parsed.config, state.repository.selectedPath);
+          const next = applyRepository(parsed.config, state.repository.selectedPath, state.repository.baseline, parsed.authoredConfig ?? null);
           set({ ...next, repository: { ...next.repository, text } });
         } else set({ repository: { ...state.repository, text, error: parsed.error, notice: null } });
       },
@@ -194,7 +210,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         if (!parsed.config) { set({ repository: { ...get().repository, notice: `Import rejected: ${parsed.error}` } }); return; }
         const config = parsed.config;
         const path = Object.values(config.workspaces)[0]?.root ?? ".";
-        const next = applyRepository(config, path, config);
+        const next = applyRepository(config, path, config, parsed.authoredConfig ?? null);
         if (next.repository) next.repository.notice = "Design imported.";
         set(next);
       },

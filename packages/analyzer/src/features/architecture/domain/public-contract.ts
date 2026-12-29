@@ -5,6 +5,7 @@ import {
   resolveClientApplication,
   resolveApplicationPaths,
 } from "#src/features/architecture/domain/applications.js";
+import type { AuthoredRepositoryConfigV4 } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import {
   extensionRelationships,
 } from "#src/features/architecture/domain/choice-explanation.js";
@@ -61,9 +62,7 @@ import {
   getNodeInspection,
   resolveArchitecturePath,
 } from "#src/features/architecture/domain/node-inspection.js";
-import {
-  authoredRepositoryConfigSchema,
-} from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authoredRepositoryConfigSchema } from "#src/features/architecture/domain/owner-architecture-schema.js";
 import {
   packageLayerDefaults,
   renderPackageBlueprint,
@@ -153,7 +152,9 @@ type PackageBlueprintResult<TPolicy> = {
   readonly policy: TPolicy;
   readonly files: readonly { readonly path: string; readonly contents: string; readonly contentKind: ArchitectureContentKind }[];
 };
-type PackageBlueprintOptions = Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">;
+type PackageBlueprintOptions = Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy"> & {
+  readonly architectureDefaults?: AuthoredRepositoryConfigV4["defaults"]["package"];
+};
 export const publicRenderPackageBlueprint = renderPackageBlueprint as {
   (input: PackageBlueprintOptions): PackageBlueprintResult<RepositoryPackage["policy"]>;
   (input: Omit<PackageBlueprintOptions, "policy"> & { readonly policy: UiPackagePolicy }): PackageBlueprintResult<UiPackagePolicy>;

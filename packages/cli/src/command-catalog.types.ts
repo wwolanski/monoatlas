@@ -1,7 +1,7 @@
 export type BrowserOperationMutation =
   | { effect: "read" }
   | { effect: "write" }
-  | { effect: "conditional"; writeWhen: Array<{ flag: string; present: boolean }> }
+  | { effect: "conditional"; writeWhen: Array<{ flag: string; present: boolean }>; match?: "all" | "any" }
   | { effect: "execute"; mayWrite?: boolean }
   | { effect: "operation"; operations: Record<string, BrowserOperationMutation> };
 

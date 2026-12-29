@@ -59,7 +59,7 @@ describe("consistent public analysis outcomes", () => {
       exceptions: [],
     }]));
     fields(fields(fields(config.tooling).tools).knip).enabled = false;
-    fs.writeFileSync(path.join(root, ".monoatlas/config/applications.yaml"), JSON.stringify(config.applications));
+    fs.writeFileSync(path.join(root, `.monoatlas/config/applications/${appId}.yaml`), JSON.stringify(applications[appId]));
     fs.writeFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), JSON.stringify(config.tooling));
     const output: string[] = [];
     const result = await runMonoAtlas({ root, argv: ["check", "--format=json", "--full"], write: (value) => output.push(value) });

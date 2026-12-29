@@ -5,7 +5,7 @@ import { applicationTestingOwnerId, updateGeneratedClientTests, updateRepository
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 
-import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@monoatlas/analyzer/architecture";
+import type { ArchitectureInput, AuthoredRepositoryConfigV4, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@monoatlas/analyzer/architecture";
 
 export function seedProjectConfig(project: SeedProject): RepositoryModelConfig {
   if (!project.config) throw new Error("The seed has no repository configuration.");
@@ -57,14 +57,15 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
   }
 }
 
-export function repositoryEditor(config: RepositoryModelConfig, selectedPath: string, baseline = config): RepositoryEditorState {
-  const reference = getRepositoryModelReference(config, { ownerConfigurationVersion: 3 });
+export function repositoryEditor(config: RepositoryModelConfig, selectedPath: string, baseline = config,
+  authoredConfig?: AuthoredRepositoryConfigV4): RepositoryEditorState {
+  const reference = getRepositoryModelReference(config, { ownerConfigurationVersion: authoredConfig ? 4 : 3, authoredConfiguration: authoredConfig });
   const location = inspectRepositoryModelReference(reference, selectedPath);
   let seedProject: RepositoryEditorState["seedProject"] = null;
   let seedError: string | null = null;
-  try { seedProject = createRepositorySeedProject(createRepositoryDesign(config)); }
+  try { seedProject = createRepositorySeedProject(createRepositoryDesign(authoredConfig ?? config)); }
   catch (error) { seedError = error instanceof Error ? error.message : String(error); }
-  return { config, reference, inspection: location, baseline, text: JSON.stringify(authorRepositoryConfiguration(config), null, 2), error: null, notice: null,
+  return { config, authoredConfig, reference, inspection: location, baseline, text: JSON.stringify(authoredConfig ?? authorRepositoryConfiguration(config), null, 2), error: null, notice: null,
     selectedPath, activeApplicationId: location.applicationId, clientEditable: repositoryClientDocument(config, location.applicationId) !== null,
     seedProject, seedError };
 }

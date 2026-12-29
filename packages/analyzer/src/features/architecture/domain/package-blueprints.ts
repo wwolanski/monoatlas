@@ -1,3 +1,5 @@
+import { packageDecisionKeys, packageExtensionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
+import type { ArchitectureChoiceDeclarations, AuthoredRepositoryConfigV4 } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { collectPortableDependencies } from "#src/features/architecture/domain/library-integrations.js";
@@ -18,6 +20,7 @@ interface BlueprintInput {
   distribution: PackageContract["distribution"];
   examples: boolean;
   policy?: Partial<Policy>;
+  architectureDefaults?: AuthoredRepositoryConfigV4["defaults"]["package"];
   inventoryWarehouse?: boolean;
 }
 const blueprintCapabilities: Readonly<Record<Blueprint, PackageCapability[]>> = Object.freeze({
@@ -242,19 +245,44 @@ export function packageLayerDefaults(featureFirst = false): Policy["layers"] {
     .map(([role, path]) => [role, featureFirst ? path.replace("src/", "src/features/{feature}/") : path])) as Policy["layers"];
 }
 
-function blueprintPolicy(input: Partial<Policy> = {}) {
+function inheritedFields(choices: ArchitectureChoiceDeclarations,
+  decisions: Readonly<Record<string, string>>, extensions: Readonly<Record<string, string>>) {
+  const values = (declared: Readonly<Record<string, unknown>>, fields: Readonly<Record<string, string>>) =>
+    Object.entries(fields).filter(([id]) => Object.hasOwn(declared, id)).map(([id, field]) => [field, declared[id]] as const);
+  return Object.fromEntries<unknown>([...values(choices.extensions ?? {}, extensions), ...values(choices.decisions ?? {}, decisions)]);
+}
+
+function blueprintDefaults(defaults: NonNullable<BlueprintInput["architectureDefaults"]>, input: Partial<Policy>): Partial<Policy> {
+  const decisions = Object.fromEntries<string>(Object.entries(packageDecisionKeys).filter(([id]) =>
+    id !== "source-entrypoints" && id !== "allowed-dependencies"));
+  const inherited = inheritedFields(defaults, { ...decisions, facade: "facade", portable: "portable" }, packageExtensionKeys) as Partial<Policy>;
+  const policy = { ...inherited, ...input };
+  if (input.portsAndAdapters === false && !Object.hasOwn(input, "portsAndAdaptersLayout")) policy.portsAndAdaptersLayout = null;
+  if (policy.layout !== "feature-layered" || !policy.features || !defaults.featureDefaults) return policy;
+  const template = inheritedFields(defaults.featureDefaults,
+    { "ports-and-adapters-layout": "portsAndAdaptersLayout", "public-entries": "publicEntries", portable: "portable" },
+    { "ports-and-adapters": "portsAndAdapters" });
+  return { ...policy, features: Object.fromEntries(Object.entries(policy.features).map(([name, choices]) => {
+    const feature = { ...template, ...choices };
+    if (choices.portsAndAdapters === false && !Object.hasOwn(choices, "portsAndAdaptersLayout")) feature.portsAndAdaptersLayout = null;
+    return [name, feature] as const;
+  })) };
+}
+
+function blueprintPolicy(input: Partial<Policy> = {}, defaults?: BlueprintInput["architectureDefaults"]) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Package policy must be an object.");
+  const selected = defaults ? blueprintDefaults(defaults, input) : input;
   const policy: Policy = {
-    enabled: true, sourceLint: input.enabled ?? true, layout: "flat", layers: packageLayerDefaults(Boolean(input.features)),
+    enabled: true, sourceLint: selected.enabled ?? true, layout: "flat", layers: packageLayerDefaults(Boolean(selected.features)),
     sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, enforcePublicImports: true,
-    portsAndAdapters: false, portsAndAdaptersLayout: null, ...input,
+    portsAndAdapters: false, portsAndAdaptersLayout: null, ...selected,
   };
   const [issue] = validateDeclarations(packageEntrySchema, policy, "policy");
   if (issue) throw new TypeError(`${issue.field}: ${issue.message}`);
   if (policy.layout === "auto") throw new TypeError("Package blueprints require an explicit flat, layered or feature-layered layout.");
   const featureIssue = packageFeatureIssue(policy);
   if (featureIssue) throw new TypeError(featureIssue);
-  if ((policy.portsAndAdapters || policy.features) && input.enabled !== true) throw new TypeError("Enable package policy explicitly for ports-and-adapters.");
+  if ((policy.portsAndAdapters || policy.features) && selected.enabled !== true) throw new TypeError("Enable package policy explicitly for ports-and-adapters.");
   if (policy.sourceEntrypoints.length !== 1 || policy.sourceEntrypoints[0] !== "src/index.ts") {
     throw new TypeError("Package policy sourceEntrypoints must contain only src/index.ts.");
   }
@@ -425,7 +453,7 @@ function blueprintSources(policy: Policy, name: string, blueprint: Blueprint, ex
 }
 
 /** Render an explicit package contract and portable starter files without filesystem access. */
-export function renderPackageBlueprint({ name, blueprint, distribution, examples, policy, inventoryWarehouse }: BlueprintInput): {
+export function renderPackageBlueprint({ name, blueprint, distribution, examples, policy, architectureDefaults, inventoryWarehouse }: BlueprintInput): {
   capabilities: PackageCapability[]; contract: PackageContract; policy: Policy; files: SourceFile[];
 } {
   if (typeof name !== "string" || !packageNamePattern.test(name)) throw new TypeError("Package name must be a valid npm package name.");
@@ -433,7 +461,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
   if (!new Set(["publishable", "source"]).has(distribution)) throw new TypeError(`Unsupported package distribution: ${distribution}`);
   if (typeof examples !== "boolean") throw new TypeError("Package examples must be a boolean.");
 
-  const generatedPolicy = blueprintPolicy(policy);
+  const generatedPolicy = blueprintPolicy(policy, architectureDefaults);
   if (inventoryWarehouse && (!examples || blueprint !== "node" || distribution !== "publishable" ||
       generatedPolicy.layout !== "feature-layered" || !generatedPolicy.features?.stock || !generatedPolicy.features.movements)) {
     throw new TypeError("The warehouse example requires a built Node package with stock and movements features.");

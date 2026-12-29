@@ -1,3 +1,4 @@
+import { expandArchitectureDefaults, hasArchitectureVersion, isArchitectureDefaultsConfig } from "#src/features/architecture/domain/architecture-defaults.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { validateExplicitArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
 import { validateExternalPackageContracts } from "#src/features/architecture/domain/external-package-contract.js";
@@ -45,34 +46,44 @@ function missingClientProfile(field: string): RepositoryModelIssue {
     hint: "Declare the complete architecture contract for this client.", relatedFields: [] };
 }
 
-export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[] {
+function validateAndProject(config: unknown): { issues: readonly RepositoryModelIssue[]; projected?: RepositoryModelConfig } {
   const authored = hasAuthoredArchitecture(config);
+  const defaults = isArchitectureDefaultsConfig(config);
+  if (!authored && !defaults && hasArchitectureVersion(config)) {
+    return { issues: [{ field: "architectureVersion", code: "unsupported-version", message: "Expected architecture version 2, 3 or 4." }] };
+  }
+  const expanded = defaults ? expandArchitectureDefaults(config) : undefined;
+  if (expanded && !expanded.expanded) return { issues: expanded.issues };
   if (authored) {
     const issues = validateAuthoredArchitecture(config);
     if (issues.length) {
       const missing = new Set(Object.entries(config.applications ?? {})
         .filter(([, app]) => app?.profile?.id === "react-client" && app.architecture === null)
         .map(([id]) => `applications.${id}.architecture`));
-      return [...issues.filter(({ field }) => !missing.has(field)), ...Array.from(missing, missingClientProfile)];
+      return { issues: [...issues.filter(({ field }) => !missing.has(field)), ...Array.from(missing, missingClientProfile)] };
     }
   }
-  const projected = authored ? projectRepositoryArchitecture(migrateAuthoredRepositoryConfiguration(config)) : config;
+  const full = expanded?.expanded ?? (authored ? migrateAuthoredRepositoryConfiguration(config) : undefined);
+  const projected = full ? projectRepositoryArchitecture(full) : config;
   const issues = validateProfileConfig(projected);
-  if (issues.length) return authored ? issues.map(({ field, relatedFields, ...issue }) => ({
+  if (issues.length) return { issues: full ? issues.map(({ field, relatedFields, ...issue }) => ({
     ...issue, field: authoredConfigurationPath(field.split(".")).join("."),
     ...(relatedFields === undefined ? {} : { relatedFields: relatedFields.map((related) => authoredConfigurationPath(related.split(".")).join(".")) }),
-  })) : issues;
+  })) : issues };
   try { resolveUiPolicyDeclarations(buildRepositoryModel(projected as RepositoryModelConfig)); }
-  catch (error) { return [{ field: "architecture", code: "invalid-ui-policy", message: error instanceof Error ? error.message : String(error) }]; }
-  return [];
+  catch (error) { return { issues: [{ field: "architecture", code: "invalid-ui-policy", message: error instanceof Error ? error.message : String(error) }] }; }
+  return { issues: [], projected: projected as RepositoryModelConfig };
+}
+
+export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[] {
+  return validateAndProject(config).issues;
 }
 
 /** Validate public configuration before supplying its isolated profile projections to a consumer. */
 export function readRepositoryConfiguration(config: unknown): RepositoryModelConfig {
-  const issues = validateRepositoryModelConfig(config);
-  if (issues.length) throw new RepositoryModelError(issues);
-  return structuredClone(hasAuthoredArchitecture(config)
-    ? projectRepositoryArchitecture(migrateAuthoredRepositoryConfiguration(config)) : config as RepositoryModelConfig);
+  const { issues, projected } = validateAndProject(config);
+  if (!projected) throw new RepositoryModelError(issues);
+  return structuredClone(projected);
 }
 
 /** Pure validation. No defaults, discovery, filesystem access or writes. */

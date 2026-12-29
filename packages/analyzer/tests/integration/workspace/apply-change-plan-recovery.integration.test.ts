@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { editChangePlanConfig, readChangePlanConfig } from "#tests/support/change-plan-config.js";
+import { editChangePlanConfig, readChangePlanConfig, writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
@@ -27,6 +27,7 @@ function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-apply-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
+  writeVersion3ChangeFixture(root);
   linkWorkspaceNodeModules(root);
   return root;
 }

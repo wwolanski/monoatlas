@@ -1,16 +1,50 @@
+architectureVersion: 4
 catalogVersion: 1
-architectureVersion: 3
-workspaces:
-  web: { root: apps/web, manifest: apps/web/package.json }
-  server: { root: apps/server, manifest: apps/server/package.json }
-  analyzer: { root: packages/analyzer, manifest: packages/analyzer/package.json }
-  cli: { root: packages/cli, manifest: packages/cli/package.json }
-  workspace-routes: { root: packages/workspace-routes, manifest: packages/workspace-routes/package.json }
-applications:
-  web: !include config/applications/web.yaml
-  server: !include config/applications/server.yaml
-packages: !include config/packages.yaml
-unmanaged: {}
+workspaces: !include config/workspaces.yaml
+unmanaged: !include config/unmanaged.yaml
 tooling: !include config/tooling.yaml
 externalPackages: !include config/external-packages.yaml
 testingSystem: !include config/testing.yaml
+applications: !include config/applications.yaml
+packages: !include config/packages.yaml
+defaults:
+  react-client:
+    featureDefaults:
+      extensions:
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+        ports-and-adapters: false
+      decisions:
+        use-case-organization: flat
+        ui-hooks: directory
+        ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        ui-local-state: components-and-hooks
+    extensions:
+      global-state: false
+      global-styles: true
+    decisions:
+      http-client: shared
+      global-state-engine: null
+      global-state-selectors: null
+      global-state-binding: null
+      global-state-access: null
+      global-state-subscriptions: null
+      global-style-organization: single-file
+  node-server:
+    extensions:
+      http: null
+      logging: null
+      schedule: null
+      workers: null
+  package:
+    extensions:
+      package-policy: true
+      public-imports: true
+      source-lint: true
+    decisions:
+      portable: null

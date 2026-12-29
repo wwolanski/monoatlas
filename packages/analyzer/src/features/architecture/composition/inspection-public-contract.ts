@@ -10,8 +10,14 @@ import type { RepositoryModelConfig, RepositoryModelReference, RepositoryModelIn
 
 export const publicPreviewRepositoryHttpRuntimeOptions = previewRepositoryHttpRuntimeOptions as (config: RepositoryModelConfig | AuthoredRepositoryConfig, applicationId: string, proposed: unknown) => OwnerHttpRuntimeOptionPreview;
 
-export const publicGetRepositoryModelReference: (config: unknown, options?: { readonly ownerConfigurationVersion?: 2 | 3 }) => RepositoryModelReference = getRepositoryModelReference;
+interface ConfigurationSources {
+  readonly ownerConfigurationVersion?: 2 | 3 | 4;
+  readonly authoredConfiguration?: unknown;
+  readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
+}
 
-export const publicInspectRepositoryModelPath: (config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null; readonly ownerConfigurationVersion?: 2 | 3 }) => RepositoryModelInspection = inspectRepositoryModelPath;
+export const publicGetRepositoryModelReference: (config: unknown, options?: ConfigurationSources) => RepositoryModelReference = getRepositoryModelReference;
+
+export const publicInspectRepositoryModelPath: (config: unknown, path: string, observation?: ConfigurationSources & { readonly directories?: readonly string[] | null }) => RepositoryModelInspection = inspectRepositoryModelPath;
 
 export const publicInspectRepositoryModelReference: (reference: RepositoryModelReference, path: string, observation?: { readonly directories?: readonly string[] | null }) => RepositoryModelInspection = inspectRepositoryModelReference;

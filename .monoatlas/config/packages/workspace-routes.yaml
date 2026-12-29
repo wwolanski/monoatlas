@@ -1,0 +1,31 @@
+workspaceId: workspace-routes
+name: "@monoatlas/workspace-routes"
+capabilities:
+  - browser
+  - node
+architecture:
+  decisions:
+    layout: flat
+    layers:
+      domain: src/domain
+      application: src/application
+      infrastructure: src/infrastructure
+      ui: src/ui
+      composition: src/composition
+    source-entrypoints:
+      - src/index.ts
+    allowed-dependencies: []
+    facade:
+      explicitExports: true
+      stableNames: false
+      directEntries: true
+    contract:
+      kind: pure
+      distribution: source
+      entries:
+        .:
+          source: src/index.ts
+          capabilities:
+            - browser
+            - node
+          kind: runtime

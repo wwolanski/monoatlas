@@ -66,13 +66,17 @@ async function executeCommand({ command, format: requestedFormat, detailed, outp
     const { runDirectoriesCommand } = await import("#cli/commands/directories.js");
     return runDirectoriesCommand({ root, repositoryRoot, forwarded, format: requestedFormat, write });
   }
+  if (command === "config" && forwarded[0] === "resolve") {
+    const { runConfigResolveCommand } = await import("#cli/commands/config-resolve.js");
+    return runConfigResolveCommand({ root, repositoryRoot, forwarded, format: requestedFormat ?? "text", write });
+  }
   if (command === "config" && (forwarded[0] === "layout" || forwarded[0] === "migrate")) {
     const { runConfigLayoutCommand } = await import("#cli/commands/config-layout.js");
     return runConfigLayoutCommand({ root, forwarded, format: requestedFormat ?? "json", write });
   }
   if (command === "config") {
     if (forwarded.length && (forwarded.length !== 1 || forwarded[0] !== "--proposal")) {
-      throw new Error("Use matlas config --proposal, config layout or config migrate [--apply].");
+      throw new Error("Use matlas config --proposal, config layout, config resolve or config migrate [--to 4] [--apply].");
     }
     const { runConfigCommand } = await import("#cli/commands/config.js");
     return runConfigCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write });

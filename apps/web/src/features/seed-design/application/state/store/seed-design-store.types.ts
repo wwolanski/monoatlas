@@ -1,6 +1,6 @@
 import type { SeedDocument, SeedEdit, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { ClientTestingOptions, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, RepositorySeedProject } from "@monoatlas/analyzer/architecture";
+import type { ArchitectureChoiceEdit, AuthoredRepositoryConfigV4, ClientTestingOptions, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, RepositorySeedProject } from "@monoatlas/analyzer/architecture";
 
 export interface SeedDesignActions {
   setActiveFeatureName: (name: string) => void;
@@ -39,6 +39,7 @@ export interface SeedDesignState {
 
 export interface RepositoryEditorState {
   config: RepositoryModelConfig;
+  authoredConfig?: AuthoredRepositoryConfigV4;
   baseline: RepositoryModelConfig;
   reference: RepositoryModelReference;
   inspection: RepositoryModelInspection;
@@ -55,6 +56,7 @@ export interface RepositoryEditorState {
 export type ClientSeedEdit = Extract<SeedEdit, { type: "seed-preset" | "example" | "exclude" | "starters" | "storage" }>;
 
 export interface RepositoryEditorActions {
+  editArchitectureChoice: (request: ArchitectureChoiceEdit) => string | null;
   editClientSeed: (applicationId: string, command: ClientSeedEdit) => string | null;
   selectPath: (path: string) => void;
   edit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, selectedPath?: string) => string | null;

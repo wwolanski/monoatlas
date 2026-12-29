@@ -24,7 +24,7 @@ import { createChangePlanningOperations } from "#src/features/changes/infrastruc
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { readMutableRepositoryConfig } from "#tests/support/read-mutable-repository-config.js";
-import { seedConfigurationOnDisk } from "#tests/support/seed-json.js";
+import { version3FixtureFromSeed } from "#tests/support/seed-json.js";
 import { inspectFastifyRoutes } from "@monoatlas/analyzer/http";
 
 import type { AuthoredRepositoryConfig, AuthoredServerArchitecture } from "@monoatlas/analyzer/architecture";
@@ -89,7 +89,7 @@ function fixture() {
   roots.push(root);
   seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: ["orders"] }) });
   const configPath = path.join(root, ".monoatlas/config.yaml");
-  const application = serverFixture(stringify(seedConfigurationOnDisk(root)));
+  const application = serverFixture(stringify(version3FixtureFromSeed(root)));
   const http = serverHttp(application.applications.api.architecture);
   http.routes = [];
   http.modules = { orders: "src/modules/orders/register-http.ts" };
@@ -157,7 +157,7 @@ describe("configure-fastify-routes plan", () => {
     const configuration = operations.loadConfigurationFiles(root);
     const writes = operations.patchConfigurationFiles(configuration, plan.targetContract);
     expect(writes.map(({ path: file }) => file)).toEqual([".monoatlas/config.yaml"]);
-    const patched = serverFixture(writes[0].contents);
+    const patched = serverFixture(writes[0].contents!);
     const patchedHttp = serverHttp(patched.applications.api.architecture);
     expect(patchedHttp.routes).toEqual([candidate]);
     expect(patchedHttp.modules).toEqual({ orders: "src/modules/orders/register-http.ts" });
@@ -205,7 +205,7 @@ describe("configure-fastify-routes plan", () => {
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = serverFixture(stringify(seedConfigurationOnDisk(root)));
+    const config = serverFixture(stringify(version3FixtureFromSeed(root)));
     serverHttp(config.applications.api.architecture).routes = [];
     const app = config.applications.api;
     const otherApplications = Object.fromEntries(Object.entries(config.applications).filter(([id]) => id !== "api"));
@@ -253,7 +253,7 @@ describe("configure-fastify-routes plan", () => {
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = serverFixture(stringify(seedConfigurationOnDisk(root)));
+    const config = serverFixture(stringify(version3FixtureFromSeed(root)));
     const http = serverHttp(config.applications.api.architecture);
     http.routes = [];
     http.decisions["openapi-import"] = { file: "openapi/api.yaml", prefix: "", operations: [
@@ -307,7 +307,7 @@ describe("configure-fastify-routes plan", () => {
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
-    const authored = serverFixture(stringify(seedConfigurationOnDisk(root)));
+    const authored = serverFixture(stringify(version3FixtureFromSeed(root)));
     expect(authored.architectureVersion).toBe(3);
     const api = authored.applications.api;
     const otherApplications = Object.fromEntries(Object.entries(authored.applications).filter(([id]) => id !== "api"));
@@ -339,7 +339,7 @@ describe("configure-fastify-routes plan", () => {
     const writes = operations.patchConfigurationFiles(operations.loadConfigurationFiles(root), plan.targetContract);
     expect(writes.map(({ path: file }) => file)).toEqual([".monoatlas/config/api.yaml"]);
     expect(writes[0].contents).toContain("# Canonical API owner declaration.");
-    expect(serverHttp(parseServerApplication(writes[0].contents).architecture).routes).toContainEqual(candidate);
+    expect(serverHttp(parseServerApplication(writes[0].contents ?? "").architecture).routes).toContainEqual(candidate);
 
     fs.appendFileSync(apiPath, "# changed after review\n");
     expect(() => makeSteps(root, plan)).toThrow("Configuration source changed: .monoatlas/config/api.yaml");

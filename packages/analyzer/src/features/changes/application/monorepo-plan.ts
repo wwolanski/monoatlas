@@ -1,5 +1,5 @@
 import {
-  authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture,
+  type AuthoredRepositoryConfigV4, authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture, isArchitectureDefaultsConfig, updateArchitectureDefaultsConfiguration,
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import type { Comparison } from "#src/features/changes/application/change-comparison.types.js";
@@ -8,6 +8,7 @@ import type { PlanContext } from "#src/features/changes/application/monorepo-pla
 import type {
   Observation, PathState, PlanningServices, RepositoryDraft,
 } from "#src/features/changes/application/planning-services.types.js";
+import { reviewConfigurationPatch } from "#src/features/changes/application/review-configuration-patch.js";
 import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
 import type { ChangePlan, ChangeWork, MonorepoPlan, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
@@ -27,9 +28,10 @@ interface PlanDetails<S extends object> {
   limitationsRequireReview?: boolean;
   configurationFirst?: boolean;
   forceConfigurationFilePatch?: boolean;
+  targetDeclaration?: AuthoredRepositoryConfigV4;
 }
 
-export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "migrate-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
+export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "migrate-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters", "edit-architecture-choice"];
 export const inside = (parent: string, target: string): boolean => target === parent || target.startsWith(`${parent}/`);
 
 export function assertChangeFields(change: unknown, fields: string[], required = fields): void {
@@ -133,10 +135,11 @@ function authoredApplicationReview(review: Review, application: string) {
 
 export function finishMonorepoPlan<S extends object>(context: PlanContext, { change, scope, summary, impact, limitations = [], verification = {},
   observation: observedChange, architectureReview, clientTesting, policies, configurationAutomatic = true, limitationsRequireReview = true,
-  configurationFirst = false, forceConfigurationFilePatch = false }: PlanDetails<S>): MonorepoPlan<S> {
+  configurationFirst = false, forceConfigurationFilePatch = false, targetDeclaration }: PlanDetails<S>): MonorepoPlan<S> {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
   const { adapter, parsed, configuration, target, root, operations, tasks, blockers, observed } = context;
-  const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
+  const authoredV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
+  const canonicalOrigin = authoredV4 !== undefined || hasAuthoredArchitecture(configuration.authored ?? parsed);
   const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
     Array.isArray((application.architecture as { fastify?: { openapiEvidence?: { importedRoutes?: unknown } } })?.fastify?.openapiEvidence?.importedRoutes));
   const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection || forceConfigurationFilePatch;
@@ -149,9 +152,11 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
   catch (error) { context.block("target-contract-invalid", ".monoatlas/config.yaml", (error instanceof Error ? error.message : String(error))); }
   // Legacy architecture is projected for validation, but migrating tests must preserve its authored form.
   const testingMigration = change.kind === "migrate-testing-system";
-  const targetContract = testingMigration && hasAuthoredArchitecture(configuration.authored)
-    ? { ...configuration.authored, testingSystem: target.testingSystem }
-    : canonicalOrigin ? authorRepositoryConfiguration(target) : target;
+  const targetContract = targetDeclaration ?? (authoredV4
+    ? updateArchitectureDefaultsConfiguration(authoredV4, target, parsed)
+    : testingMigration && hasAuthoredArchitecture(configuration.authored)
+      ? { ...configuration.authored, testingSystem: target.testingSystem }
+      : canonicalOrigin ? authorRepositoryConfiguration(target) : target);
   const review = canonicalOrigin && architectureReview ? authoredApplicationReview(architectureReview, scope.application!) : architectureReview;
   const configurationPaths = canonicalOrigin
     ? configurationChanges(configuration.authored, targetContract)
@@ -159,10 +164,16 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
   if (configurationPaths.length) {
     const operation: ChangeOperation = { kind: "update-config", path: ".monoatlas/config.yaml",
       automatic: configurationAutomatic, reason: { code: "monorepo-contract" } };
-    if (patchConfigurationFiles) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target, testingMigration ? "testingSystem" : undefined).map(({ path, expected }) => ({
-      path,
-      sourceFingerprint: adapter.contentFingerprint(expected),
-    }));
+    if (patchConfigurationFiles) {
+      try {
+        reviewConfigurationPatch(adapter, root, operation, configuration, targetContract, (file) => {
+          if (!observed.has(file)) observed.set(file, adapter.observeChangePath(root, file));
+          return observed.get(file)!;
+        }, testingMigration ? "testingSystem" : undefined);
+      } catch (error) {
+        context.block("configuration-patch", operation.path, (error as Error).message);
+      }
+    }
     operations.push(operation);
   }
   const observation = observedChange ?? adapter.observeMonorepoChange(root, parsed, { scope, change });

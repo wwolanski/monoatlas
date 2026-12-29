@@ -1,3 +1,4 @@
+import type { AuthoredRepositoryConfigV4 } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import type {
   ArchitectureNodeKind, ArchitectureInput, ArchitectureOrigin, ArchitectureReferenceNode,
   DecisionReferenceArchitecture, Applications,
@@ -75,6 +76,7 @@ export interface SeedProjectEntry extends Partial<ArchitectureSeedEntry> {
 }
 
 export interface SeedProject {
+  readonly authoredConfig?: AuthoredRepositoryConfigV4;
   /** Complete repository declaration for composed projects. Owner-local renders omit this field. */
   readonly config?: AuthoredRepositoryConfig;
   readonly apiVersion: "monoatlas.seed-project/v1";

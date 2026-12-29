@@ -10,6 +10,7 @@ import { uiPresentationDecisionIssue, uiPresentationDecisionSchemas } from "#src
 import { extensionRequirements, validateArchitectureCatalog } from "#src/features/architecture/domain/validate-catalog.js";
 
 const { extensionOrder } = validateArchitectureCatalog(catalog);
+export const architectureExtensionOrder: readonly string[] = Object.freeze([...extensionOrder]);
 
 function freeze<T>(value: T): T {
   if (value && typeof value === "object") {

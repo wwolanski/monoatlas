@@ -69,6 +69,13 @@ function planText(plan: DisplayPlan) {
   }
   for (const choice of plan.choices.explicit ?? []) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
+  const choiceEdit = plan.monorepoChange?.architectureChoice;
+  if (choiceEdit) {
+    lines.push(`Declaration: ${choiceEdit.editKeys.join(".")}`);
+    const scope = (item: typeof choiceEdit.changed[number]) => `${item.owner.kind}:${item.owner.id}/${item.unit ?? item.scope}`;
+    for (const item of choiceEdit.changed) lines.push(`Affected: ${scope(item)} (${JSON.stringify(item.before?.value)} → ${JSON.stringify(item.after?.value)})`);
+    for (const item of choiceEdit.overridden) lines.push(`Local override: ${scope(item)}`);
+  }
   for (const operation of plan.operations) {
     const target = operation.configurationFiles?.map(({ path }: { path: string }) => path).join(", ") ?? operation.path;
     lines.push(`Operation: ${operation.kind} ${target}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message ?? operation.reason.code}`);

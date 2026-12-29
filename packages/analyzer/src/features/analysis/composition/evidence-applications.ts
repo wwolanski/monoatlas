@@ -61,7 +61,9 @@ export function policyApplications(config: EvidenceConfig, inventory: Inventory)
   const { tooling } = config;
   const model = { ...config.model, packages: config.model.packages.map(pkg => pkg.policy.layout === "auto" && inventory.directories
     ? { ...pkg, observedRoles: resolvePackageRoles(pkg, inventory.directories) } : pkg) };
-  const reference = projectModelReference(config, model, config.ownerConfigurationVersion);
+  const reference = projectModelReference(config, model, config.ownerConfigurationVersion, undefined, {
+    authoredConfiguration: config.configurationAuthored, configurationMounts: config.configurationMounts,
+  });
   if (!isProjection(reference)) throw new TypeError("Expected complete rule applications in the repository projection.");
   const projected: PolicyProjection = reference;
   const owners = new Map<string, string | null>();

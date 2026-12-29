@@ -6,7 +6,7 @@ import { Ajv } from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { seedConfigurationOnDisk } from "#tests/support/seed-json.js";
-import { authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { authoredRepositoryConfigV4Schema, authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
@@ -70,8 +70,9 @@ describe("repository configuration JSON schema", () => {
     const seed = seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
     expect(seed.files).toContain(".monoatlas/config.yaml");
     const parsed: unknown = seedConfigurationOnDisk(root);
-    expect(valid(parsed), JSON.stringify(validate.errors)).toBe(true);
-    expect(parsed).toHaveProperty("architectureVersion", 3);
+    const validateV4 = new Ajv({ strict: false }).compile(authoredRepositoryConfigV4Schema);
+    expect(validateV4(parsed), JSON.stringify(validateV4.errors)).toBe(true);
+    expect(parsed).toHaveProperty("architectureVersion", 4);
     expect(parsed).not.toHaveProperty("configVersion");
     expect(parsed).toHaveProperty("tooling.respectGitignore", true);
   });

@@ -1,6 +1,7 @@
+import { configurationPatchIssue } from "#src/features/changes/application/configuration-execution-policy.js";
 import { monorepoChangeKinds, assertRepositoryPath } from "#src/features/changes/application/monorepo-plan.js";
 import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
-import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
+import { CONFIG_FILE_NAME } from "#src/features/configuration/index.js";
 
 /** Validate the bounded operation vocabulary; apply also recomputes the entire plan. */
 export function eligibleMonorepoPlan(plan: ChangePlan, fingerprint: (text: string) => string): { code: string; message: string; }[] {
@@ -21,18 +22,8 @@ export function eligibleMonorepoPlan(plan: ChangePlan, fingerprint: (text: strin
     if (op.automatic !== true) return fail("All operations must be explicitly automatic.");
     if (op.kind === "update-config") {
       if (op.path !== CONFIG_FILE_NAME || ++configUpdates > 1 || op.reason?.code !== "monorepo-contract") return fail("Only the reviewed configuration patch is supported.");
-      if (op.configurationFiles !== undefined) {
-        if (!Array.isArray(op.configurationFiles) || op.configurationFiles.length === 0) return fail("Configuration fragment updates must be a non-empty reviewed file list.");
-        for (const file of op.configurationFiles) {
-          const allowedPath = file?.path === CONFIG_FILE_NAME || isConfigFragmentPath(file?.path);
-          const precondition = entries.get(file?.path);
-          if (!allowedPath || configurationOutputs.has(file.path.toLowerCase()) || precondition?.kind !== "file" ||
-              !/^sha256:[a-f0-9]{64}$/.test(file.sourceFingerprint ?? "") || precondition.fingerprint !== file.sourceFingerprint) {
-            return fail("Configuration fragments require unique, existing, reviewed files under .monoatlas/config/.");
-          }
-          configurationOutputs.add(file.path.toLowerCase());
-        }
-      }
+      const invalid = configurationPatchIssue(plan, op, entries, configurationOutputs);
+      if (invalid) return fail(invalid);
       continue;
     }
     try { assertRepositoryPath(op.path); if (op.to) assertRepositoryPath(op.to); }

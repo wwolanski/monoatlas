@@ -124,12 +124,12 @@ describe("OpenAPI Fastify contract input", () => {
     const writes = patchConfigurationFiles(loaded, target);
 
     expect(writes.map(({ path: file }) => file)).toEqual([".monoatlas/config.yaml"]);
-    const persisted: unknown = parse(writes[0].contents);
+    const persisted: unknown = parse(writes[0].contents ?? "");
     const http = "applications.api.architecture.extensions.http";
     expect(persisted).toHaveProperty(`${http}.decisions.openapi-import`, mappings());
     expect(persisted).not.toHaveProperty(`${http}.openapiEvidence`);
     expect(persisted).toHaveProperty(`${http}.routes`, [manual]);
-    const updated = readConfigurationFiles((file) => file === ".monoatlas/config.yaml" ? writes[0].contents : undefined, { root });
+    const updated = readConfigurationFiles((file) => file === ".monoatlas/config.yaml" ? writes[0].contents ?? undefined : undefined, { root });
     expect((updated.parsed as FastifyFixture).applications.api.architecture.fastify.routes.map(({ url }) => url)).toEqual(["/health", "/orders/:orderId"]);
     expect((updated.parsed as FastifyFixture).applications.api.architecture.fastify.routes[0]).toEqual(manual);
     expect(Reflect.get((updated.authored as typeof authored).applications.api.architecture.extensions.http as object, "openapiEvidence")).toBeUndefined();
@@ -318,7 +318,7 @@ describe("OpenAPI Fastify contract input", () => {
       ".monoatlas/config/api.yaml", ".monoatlas/config/routes.yaml",
     ]);
     const routesWrite = writes.find(({ path: file }) => file === ".monoatlas/config/routes.yaml");
-    const serializedRoutes: unknown = parseDocument(routesWrite!.contents).toJS();
+    const serializedRoutes: unknown = parseDocument(routesWrite?.contents ?? "").toJS();
     expect(serializedRoutes).toMatchObject([{ url: "/ready" }, { url: "/health" }]);
     expect(fs.readFileSync(path.join(root, ".monoatlas/config/routes.yaml"), "utf8")).toBe(originalRoutes);
     expect(writes.find(({ path: file }) => file === ".monoatlas/config/api.yaml")!.contents).not.toContain("openapiEvidence");

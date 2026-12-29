@@ -13,6 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { readManifest } from "#tests/support/changes-documents.js";
+import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { seedWorkspace, planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 const roots: string[] = [];
@@ -44,7 +45,7 @@ describe("global library ownership in state plans", () => {
     expect(plan.blockers).toEqual([]);
     expect(plan.libraryIntegration?.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["repository"] }));
     expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path?.startsWith("src/app/state/"))).toBe(false);
-    expect(plan.targetContract.applications.client.architecture).toHaveProperty(["extensions", "global-state"], true);
+    expect(readRepositoryConfiguration(plan.targetContract).applications.client.architecture).toHaveProperty(["extensions", "global-state"], true);
   });
   it("retains a feature dependency and skips feature import migration when disabling global state", () => {
     const root = fixture({ extensions: { "global-state": true, "client-state": true },
@@ -53,6 +54,6 @@ describe("global library ownership in state plans", () => {
     expect(plan.blockers).toEqual([]);
     expect(plan.libraryIntegration?.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["orders"] }));
     expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path?.startsWith("src/features/orders/"))).toBe(false);
-    expect(plan.targetContract.applications.client.architecture).toHaveProperty(["extensions", "client-state"], true);
+    expect(readRepositoryConfiguration(plan.targetContract).applications.client.architecture).toHaveProperty(["extensions", "client-state"], true);
   });
 });

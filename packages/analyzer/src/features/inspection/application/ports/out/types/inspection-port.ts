@@ -14,6 +14,7 @@ export interface InspectionConfigurationObservation {
   readonly directory: string;
   readonly parsed: RepositoryModelConfig;
   readonly ownerConfigurationVersion?: number;
+  readonly authoredConfiguration?: unknown;
   readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
 }
 
@@ -37,6 +38,7 @@ export interface InspectionTargetObservation extends PathObservation {
   readonly directory: string;
   readonly parsed: RepositoryModelConfig;
   readonly ownerConfigurationVersion?: number;
+  readonly authoredConfiguration?: unknown;
   readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
 }
 

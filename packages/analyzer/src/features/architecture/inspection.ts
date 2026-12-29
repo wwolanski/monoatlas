@@ -13,3 +13,5 @@ export {
 export type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/composition/inspection-public-contract.types.js";
 
 export { resolveUiPolicies } from "#src/features/architecture/composition/ui-policy.js";
+export { resolveConfigurationChoices } from "#src/features/architecture/composition/configuration-choices.js";
+export type { ConfigurationChoiceQuery, ConfigurationResolution } from "#src/features/architecture/composition/configuration-choices.types.js";

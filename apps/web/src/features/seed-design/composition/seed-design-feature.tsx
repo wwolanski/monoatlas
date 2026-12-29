@@ -32,7 +32,7 @@ import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hoo
 import { describeSeedEdit } from "@web/features/seed-design/ui/model/seed-edit-presentation.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
-import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
+import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryDesignV3, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { ArchitectureEdit } from "@web/shared/ui/architecture/model/architecture-edit.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
@@ -67,7 +67,7 @@ interface SeedWorkspace {
   policyProjectionNotice: string | null;
   onDismissPolicyProjectionNotice: () => void;
 }
-interface SeedDesignFeatureProps { renderStart?: (content: ReactNode, project: ReactNode) => ReactNode; onOpenSeed?: (design: RepositoryDesign) => void; children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
+interface SeedDesignFeatureProps { renderStart?: (content: ReactNode, project: ReactNode) => ReactNode; onOpenSeed?: (design: RepositoryDesign | RepositoryDesignV3) => void; children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
 
 function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persistence, projectControls }: SeedDesignFeatureProps & { persistence: WorkspaceDraftPersistence; projectControls: ReactNode }): ReactNode {
   const state = useSeedDesign();
@@ -135,7 +135,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     setRepositoryScope(false);
     actions.selectPath(path);
   }, [actions]);
-  return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={panelOwner?.root} onSelectRepository={() => { setSeedRequest(0); setRepositoryScope(true); }} onSeedSettings={openSeedSettings} persistence={persistence} config={repository.config} reference={repository.reference} selectedPath={repository.selectedPath}
+  return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={panelOwner?.root} onSelectRepository={() => { setSeedRequest(0); setRepositoryScope(true); }} onSeedSettings={openSeedSettings} persistence={persistence} config={repository.config} authoredConfig={repository.authoredConfig} onEditChoice={actions.editArchitectureChoice} reference={repository.reference} selectedPath={repository.selectedPath}
     text={repository.text} notice={repository.notice} error={error} onSelectPath={selectPath} onEdit={(update, path) => {
       const problem = actions.edit(update, path);
       if (!problem && path !== undefined) setRepositoryScope(false);

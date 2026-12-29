@@ -4,10 +4,12 @@ import { isDeepStrictEqual } from "node:util";
 
 import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
 
-import { groups, includes, target } from "#src/features/configuration/domain/configuration-layout.js";
+import { isArchitectureDefaultsConfig } from "#src/features/architecture/index.js";
+import { checkConfigurationLayoutV4, groups, includes, target } from "#src/features/configuration/domain/configuration-layout.js";
+import { ConfigurationContractError } from "#src/features/configuration/domain/explicit-config.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/domain/repository-config.js";
 import type { loadConfigurationFiles } from "#src/features/configuration/infrastructure/files/configuration-files.js";
-import { readConfigurationFilesWith } from "#src/features/configuration/infrastructure/files/configuration-files.js";
+import { configurationDeclarationIssues, readConfigurationFilesWith } from "#src/features/configuration/infrastructure/files/configuration-files.js";
 
 type Loader = typeof loadConfigurationFiles;
 interface MigrationPlan {
@@ -49,19 +51,37 @@ function assertParents(root: string) {
   if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`${CONFIG_FILE_NAME}: expected a regular file.`);
 }
 
-/** Inspect only declared groups; other documents and existing include names are unrestricted. */
+/** Inspect declarations and verify the assembled contract, including external inputs. */
 export function inspectConfigurationLayoutWith(loadConfigurationFiles: Loader, root: string): LayoutResult {
-  assertParents(root);
-  const configuration = loadConfigurationFiles(root);
-  const entry = configuration.files.get(CONFIG_FILE_NAME);
-  if (!entry || !isMap(entry.document.contents)) throw new Error(`${CONFIG_FILE_NAME}: expected a configuration mapping.`);
-  const issues = groups.flatMap((key) => {
-    const pair = entry.document.contents && isMap(entry.document.contents)
-      ? entry.document.contents.items.find((item) => isScalar(item.key) && item.key.value === key) : undefined;
-    if (!pair || isScalar(pair.value) && pair.value.tag === "!include") return [];
-    return [{ path: CONFIG_FILE_NAME, field: key, message: `Move ${key} to a YAML fragment under .monoatlas/config/ and replace it with !include.` }];
+  const result = (issues: LayoutResult["issues"]): LayoutResult => ({
+    apiVersion: "monoatlas.configuration-layout/v1", ok: issues.length === 0, issues,
   });
-  return { apiVersion: "monoatlas.configuration-layout/v1", ok: issues.length === 0, issues };
+  try {
+    assertParents(root);
+    const configuration = loadConfigurationFiles(root, { layoutOnly: true });
+    if (isArchitectureDefaultsConfig(configuration.authored)) {
+      const issues = [
+        ...checkConfigurationLayoutV4(configuration.files, configuration.managedFiles),
+        ...configurationDeclarationIssues(configuration.authored, configuration.files),
+      ];
+      if (issues.length) return result(issues);
+      loadConfigurationFiles(root);
+      return result([]);
+    }
+
+    const entry = loadConfigurationFiles(root).files.get(CONFIG_FILE_NAME);
+    if (!entry || !isMap(entry.document.contents)) throw new Error(`${CONFIG_FILE_NAME}: expected a configuration mapping.`);
+    const index = entry.document.contents.items;
+    return result(groups.flatMap((key) => {
+      const pair = index.find((item) => isScalar(item.key) && item.key.value === key);
+      if (!pair || isScalar(pair.value) && pair.value.tag === "!include") return [];
+      return [{ path: CONFIG_FILE_NAME, field: key, message: `Move ${key} to a YAML fragment under .monoatlas/config/ and replace it with !include.` }];
+    }));
+  } catch (error) {
+    return result(error instanceof ConfigurationContractError ? error.issues.map(({ path, field, message }) => ({
+      path: path ?? CONFIG_FILE_NAME, field, message,
+    })) : [{ path: CONFIG_FILE_NAME, field: "configuration", message: (error as Error).message }]);
+  }
 }
 
 /** Preview a split while retaining existing includes, comments, and fragment content. */

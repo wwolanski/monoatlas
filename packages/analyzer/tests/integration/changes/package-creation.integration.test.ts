@@ -15,10 +15,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { isNode, isSeq, parse, parseDocument, stringify } from "yaml";
 
+import { splitArchitectureDefaults } from "#src/features/architecture/domain/architecture-defaults-edit.js";
 import { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
+import { renderConfigurationLayout } from "#src/features/configuration/domain/configuration-layout.js";
+import { loadConfigurationFiles } from "#src/features/configuration/node.js";
 import { readFixtureYaml, readManifest, readProject } from "#tests/support/changes-documents.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
-import { type AuthoredRepositoryConfig, authorRepositoryConfiguration, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
+import { type AuthoredRepositoryConfig, authorRepositoryConfiguration, renderPackageBlueprint, resolveConfigurationChoices } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { type FixtureConfig, repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -47,7 +50,7 @@ function write(root: string, relative: string, contents: string) {
   return target;
 }
 
-function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false, canonical = false }: { packages?: NonNullable<Parameters<typeof repositoryModelConfig>[0]>["packages"]; workspaces?: string[]; testingSystem?: boolean; canonical?: boolean } = {}) {
+function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false, canonical = false, defaults = false }: { packages?: NonNullable<Parameters<typeof repositoryModelConfig>[0]>["packages"]; workspaces?: string[]; testingSystem?: boolean; canonical?: boolean; defaults?: boolean } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-creation-"));
   roots.push(root);
   const config = repositoryModelConfig({
@@ -77,7 +80,10 @@ function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false
       deviations: [],
     };
   }
-  write(root, ".monoatlas/config.yaml", stringify(canonical ? authorRepositoryConfiguration(config) : config));
+  if (defaults) {
+    const declaration = splitArchitectureDefaults(authorRepositoryConfiguration(config));
+    for (const [file, contents] of Object.entries(renderConfigurationLayout(declaration))) write(root, file, contents);
+  } else write(root, ".monoatlas/config.yaml", stringify(canonical ? authorRepositoryConfiguration(config) : config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, workspaces }, null, 2)}\n`);
   write(root, "apps/storefront/package.json", `${JSON.stringify({ name: "@shop/storefront", private: true }, null, 2)}\n`);
   write(root, "tsconfig.json", `${JSON.stringify({ files: [], references: [{ path: "./apps/storefront" }] }, null, 2)}\n`);
@@ -671,5 +677,72 @@ describe("add-package change planning", () => {
     expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(originalConfig);
     expect(fs.existsSync(path.join(root, "packages/money"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
+  });
+});
+
+describe("v4 owner fragments", () => {
+  const owner = ".monoatlas/config/packages/money.yaml";
+  const index = ".monoatlas/config/packages.yaml";
+  it("C03 creates a first package fragment and the next package uses the same index", async () => {
+    const root = fixture({ defaults: true });
+    const first = plan(root, { consumers: [] });
+    expect(first.blockers).toEqual([]);
+    const patch = first.operations.find(({ kind }) => kind === "update-config");
+    expect(patch?.configurationFiles).toContainEqual({ path: owner, sourceFingerprint: null });
+    expect(patch?.configurationDirectories).toEqual([".monoatlas/config/packages"]);
+    expect(await applyRepositoryChangePlan({ root, plan: first, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
+    expect(fs.existsSync(path.join(root, owner))).toBe(false);
+    expect(await applyRepositoryChangePlan({ root, plan: first })).toMatchObject({ ok: true });
+    expect(loadConfigurationFiles(root).authored).toMatchObject({ architectureVersion: 4, packages: { money: { name: "@shop/money" } } });
+    expect(fs.readFileSync(path.join(root, index), "utf8")).toContain("money: !include config/packages/money.yaml");
+    const next = plan(root, { consumers: [], packageId: "tax", workspaceId: "tax", name: "@shop/tax", root: "packages/tax" });
+    expect(next.operations.find(({ kind }) => kind === "update-config")?.configurationDirectories).toBeUndefined();
+    expect(await applyRepositoryChangePlan({ root, plan: next })).toMatchObject({ ok: true });
+    expect(loadConfigurationFiles(root).authored).toMatchObject({ architectureVersion: 4, packages: { money: {}, tax: {} } });
+  });
+
+  it("D06 creates a package that inherits the declared package policy", async () => {
+    const root = fixture({ defaults: true });
+    const configSource = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")
+      .replace('"package": {}', '"package": { "extensions": { "source-lint": false } }');
+    write(root, ".monoatlas/config.yaml", configSource);
+    const proposed = plan(root, { consumers: [] });
+    expect(proposed.blockers).toEqual([]);
+    const query = { owner: { kind: "package" as const, id: "money" } };
+    expect(resolveConfigurationChoices(proposed.targetContract, query).choices).toContainEqual(expect.objectContaining({
+      kind: "extensions", id: "source-lint", value: false, source: expect.objectContaining({ level: "profile" }),
+    }));
+    expect(await applyRepositoryChangePlan({ root, plan: proposed })).toMatchObject({ ok: true });
+    expect(resolveConfigurationChoices(loadConfigurationFiles(root).authored, query).choices).toContainEqual(expect.objectContaining({
+      kind: "extensions", id: "source-lint", value: false, source: expect.objectContaining({ level: "profile" }),
+    }));
+  });
+
+  function interruptPackageCreation(stop: "owner" | "index") {
+    const root = fixture({ defaults: true });
+    const initial = fs.readFileSync(path.join(root, index), "utf8");
+    const planned = plan(root, { consumers: [] });
+    const entry = new URL("../../../dist/index.js", import.meta.url).href;
+    const relative = stop === "index" ? index : owner;
+    const operation = stop === "index" ? "renameSync" : "linkSync";
+    const script = `import fs from 'node:fs'; const call = fs[${JSON.stringify(operation)}]; fs[${JSON.stringify(operation)}] = (from, to) => { call(from, to); if (to.endsWith(${JSON.stringify("/" + relative)})) process.exit(71); }; const api = await import(${JSON.stringify(entry)}); await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(planned)} });`;
+    const child = spawnSync(process.execPath, ["--input-type=module"], { encoding: "utf8", input: script });
+    expect(child.status, child.stderr).toBe(71);
+    return { root, planned, initial };
+  }
+
+  it.each(["owner", "index"] as const)("C05 recovers an interrupted split package write at %s", (stop) => {
+    const { root, planned, initial } = interruptPackageCreation(stop);
+    expect(recoverRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true, status: "rolled-back" });
+    expect(fs.readFileSync(path.join(root, index), "utf8")).toBe(initial);
+    expect(fs.existsSync(path.join(root, owner))).toBe(false);
+    expect(fs.existsSync(path.join(root, "packages/money"))).toBe(false);
+  });
+
+  it("C05 preserves a later edit to an interrupted package write", () => {
+    const { root, planned } = interruptPackageCreation("owner");
+    fs.appendFileSync(path.join(root, owner), "# later user change\n");
+    expect(recoverRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: false });
+    expect(fs.readFileSync(path.join(root, owner), "utf8")).toContain("# later user change");
   });
 });

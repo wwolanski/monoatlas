@@ -1,0 +1,24 @@
+workspaceId: cli
+name: "@monoatlas/cli"
+capabilities:
+  - node
+  - tooling
+architecture:
+  decisions:
+    layout: layered
+    layers:
+      domain: src/domain
+      application: src/application
+      infrastructure: src/infrastructure
+      ui: src/ui
+      composition: src/composition
+    source-entrypoints:
+      - src/run-cli.ts
+      - src/browser-operations.ts
+    allowed-dependencies:
+      - "@monoatlas/analyzer"
+    facade:
+      explicitExports: true
+      stableNames: false
+      directEntries: true
+    contract: null

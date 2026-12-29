@@ -40,7 +40,7 @@ describe("plans preserve explicit architecture configuration", () => {
     const statePlan = planRepositoryChange({ root, change: {
       kind: "configure-state", scope: appScope, extensions: { "global-state": true },
     } });
-    expect(statePlan.targetContract.applications.client.architecture).toHaveProperty(["extensions", "global-state"], true);
+    expect(readRepositoryConfiguration(statePlan.targetContract).applications.client.architecture).toHaveProperty(["extensions", "global-state"], true);
     expect(await applyRepositoryChangePlan({ root, plan: statePlan })).toMatchObject({ ok: true });
     expect(() => loadConfig(root)).not.toThrow();
 
@@ -49,7 +49,7 @@ describe("plans preserve explicit architecture configuration", () => {
       decisions: { "api-contracts": "dto" },
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
     } });
-    expect(featurePlan.targetContract.applications.client.architecture).toMatchObject({ features: { billing: {
+    expect(readRepositoryConfiguration(featurePlan.targetContract).applications.client.architecture).toMatchObject({ features: { billing: {
       decisions: { "api-contracts": "dto" }, extensions: { "backend-integration": true },
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
     } } });

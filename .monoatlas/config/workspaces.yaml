@@ -1,0 +1,15 @@
+web:
+  root: apps/web
+  manifest: apps/web/package.json
+server:
+  root: apps/server
+  manifest: apps/server/package.json
+analyzer:
+  root: packages/analyzer
+  manifest: packages/analyzer/package.json
+cli:
+  root: packages/cli
+  manifest: packages/cli/package.json
+workspace-routes:
+  root: packages/workspace-routes
+  manifest: packages/workspace-routes/package.json

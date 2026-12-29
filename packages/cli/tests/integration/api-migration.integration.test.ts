@@ -77,8 +77,8 @@ function fixture() {
   // This migration fixture deliberately exercises a legacy colocated test.
   // Remove the optional include from the authored root document to model the
   // pre-adoption input while keeping the rest of the seeded fragments intact.
-  fs.writeFileSync(configPath, fs.readFileSync(configPath, "utf8").replace(/^testingSystem: !include config\/testingSystem\.yaml\n/m, ""));
-  fs.rmSync(path.join(root, ".monoatlas/config/testingSystem.yaml"), { force: true });
+  fs.writeFileSync(configPath, fs.readFileSync(configPath, "utf8").replace(/^testingSystem: !include config\/testing\.yaml\n/m, ""));
+  fs.rmSync(path.join(root, ".monoatlas/config/testing.yaml"), { force: true });
   const client = object(object(config.applications).client);
   const tooling = object(config.tooling);
   client.testing = null;
@@ -89,9 +89,8 @@ function fixture() {
     enabled: true, severity: "error", options: {}, exceptions: ["client/src/features/orders/composition/feature.mjs"],
   };
   tooling.alias = "@migration/source";
-  for (const owner of ["applications", "tooling"] as const) {
-    fs.writeFileSync(path.join(root, `.monoatlas/config/${owner}.yaml`), `${JSON.stringify(config[owner], null, 2)}\n`);
-  }
+  fs.writeFileSync(path.join(root, ".monoatlas/config/applications/client.yaml"), JSON.stringify(client, null, 2));
+  fs.writeFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), JSON.stringify(tooling, null, 2));
 
   const applicationManifestPath = path.join(root, "client/package.json");
   const applicationManifest = object(JSON.parse(fs.readFileSync(applicationManifestPath, "utf8")));

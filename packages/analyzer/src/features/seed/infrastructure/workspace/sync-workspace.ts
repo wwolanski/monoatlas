@@ -206,11 +206,23 @@ export function prepareWorkspaceSync(
     ...resolvedConfig.model.applications,
     ...resolvedConfig.model.packages,
   ].map(({ root: workspaceRoot }) => workspaceRoot);
-  const detected = detectRepositoryLayout(repositoryRoot, {
+  const selectedProject = configuredPaths.tsconfig;
+  const sourceProjects = patterns(getValue(currentConfig, ["tooling", "typescript", "projects"]), "tooling.typescript.projects");
+  const checkProjects = patterns(getValue(currentConfig, ["tooling", "tools", "typecheck", "projects"]), "tooling.tools.typecheck.projects");
+  // A root project can configure aggregate tooling for a nested application.
+  // Keep the explicit selection of owned compiler projects during discovery.
+  function preserveAggregateTooling(layout: SeedScaffoldLayout): SeedScaffoldLayout {
+    if (selectedProject !== "tsconfig.json" || layout.frontendRoot === "." || !managedWorkspaceRoots.includes(layout.frontendRoot) ||
+      sourceProjects.includes(selectedProject) || checkProjects.includes(selectedProject) ||
+      !layout.typescriptProjects.some((project) => project.startsWith(layout.frontendRoot + "/"))) return layout;
+    return { ...layout, frontendProjects: layout.frontendProjects.filter((project) => project !== selectedProject),
+      typescriptProjects: layout.typescriptProjects.filter((project) => project !== selectedProject) };
+  }
+  const detected = preserveAggregateTooling(detectRepositoryLayout(repositoryRoot, {
     paths: detectedPaths,
     managedWorkspaceRoots,
     selection,
-  });
+  }));
   const initialFiles = getScaffoldFiles(repositoryRoot, detected, selection);
   const initialState = createScaffoldState(initialFiles);
   const baseline = previous.files["config.yaml"] ?? {};
@@ -218,11 +230,11 @@ export function prepareWorkspaceSync(
   const initialPaths = getValue(initialState.files["config.yaml"], pathKeys);
   const effectivePaths = reconcile(getValue(currentConfig, pathKeys), getValue(baseline, pathKeys), initialPaths);
   if (!isObject(effectivePaths)) throw new Error("Expected a tooling.paths mapping.");
-  const layout = detectRepositoryLayout(repositoryRoot, {
+  const layout = preserveAggregateTooling(detectRepositoryLayout(repositoryRoot, {
     paths: { ...detectedPaths, ...effectivePaths },
     managedWorkspaceRoots,
     selection,
-  });
+  }));
   const knipPath = path.join(directory, "knip.json");
   const currentKnip = fs.existsSync(knipPath)
     ? parseScaffoldFile("knip.json", fs.readFileSync(knipPath, "utf8")) : {};
@@ -308,6 +320,7 @@ export function prepareWorkspaceSync(
         const configurationWrites = patchConfigurationFiles(configurationFiles, merged);
         assertSafeWriteTargets(repositoryRoot, configurationWrites.map(({ path: file }) => file), { allowMissingParents: true });
         for (const configurationWrite of configurationWrites) {
+          if (configurationWrite.contents === null) throw new Error(`Sync cannot remove a declared owner fragment: ${configurationWrite.path}.`);
           writes.push({
             name: configurationWrite.path.slice(".monoatlas/".length),
             contents: configurationWrite.contents,

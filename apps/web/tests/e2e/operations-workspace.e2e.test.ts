@@ -171,6 +171,7 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
   const readConfiguration = () => Promise.all([
     readFile(join(targetRoot, ".monoatlas/config.yaml")),
     readFile(join(targetRoot, ".monoatlas/config/applications.yaml")),
+    readFile(join(targetRoot, ".monoatlas/config/applications/api.yaml")),
   ]);
   const before = await readConfiguration();
   const workspace = await startWorkspace(targetRoot);

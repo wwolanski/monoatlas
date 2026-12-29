@@ -1,11 +1,12 @@
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
+import { packageDecisionKeys, packageExtensionKeys, serverExtensionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
+import { expandArchitectureDefaults, isArchitectureDefaultsConfig } from "#src/features/architecture/domain/architecture-defaults.js";
+import type { ArchitectureDefaultsOwner, ResolvedArchitectureChoice } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import { getHttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.js";
 import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.types.js";
-import {
-  authoredConfigurationPath, authoredHttpArchitecture, hasAuthoredArchitecture,
-  packageDecisionKeys, packageExtensionKeys, serverExtensionKeys
-} from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authoredConfigurationPath, authoredHttpArchitecture, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import type { FastifyRuntimeOptions, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, RepositoryModel, RepositoryOwner, ResolvedRepositoryApplication, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
+import { configurationSourceAt, type ConfigurationMount } from "#src/features/configuration/sources.js";
 
 type ChoiceInput = Pick<OwnerArchitectureChoice, "kind" | "id" | "value" | "owner" | "enabled"> & {
   keys: readonly string[];
@@ -151,12 +152,62 @@ function packageChoices(pkg: RepositoryModel["packages"][number], authored: bool
   return projection(owner, choices);
 }
 
+function authoredSources(result: OwnerArchitectureChoiceProjection, declaration: ArchitectureDefaultsOwner | undefined,
+  mounts: readonly ConfigurationMount[]): OwnerArchitectureChoiceProjection {
+  if (!declaration) return result;
+  const seen = new Set<ResolvedArchitectureChoice>();
+  function enrich(choice: OwnerArchitectureChoice, row: ResolvedArchitectureChoice): OwnerArchitectureChoice {
+    seen.add(row);
+    const keys = row.source?.keys ?? row.editKeys;
+    return {
+      ...choice, value: row.value, active: row.active, blockedBy: row.blockedBy,
+      ...(choice.kind === "extension" ? { enabled: row.active } : {}),
+      path: row.editKeys.join("."), edit: { ...configurationSourceAt(row.editKeys, mounts), logicalKeys: row.editKeys },
+      source: { kind: "repository-configuration", path: keys.join("."), declared: row.source !== null,
+        ...configurationSourceAt(keys, mounts),
+        ...(row.source ? { level: row.source.level, ...(row.source.preset ? { preset: row.source.preset } : {}) } : {}),
+      },
+    };
+  }
+  const choices = result.choices.map((choice) => {
+    const unit = choice.owner.kind === "business-unit" ? choice.owner.unitId : choice.owner.kind === "package" ? choice.owner.feature : undefined;
+    const rows = unit ? declaration.units[unit] ?? [] : [...declaration.choices, ...(declaration.template ?? [])];
+    const row = rows.find((row) => row.id === choice.id && (row.kind === "decisions" ? "decision" : "extension") === choice.kind);
+    if (row) return enrich(choice, row);
+    // Nested choices such as Fastify options keep their parameter path. If
+    // HTTP itself is inherited, move the source prefix to the winning object.
+    const host = rows.find((row) => row.kind === "extensions" && choice.path.startsWith(row.editKeys.join(".") + "."));
+    const editKeys = choice.path.split(".");
+    const sourceKeys = host?.source?.keys ? [...host.source.keys, ...editKeys.slice(host.editKeys.length)] : editKeys;
+    return { ...choice, edit: { ...configurationSourceAt(editKeys, mounts), logicalKeys: editKeys },
+      source: { ...choice.source, path: sourceKeys.join("."), ...configurationSourceAt(sourceKeys, mounts),
+        ...(host?.source ? { level: host.source.level } : { level: unit ? "unit" as const : "owner" as const }) } };
+  });
+  function add(owner: RepositoryOwner, rows: readonly ResolvedArchitectureChoice[]) {
+    for (const row of rows) if (!seen.has(row)) {
+      choices.push(enrich({ owner, id: row.id, kind: row.kind === "decisions" ? "decision" : "extension",
+        path: "", source: { kind: "repository-configuration", path: "", declared: false }, value: row.value }, row));
+    }
+  }
+  add(result.owner, [...declaration.choices, ...(declaration.template ?? [])]);
+  for (const [unit, rows] of Object.entries(declaration.units)) {
+    const owner = result.owner;
+    if (owner.kind === "application") add({ kind: "business-unit", applicationId: owner.applicationId, workspaceId: owner.workspaceId, unitId: unit }, rows);
+    if (owner.kind === "package") add({ ...owner, feature: unit }, rows);
+  }
+  return { ...result, choices };
+}
+
 /** Project each resolved profile's active declarations into one qualified public choice model. */
-export function projectOwnerArchitectureChoices({ applications = [], packages = [], config, authored = hasAuthoredArchitecture(config) }: Partial<Pick<RepositoryModel, "applications" | "packages">> & { config?: unknown; authored?: boolean } = {}): { applications: OwnerArchitectureChoiceProjection[]; packages: OwnerArchitectureChoiceProjection[]; } {
+export function projectOwnerArchitectureChoices({ applications = [], packages = [], config, authored = hasAuthoredArchitecture(config), mounts = [] }:
+  Partial<Pick<RepositoryModel, "applications" | "packages">> & { config?: unknown; authored?: boolean; mounts?: readonly ConfigurationMount[] } = {}):
+  { applications: OwnerArchitectureChoiceProjection[]; packages: OwnerArchitectureChoiceProjection[] } {
+  const defaults = isArchitectureDefaultsConfig(config) ? expandArchitectureDefaults(config).provenance : undefined;
   return {
-    applications: applications.map((app) => app.profile?.id === "node-server"
-      ? serverChoices(app as Parameters<typeof serverChoices>[0], authored, config) : clientChoices(app as Parameters<typeof clientChoices>[0], authored, config)),
-    packages: packages.map((pkg) => packageChoices(pkg, authored, config)),
+    applications: applications.map((app) => authoredSources(app.profile?.id === "node-server"
+      ? serverChoices(app as Parameters<typeof serverChoices>[0], authored, config)
+      : clientChoices(app as Parameters<typeof clientChoices>[0], authored, config), defaults?.applications[app.id], mounts)),
+    packages: packages.map((pkg) => authoredSources(packageChoices(pkg, authored, config), defaults?.packages[pkg.id], mounts)),
   };
 }
 

@@ -13,3 +13,4 @@ export {
 } from "#src/features/configuration/domain/testing-policy.js";
 export type { PackagePolicy } from "#src/features/configuration/domain/package-policy.types.js";
 export type { TestingPolicy } from "#src/features/configuration/domain/testing-policy.types.js";
+export { configurationGroupPath, configurationOwnerPath } from "#src/features/configuration/domain/configuration-layout.js";

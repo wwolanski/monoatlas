@@ -1,4 +1,4 @@
-import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
+import { hasArchitectureVersion, isArchitectureDefaultsConfig } from "#src/features/architecture/index.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.types.js";
 import { hasOpenApiProjection, loadConfigurationFiles, stripOpenApiProjection } from "#src/features/configuration/infrastructure/files/configuration-files.js";
@@ -21,13 +21,17 @@ export function readRepositoryConfigWith(useReadConfiguration: typeof readConfig
 }
 
 export function loadConfigWith(useReadConfiguration: typeof readConfiguration, cwd = process.cwd()): ResolvedRepositoryConfig {
-  const { files, state: { directory, parsed, authored } } = useReadConfiguration(cwd);
+  const { files, state: { directory, parsed, authored, configurationMounts } } = useReadConfiguration(cwd);
   const config = resolveRepositoryConfig(parsed, directory, {
-    ownerConfigurationVersion: hasAuthoredArchitecture(authored) ? authored.architectureVersion : undefined,
+    ownerConfigurationVersion: hasArchitectureVersion(authored) && typeof authored.architectureVersion === "number" ? authored.architectureVersion : undefined,
   });
   // Keep the original documents out of serialized configuration and provider jobs.
   Object.defineProperty(config, "configurationSources", { value: new Map(
     [...files].map(([file, { source }]) => [file, source]),
   ) });
+  if (isArchitectureDefaultsConfig(authored)) Object.defineProperties(config, {
+    configurationAuthored: { value: authored },
+    configurationMounts: { value: configurationMounts },
+  });
   return config;
 }

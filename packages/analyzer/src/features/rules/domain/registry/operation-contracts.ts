@@ -225,3 +225,37 @@ export const yamlAnchorNames = withProjectionLimitation(defineMessage({
     executors: [{ provider: "monoatlas", integration: "native", rule: "configuration-anchors",
       file: "src/features/analysis/infrastructure/operation-contracts/yaml.js" }],
 }), "The configuration entrypoint and each included YAML fragment are checked independently.");
+
+export const repeatedArchitectureChoice = withProjectionLimitation(defineMessage({
+    code: "TOOLING-014",
+    subject: "source-code",
+    defaultSeverity: "warning",
+    certainty: "deterministic",
+    summary: "A local architecture choice should inherit an equivalent template value unless it is intentionally pinned.",
+    diagnosticSummary: "{{declaration}} repeats the value from {{inherited}}. Removing the local choice lets future template edits reach this scope.",
+    reason: "Redundant local choices obscure which units should follow a template during later architectural changes.",
+    fix: "Remove the local choice to inherit future template edits, or document the intentional override with a rule exception.",
+    details: ["Compares v4 local choices against a fresh expansion without that choice. Reports only choices that have a winning inherited declaration and an identical expanded configuration."],
+    capability: "repository.configuration-anchors.repeatedArchitectureChoice",
+    tags: ["configuration-document"],
+    configuration: { inputs: [{ path: ".monoatlas/config.yaml", role: "configuration-document", description: "V4 defaults, templates and local architecture choices in included documents." }] },
+    executors: [{ provider: "monoatlas", integration: "native", rule: "configuration-anchors",
+      file: "src/features/analysis/infrastructure/operation-contracts/yaml.js" }],
+}), "The check applies to loaded v4 configuration documents.");
+
+export const sharedArchitectureAlias = withProjectionLimitation(defineMessage({
+    code: "TOOLING-015",
+    subject: "source-code",
+    defaultSeverity: "warning",
+    certainty: "deterministic",
+    summary: "Shared YAML architecture declarations should use an applicable architecture template.",
+    diagnosticSummary: "{{declaration}} shares architecture choices through the YAML alias *{{anchor}}.",
+    reason: "Architecture templates expose their scope and provenance to inspection and allow local overrides.",
+    fix: "Move equivalent choices to the profile defaults or owner template. Keep named units and their local exceptions.",
+    details: ["Recognizes aliases between architecture declarations in the same loaded v4 document. Aliases in testing or HTTP route data and repeated anchor definitions have separate meanings."],
+    capability: "repository.configuration-anchors.sharedArchitectureAlias",
+    tags: ["configuration-document"],
+    configuration: { inputs: [{ path: ".monoatlas/config.yaml", role: "configuration-document", description: "YAML alias nodes under loaded v4 architecture declarations." }] },
+    executors: [{ provider: "monoatlas", integration: "native", rule: "configuration-anchors",
+      file: "src/features/analysis/infrastructure/operation-contracts/yaml.js" }],
+}), "The check applies to loaded v4 configuration documents.");

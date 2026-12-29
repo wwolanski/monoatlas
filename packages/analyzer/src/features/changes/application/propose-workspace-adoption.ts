@@ -101,6 +101,7 @@ interface WorkspaceAdoptionProposal {
   }>;
   unknownOrUnmanaged: (Pick<Candidate, "root" | "manifest" | "packageName"> & { status: string })[];
   configCandidate: unknown;
+  configurationFiles?: Readonly<Record<string, string>>;
   candidateStatus?: string;
   tasks: { id: string; status: string; workspace?: string; message: string }[];
 }

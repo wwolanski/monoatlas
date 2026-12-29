@@ -1,5 +1,5 @@
 import {
-  normalizeServerSeedDesign, readRepositoryConfiguration,
+  normalizeServerSeedDesign, readRepositoryConfiguration, expandArchitectureDefaults, isArchitectureDefaultsConfig, type ServerArchitectureConfig,
 } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { isJsonObject, jsonObject } from "#src/features/changes/application/json-document.js";
@@ -319,10 +319,20 @@ function planModule(context: PlanContext, change: ModuleChange, operations: Plan
   }
 
   if (!operations.createServerModuleSeed) throw new TypeError("add-module requires the server module seed renderer.");
-  const generated = operations.createServerModuleSeed({ root: workspace.root, unit: change.unit, starters: change.starters, architecture });
+  const declaration = context.configuration.authored;
+  const template = isArchitectureDefaultsConfig(declaration)
+    ? expandArchitectureDefaults(declaration).provenance?.applications[change.application].template : undefined;
+  const choices = new Map(template?.map(({ id, value }) => [id, value]));
+  const portsAndAdapters = choices.get("ports-and-adapters");
+  const layout = choices.get("ports-and-adapters-layout");
+  const portable = choices.get("portable") as ServerArchitectureConfig["modules"][string]["portable"];
+  const generated = operations.createServerModuleSeed({ root: workspace.root, unit: change.unit, starters: change.starters, architecture,
+    ...(template ? { template: { ...(typeof portsAndAdapters === "boolean" ? { portsAndAdapters } : {}),
+      ...(layout === "flat" || layout === "directional" ? { portsAndAdaptersLayout: layout } : {}), ...(portable ? { portable } : {}) } } : {}),
+  });
 
   application.units = [...new Set([...application.units, change.unit])].sort();
-  architecture.modules[change.unit] = structuredClone(generated.module);
+  architecture.modules[change.unit] = structuredClone(generated.module) as typeof architecture.modules[string];
   const { fastify } = architecture;
   if (fastify) {
     const registrationFile = `${modulePath}/register-http.ts`;

@@ -99,6 +99,7 @@ export type BrowserOperationMutation = {
         flag: string;
         present: boolean;
     }>;
+    match?: "all" | "any";
 } | {
     effect: "execute";
     mayWrite?: boolean;

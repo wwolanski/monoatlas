@@ -1,4 +1,4 @@
-import type { ServerArchitectureConfig, AuthoredServerArchitecture, RepositoryDesign, AuthoredRepositoryConfig, ArchitectureContentKind } from "#src/features/architecture/index.js";
+import type { ServerArchitectureConfig, AuthoredServerArchitecture, RepositoryDesign, RepositoryDesignV3, AuthoredRepositoryConfig, AuthoredRepositoryConfigV4, ArchitectureContentKind } from "#src/features/architecture/index.js";
 
 export interface ServerSeedOptions {
   readonly modules?: ServerArchitectureConfig["modules"];
@@ -19,10 +19,11 @@ export interface ServerSeedDesign {
   readonly apiVersion: "monoatlas.server-seed-design/v2";
 }
 
-export interface RepositorySeedProject {
+export interface RepositorySeedProject<D = RepositoryDesign | RepositoryDesignV3> {
   readonly apiVersion: "monoatlas.seed-project/v1";
-  readonly design: RepositoryDesign;
+  readonly design: D;
   readonly config: AuthoredRepositoryConfig;
+  readonly authoredConfig: AuthoredRepositoryConfigV4;
   readonly architecture: { readonly profile: "repository-model" } | { readonly profile: "full-system" };
   readonly entries: readonly {
     readonly kind: "file" | "directory"; readonly path: string; readonly content?: string;

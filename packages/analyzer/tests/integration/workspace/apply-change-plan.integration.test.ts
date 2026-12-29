@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
 import type { ExplicitArchitecture } from "#src/features/architecture/index.js";
-import { editChangePlanConfig, readChangePlanConfig } from "#tests/support/change-plan-config.js";
+import { editChangePlanConfig, readChangePlanConfig, writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 import { readFixtureYaml } from "#tests/support/changes-documents.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@monoatlas/analyzer";
@@ -30,6 +30,7 @@ function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-apply-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
+  writeVersion3ChangeFixture(root);
   linkWorkspaceNodeModules(root);
   return root;
 }

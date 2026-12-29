@@ -1,10 +1,10 @@
-import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isRepositoryDesign, materializeArchitecture, packageArchitecturePaths, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@monoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isArchitectureDefaultsConfig, isRepositoryDesign, materializeArchitecture, packageArchitecturePaths, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@monoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
 import { activeDecisions } from "@web/features/seed-design/domain/seed-configuration.js";
 
-import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
+import type { AuthoredRepositoryConfigV4, PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
 
 interface RepositoryNavigationEntry {
   path: string;
@@ -16,8 +16,11 @@ interface RepositoryNavigationEntry {
 export function projectRepositoryDraft(text: string): RepositoryDraftProjection {
   try {
     const input: unknown = JSON.parse(text);
-    const config = isRepositoryDesign(input) ? readRepositoryDesign(input) : readRepositoryConfiguration(input);
-    return { config, reference: getRepositoryModelReference(config), error: null };
+    const design = isRepositoryDesign(input);
+    const config = design ? readRepositoryDesign(input) : readRepositoryConfiguration(input);
+    const declaration = design && input && typeof input === "object" && "config" in input ? input.config : input;
+    const authoredConfig = isArchitectureDefaultsConfig(declaration) ? declaration : undefined;
+    return { config, authoredConfig, reference: getRepositoryModelReference(authoredConfig ?? config), error: null };
   } catch (error) {
     return { config: null, reference: null, error: error instanceof Error ? error.message : String(error) };
   }
@@ -84,17 +87,18 @@ export function addRepositoryApplication(config: RepositoryModelConfig, id: stri
   return addRepositoryTestingOwnerScope(next, applicationTestingOwnerId(id));
 }
 
-export function addRepositoryPackage(config: RepositoryModelConfig, id: string, kind: PackageContract["kind"]): RepositoryModelConfig {
+export function addRepositoryPackage(config: RepositoryModelConfig, id: string, kind: PackageContract["kind"],
+  architectureDefaults?: AuthoredRepositoryConfigV4["defaults"]["package"]): RepositoryModelConfig {
   if (Object.hasOwn(config.packages, id) || Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
   const root = `packages/${id}`;
-  const blueprint = renderPackageBlueprint({ name: `@example/${id}`, blueprint: kind, distribution: "publishable", examples: false });
+  const blueprint = renderPackageBlueprint({ name: `@example/${id}`, blueprint: kind, distribution: "publishable", examples: false, architectureDefaults });
   const next: RepositoryModelConfig = { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
     packages: { ...config.packages, [id]: { workspaceId: id, name: `@example/${id}`, capabilities: blueprint.capabilities, contract: blueprint.contract, policy: blueprint.policy } } };
   return addRepositoryTestingOwnerScope(next, packageTestingOwnerId(id));
 }
 
 function serverWithUnits(architecture: ServerArchitectureConfig, units: string[]): ServerArchitectureConfig {
-  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true }]));
+  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true, portsAndAdaptersLayout: "flat" as const }]));
   const removed = Object.keys(architecture.modules).filter((id) => !units.includes(id));
   const removedPaths = removed.map((id) => `${architecture.directories.units}/${id}/`);
   const stillOwned = (file: string): boolean => !removedPaths.some((prefix) => file.startsWith(prefix));
@@ -163,4 +167,4 @@ export function repositoryPackageKinds(): PackageContract["kind"][] {
   return [...schema.properties.packages.additionalProperties.properties.contract.properties.kind.enum];
 }
 
-export function exportRepositoryJson(config: RepositoryModelConfig): string { return JSON.stringify(createRepositoryDesign(config), null, 2); }
+export function exportRepositoryJson(config: RepositoryModelConfig | AuthoredRepositoryConfigV4): string { return JSON.stringify(createRepositoryDesign(config), null, 2); }

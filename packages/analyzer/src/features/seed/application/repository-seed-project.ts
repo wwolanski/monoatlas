@@ -5,7 +5,7 @@ import {
 } from "#src/features/architecture/index.js";
 import type {
   ArchitectureContentKind, ExplicitArchitecture, RepositoryApplication,
-  RepositoryDesign, RepositoryModelConfig, RepositoryPackage, SeedProject,
+  RepositoryDesign, RepositoryDesignV3, RepositoryModelConfig, RepositoryPackage, SeedProject,
   SeedProjectEntry, ServerArchitectureConfig, SystemSeedDesign,
 } from "#src/features/architecture/index.js";
 import {
@@ -448,7 +448,7 @@ function renderSystemProject(config: RepositoryModelConfig, operations: Reposito
 }
 
 /** Render an authored repository design using the same owner renderers as the individual seed APIs. */
-export function createRepositorySeedProject(input: RepositoryDesign, operations: RepositorySeedOperations): RepositorySeedResult {
+export function createRepositorySeedProject(input: RepositoryDesign | RepositoryDesignV3, operations: RepositorySeedOperations): RepositorySeedResult {
   assertOperations(operations);
   const config = readRepositoryDesign(input);
   const system = config.system;

@@ -33,6 +33,12 @@ export function materializeRepositoryConfig(input?: Partial<RepositoryModelConfi
 // @public (undocumented)
 export const migrateConfigurationLayout: BoundOperation<typeof migrateConfigurationLayoutWith>;
 
+// Warning: (ae-forgotten-export) The symbol "migrateConfigurationV4With" needs to be exported by the entry point config.d.ts
+// Warning: (ae-missing-release-tag) "migrateConfigurationV4" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const migrateConfigurationV4: BoundOperation<typeof migrateConfigurationV4With>;
+
 // Warning: (ae-missing-release-tag) "readRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)

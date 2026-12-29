@@ -16,11 +16,14 @@ export function expandOperations(plan: { operations: readonly ChangeOperation[] 
     } else if (op.kind === "update-config") {
       const files = op.configurationFiles;
       if (Array.isArray(files) && files.length) {
-        configurations.push(...files.map(({ path, sourceFingerprint }) => ({
-          kind: "update-config" as const,
+        directories.push(...(op.configurationDirectories ?? []).map((path) => ({
+          kind: "create-directory" as const, path, before: null, after: null,
+        })));
+        configurations.push(...files.map(({ path, sourceFingerprint, remove }) => ({
+          kind: remove ? "remove-file" as const : sourceFingerprint === null ? "create-file" as const : "update-config" as const,
           path,
           logicalPath: op.path,
-          sourceFingerprint,
+          ...(sourceFingerprint === null ? {} : { sourceFingerprint }),
         })));
       } else configurations.push({ kind: op.kind, path: op.path });
     }

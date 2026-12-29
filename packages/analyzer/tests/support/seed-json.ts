@@ -1,3 +1,4 @@
+import { authorRepositoryConfiguration, isArchitectureDefaultsConfig, readRepositoryConfiguration } from "#src/features/architecture/index.js";
 import { loadConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/node.js";
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -31,4 +32,17 @@ export function seedConfiguration(entries: readonly { path: string; content?: st
 export function seedConfigurationOnDisk(root: string): Record<string, unknown> {
   const result = loadConfigurationFiles(root);
   return seedObject(result.authored ?? result.parsed);
+}
+
+/** Assert canonical choices even when persistence now inherits from v4 templates. */
+export function effectiveSeedConfiguration(entries: readonly { path: string; content?: string }[], ...keys: string[]): Record<string, unknown> {
+  const declaration = seedConfiguration(entries);
+  return seedObject(isArchitectureDefaultsConfig(declaration)
+    ? authorRepositoryConfiguration(readRepositoryConfiguration(declaration)) : declaration, ...keys);
+}
+
+export function version3FixtureFromSeed(root: string): Record<string, unknown> {
+  const declaration = seedConfigurationOnDisk(root);
+  return isArchitectureDefaultsConfig(declaration)
+    ? seedObject(authorRepositoryConfiguration(readRepositoryConfiguration(declaration))) : declaration;
 }

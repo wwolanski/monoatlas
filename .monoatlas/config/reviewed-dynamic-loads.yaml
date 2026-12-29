@@ -390,12 +390,12 @@
   code: "import(pathToFileURL(installerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/config-layout.mjs
-  line: 20
+  line: 23
   column: 42
-  code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer/config\")).href)"
+  code: "import(configEntry)"
   reason: *installed-consumer
 - path: scripts/acceptance/config-layout.mjs
-  line: 21
+  line: 24
   column: 30
   code: "import(pathToFileURL(require.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer

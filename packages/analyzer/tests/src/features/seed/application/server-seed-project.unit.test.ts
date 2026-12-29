@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
 import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { objectAt, parseFixtureJson } from "#tests/support/fixture-json.js";
-import { seedConfiguration } from "#tests/support/seed-json.js";
+import { effectiveSeedConfiguration } from "#tests/support/seed-json.js";
 import { createServerSeedDesign, createServerSeedProject, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 type ServerProject = ReturnType<typeof createServerSeedProject>;
@@ -32,7 +32,7 @@ describe("server seed project renderer", () => {
     const serverManifest = parseFixtureJson(contentAt(project, "server/package.json"));
     const baseTsconfig = parseFixtureJson(contentAt(project, "server/tsconfig.json"));
     const buildTsconfig = parseFixtureJson(contentAt(project, "server/tsconfig.build.json"));
-    const config = seedConfiguration(project.entries);
+    const config = effectiveSeedConfiguration(project.entries);
     expect(config).not.toHaveProperty("configVersion");
     expect(config.catalogVersion).toBe(1);
     expect(validateRepositoryModelConfig(config)).toEqual([]);
@@ -120,7 +120,7 @@ describe("server seed project renderer", () => {
 
   it("keeps declared units registered when optional layer directories are disabled", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["orders"], starters: false }));
-    const config = seedConfiguration(project.entries);
+    const config = effectiveSeedConfiguration(project.entries);
     const unitFacade = "server/src/modules/orders/index.ts";
 
     expect(fileAt(project, unitFacade)).toBeDefined();
@@ -158,7 +158,7 @@ describe("server seed project renderer", () => {
       example: true,
       modules: { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } },
     }));
-    const config = seedConfiguration(project.entries);
+    const config = effectiveSeedConfiguration(project.entries);
     const module = objectAt(config, "applications", "api", "architecture", "modules", "orders");
 
     expect(objectAt(module, "extensions")["ports-and-adapters"]).toBe(true);
@@ -178,7 +178,7 @@ describe("server seed project renderer", () => {
 
     expect(contentAt(project, "server/src/modules/stock-items/index.ts")).toBe("export {};\n");
     expect(contentAt(project, "server/src/modules/stock-items/register-http.ts")).toContain("export { default }");
-    expect(JSON.stringify(seedConfiguration(project.entries))).toContain('"stock-items":"src/modules/stock-items/register-http.ts"');
+    expect(JSON.stringify(effectiveSeedConfiguration(project.entries))).toContain('"stock-items":"src/modules/stock-items/register-http.ts"');
   });
 
   it("renders the optional business example through a declared module and typed schemas", () => {
@@ -187,7 +187,7 @@ describe("server seed project renderer", () => {
       example: true,
       registration: "explicit",
     }));
-    const config = seedConfiguration(project.entries);
+    const config = effectiveSeedConfiguration(project.entries);
     const fastify = objectAt(config, "applications", "api", "architecture", "extensions", "http");
 
     expect(fastify.routes).toContainEqual(expect.objectContaining({
@@ -213,7 +213,7 @@ describe("server seed project renderer", () => {
   it("supports autoload without broadening dynamic discovery beyond declared plugins", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["billing"], registration: "autoload" }));
     const manifest = parseFixtureJson(contentAt(project, "server/package.json"));
-    const config = seedConfiguration(project.entries);
+    const config = effectiveSeedConfiguration(project.entries);
     const knip = parseFixtureJson(contentAt(project, ".monoatlas/knip.json"));
     const fastify = objectAt(config, "applications", "api", "architecture", "extensions", "http");
 

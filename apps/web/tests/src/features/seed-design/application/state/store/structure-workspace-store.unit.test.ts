@@ -91,7 +91,9 @@ describe("Structure workspace seed design store", () => {
 
     expect(state.document.featureNames).toEqual(["orders"]);
     expect(state.repository.config).toEqual(seedConfig);
-    expect(JSON.parse(state.repository.text)).toEqual(authorRepositoryConfiguration(seedConfig));
+    expect(JSON.parse(state.repository.text)).toEqual(state.repository.authoredConfig);
+    expect(state.repository.authoredConfig?.architectureVersion).toBe(4);
+    expect(readRepositoryConfiguration(state.repository.authoredConfig)).toEqual(seedConfig);
     expect(repositorySeed).not.toBeNull();
     expect(repositorySeed?.config).toEqual(authorRepositoryConfiguration(seedConfig));
     expect(repositorySeed?.entries.some(({ path }) => path === "client/src/features/orders")).toBe(true);

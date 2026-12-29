@@ -1,11 +1,11 @@
 import { navigate } from "@web/shared/ui/navigation.js";
 import { webRoutes } from "@web/shared/ui/routes.js";
 
-import type { RepositoryDesign } from "@monoatlas/analyzer/architecture";
+import type { RepositoryDesign, RepositoryDesignV3 } from "@monoatlas/analyzer/architecture";
 
 const storageKey = "monoatlas.explorer.operations.seed-design.v1";
 
-export function openSeedPreview(design: RepositoryDesign): void {
+export function openSeedPreview(design: RepositoryDesign | RepositoryDesignV3): void {
   sessionStorage.setItem(storageKey, JSON.stringify(design));
   const query = new URLSearchParams({ command: "seed", design: "-", format: "json", "dry-run": "true", draft: design.fingerprint });
   navigate(`${webRoutes.operations}?${query}`);

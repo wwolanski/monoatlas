@@ -8,7 +8,7 @@ export type Identity = Pick<fs.Stats, "dev" | "ino">;
 export interface JournalStep {
   path: string; kind: ExpandedOperation["kind"]; state: "pending" | "intent" | "done" | "reverted";
   before: string | null; after?: string | null; sourceFingerprint?: string; mode?: number;
-  moveSource?: string; stage?: string; restoreStage?: string;
+  logicalPath?: string; moveSource?: string; stage?: string; restoreStage?: string;
   identity?: Identity; beforeIdentity?: Identity; restoreIdentity?: Identity;
 }
 

@@ -1,21 +1,21 @@
 import {
-  hasAuthoredArchitecture, projectRepositoryArchitecture, resolveRepositoryModel,
+  hasAuthoredArchitecture, isArchitectureDefaultsConfig, projectRepositoryArchitecture, resolveRepositoryModel,
   validateRepositoryModelConfig,
 } from "#src/features/architecture/index.js";
 import type {
-  AuthoredRepositoryConfig, RepositoryModelConfig, RepositoryModelIssue
+  AuthoredRepositoryConfig, AuthoredRepositoryConfigV4, RepositoryModelConfig, RepositoryModelIssue
 } from "#src/features/architecture/index.js";
 import { ConfigurationContractError } from "#src/features/configuration/domain/explicit-config.js";
 import type { ResolvedRepositoryConfig, ValidatedTooling } from "#src/features/configuration/domain/resolve-config.types.js";
-type ValidatedInput = (AuthoredRepositoryConfig | RepositoryModelConfig) & { readonly tooling: ValidatedTooling };
+type ValidatedInput = (AuthoredRepositoryConfig | AuthoredRepositoryConfigV4 | RepositoryModelConfig) & { readonly tooling: ValidatedTooling };
 
 function validateInput(input: unknown): asserts input is ValidatedInput {
   const issues = validateRepositoryModelConfig(input);
   if (issues.length) throw new ConfigurationContractError(issues);
 }
 
-function authoredInput(input: ValidatedInput): input is ValidatedInput & AuthoredRepositoryConfig {
-  return hasAuthoredArchitecture(input);
+function authoredInput(input: ValidatedInput): input is ValidatedInput & (AuthoredRepositoryConfig | AuthoredRepositoryConfigV4) {
+  return hasAuthoredArchitecture(input) || isArchitectureDefaultsConfig(input);
 }
 
 /** Every repository uses the same explicit owner model. Readers never migrate it. */

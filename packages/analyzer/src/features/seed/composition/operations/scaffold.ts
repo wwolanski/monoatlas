@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { prepareArchitectureDefaults } from "#src/features/architecture/index.js";
 import { CODEGRAPH_GITIGNORE_PATH } from "#src/features/architecture/primitives.js";
-import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
-import { loadConfigurationFiles } from "#src/features/configuration/node.js";
+import { renderConfigurationLayout, resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { loadConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
 import { resolveRepositoryRoot } from "#src/features/repository/index.js";
 import type { RepositorySelection } from "#src/features/repository/selection.js";
@@ -21,9 +22,11 @@ export function getScaffoldFiles(
   selection?: RepositorySelection,
 ): Record<string, string> {
   const scaffoldLayout = { ...layout };
+  const initial = parseScaffoldFile("config.yaml", createScaffoldConfig(scaffoldLayout, repositoryRoot, selection));
+  const { config } = prepareArchitectureDefaults(initial);
   const files: Record<string, string> = {
     ...SCAFFOLD_FILES,
-    "config.yaml": createScaffoldConfig(scaffoldLayout, repositoryRoot, selection),
+    ...Object.fromEntries(Object.entries(renderConfigurationLayout(config)).map(([file, source]) => [file.slice(".monoatlas/".length), source])),
     "knip.json": createScaffoldKnipConfig(scaffoldLayout, repositoryRoot),
   };
   if (scaffoldLayout.usesFallbackTsconfig) {
@@ -45,7 +48,7 @@ export function ensureCustomRulesScaffold(
   if (!fs.existsSync(path.join(directory, "AGENTS.md"))) {
     const declaration = fs.existsSync(path.join(directory, "config.yaml"))
       ? loadConfigurationFiles(repositoryRoot).parsed
-      : parseScaffoldFile("config.yaml", files["config.yaml"]);
+      : readConfigurationFiles((file) => files[file.slice(".monoatlas/".length)]).parsed;
     files["AGENTS.md"] = renderGeneratedTestingGuide(resolveRepositoryConfig(declaration, repositoryRoot).testingSystem);
   }
   const { created, updated } = writeScaffoldFiles(directory, layout, files);

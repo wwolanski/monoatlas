@@ -1,8 +1,9 @@
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
 import { getDisabledHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
-import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import type { AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import { ownerArchitectureSchemas } from "#src/features/architecture/domain/owner-architecture-schema.js";
 import { portableArchitectureIssue } from "#src/features/architecture/domain/portable-architecture.js";
 import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.types.js";
 import type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";

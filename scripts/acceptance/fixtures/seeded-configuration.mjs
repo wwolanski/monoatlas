@@ -23,12 +23,14 @@ export function updateSeedConfiguration(analyzer, root, mutate) {
 export function writeSeedConfiguration(root, configuration, target = authoredSeedConfiguration(configuration)) {
   const mounts = configuration.configurationMounts ?? [];
   const fragments = mounts.filter(({ keys }) => keys.length > 0);
-  if (fragments.length === 0) {
+  if (fragments.length === 0 || target.architectureVersion !== authoredSeedConfiguration(configuration).architectureVersion) {
     const filename = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(filename, `${JSON.stringify(target, null, 2)}\n`);
     return;
   }
+  const version4 = target.architectureVersion === 4;
   for (const { file: relative, keys } of fragments) {
+    if (version4 && keys.length === 1 && ["applications", "packages"].includes(keys[0])) continue;
     let value = target;
     for (const key of keys) value = value?.[key];
     if (value === undefined) continue;

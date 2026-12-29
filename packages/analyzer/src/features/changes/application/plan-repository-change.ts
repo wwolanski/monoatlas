@@ -5,6 +5,7 @@ import {
   planApplicationArchitectureChange,
 } from "#src/features/changes/application/plan-application-architecture-change.js";
 import { planApplicationFeature } from "#src/features/changes/application/plan-application-feature.js";
+import { planArchitectureChoiceEdit } from "#src/features/changes/application/plan-architecture-choice-edit.js";
 import { planFastifyRoutes } from "#src/features/changes/application/plan-fastify-routes.js";
 import { planFeatureOperations } from "#src/features/changes/application/plan-feature-operations.js";
 import { planMonorepoAddition } from "#src/features/changes/application/plan-monorepo-additions.js";
@@ -160,6 +161,7 @@ function planOperations(comparison: Comparison, services: PlanningServices) {
  * injected infrastructure operation object; this policy never writes files.
  */
 export function planRepositoryChange({ root, change }: { root?: string; change?: PlanRequest } = {}, operations: PlanningServices): ChangePlan {
+  if (change?.kind === "edit-architecture-choice") return planArchitectureChoiceEdit({ root, change }, operations);
   if (change?.kind === "add-package") return planPackageCreation({ root, change: change }, operations);
   if (["add-server", "add-module"].includes(change?.kind ?? "")) return planMonorepoAddition({ root, change: change! }, operations);
   if (["add-subpath", "configure-package", "configure-server"].includes(change?.kind ?? "")) return planMonorepoContract({ root, change: change! }, operations);

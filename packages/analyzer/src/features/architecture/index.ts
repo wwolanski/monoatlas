@@ -101,7 +101,7 @@ export { operationTargets } from "#src/features/architecture/domain/operation-co
 export { evaluateYamlAnchors } from "#src/features/architecture/domain/operation-contracts/yaml.js";
 export {
   authorOwnerArchitecture, authorRepositoryConfiguration, authoredConfigurationPath,
-  authoredRepositoryConfigSchema, hasAuthoredArchitecture, ownerArchitectureSchemas,
+  hasAuthoredArchitecture,
   projectOwnerArchitecture, projectPackageArchitecture, projectRepositoryArchitecture,
 } from "#src/features/architecture/domain/owner-architecture-config.js";
 export type { AuthoredClientArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
@@ -140,7 +140,7 @@ export {
   readRepositoryConfiguration, repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig,
 } from "#src/features/architecture/domain/repository-model.js";
-export type { ExternalPackageContract, FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, PackageArchitectureOptions, PackageCapability, PackageContract, RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryLocation, RepositoryModel, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference, RepositoryOwner, RepositoryPackage, RepositoryScope, RepositoryServerArchitectureReference, RepositorySystemConfig, RepositoryWorkspace, ResolvedRepositoryApplication, ServerArchitectureConfig, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode, ServerJobSchedule, ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig, ServerTestingConfig, ServerWorkersConfig } from "#src/features/architecture/domain/repository-model.types.js";
+export type { ExternalPackageContract, FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, PackageArchitectureOptions, PackageCapability, PackageContract, RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryDesignV3, RepositoryLocation, RepositoryModel, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference, RepositoryOwner, RepositoryPackage, RepositoryScope, RepositoryServerArchitectureReference, RepositorySystemConfig, RepositoryWorkspace, ResolvedRepositoryApplication, ServerArchitectureConfig, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode, ServerJobSchedule, ServerRuntimeBootstrap, ServerRuntimeEntry, ServerRuntimeHandler, ServerScheduleConfig, ServerTestingConfig, ServerWorkersConfig } from "#src/features/architecture/domain/repository-model.types.js";
 export { featureName, mapping, normalizeScaffolding, normalizeSeedSelection } from "#src/features/architecture/domain/scaffolding.js";
 export { normalizeSeedRuntime } from "#src/features/architecture/domain/seed-runtime.js";
 export {
@@ -263,3 +263,13 @@ export { getUiPresentationDecisionOptions } from "#src/features/architecture/dom
 export type { UiDecisionValue, UiDecisionSelections, UiArchitectureFeatureInput, UiArchitectureInput, UiExplicitArchitecture, UiPortableArchitecture } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 export type { UiNormalizedArchitecture, UiReferenceArchitecture } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 export type { UiPackagePolicy } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
+
+export { authoredRepositoryConfigSchema, ownerArchitectureSchemas } from "#src/features/architecture/domain/owner-architecture-schema.js";
+export { hasArchitectureVersion, isArchitectureDefaultsConfig, expandArchitectureDefaults } from "#src/features/architecture/domain/architecture-defaults.js";
+export type { ArchitectureAliasFact, ArchitectureChoiceEdit, ArchitectureChoiceEditResult, ArchitectureChoiceRecipient, ArchitectureChoiceTarget, ArchitectureDefaultsTransfer, AuthoredRepositoryConfigV4, ArchitectureDefaultsResolution, ArchitectureDefaultsOwner, ResolvedArchitectureChoice, ArchitectureChoiceOrigin } from "#src/features/architecture/domain/architecture-defaults.types.js";
+export { authoredRepositoryConfigV4Schema } from "#src/features/architecture/domain/architecture-defaults-schema.js";
+export { evaluateArchitectureAliases, evaluateRepeatedArchitectureChoices } from "#src/features/architecture/domain/architecture-defaults-quality.js";
+
+export { editRepositoryArchitectureChoice, updateArchitectureDefaultsConfiguration } from "#src/features/architecture/domain/architecture-defaults-edit.js";
+
+export { assertArchitectureDefaultsEquivalent, prepareArchitectureDefaults } from "#src/features/architecture/domain/architecture-defaults-migration.js";

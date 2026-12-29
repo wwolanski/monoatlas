@@ -1,3 +1,9 @@
+interface ConfigurationFileChange {
+  readonly path: string;
+  readonly sourceFingerprint: string | null;
+  readonly remove?: true;
+}
+
 export interface ChangeOperation {
   kind: "create-directory" | "create-file" | "update-file" | "move-file" | "update-config" | "reorganize-file";
   path: string;
@@ -7,7 +13,8 @@ export interface ChangeOperation {
   contents?: string;
   contentFingerprint?: string;
   sourceFingerprint?: string;
-  configurationFiles?: { path: string; sourceFingerprint: string }[];
+  configurationFiles?: ConfigurationFileChange[];
+  configurationDirectories?: string[];
   destinations?: string[];
   templateId?: string;
   templateVersion?: number;

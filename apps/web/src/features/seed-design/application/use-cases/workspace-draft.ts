@@ -1,4 +1,4 @@
-import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, isArchitectureDefaultsConfig, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
 import type { SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
@@ -49,7 +49,8 @@ export function parseWorkspaceDraft(serialized: string): WorkspaceDraft | null {
       tabId: value.tabId,
       savedAt: value.savedAt,
       document: value.document,
-      repository: { ...repository, config, baseline, text },
+      repository: { ...repository, config, baseline, text,
+        authoredConfig: isArchitectureDefaultsConfig(repository.config) ? structuredClone(repository.config) : undefined },
     };
   } catch { return null; }
 }
@@ -100,6 +101,7 @@ export function createWorkspaceDraft(state: SeedDesignState, tabId: string): Per
     document: state.document,
     repository: {
       config: repository.config,
+      authoredConfig: repository.authoredConfig,
       baseline: repository.baseline,
       text: repository.text,
       error: repository.error,
@@ -110,9 +112,13 @@ export function createWorkspaceDraft(state: SeedDesignState, tabId: string): Per
 }
 
 function authorWorkspaceDraft(draft: WorkspaceDraft | PersistedWorkspaceDraft): PersistedWorkspaceDraft {
-  return { ...draft, repository: { ...draft.repository,
-    config: authorRepositoryConfiguration(readRepositoryConfiguration(draft.repository.config)),
-    baseline: authorRepositoryConfiguration(readRepositoryConfiguration(draft.repository.baseline)),
+  const repository = draft.repository;
+  const { config, baseline, text, error, notice, selectedPath } = repository;
+  const authored = isArchitectureDefaultsConfig(config) ? config : "authoredConfig" in repository ? repository.authoredConfig : undefined;
+  if (authored) readRepositoryConfiguration(authored);
+  return { ...draft, repository: { text, error, notice, selectedPath,
+    config: authored ?? authorRepositoryConfiguration(readRepositoryConfiguration(config)),
+    baseline: authorRepositoryConfiguration(readRepositoryConfiguration(baseline)),
   } };
 }
 

@@ -147,6 +147,12 @@ describe("repository custom-rules scaffold", () => {
       "AGENTS.md",
       "README.md",
       "config.yaml",
+      "config/applications.yaml",
+      "config/packages.yaml",
+      "config/testing.yaml",
+      "config/tooling.yaml",
+      "config/unmanaged.yaml",
+      "config/workspaces.yaml",
       "index.js",
       "knip.json",
       "package.json",
@@ -165,8 +171,8 @@ describe("repository custom-rules scaffold", () => {
     expect(
       JSON.parse(fs.readFileSync(path.join(first.directory, "package.json"), "utf8")),
     ).toEqual({ private: true, type: "module" });
-    expect(fs.readFileSync(path.join(first.directory, "config.yaml"), "utf8"))
-      .toMatch(/QUALITY-001[":]+[\s\S]*severity: warning[\s\S]*maxLines: 999[\s\S]*exceptions:/);
+    expect(fs.readFileSync(path.join(first.directory, "config/tooling.yaml"), "utf8"))
+      .toMatch(/"QUALITY-001"[\s\S]*"severity": "warning"[\s\S]*"maxLines": 999[\s\S]*"exceptions":/);
     const generatedGitignore = fs.readFileSync(path.join(root, ".gitignore"), "utf8");
     expect(generatedGitignore).toContain("# Keep source ports and adapters in the CodeGraph index.");
     expect(generatedGitignore).toContain("!**/application/ports/out/");
@@ -199,7 +205,6 @@ describe("repository custom-rules scaffold", () => {
       include: ["../**/*.ts", "../**/*.tsx", "../**/*.mts", "../**/*.cts"],
       exclude: ["../node_modules/**", "../.monoatlas/**"],
     });
-    const configPath = path.join(first.directory, "config.yaml");
     expect(
       JSON.parse(
         fs.readFileSync(path.join(first.directory, "knip.json"), "utf8"),
@@ -224,9 +229,10 @@ describe("repository custom-rules scaffold", () => {
     fs.writeFileSync(entry, "export default { name: 'kept' };\n");
     const authoredGuide = "# Local repository instructions\n";
     fs.writeFileSync(agentGuide, authoredGuide);
-    const authoredConfig = parse(fs.readFileSync(configPath, "utf8")) as { tooling: { rules: object } };
-    authoredConfig.tooling.rules = {};
-    fs.writeFileSync(configPath, stringify(authoredConfig));
+    const toolingPath = path.join(first.directory, "config/tooling.yaml");
+    const tooling = parse(fs.readFileSync(toolingPath, "utf8")) as { rules: object };
+    tooling.rules = {};
+    fs.writeFileSync(toolingPath, stringify(tooling));
 
     const second = ensureCustomRulesScaffold(root);
     expect(second.created).toEqual([]);
@@ -361,8 +367,8 @@ describe("repository custom-rules scaffold", () => {
     const config = loadWorkspaceConfigFixture(root);
 
     expect(config.tooling.tools.knip.directory).toBe("client");
-    expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
-      .toContain("directory: client");
+    expect(fs.readFileSync(path.join(scaffold.directory, "config/tooling.yaml"), "utf8"))
+      .toContain('"directory": "client"');
     expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
       .toMatchObject({
         compilerOptions: {
@@ -631,8 +637,8 @@ describe("repository custom-rules scaffold", () => {
       const config = loadWorkspaceConfigFixture(root);
 
       expect(config.tooling.paths.source).toBe(source);
-      expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
-        .toContain(`source: ${source}`);
+      expect(fs.readFileSync(path.join(scaffold.directory, "config/tooling.yaml"), "utf8"))
+        .toContain(`"source": "${source}"`);
       expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
         .toMatchObject({
           include: [`../${source}/**/*.ts`, `../${source}/**/*.tsx`, `../${source}/**/*.mts`, `../${source}/**/*.cts`],

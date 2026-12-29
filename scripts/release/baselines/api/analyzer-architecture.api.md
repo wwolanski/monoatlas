@@ -480,6 +480,34 @@ export type ArchitectureChangeRequest = ConfigurePackagePortsChangeRequest | (Ar
 // @public (undocumented)
 export type ArchitectureChangeScope = ApplicationChangeScope;
 
+// Warning: (ae-missing-release-tag) "ArchitectureChoiceEdit" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type ArchitectureChoiceEdit = {
+    readonly target: ArchitectureChoiceTarget;
+    readonly choice: "extensions" | "decisions";
+    readonly id: string;
+} & ({
+    readonly action: "set";
+    readonly value: unknown;
+} | {
+    readonly action: "inherit";
+});
+
+// Warning: (ae-missing-release-tag) "ArchitectureChoiceEditResult" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ArchitectureChoiceEditResult {
+    // (undocumented)
+    readonly changed: ArchitectureChoiceRecipient[];
+    // (undocumented)
+    readonly config: AuthoredRepositoryConfigV4;
+    // (undocumented)
+    readonly editKeys: string[];
+    // (undocumented)
+    readonly overridden: ArchitectureChoiceRecipient[];
+}
+
 // Warning: (ae-missing-release-tag) "ArchitectureChoiceExplanation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -521,6 +549,42 @@ export interface ArchitectureChoiceOption<T> {
     readonly value: T;
 }
 
+// Warning: (ae-missing-release-tag) "ArchitectureChoiceOrigin" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ArchitectureChoiceOrigin {
+    // (undocumented)
+    readonly keys: readonly string[];
+    // Warning: (ae-forgotten-export) The symbol "ArchitectureChoiceLevel" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly level: ArchitectureChoiceLevel;
+    // (undocumented)
+    readonly preset?: {
+        readonly id: string;
+        readonly version: number;
+    };
+}
+
+// Warning: (ae-missing-release-tag) "ArchitectureChoiceRecipient" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ArchitectureChoiceRecipient {
+    // (undocumented)
+    readonly after?: ResolvedArchitectureChoice;
+    // (undocumented)
+    readonly before?: ResolvedArchitectureChoice;
+    // (undocumented)
+    readonly owner: {
+        readonly kind: "application" | "package";
+        readonly id: string;
+    };
+    // (undocumented)
+    readonly scope: "owner" | "template" | "unit";
+    // (undocumented)
+    readonly unit?: string;
+}
+
 // Warning: (ae-missing-release-tag) "ArchitectureChoiceRelationship" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -556,6 +620,27 @@ export type ArchitectureChoiceRequest = {
     readonly kind: "extension";
     readonly id: string;
     readonly value: boolean;
+};
+
+// Warning: (ae-missing-release-tag) "ArchitectureChoiceTarget" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type ArchitectureChoiceTarget = {
+    readonly profile: ArchitectureDefaultsProfile;
+    readonly scope: "owner" | "template";
+} | {
+    readonly owner: {
+        readonly kind: "application" | "package";
+        readonly id: string;
+    };
+    readonly scope: "owner" | "template";
+} | {
+    readonly owner: {
+        readonly kind: "application" | "package";
+        readonly id: string;
+    };
+    readonly scope: "feature" | "module";
+    readonly unit: string;
 };
 
 // Warning: (ae-missing-release-tag) "publicArchitectureConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -843,6 +928,44 @@ export interface ArchitectureDecisionRecord {
     readonly source: ArchitectureRecordSource;
     // (undocumented)
     readonly value: string;
+}
+
+// Warning: (ae-missing-release-tag) "ArchitectureDefaultsOwner" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ArchitectureDefaultsOwner {
+    // (undocumented)
+    readonly choices: readonly ResolvedArchitectureChoice[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly profile: ArchitectureDefaultsProfile;
+    // (undocumented)
+    readonly template?: readonly ResolvedArchitectureChoice[];
+    // (undocumented)
+    readonly unitKind?: "feature" | "module";
+    // (undocumented)
+    readonly units: Readonly<Record<string, readonly ResolvedArchitectureChoice[]>>;
+}
+
+// Warning: (ae-missing-release-tag) "ArchitectureDefaultsResolution" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ArchitectureDefaultsResolution {
+    // (undocumented)
+    readonly applications: Readonly<Record<string, ArchitectureDefaultsOwner>>;
+    // (undocumented)
+    readonly packages: Readonly<Record<string, ArchitectureDefaultsOwner>>;
+}
+
+// Warning: (ae-missing-release-tag) "ArchitectureDefaultsTransfer" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ArchitectureDefaultsTransfer {
+    // (undocumented)
+    readonly from: readonly string[];
+    // (undocumented)
+    readonly to: readonly string[];
 }
 
 // Warning: (ae-missing-release-tag) "ArchitectureExplanationNode" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3445,6 +3568,159 @@ export const authoredRepositoryConfigSchema: {
     title: string;
 };
 
+// Warning: (ae-missing-release-tag) "AuthoredRepositoryConfigV4" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface AuthoredRepositoryConfigV4 extends Omit<AuthoredRepositoryConfig, "architectureVersion" | "applications" | "packages"> {
+    // (undocumented)
+    readonly applications: Readonly<Record<string, Omit<AuthoredRepositoryConfig["applications"][string], "architecture"> & {
+        readonly architecture: Client | Server;
+    }>>;
+    // (undocumented)
+    readonly architectureVersion: 4;
+    // Warning: (ae-forgotten-export) The symbol "ArchitectureDefaults" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly defaults: Readonly<Record<ArchitectureDefaultsProfile, ArchitectureDefaults>>;
+    // (undocumented)
+    readonly packages: Readonly<Record<string, Omit<AuthoredRepositoryConfig["packages"][string], "architecture"> & {
+        readonly architecture: Package;
+    }>>;
+}
+
+// Warning: (ae-missing-release-tag) "authoredRepositoryConfigV4Schema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const authoredRepositoryConfigV4Schema: {
+    required: string[];
+    properties: {
+        architectureVersion: {
+            const: number;
+        };
+        defaults: DeclarationSchema;
+        applications: {
+            additionalProperties: {
+                allOf: {
+                    if: {
+                        properties: {
+                            profile: {
+                                properties: {
+                                    id: {
+                                        const: string;
+                                    };
+                                };
+                            };
+                        };
+                    };
+                    then: {
+                        properties: {
+                            architecture: DeclarationSchema;
+                        };
+                    };
+                }[];
+                type?: string | readonly string[];
+                const?: unknown;
+                enum?: readonly unknown[];
+                not?: DeclarationSchema;
+                anyOf?: readonly DeclarationSchema[];
+                oneOf?: readonly DeclarationSchema[];
+                if?: DeclarationSchema;
+                then?: DeclarationSchema;
+                else?: DeclarationSchema;
+                minimum?: number;
+                maximum?: number;
+                minLength?: number;
+                pattern?: string;
+                format?: string;
+                minItems?: number;
+                uniqueItems?: boolean;
+                items?: DeclarationSchema;
+                minProperties?: number;
+                maxProperties?: number;
+                required?: readonly string[];
+                propertyNames?: DeclarationSchema;
+                properties?: Record<string, DeclarationSchema>;
+                patternProperties?: Record<string, DeclarationSchema>;
+                additionalProperties?: boolean | DeclarationSchema;
+            };
+            type?: string | readonly string[];
+            const?: unknown;
+            enum?: readonly unknown[];
+            not?: DeclarationSchema;
+            anyOf?: readonly DeclarationSchema[];
+            oneOf?: readonly DeclarationSchema[];
+            allOf?: readonly DeclarationSchema[];
+            if?: DeclarationSchema;
+            then?: DeclarationSchema;
+            else?: DeclarationSchema;
+            minimum?: number;
+            maximum?: number;
+            minLength?: number;
+            pattern?: string;
+            format?: string;
+            minItems?: number;
+            uniqueItems?: boolean;
+            items?: DeclarationSchema;
+            minProperties?: number;
+            maxProperties?: number;
+            required?: readonly string[];
+            propertyNames?: DeclarationSchema;
+            properties?: Record<string, DeclarationSchema>;
+            patternProperties?: Record<string, DeclarationSchema>;
+        };
+        packages: {
+            additionalProperties: DeclarationSchema;
+            type?: string | readonly string[];
+            const?: unknown;
+            enum?: readonly unknown[];
+            not?: DeclarationSchema;
+            anyOf?: readonly DeclarationSchema[];
+            oneOf?: readonly DeclarationSchema[];
+            allOf?: readonly DeclarationSchema[];
+            if?: DeclarationSchema;
+            then?: DeclarationSchema;
+            else?: DeclarationSchema;
+            minimum?: number;
+            maximum?: number;
+            minLength?: number;
+            pattern?: string;
+            format?: string;
+            minItems?: number;
+            uniqueItems?: boolean;
+            items?: DeclarationSchema;
+            minProperties?: number;
+            maxProperties?: number;
+            required?: readonly string[];
+            propertyNames?: DeclarationSchema;
+            properties?: Record<string, DeclarationSchema>;
+            patternProperties?: Record<string, DeclarationSchema>;
+        };
+    };
+    type?: string | readonly string[];
+    const?: unknown;
+    enum?: readonly unknown[];
+    not?: DeclarationSchema;
+    anyOf?: readonly DeclarationSchema[];
+    oneOf?: readonly DeclarationSchema[];
+    allOf?: readonly DeclarationSchema[];
+    if?: DeclarationSchema;
+    then?: DeclarationSchema;
+    else?: DeclarationSchema;
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    pattern?: string;
+    format?: string;
+    minItems?: number;
+    uniqueItems?: boolean;
+    items?: DeclarationSchema;
+    minProperties?: number;
+    maxProperties?: number;
+    propertyNames?: DeclarationSchema;
+    patternProperties?: Record<string, DeclarationSchema>;
+    additionalProperties?: boolean | DeclarationSchema;
+};
+
 // Warning: (ae-missing-release-tag) "AuthoredServerArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -3490,8 +3766,12 @@ export function authorOwnerArchitecture(profile: "react-client", architecture: E
 export function authorOwnerArchitecture(profile: "node-server", architecture: ServerArchitectureConfig): AuthoredServerArchitecture;
 
 // Warning: (ae-missing-release-tag) "authorRepositoryConfiguration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "authorRepositoryConfiguration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
+export function authorRepositoryConfiguration(config: AuthoredRepositoryConfigV4): AuthoredRepositoryConfigV4;
+
+// @public (undocumented)
 export function authorRepositoryConfiguration(config: RepositoryModelConfig | AuthoredRepositoryConfig): AuthoredRepositoryConfig;
 
 // Warning: (ae-missing-release-tag) "changeExploration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -3656,6 +3936,49 @@ export const compareRepositoryDesigns: (before: RepositoryModelConfig | Authored
 //
 // @public (undocumented)
 export function compareRuleApplications(before: RuleApplicationModel, after: RuleApplicationModel): RuleApplicationComparison;
+
+// Warning: (ae-missing-release-tag) "ConfigurationChoiceQuery" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export type ConfigurationChoiceQuery = {
+    readonly owner: {
+        readonly kind: "application" | "package";
+        readonly id: string;
+    };
+    readonly unit?: {
+        readonly kind: "feature" | "module";
+        readonly id: string;
+    };
+};
+
+// Warning: (ae-missing-release-tag) "ConfigurationResolution" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ConfigurationResolution {
+    // (undocumented)
+    readonly apiVersion: "monoatlas.configuration-resolution/v1";
+    // (undocumented)
+    readonly architectureVersion: number | null;
+    // (undocumented)
+    readonly catalogVersion: number;
+    // Warning: (ae-forgotten-export) The symbol "ConfigurationChoiceDescription" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly choices: readonly (ConfigurationChoiceDescription & {
+        readonly module: string | null;
+    })[];
+    // (undocumented)
+    readonly owner: ConfigurationChoiceQuery["owner"];
+    // (undocumented)
+    readonly profile: "react-client" | "node-server" | "package";
+    // (undocumented)
+    readonly template: {
+        readonly unitKind: "feature" | "module";
+        readonly choices: ConfigurationResolution["choices"];
+    } | null;
+    // (undocumented)
+    readonly unit: NonNullable<ConfigurationChoiceQuery["unit"]> | null;
+}
 
 // Warning: (ae-missing-release-tag) "ConfigureFastifyRoutesChangeRequest" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3856,14 +4179,26 @@ export const createReferenceArchitecture: {
 };
 
 // Warning: (ae-missing-release-tag) "createRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "createRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "createRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export function createRepositoryDesign(config: unknown): RepositoryDesign;
+export function createRepositoryDesign(config: AuthoredRepositoryConfigV4): RepositoryDesignV3;
+
+// @public (undocumented)
+export function createRepositoryDesign(config: RepositoryModelConfig | AuthoredRepositoryConfig): RepositoryDesign;
+
+// @public (undocumented)
+export function createRepositoryDesign(config: unknown): RepositoryDesign | RepositoryDesignV3;
 
 // Warning: (ae-missing-release-tag) "publicCreateRepositorySeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const createRepositorySeedProject: (design: RepositoryDesign) => RepositorySeedProject;
+export const createRepositorySeedProject: {
+    (design: RepositoryDesign): RepositorySeedProject;
+    (design: RepositoryDesignV3): RepositorySeedProject<RepositoryDesignV3>;
+    (design: RepositoryDesign | RepositoryDesignV3): RepositorySeedProject<RepositoryDesign | RepositoryDesignV3>;
+};
 
 // Warning: (ae-missing-release-tag) "publicCreateSeedDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -3919,6 +4254,7 @@ export const createServerSeedProject: (input: ServerSeedDesign, declaredRuntime?
     readonly architecture: ServerArchitectureConfig;
     readonly fingerprint: string;
     readonly config: AuthoredRepositoryConfig;
+    readonly authoredConfig: AuthoredRepositoryConfigV4;
     readonly entries: readonly {
         readonly kind: "file" | "directory";
         readonly path: string;
@@ -3973,6 +4309,7 @@ export const createSystemSeedProject: (input: SystemSeedDesign) => {
         readonly version: 1;
     };
     readonly config: AuthoredRepositoryConfig;
+    readonly authoredConfig: AuthoredRepositoryConfigV4;
     readonly entries: readonly {
         readonly kind: "file" | "directory";
         readonly path: string;
@@ -4110,6 +4447,11 @@ export interface DecisionReferenceArchitecture {
     // (undocumented)
     readonly version: 2;
 }
+
+// Warning: (ae-missing-release-tag) "editRepositoryArchitectureChoice" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function editRepositoryArchitectureChoice(config: AuthoredRepositoryConfigV4, edit: ArchitectureChoiceEdit): ArchitectureChoiceEditResult;
 
 // Warning: (ae-missing-release-tag) "evaluateBehaviorRequirements" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4303,6 +4645,12 @@ export interface ExecutionEvidence {
         readonly error?: string;
     }[];
 }
+
+// Warning: (ae-forgotten-export) The symbol "Expansion" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "expandArchitectureDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function expandArchitectureDefaults(config: unknown): Expansion;
 
 // Warning: (ae-missing-release-tag) "explainArchitectureChoice" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4634,12 +4982,11 @@ export function getRepositoryDesignCoverage(config: RepositoryModelConfig, inspe
 // @public
 export function getRepositoryDesignGraphs(config: RepositoryModelConfig): RepositoryDesignGraphs;
 
+// Warning: (ae-forgotten-export) The symbol "ConfigurationSources" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "publicGetRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const getRepositoryModelReference: (config: unknown, options?: {
-    readonly ownerConfigurationVersion?: 2 | 3;
-}) => RepositoryModelReference;
+export const getRepositoryModelReference: (config: unknown, options?: ConfigurationSources) => RepositoryModelReference;
 
 // Warning: (ae-forgotten-export) The symbol "RuleLocationReference" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "getRepositoryRuleLocations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4903,9 +5250,8 @@ export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;
 // Warning: (ae-missing-release-tag) "publicInspectRepositoryModelPath" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: {
+export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: ConfigurationSources & {
     readonly directories?: readonly string[] | null;
-    readonly ownerConfigurationVersion?: 2 | 3;
 }) => RepositoryModelInspection;
 
 // Warning: (ae-missing-release-tag) "publicInspectRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4939,6 +5285,11 @@ export function inspectTestFile(system: TestingSystemModel, input: {
 //
 // @public (undocumented)
 export function isArchitectureDecisionVisible(reference: ReferenceArchitecture, decisionId: string): boolean;
+
+// Warning: (ae-missing-release-tag) "isArchitectureDefaultsConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export function isArchitectureDefaultsConfig(value: unknown): value is AuthoredRepositoryConfigV4;
 
 // Warning: (ae-missing-release-tag) "publicIsRepositoryDesign" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5116,6 +5467,16 @@ export const normalizeSeedSelection: (selection?: Partial<SeedSelection>) => See
 // @public (undocumented)
 export interface OwnerArchitectureChoice {
     // (undocumented)
+    readonly active?: boolean;
+    // (undocumented)
+    readonly blockedBy?: readonly string[];
+    // (undocumented)
+    readonly edit?: {
+        readonly logicalKeys: readonly string[];
+        readonly file: string | null;
+        readonly keys: readonly (string | number)[];
+    };
+    // (undocumented)
     readonly enabled?: boolean;
     // (undocumented)
     readonly id: string;
@@ -5128,6 +5489,13 @@ export interface OwnerArchitectureChoice {
         readonly kind: "repository-configuration";
         readonly path: string;
         readonly declared: boolean;
+        readonly level?: ArchitectureChoiceLevel;
+        readonly file?: string | null;
+        readonly keys?: readonly (string | number)[];
+        readonly preset?: {
+            readonly id: string;
+            readonly version: number;
+        };
     };
     // (undocumented)
     readonly value: unknown;
@@ -6541,6 +6909,12 @@ export interface PortAdapterSymbol {
     readonly responsibilities: readonly string[];
 }
 
+// Warning: (ae-forgotten-export) The symbol "PreparedArchitectureDefaults" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "prepareArchitectureDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function prepareArchitectureDefaults(input: unknown): PreparedArchitectureDefaults;
+
 // Warning: (ae-missing-release-tag) "composeArchitectureDecisionPreview" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -6860,6 +7234,20 @@ export interface RepositoryDesignGraphs {
     };
 }
 
+// Warning: (ae-missing-release-tag) "RepositoryDesignV3" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface RepositoryDesignV3 {
+    // (undocumented)
+    readonly apiVersion: "monoatlas.repository-design/v3";
+    // (undocumented)
+    readonly catalogVersion: 1;
+    // (undocumented)
+    readonly config: AuthoredRepositoryConfigV4;
+    // (undocumented)
+    readonly fingerprint: string;
+}
+
 // Warning: (ae-missing-release-tag) "RepositoryLocation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -7081,6 +7469,8 @@ export interface RepositoryModelReference extends Omit<RepositoryModel, "applica
         readonly server?: RepositoryServerArchitectureReference;
     })[];
     // (undocumented)
+    readonly ownerConfigurationVersion?: 4;
+    // (undocumented)
     readonly packages: readonly (RepositoryModel["packages"][number] & {
         readonly ownerChoices: OwnerArchitectureChoiceProjection;
         readonly ruleApplications: readonly RepositoryRuleApplication[];
@@ -7192,7 +7582,7 @@ export type RepositoryScope = {
 // Warning: (ae-missing-release-tag) "RepositorySeedProject" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export interface RepositorySeedProject {
+export interface RepositorySeedProject<D = RepositoryDesign | RepositoryDesignV3> {
     // (undocumented)
     readonly apiVersion: "monoatlas.seed-project/v1";
     // (undocumented)
@@ -7202,9 +7592,11 @@ export interface RepositorySeedProject {
         readonly profile: "full-system";
     };
     // (undocumented)
+    readonly authoredConfig: AuthoredRepositoryConfigV4;
+    // (undocumented)
     readonly config: AuthoredRepositoryConfig;
     // (undocumented)
-    readonly design: RepositoryDesign;
+    readonly design: D;
     // (undocumented)
     readonly entries: readonly {
         readonly kind: "file" | "directory";
@@ -7369,6 +7761,32 @@ export const resolveClientApplication: (value: Applications) => ResolvedClientAp
 //
 // @public (undocumented)
 export const resolveClientTesting: (paths: ReferenceArchitecturePaths, client?: ClientTestingOptions) => ClientTestingPlan;
+
+// Warning: (ae-forgotten-export) The symbol "ConfigurationMount" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "resolveConfigurationChoices" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function resolveConfigurationChoices(config: unknown, query: ConfigurationChoiceQuery, mounts?: readonly ConfigurationMount[]): ConfigurationResolution;
+
+// Warning: (ae-missing-release-tag) "ResolvedArchitectureChoice" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface ResolvedArchitectureChoice {
+    // (undocumented)
+    readonly active: boolean;
+    // (undocumented)
+    readonly blockedBy: readonly string[];
+    // (undocumented)
+    readonly editKeys: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "extensions" | "decisions";
+    // (undocumented)
+    readonly source: ArchitectureChoiceOrigin | null;
+    // (undocumented)
+    readonly value: unknown;
+}
 
 // Warning: (ae-missing-release-tag) "ResolvedClientApplication" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -7706,6 +8124,8 @@ export interface SeedProject {
     readonly apiVersion: "monoatlas.seed-project/v1";
     // (undocumented)
     readonly architecture: SeedDesign["architecture"];
+    // (undocumented)
+    readonly authoredConfig?: AuthoredRepositoryConfigV4;
     readonly config?: AuthoredRepositoryConfig;
     // (undocumented)
     readonly design: SeedDesign;
@@ -8818,7 +9238,6 @@ export const testingSystemCatalog: Readonly<{
     }>;
 }>;
 
-// Warning: (ae-forgotten-export) The symbol "DeclarationSchema" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "testingSystemConfigSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -9185,6 +9604,11 @@ export interface UiStyleIntegrity {
     readonly unusedPrivateExports: boolean;
 }
 
+// Warning: (ae-missing-release-tag) "updateArchitectureDefaultsConfiguration" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function updateArchitectureDefaultsConfiguration(config: AuthoredRepositoryConfigV4, target: RepositoryModelConfig, current?: RepositoryModelConfig): AuthoredRepositoryConfigV4;
+
 // Warning: (ae-missing-release-tag) "publicValidateArchitectureCatalog" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -9276,12 +9700,17 @@ export interface VitestPolicy {
 // Warnings were encountered during analysis:
 //
 // dist/features/analysis/domain/comparison-public-contract.types.d.ts:36:9 - (ae-forgotten-export) The symbol "CompletedRulePaths" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/architecture-defaults-schema.d.ts:32:9 - (ae-forgotten-export) The symbol "DeclarationSchema" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/architecture-defaults.types.d.ts:31:9 - (ae-forgotten-export) The symbol "Client" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/architecture-defaults.types.d.ts:31:9 - (ae-forgotten-export) The symbol "Server" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/architecture-defaults.types.d.ts:34:9 - (ae-forgotten-export) The symbol "Package" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/architecture-defaults.types.d.ts:68:5 - (ae-forgotten-export) The symbol "ArchitectureDefaultsProfile" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:379:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:801:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/public-contract.d.ts:44:5 - (ae-forgotten-export) The symbol "PackageBlueprintOptions" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/public-contract.d.ts:44:5 - (ae-forgotten-export) The symbol "PackageBlueprintResult" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/repository-model.types.d.ts:29:9 - (ae-forgotten-export) The symbol "ServerStorageBinding" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/public-contract.d.ts:47:5 - (ae-forgotten-export) The symbol "PackageBlueprintOptions" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/public-contract.d.ts:47:5 - (ae-forgotten-export) The symbol "PackageBlueprintResult" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/repository-model.types.d.ts:31:9 - (ae-forgotten-export) The symbol "ServerStorageBinding" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:19:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:77:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:245:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts

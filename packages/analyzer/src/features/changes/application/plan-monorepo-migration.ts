@@ -1,3 +1,4 @@
+import { readRepositoryConfiguration } from "#src/features/architecture/index.js";
 import { assertChangeFields, assertRepositoryPath, createMonorepoPlanContext, finishMonorepoPlan, inside } from "#src/features/changes/application/monorepo-plan.js";
 import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import { planPackageCreation } from "#src/features/changes/application/plan-package-creation.js";
@@ -167,7 +168,7 @@ function extract(context: PlanContext, change: Extract) {
   const packageChange = { ...change.package, kind: "add-package" };
   if (packageChange.blueprint !== "pure" || packageChange.examples !== false) throw new TypeError("Bounded extraction requires blueprint pure and examples false.");
   const creation = planPackageCreation({ root: context.root, change: packageChange }, context.adapter);
-  context.target = creation.targetContract as RepositoryDraft;
+  context.target = readRepositoryConfiguration(creation.targetContract) as RepositoryDraft;
   context.operations.push(...creation.operations.filter((op) => op.kind !== "update-config"));
   context.tasks.push(...creation.tasks); context.blockers.push(...creation.blockers);
   for (const entry of creation.preconditions) context.observed.set(entry.path, entry);

@@ -6,6 +6,7 @@ import { portableRuleApplications } from "#src/features/architecture/composition
 import { sourceLintApplications } from "#src/features/architecture/composition/source-lint-applications.js";
 import { resolveUiPolicies } from "#src/features/architecture/composition/ui-policy.js";
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
+import { isArchitectureDefaultsConfig } from "#src/features/architecture/domain/architecture-defaults.js";
 import { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
 import { featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
 import { httpRuntimeOptionRuleIds, previewHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
@@ -34,6 +35,7 @@ import { matchesSourceLintFile } from "#src/features/architecture/domain/source-
 import { systemRuleIds } from "#src/features/architecture/domain/system-rule-applications.js";
 import { resolveTestingSystem, testingExecutionPolicyRuleIds, vitestExecutionPolicyRuleIds } from "#src/features/architecture/domain/testing-system.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/index.js";
+import type { ConfigurationMount } from "#src/features/configuration/sources.js";
 import { getControlCoverage, inspectPackageContext } from "#src/features/inspection/index.js";
 import { projectWorkspaceRuleInspection } from "#src/features/inspection/rules.js";
 import {
@@ -55,7 +57,11 @@ type InspectionReference = Omit<RepositoryModelReference, "applications" | "pack
   packages: readonly InspectedOwner<RepositoryModelReference["packages"][number]>[];
   operationApplications?: readonly InspectedRule[];
 };
-interface ProjectionOptions {
+interface ConfigurationProjection {
+  readonly authoredConfiguration?: unknown;
+  readonly configurationMounts?: readonly ConfigurationMount[];
+}
+interface ProjectionOptions extends ConfigurationProjection {
   ownerConfigurationVersion?: number;
   directories?: readonly string[] | null;
   resolveCoverage?: ((input: { path: string; rules: Record<string, unknown>; relatedRules: readonly string[];
@@ -366,8 +372,8 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
 }
 
 /** Resolve each application's catalog in isolation; attach qualified identity at the boundary. */
-export function getRepositoryModelReference(config: unknown, { ownerConfigurationVersion }: ProjectionOptions = {}): RepositoryModelReference {
-  return projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion);
+export function getRepositoryModelReference(config: unknown, { ownerConfigurationVersion, ...sources }: ProjectionOptions = {}): RepositoryModelReference {
+  return projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion, undefined, sources);
 }
 
 function removeIllustrativeUnits(references: MutableReference[]) {
@@ -385,12 +391,18 @@ function removeIllustrativeUnits(references: MutableReference[]) {
 
 // A path projection omits unrelated owners’ applications and effects. Only a
 // full projection promises populated references for every owner.
-export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion?: number): RepositoryModelReference;
-export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion: number | undefined, targetPath: string): RepositoryModel;
-export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion?: number, targetPath?: string): RepositoryModel {
+export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion?: number, targetPath?: undefined,
+  sources?: ConfigurationProjection): RepositoryModelReference;
+export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion: number | undefined, targetPath: string,
+  sources?: ConfigurationProjection): RepositoryModel;
+export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion?: number, targetPath?: string,
+  { authoredConfiguration, configurationMounts }: ConfigurationProjection = {}): RepositoryModel {
   const target = targetPath === undefined ? null : resolveRepositoryOwner(model, targetPath);
+  const choiceSource = isArchitectureDefaultsConfig(authoredConfiguration) ? authoredConfiguration : config;
+  const v4 = isArchitectureDefaultsConfig(choiceSource) || ownerConfigurationVersion === 4;
   const choices = projectOwnerArchitectureChoices({ applications: model.applications, packages: model.packages,
-    config, authored: hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 || ownerConfigurationVersion === 3 });
+    config: choiceSource, mounts: configurationMounts,
+    authored: v4 || hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 || ownerConfigurationVersion === 3 });
   const choicesByApplication = new Map(model.applications.map((app, index) => [app.id, choices.applications[index]]));
   const choicesByPackage = new Map(model.packages.map((pkg, index) => [pkg.id, choices.packages[index]]));
   const executionPolicyRuleIds = new Set<string>([...testingExecutionPolicyRuleIds, ...vitestExecutionPolicyRuleIds]);
@@ -418,7 +430,7 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
   const uiPolicies = resolveUiPolicies(model);
   const uiApplications = uiPolicies.applications;
   const rootOperations = operationApplications.filter(({ repositoryOwner }) => !("applicationId" in repositoryOwner) && !("packageId" in repositoryOwner));
-  const projection = { ...model, uiContracts: uiPolicies.catalog, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
+  const projection = { ...model, ...(v4 ? { ownerConfigurationVersion: 4 as const } : {}), uiContracts: uiPolicies.catalog, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
     packages: model.packages.map((pkg) => target && target.packageId !== pkg.id ? pkg : withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
       ruleApplications: [...packageApplications(model, pkg), ...portableRuleApplications(model, { pkg }), ...packagePortApplications(pkg, model.tooling.rules as Rules)] }, pkg.id)),
     applications: model.applications.map((app) => {
@@ -466,8 +478,8 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
 }
 
 /** Same read-only projection in Node, CLI and the browser; execution is always not-run. */
-export function inspectRepositoryModelPath(config: unknown, path: string, { directories = null, resolveCoverage = null, ownerConfigurationVersion }: ProjectionOptions = {}): ReturnType<typeof projectWorkspaceRuleInspection> {
-  const reference = projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion, path);
+export function inspectRepositoryModelPath(config: unknown, path: string, { directories = null, resolveCoverage = null, ownerConfigurationVersion, ...sources }: ProjectionOptions = {}): ReturnType<typeof projectWorkspaceRuleInspection> {
+  const reference = projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion, path, sources);
   return inspectRepositoryModelReference(reference, path, { directories, resolveCoverage });
 }
 
@@ -485,8 +497,9 @@ function inputApplications(reference: RepositoryModelReference, path: string, lo
   const policies: RuleApplication[] = [];
   if (path === CONFIG_FILE_NAME || isConfigFragmentPath(path)) {
     const fragment = path !== CONFIG_FILE_NAME;
-    sources.push({
-      ruleId: "TOOLING-013", scope: "repository", owner: "repository",
+    const ids = reference.ownerConfigurationVersion === 4 ? ["TOOLING-013", "TOOLING-014", "TOOLING-015"] : ["TOOLING-013"];
+    for (const ruleId of ids) sources.push({
+      ruleId, scope: "repository", owner: "repository",
       applicability: fragment ? "unknown" : "applicable",
       target: { id: `configuration:${path}`, owner: "repository", paths: [path] },
       origins: [{ kind: "configuration-document", path }],

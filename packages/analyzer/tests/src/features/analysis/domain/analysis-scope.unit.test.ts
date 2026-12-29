@@ -176,6 +176,7 @@ describe("workspace analysis scope", () => {
     ["apps/web/webpack.config.js", "configuration-or-tooling-change"],
     ["apps/web/babel.config.cjs", "configuration-or-tooling-change"],
     [".monoatlas/config.yaml", "configuration-or-tooling-change"],
+    [".monoatlas/config/applications/web.yaml", "configuration-or-tooling-change"],
   ] as const)("falls back to full for broad input %s", (path, reason) => {
     const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [path] }, inventory, graph });
     expect(scope.full).toBe(true);

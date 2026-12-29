@@ -1,3 +1,3 @@
 export {
-  configurationFileForPath, inspectConfigurationLayout, migrateConfigurationLayout, loadConfig, loadConfigurationFiles, patchConfigurationFiles, readConfigurationFiles, readRepositoryConfig, validateRepositoryLayout,
+  configurationFileForPath, inspectConfigurationLayout, migrateConfigurationLayout, migrateConfigurationV4, loadConfig, loadConfigurationFiles, patchConfigurationFiles, readConfigurationFiles, readRepositoryConfig, validateRepositoryLayout,
 } from "#src/features/configuration/composition/operations/node.js";

@@ -211,9 +211,9 @@ describe("portable seed projection", () => {
       .toThrow("Expected monoatlas.seed-design/v2. Export a new seed design.");
     const root = repository();
     seedClientWorkspace(root);
-    const file = path.join(root, ".monoatlas/config/applications.yaml");
+    const file = path.join(root, ".monoatlas/config/applications/client.yaml");
     const config = seedJson(fs.readFileSync(file, "utf8"));
-    seedObject(config, "client", "scaffolding").version = 999;
+    seedObject(config, "scaffolding").version = 999;
     fs.writeFileSync(file, JSON.stringify(config));
     expect(() => loadConfig(root)).toThrow("applications.client.scaffolding.version");
   });

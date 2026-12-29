@@ -10,7 +10,7 @@ interface InspectionRequest<Model> {
 interface InspectionPorts<Model, Reference, Result extends object, CoverageInput> {
   readonly observePackageRoleDirectories?: PackageDirectoriesPort;
   readonly projectModelReference: (config: RepositoryModelConfig, model: Model,
-    ownerConfigurationVersion?: number, targetPath?: string) => Reference;
+    ownerConfigurationVersion: number | undefined, targetPath: string, sources?: InspectionTargetObservation) => Reference;
   readonly inspectRepositoryModelReference: (reference: Reference, path: string, options: {
     readonly directories: string[] | null;
     readonly sourceFileFacts?: { readonly testOnly?: boolean; readonly toolingConfig?: boolean };
@@ -23,7 +23,7 @@ interface InspectionPorts<Model, Reference, Result extends object, CoverageInput
 export function inspectRepositoryPath<Model, Reference, Result extends object, CoverageInput extends object>({ observed, model, sourceFileFacts }: InspectionRequest<Model>, {
   observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
 }: InspectionPorts<Model, Reference, Result, CoverageInput>): Result & Pick<PathObservation, "existence" | "fileSelection" | "selectionLimitations"> & { readonly root: string } {
-  const reference = projectModelReference(observed.parsed, model, observed.ownerConfigurationVersion, observed.relativePath);
+  const reference = projectModelReference(observed.parsed, model, observed.ownerConfigurationVersion, observed.relativePath, observed);
   return {
     ...inspectRepositoryModelReference(reference, observed.relativePath, {
       directories: observePackageRoleDirectories?.(observed.repositoryRoot, observed.parsed, observed.selection) ?? null,

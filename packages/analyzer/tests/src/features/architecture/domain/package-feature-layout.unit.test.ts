@@ -2,7 +2,8 @@ import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 
 import { projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
-import { authorRepositoryConfiguration, authoredConfigurationPath, authoredRepositoryConfigSchema } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authorRepositoryConfiguration, authoredConfigurationPath } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authoredRepositoryConfigSchema } from "#src/features/architecture/domain/owner-architecture-schema.js";
 import { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
 import { packageArchitecturePaths } from "#src/features/architecture/domain/package-layers.js";
 import { packagePortReferences } from "#src/features/architecture/domain/package-ports.js";

@@ -5,12 +5,15 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { type Alias, type Document, type Node, isNode, isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
 import { authoredFastifyDeclaration } from "#src/features/architecture/contracts.js";
-import type { RepositoryModelConfig, authoredConfigurationPath } from "#src/features/architecture/index.js";
+import type { RepositoryModelConfig, RepositoryModelIssue, authoredConfigurationPath } from "#src/features/architecture/index.js";
 import {
-  authorRepositoryConfiguration, hasAuthoredArchitecture,
-  readRepositoryConfiguration,
+  authorRepositoryConfiguration, hasArchitectureVersion, hasAuthoredArchitecture, isArchitectureDefaultsConfig,
+  readRepositoryConfiguration, updateArchitectureDefaultsConfiguration, validateRepositoryModelConfig,
 } from "#src/features/architecture/index.js";
-import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
+import { checkConfigurationLayoutV4, configurationGroupPath, configurationOwnerPath, groups, ownerCollections } from "#src/features/configuration/domain/configuration-layout.js";
+import { configurationSourceAt } from "#src/features/configuration/domain/configuration-source.js";
+import { ConfigurationContractError } from "#src/features/configuration/domain/explicit-config.js";
+import { CONFIG_DIRECTORY, CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
 import { resolveOpenApiContracts } from "#src/features/configuration/infrastructure/files/openapi-contracts.js";
 
 const includeTag = "!include";
@@ -25,10 +28,16 @@ interface ConfigurationEntry {
   value: unknown;
   includes: Include[];
 }
+interface ConfigurationFileOptions {
+  readonly root?: string;
+  readonly layoutOnly?: boolean;
+  readonly managedFiles?: () => readonly string[];
+}
 interface ConfigurationFiles {
   parsed: unknown;
   authored?: unknown;
   files: Map<string, ConfigurationEntry>;
+  managedFiles?: readonly string[];
   root?: string;
 }
 const record = (value: unknown): value is Mapping => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -87,10 +96,15 @@ function inspectNodes(document: Document, value: unknown, { trackAliases = false
 
 /** Assemble the same explicit contract from one document or referenced fragments. */
 export function readConfigurationFilesWith(parseYaml: typeof parseDocument, readSource: (file: string) => string | undefined,
-  { root }: { root?: string } = {}): ConfigurationFiles {
+  { root, layoutOnly, managedFiles }: ConfigurationFileOptions = {}): ConfigurationFiles {
   const files = new Map<string, ConfigurationEntry>();
   function read(file: string, keys: Keys): unknown {
-    if (files.has(file)) throw new Error(`${file}: configuration fragments may only be included once.`);
+    const previous = files.get(file);
+    if (previous) {
+      const cycle = previous.keys.every((key, index) => keys[index] === key);
+      throw new ConfigurationContractError([{ field: keys.join("."), path: file, code: cycle ? "include-cycle" : "reused-fragment",
+        message: cycle ? "Configuration includes form a cycle. Fragments may only be included once." : "Configuration fragments may only be included once." }]);
+    }
     let entry;
     try {
       const source = readSource(file);
@@ -104,7 +118,8 @@ export function readConfigurationFilesWith(parseYaml: typeof parseDocument, read
       const { includes } = inspectNodes(document, value);
       entry = { source, document, keys, value, includes };
     } catch (error) {
-      throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      throw new ConfigurationContractError([{ field: keys.join(".") || file, path: file, code: "configuration-file",
+        message: `${file}: ${error instanceof Error ? error.message : String(error)}` }]);
     }
     files.set(file, entry);
     const parsed = copyValue(entry.value);
@@ -114,15 +129,65 @@ export function readConfigurationFilesWith(parseYaml: typeof parseDocument, read
     return file === CONFIG_FILE_NAME ? parsed ?? {} : parsed;
   }
   const authored = read(CONFIG_FILE_NAME, []);
-  const canonical = hasAuthoredArchitecture(authored);
-  const parsed = canonical ? readRepositoryConfiguration(authored) : authored;
-  if (root) resolveOpenApiContracts(parsed, root);
-  return { parsed, ...(canonical ? { authored } : {}), files, ...(root ? { root } : {}) };
+  const canonical = hasArchitectureVersion(authored);
+  const managed = isArchitectureDefaultsConfig(authored) ? managedFiles?.() : undefined;
+  if (isArchitectureDefaultsConfig(authored) && !layoutOnly) {
+    const issues = checkConfigurationLayoutV4(files, managed);
+    if (issues.length) throw new ConfigurationContractError(issues.map((issue) => ({ ...issue, code: "configuration-layout" })));
+  }
+  let parsed = authored;
+  if (canonical && !layoutOnly) {
+    try { parsed = readRepositoryConfiguration(authored); }
+    catch (error) {
+      if (!isArchitectureDefaultsConfig(authored)) throw error;
+      throw new ConfigurationContractError(configurationDeclarationIssues(authored, files).map(({ path, message, ...issue }) => ({
+        ...issue, path, message: `${path}: ${message}`,
+      })));
+    }
+  }
+  if (root && !layoutOnly) resolveOpenApiContracts(parsed, root);
+  return { parsed, ...(canonical ? { authored } : {}), files, ...(managed ? { managedFiles: managed } : {}), ...(root ? { root } : {}) };
+}
+
+export function configurationDeclarationIssues(value: unknown, files: ConfigurationFiles["files"]): (RepositoryModelIssue & { path: string })[] {
+  const mounts = [...files].map(([file, { keys }]) => ({ file, keys }));
+  return validateRepositoryModelConfig(value).map((issue) => ({
+    ...issue, path: configurationSourceAt(issue.field.split("."), mounts).file ?? CONFIG_FILE_NAME,
+  }));
 }
 
 const readConfigurationFiles = readConfigurationFilesWith.bind(undefined, parseDocument);
 
-export function loadConfigurationFilesWith(filesystem: typeof fs, root: string): ConfigurationFiles {
+export function listManagedFiles(filesystem: typeof fs, root: string): string[] {
+  function list(directory: string): string[] {
+    try {
+      const stat = filesystem.lstatSync(path.join(root, directory));
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return [directory];
+      return filesystem.readdirSync(path.join(root, directory), { withFileTypes: true })
+        .sort((left, right) => left.name.localeCompare(right.name)).flatMap((entry) => {
+          const file = `${directory}/${entry.name}`;
+          if (entry.isDirectory()) return list(file);
+          return entry.isSymbolicLink() || /\.ya?ml$/i.test(entry.name) ? [file] : [];
+        });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+  }
+  for (const file of [".monoatlas", CONFIG_DIRECTORY, CONFIG_FILE_NAME]) {
+    try {
+      if (filesystem.lstatSync(path.join(root, file)).isSymbolicLink()) {
+        throw new ConfigurationContractError([{ field: file, path: file, code: "configuration-layout",
+          message: "Configuration paths must not contain a symbolic link." }]);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return ownerCollections.flatMap((collection) => list(`${CONFIG_DIRECTORY}/${collection}`));
+}
+
+export function loadConfigurationFilesWith(filesystem: typeof fs, root: string, { layoutOnly }: { layoutOnly?: boolean } = {}): ConfigurationFiles {
   let realRoot: string | undefined;
   return readConfigurationFiles((file) => {
     try {
@@ -147,13 +212,14 @@ export function loadConfigurationFilesWith(filesystem: typeof fs, root: string):
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw new Error(`could not be read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
-  }, { root });
+  }, { root, layoutOnly, managedFiles: () => listManagedFiles(filesystem, root) });
 }
 
 export const loadConfigurationFiles = loadConfigurationFilesWith.bind(undefined, fs);
 
 export function configurationFileForPathWith(useAuthoredConfigurationPath: typeof authoredConfigurationPath, configuration: ConfigurationFiles, keys: readonly string[]): string {
-  const lookup = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed)
+  const authored = configuration.authored ?? configuration.parsed;
+  const lookup = hasAuthoredArchitecture(authored) || isArchitectureDefaultsConfig(authored)
     ? useAuthoredConfigurationPath(keys) : keys;
   let owner: string = CONFIG_FILE_NAME;
   for (const [file, entry] of configuration.files) {
@@ -204,7 +270,7 @@ function makeAnchorNamesUnique(document: Document) {
   for (const [alias, target] of aliases) if (typeof target?.anchor === "string") alias.source = target.anchor;
 }
 
-function patchDocument(entry: ConfigurationEntry, target: unknown) {
+function patchDocument(entry: ConfigurationEntry, target: unknown, newIncludes: readonly Include[] = []) {
   const document = entry.document.clone();
   const { aliases } = inspectNodes(document, entry.value, { trackAliases: true });
   const changed = new Set<unknown>();
@@ -241,6 +307,11 @@ function patchDocument(entry: ConfigurationEntry, target: unknown) {
     return withComments(node, document.createNode(after));
   }
   document.contents = patch(document.contents, entry.value, target);
+  for (const { keys, file } of newIncludes) {
+    const include = document.createNode(file.slice(".monoatlas/".length));
+    include.tag = includeTag;
+    document.setIn(keys, include);
+  }
   // A sibling still using a changed or removed anchor keeps its original value.
   visit(document, {
     Alias(_key, node) {
@@ -295,34 +366,100 @@ function normalizeOpenApiProjectionOrder(configuration: unknown) {
   return output;
 }
 
-/** Route reviewed values to their physical files and prove the resulting contract. */
-export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof readConfigurationFiles, configuration: ConfigurationFiles, target: unknown, scope?: "testingSystem"): { path: string; contents: string; expected: string }[] {
-  const canonical = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed);
-  const targetIsAuthored = hasAuthoredArchitecture(target);
-  let targetForWrites = stripOpenApiProjection(target);
-  if (scope === "testingSystem" && hasAuthoredArchitecture(configuration.authored) && record(target)) {
-    targetForWrites = { ...configuration.authored, testingSystem: target.testingSystem };
-  } else if (canonical) targetForWrites = authorRepositoryConfiguration(targetIsAuthored ? target : targetForWrites as RepositoryModelConfig);
-  const expected = targetIsAuthored ? readRepositoryConfiguration(target) : target;
-  const hasResolvedOpenApi = hasOpenApiProjection(expected, true);
-  if (configuration.root && !hasResolvedOpenApi) resolveOpenApiContracts(expected, configuration.root);
-  const writes = [];
-  for (const [file, entry] of configuration.files) {
-    const value = valueAtPath(targetForWrites, entry.keys);
-    if (value === undefined) continue;
-    const localTarget = copyValue(value);
-    for (const { keys } of entry.includes) {
-      if (valueAtPath(localTarget, keys) !== undefined) {
-        setIncludedValue(localTarget, keys, valueAtPath(entry.value, keys));
+interface ConfigurationWrite {
+  readonly path: string;
+  readonly contents: string | null;
+  readonly expected: string | null;
+}
+
+function structuralWrites(configuration: ConfigurationFiles, target: Mapping) {
+  const root = configuration.files.get(CONFIG_FILE_NAME)!;
+  const includes = new Map<string, Include[]>();
+  const writes: ConfigurationWrite[] = [];
+  function create(parent: string, keys: Keys, file: string, value: unknown) {
+    if (configuration.files.has(file)) throw new Error(`${file}: configuration fragment is already mounted at a different location.`);
+    const locations = includes.get(parent) ?? [];
+    locations.push({ keys, file });
+    includes.set(parent, locations);
+    writes.push({ path: file, expected: null, contents: JSON.stringify(value, null, 2) + "\n" });
+  }
+  for (const group of groups) {
+    if (!Object.hasOwn(target, group)) continue;
+    if (!root.includes.some(({ keys }) => keys.length === 1 && keys[0] === group)) {
+      create(CONFIG_FILE_NAME, [group], configurationGroupPath(group), target[group]);
+    }
+  }
+  for (const collection of ownerCollections) {
+    const indexPath = configurationGroupPath(collection);
+    const index = configuration.files.get(indexPath);
+    const owners = target[collection];
+    if (!index || !record(owners)) continue;
+    for (const [id, declaration] of Object.entries(owners)) {
+      if (!index.includes.some(({ keys }) => keys.length === 1 && keys[0] === id)) {
+        create(indexPath, [id], configurationOwnerPath(collection, id), declaration);
       }
     }
-    if (equal(entry.value, localTarget)) continue;
-    writes.push({ path: file, contents: patchDocument(entry, localTarget), expected: entry.source });
   }
+  return { includes, writes };
+}
+
+/** Route reviewed values to physical files and compare both the model and authored choices. */
+export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof readConfigurationFiles, configuration: ConfigurationFiles,
+  target: unknown, scope?: "testingSystem"): ConfigurationWrite[] {
+  const canonical = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed);
+  const targetIsAuthored = hasAuthoredArchitecture(target) || isArchitectureDefaultsConfig(target);
+  const currentV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
+  let targetForWrites = stripOpenApiProjection(target);
+  if (currentV4) {
+    if (scope === "testingSystem" && record(target)) targetForWrites = { ...currentV4, testingSystem: target.testingSystem };
+    else if (!isArchitectureDefaultsConfig(target)) {
+      // Work from the directly authored version of runtime declarations when imported
+      // routes have already been projected into the current or target analysis model.
+      const current = stripOpenApiProjection(configuration.parsed) as RepositoryModelConfig;
+      const model = targetIsAuthored ? readRepositoryConfiguration(target) : targetForWrites as RepositoryModelConfig;
+      targetForWrites = updateArchitectureDefaultsConfiguration(currentV4, model, current);
+    }
+  } else if (scope === "testingSystem" && hasAuthoredArchitecture(configuration.authored) && record(target)) {
+    targetForWrites = { ...configuration.authored, testingSystem: target.testingSystem };
+  } else if (canonical) {
+    targetForWrites = hasAuthoredArchitecture(target) ? authorRepositoryConfiguration(target)
+      : authorRepositoryConfiguration(targetForWrites as RepositoryModelConfig);
+  }
+
+  const expected = targetIsAuthored ? readRepositoryConfiguration(target) : structuredClone(target);
+  const hasResolvedOpenApi = hasOpenApiProjection(expected, true);
+  if (configuration.root && !hasResolvedOpenApi) resolveOpenApiContracts(expected, configuration.root);
+  const structure = currentV4 && record(targetForWrites)
+    ? structuralWrites(configuration, targetForWrites) : { includes: new Map<string, Include[]>(), writes: [] };
+  const writes = structure.writes;
+  const removals: ConfigurationWrite[] = [];
+  for (const [file, entry] of currentV4 ? [...configuration.files].reverse() : configuration.files) {
+    const value = valueAtPath(targetForWrites, entry.keys);
+    if (value === undefined) {
+      const [collection, id] = entry.keys;
+      if (currentV4 && entry.keys.length === 2 && typeof id === "string" &&
+          (collection === "applications" || collection === "packages") && file === configurationOwnerPath(collection, id)) {
+        removals.push({ path: file, contents: null, expected: entry.source });
+      }
+      continue;
+    }
+    const localTarget = copyValue(value);
+    for (const { keys } of entry.includes) {
+      if (valueAtPath(localTarget, keys) !== undefined) setIncludedValue(localTarget, keys, valueAtPath(entry.value, keys));
+    }
+    const definitions = structure.includes.get(file);
+    if (equal(entry.value, localTarget) && !definitions?.length) continue;
+    writes.push({ path: file, contents: patchDocument(entry, localTarget, definitions), expected: entry.source });
+  }
+  writes.push(...removals);
   const patched = new Map(writes.map(({ path, contents }) => [path, contents]));
-  const { parsed } = useReadConfigurationFiles((file) => patched.get(file) ?? configuration.files.get(file)?.source,
-    configuration.root ? { root: configuration.root } : {});
-  if (!equal(normalizeOpenApiProjectionOrder(parsed), normalizeOpenApiProjectionOrder(expected))) {
+  const managed = (file: string) => ownerCollections.some((collection) => file.startsWith(`${CONFIG_DIRECTORY}/${collection}/`));
+  const managedFiles = () => [...new Set([...(configuration.managedFiles ?? configuration.files.keys()), ...patched.keys()])]
+    .filter((file) => managed(file) && patched.get(file) !== null);
+  const reread = useReadConfigurationFiles((file) => patched.has(file) ? patched.get(file) ?? undefined : configuration.files.get(file)?.source,
+    { root: configuration.root, ...(currentV4 ? { managedFiles } : {}) });
+  if (!equal(normalizeOpenApiProjectionOrder(reread.parsed), normalizeOpenApiProjectionOrder(expected)) ||
+      currentV4 && !equal(reread.authored, targetForWrites)) {
     throw new Error("Configuration update would change fields outside the selected scope.");
   }
   return writes;

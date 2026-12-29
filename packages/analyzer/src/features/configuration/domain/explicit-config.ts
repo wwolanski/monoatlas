@@ -1,4 +1,4 @@
-type ConfigurationIssue = { field: string; message: string; code?: string; hint?: string };
+type ConfigurationIssue = { field: string; path?: string; message: string; code?: string; hint?: string };
 
 export class ConfigurationContractError extends Error {
   readonly issues: readonly ConfigurationIssue[];

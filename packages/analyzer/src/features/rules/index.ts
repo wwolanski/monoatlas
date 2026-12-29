@@ -13,7 +13,7 @@ export { executorProducer, inspectedElement } from "#src/features/rules/domain/r
 export { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 export type { RuleExecutor, RuleRegistry } from "#src/features/rules/domain/registry/model.types.js";
 export {
-  architectureOperations, suppressionJustification, yamlAnchorNames,
+  architectureOperations, repeatedArchitectureChoice, sharedArchitectureAlias, suppressionJustification, yamlAnchorNames,
 } from "#src/features/rules/domain/registry/operation-contracts.js";
 export { codeGraphSourceIndexRules } from "#src/features/rules/domain/registry/project/codegraph-source-index.js";
 export { projectMessages } from "#src/features/rules/domain/registry/project/index.js";

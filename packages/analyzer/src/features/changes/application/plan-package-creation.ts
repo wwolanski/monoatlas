@@ -1,5 +1,5 @@
 import {
-  authorRepositoryConfiguration, hasAuthoredArchitecture, renderPackageBlueprint, type RepositoryModel
+  authorRepositoryConfiguration, hasAuthoredArchitecture, isArchitectureDefaultsConfig, updateArchitectureDefaultsConfiguration, renderPackageBlueprint, type RepositoryModel
 } from "#src/features/architecture/index.js";
 import { canonicalJson } from "#src/features/architecture/primitives.js";
 import { isJsonObject, jsonObject } from "#src/features/changes/application/json-document.js";
@@ -7,6 +7,7 @@ import type { PackageRequest } from "#src/features/changes/application/plan-pack
 import type {
   ChangeInput, PathState, PlanningServices, RepositoryDraft,
 } from "#src/features/changes/application/planning-services.types.js";
+import { reviewConfigurationPatch } from "#src/features/changes/application/review-configuration-patch.js";
 import { addTestingOwnerScope } from "#src/features/changes/application/testing-owner-scope.js";
 import type { ChangeOperation } from "#src/features/changes/domain/change-plan-operations.types.js";
 import type { ChangePlan, ChangeWork, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
@@ -102,12 +103,13 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
   if (configState.kind !== "file") throw new TypeError("Package creation requires .monoatlas/config.yaml as a regular file.");
   const configuration = operations.loadConfigurationFiles(repositoryRoot);
   const parsed = configuration.parsed as RepositoryDraft;
+  const authoredV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
   const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
   const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
     Array.isArray((application.architecture as { fastify?: { openapiEvidence?: { importedRoutes?: unknown } } })?.fastify?.openapiEvidence?.importedRoutes));
   const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection;
   const resolved = resolveRepositoryConfig(parsed, repositoryRoot);
-  const rendered = renderPackageBlueprint(change);
+  const rendered = renderPackageBlueprint({ ...change, architectureDefaults: authoredV4?.defaults.package });
   const targetContract = structuredClone(parsed);
   const blockers: ChangeWork["blockers"] = [];
   const tasks: ChangeWork["tasks"] = [];
@@ -370,13 +372,15 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
   }
 
   const configurationChanged = packagePolicyChanged(parsed, targetContract);
+  const targetDeclaration = authoredV4 ? updateArchitectureDefaultsConfiguration(authoredV4, targetContract, parsed)
+    : canonicalOrigin ? authorRepositoryConfiguration(targetContract) : targetContract;
   if (configurationChanged) {
     const operation: ChangeOperation = { kind: "update-config", path: configPath, automatic: true,
       reason: { code: "package-model-addition", message: "Add only the explicitly requested package and workspace declarations to the repository model." } };
-    if (patchConfigurationFiles) operation.configurationFiles = operations.patchConfigurationFiles(configuration, targetContract).map(({ path, expected }) => ({
-      path,
-      sourceFingerprint: operations.contentFingerprint(expected),
-    }));
+    if (patchConfigurationFiles) {
+      try { reviewConfigurationPatch(operations, repositoryRoot, operation, configuration, targetDeclaration, observe); }
+      catch (error) { block("configuration-patch", configPath, (error as Error).message); }
+    }
     operationsList.push(operation);
   }
   const order: Record<string, number> = { "create-directory": 0, "create-file": 1, "update-file": 2, "update-config": 3 };
@@ -422,7 +426,7 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
     executable: false,
     change: structuredClone(change),
     scope: { kind: "package", packageId: change.packageId, workspaceId: change.workspaceId, module: "package", path: targetRoot },
-    targetContract: canonicalOrigin ? authorRepositoryConfiguration(targetContract) : targetContract,
+    targetContract: targetDeclaration,
     packageCreation,
     status: blockers.length ? "blocked" : tasks.length && operationsList.length ? "requires-work" : tasks.length ? "manual" : "reviewable",
     operations: operationsList,

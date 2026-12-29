@@ -10,7 +10,7 @@ import { featureNameError } from "@web/features/seed-design/domain/feature-name.
 import { addRepositoryApplication, addRepositoryPackage, repositoryPackageKinds, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
 
-import type { PackageContract, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import type { AuthoredRepositoryConfigV4, PackageContract, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 const kinds = ["react-client", "node-server", "package"] as const;
 type NewOwnerKind = typeof kinds[number];
@@ -39,8 +39,9 @@ function suggest(config: RepositoryModelConfig, kind: NewOwnerKind): string {
   return candidate;
 }
 
-export function NewOwnerForm({ config, onCreate }: {
+export function NewOwnerForm({ config, packageDefaults, onCreate }: {
   config: RepositoryModelConfig;
+  packageDefaults?: AuthoredRepositoryConfigV4["defaults"]["package"];
   onCreate: (next: RepositoryModelConfig, path: string) => void;
 }): ReactElement {
   const [kind, setKind] = useState<NewOwnerKind>("react-client");
@@ -64,7 +65,7 @@ export function NewOwnerForm({ config, onCreate }: {
     event.preventDefault();
     if (nameError || unitError) return;
     try {
-      let next = pkg ? addRepositoryPackage(config, name, blueprint) : addRepositoryApplication(config, name, kind);
+      let next = pkg ? addRepositoryPackage(config, name, blueprint, packageDefaults) : addRepositoryApplication(config, name, kind);
       if (!pkg && unit) next = updateRepositoryUnits(next, name, [unit]);
       onCreate(next, root);
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }

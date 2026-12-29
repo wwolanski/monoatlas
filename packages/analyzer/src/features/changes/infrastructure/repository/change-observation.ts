@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
+import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import type { PathState } from "#src/features/changes/infrastructure/repository/change-observation.types.js";
 import { observeRepositoryPath } from "#src/features/repository/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
@@ -33,7 +34,7 @@ type Settings = Parameters<typeof observePortAdapterRelations>[0]["config"] & Om
   testing?: { roots?: readonly { path: string; ownership: string }[] };
 }
 interface Comparison {
-  scope: { path: string }; requirements: readonly { path: string }[];
+  scope: { path: string }; requirements: readonly { path: string; requirement?: string }[];
   boundaries: readonly { path: string }[]; contractTransition?: { id: string }; portTransition?: unknown;
 }
 
@@ -255,7 +256,12 @@ export function observeArchitectureChange(root: string, config: Settings, compar
   if (!publicEntrypoints.length || publicEntrypoints.some((entry) => !inside(featurePath, entry) || entry === featurePath)) {
     throw new TypeError("BOUNDARY-007 publicEntrypoints must identify files inside the feature boundary.");
   }
-  const targets = [...comparison.requirements.map((entry) => entry.path), ...comparison.boundaries.map((entry) => entry.path), ...publicEntrypoints, featurePath];
+  const required = comparison.requirements.flatMap((entry) => {
+    if (entry.requirement !== "application-entrypoint" || entries.get(entry.path)?.kind === "file") return [entry.path];
+    const directory = path.posix.dirname(entry.path);
+    return seedRuntimeCatalog["react-vite"].applicationEntrypoints.map((name) => path.posix.join(directory, name));
+  });
+  const targets = [...required, ...comparison.boundaries.map((entry) => entry.path), ...publicEntrypoints, featurePath];
   for (const target of targets) {
     let current = target;
     while (current !== ".") {

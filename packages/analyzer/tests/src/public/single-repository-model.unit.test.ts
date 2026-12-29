@@ -11,10 +11,10 @@ import {
 } from "#src/public/architecture.js";
 import { resolveRepositoryConfig } from "#src/public/config.js";
 import { mutableFixture, type MutableFixture } from "#tests/support/mutable-fixture.js";
-import { seedConfiguration } from "#tests/support/seed-json.js";
+import { effectiveSeedConfiguration, seedConfiguration } from "#tests/support/seed-json.js";
 
 const seedConfig = (): MutableFixture<AuthoredRepositoryConfig> => {
-  const config = seedConfiguration(createSeedProject(createSeedDesign()).entries);
+  const config = effectiveSeedConfiguration(createSeedProject(createSeedDesign()).entries);
   expect(validateAuthoredArchitecture(config)).toEqual([]);
   return config as MutableFixture<AuthoredRepositoryConfig>;
 };
@@ -36,8 +36,8 @@ const addTestingOwner = (config: { testingSystem?: MutableFixture<TestingSystemD
 
 describe("one explicit repository configuration", () => {
   it("uses the owner model for a single generated application without a format selector", () => {
-    const config = seedConfig();
-    expect(config.architectureVersion).toBe(3);
+    const config = seedConfiguration(createSeedProject(createSeedDesign()).entries);
+    expect(config.architectureVersion).toBe(4);
     expect(config).not.toHaveProperty("configVersion");
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     const resolved = resolveRepositoryConfig(config, "/repository");

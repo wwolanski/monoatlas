@@ -1,7 +1,7 @@
 import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
 import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.types.js";
-import { yamlAnchorNames } from "#src/features/rules/domain/registry/operation-contracts.js";
+import { repeatedArchitectureChoice, sharedArchitectureAlias, yamlAnchorNames } from "#src/features/rules/domain/registry/operation-contracts.js";
 import { circularDependencies } from "#src/features/rules/domain/registry/project/circular-dependencies.js";
 import { codeGraphSourceIndexRules } from "#src/features/rules/domain/registry/project/codegraph-source-index.js";
 import { duplicateExports } from "#src/features/rules/domain/registry/project/duplicate-exports.js";
@@ -114,6 +114,8 @@ const attachInputs = (definitions: Record<string, RuleDefinition>, inputs: reado
 
 export const projectMessages = {
   "TOOLING-013": yamlAnchorNames,
+  "TOOLING-014": repeatedArchitectureChoice,
+  "TOOLING-015": sharedArchitectureAlias,
   ...codeGraphSourceIndexRules,
   ...attachInputs(referenceStructureRules, referenceInputs),
   typeCheck: withProjectionLimitation(withConfigurationInputs(typeCheck, typecheckInputs),

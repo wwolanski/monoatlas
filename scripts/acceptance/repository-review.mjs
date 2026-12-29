@@ -405,7 +405,10 @@ try {
   assert.deepEqual(written.projection, apiProject.entries);
   assert.deepEqual(written.entries, apiProject.entries);
   const configApi = await import(pathToFileURL(configuration).href);
-  assert.deepEqual(loadSeedConfiguration(configApi, seedRoot).authored, apiProject.config);
+  const seedDeclaration = loadSeedConfiguration(configApi, seedRoot).authored;
+  assert.equal(seedDeclaration.architectureVersion, 4);
+  assert.deepEqual(seedDeclaration, apiProject.authoredConfig);
+  assert.deepEqual(api.readRepositoryConfiguration(seedDeclaration), seedConfig);
   for (const entry of apiProject.entries.filter(({ kind }) => kind === "file")) {
     assert.equal(fs.readFileSync(path.join(seedRoot, entry.path), "utf8"), entry.content, `seed writer must write ${entry.path}`);
   }

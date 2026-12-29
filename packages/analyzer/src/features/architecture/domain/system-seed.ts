@@ -3,8 +3,9 @@ import { validateDeclarations } from "#src/features/architecture/domain/declarat
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
 import { getDisabledHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 import type { ExplicitArchitecture } from "#src/features/architecture/domain/model.types.js";
-import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import type { AuthoredClientArchitecture, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import { ownerArchitectureSchemas } from "#src/features/architecture/domain/owner-architecture-schema.js";
 import { materializeRepositoryTooling } from "#src/features/architecture/domain/repository-configuration.js";
 import type { FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";

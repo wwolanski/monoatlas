@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { editChangePlanConfig, readChangePlanConfig, writeChangePlanConfig } from "#tests/support/change-plan-config.js";
+import { editChangePlanConfig, readChangePlanConfig, writeChangePlanConfig, writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
@@ -34,6 +34,7 @@ function fixture() {
   fs.rmSync(path.join(root, "client/tests"), { recursive: true, force: true });
   fs.rmSync(path.join(root, "vitest.config.js"), { force: true });
   fs.rmSync(path.join(root, "client/vitest.config.js"), { force: true });
+  writeVersion3ChangeFixture(root);
   const config = readChangePlanConfig<FixtureConfig>(root);
   config.applications.client.testing = null;
   writeChangePlanConfig(root, config);

@@ -1,4 +1,4 @@
-import { isRepositoryDesign, type RepositoryDesign, type SeedDesign, type SystemSeedDesign } from "#src/features/architecture/index.js";
+import { isRepositoryDesign, type RepositoryDesign, type RepositoryDesignV3, type SeedDesign, type SystemSeedDesign } from "#src/features/architecture/index.js";
 import type { SeedResult, SeedWorkspaceOptions } from "#src/features/seed/application/ports/out/types/seed-workspace-port.js";
 import { createSeedDesign, createSeedProject } from "#src/features/seed/composition/client-seed.js";
 import { createRepositorySeedProject } from "#src/features/seed/composition/repository-seed.js";
@@ -7,7 +7,7 @@ import { createSystemSeedProject } from "#src/features/seed/composition/system-s
 import { seedWorkspace } from "#src/features/seed/infrastructure/workspace/seed-workspace.js";
 
 type ServerDesign = Parameters<typeof createServerSeedProject>[0];
-type Design = SeedDesign | SystemSeedDesign | RepositoryDesign | ServerDesign;
+type Design = SeedDesign | SystemSeedDesign | RepositoryDesign | RepositoryDesignV3 | ServerDesign;
 type Project = ReturnType<typeof createSeedProject | typeof createServerSeedProject |
   typeof createSystemSeedProject | typeof createRepositorySeedProject>;
 

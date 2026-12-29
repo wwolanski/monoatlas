@@ -12,9 +12,9 @@ import { SeedFiles } from "@web/features/seed-design/ui/components/export/seed-f
 import { seedDesignCommand } from "@web/features/seed-design/ui/model/seed-command.js";
 import type { SeedCommandMode } from "@web/features/seed-design/ui/model/seed-command.types.js";
 
-import type { RepositoryDesign, RepositorySeedProject } from "@monoatlas/analyzer/architecture";
+import type { RepositoryDesign, RepositoryDesignV3, RepositorySeedProject } from "@monoatlas/analyzer/architecture";
 
-interface SeedDialogProps { onSettings: () => void; activeRoot?: string; selectedPath: string; onOpenSeed?: (design: RepositoryDesign) => void; project: RepositorySeedProject | null; disabled: boolean; }
+interface SeedDialogProps { onSettings: () => void; activeRoot?: string; selectedPath: string; onOpenSeed?: (design: RepositoryDesign | RepositoryDesignV3) => void; project: RepositorySeedProject | null; disabled: boolean; }
 
 export function SeedDialog({ project, onSettings, disabled, onOpenSeed, activeRoot, selectedPath }: SeedDialogProps): ReactElement {
   return <Dialog.Root>

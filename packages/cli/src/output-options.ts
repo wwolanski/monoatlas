@@ -14,7 +14,8 @@ export function writesDuringCommand(command: string, forwarded: string[]): boole
     return operation?.effect === "write" || operation?.effect === "execute";
   }
   if (mutation.effect === "write" || mutation.effect === "execute") return true;
-  return mutation.writeWhen.every((condition) => conditionMatches(condition, forwarded));
+  const matches = (condition: { flag: string; present: boolean }) => conditionMatches(condition, forwarded);
+  return mutation.match === "any" ? mutation.writeWhen.some(matches) : mutation.writeWhen.every(matches);
 }
 
 export function validateOutputOptions({ command, output, format, forwarded }: {

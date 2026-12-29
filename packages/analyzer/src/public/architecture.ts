@@ -190,7 +190,7 @@ export type {
   PolicyEffectProjectionSupport, PolicyEffectPurpose, PolicyEffectSelector, PolicyModelBoundary,
   PortAdapterBinding, PortAdapterGraph, PortAdapterLocation, PortAdapterRelation, PortAdapterSymbol,
   ReferenceArchitecture, ReferenceArchitectureOptions, ReferenceArchitecturePaths,
-  RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryLocation, RepositoryModel,
+  RepositoryApplication, RepositoryBusinessUnit, RepositoryDesign, RepositoryDesignV3, RepositoryLocation, RepositoryModel,
   RepositoryModelConfig, RepositoryModelInspection, RepositoryModelIssue, RepositoryModelReference,
   RepositoryOwner, RepositoryPackage, RepositoryScope, RepositoryServerArchitectureReference,
   RepositorySystemConfig, RepositoryWorkspace, ResolvedClientApplication, ResolvedLibraryIntegration,
@@ -235,3 +235,13 @@ export { getUiPresentationDecisionOptions } from "#src/features/architecture/ind
 export type { UiDecisionValue, UiDecisionSelections, UiArchitectureFeatureInput, UiArchitectureInput, UiExplicitArchitecture, UiPortableArchitecture } from "#src/features/architecture/index.js";
 export type { UiNormalizedArchitecture, UiReferenceArchitecture } from "#src/features/architecture/index.js";
 export type { UiPackagePolicy } from "#src/features/architecture/index.js";
+
+export { authoredRepositoryConfigV4Schema, isArchitectureDefaultsConfig, expandArchitectureDefaults } from "#src/features/architecture/index.js";
+export type { AuthoredRepositoryConfigV4, ArchitectureDefaultsResolution, ArchitectureDefaultsOwner, ResolvedArchitectureChoice, ArchitectureChoiceOrigin } from "#src/features/architecture/index.js";
+export { editRepositoryArchitectureChoice } from "#src/features/architecture/index.js";
+export type { ArchitectureChoiceEdit, ArchitectureChoiceEditResult, ArchitectureChoiceRecipient, ArchitectureChoiceTarget } from "#src/features/architecture/index.js";
+export { prepareArchitectureDefaults } from "#src/features/architecture/index.js";
+export type { ArchitectureDefaultsTransfer } from "#src/features/architecture/index.js";
+export { updateArchitectureDefaultsConfiguration } from "#src/features/architecture/index.js";
+export { resolveConfigurationChoices } from "#src/features/architecture/inspection.js";
+export type { ConfigurationChoiceQuery, ConfigurationResolution } from "#src/features/architecture/inspection.js";

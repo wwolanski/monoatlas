@@ -6,7 +6,7 @@ import { collectProtocolFacts } from "#src/features/analysis/infrastructure/oper
 import { collectRoleFacts } from "#src/features/analysis/infrastructure/operation-contracts/roles.js";
 import { createSourceContexts } from "#src/features/analysis/infrastructure/operation-contracts/source-context.js";
 import type { SourceContext } from "#src/features/analysis/infrastructure/operation-contracts/source-context.types.js";
-import { collectYamlAnchors } from "#src/features/analysis/infrastructure/operation-contracts/yaml.js";
+import { collectYamlAnchors, collectYamlArchitecture } from "#src/features/analysis/infrastructure/operation-contracts/yaml.js";
 
 // Each group receives entries validated against the rule-specific schema before dispatch.
 function collector<Entry extends { file: string }>(collect: (ruleId: string, entry: Entry, context: SourceContext) => Record<string, unknown>) {
@@ -18,11 +18,17 @@ const collectors = { data: collector(collectDataFacts), graph: collector(collect
 
 export const createOperationCollector: OperationCollectorFactory = ({ root, config, projects, inventory, entries }) => {
   const sourceFor = createSourceContexts({ root, config, projects, inventory, entries });
+  const architectureYaml = new Map<string, ReturnType<typeof collectYamlArchitecture>>();
   return ({ group, ruleId, entry, location }) => {
     if (group === "yaml") {
       const text = config.configurationSources?.get(entry.file);
       if (typeof text !== "string") return { unknown: `Missing configuration source ${entry.file}.` };
-      return { facts: text.includes("&") ? collectYamlAnchors(text) : [] };
+      if (ruleId === "TOOLING-013") return { facts: text.includes("&") ? collectYamlAnchors(text) : [] };
+      const mount = config.configurationMounts?.find(({ file }) => file === entry.file);
+      if (!mount) return { unknown: `Missing configuration mount ${entry.file}.` };
+      const facts = architectureYaml.get(entry.file) ?? collectYamlArchitecture(text, mount.keys);
+      architectureYaml.set(entry.file, facts);
+      return { facts };
     }
     const context = sourceFor(entry, location);
     if ("unknown" in context) return { unknown: context.unknown };

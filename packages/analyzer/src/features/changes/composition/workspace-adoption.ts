@@ -1,8 +1,7 @@
-import { parse } from "yaml";
-
 import { buildWorkspaceAdoptionProposal } from "#src/features/changes/application/propose-workspace-adoption.js";
 import type { Mapping } from "#src/features/changes/application/propose-workspace-adoption.types.js";
 import { inspectWorkspaceAdoption } from "#src/features/changes/infrastructure/repository/workspace-adoption.js";
+import { readConfigurationFiles } from "#src/features/configuration/node.js";
 import { getScaffoldFiles } from "#src/features/seed/workspace.js";
 
 /** Read-only proposal for adopting an existing repository as a MonoAtlas workspace.
@@ -25,7 +24,12 @@ export function proposeWorkspaceAdoption({ root, mapping }: { root?: string; map
       reactCandidates.length === 1 && inventory.candidates.length === 1 && reactCandidates[0].workspacePatternMatch);
   if (!hasOneUnambiguousReactOwner) return proposal;
 
-  proposal.configCandidate = parse(getScaffoldFiles(inventory.root, inventory.layout, inventory.selection)["config.yaml"]);
+  const scaffold = getScaffoldFiles(inventory.root, inventory.layout, inventory.selection);
+  const files = Object.fromEntries<string>(Object.entries(scaffold)
+    .filter(([file]) => file === "config.yaml" || file.startsWith("config/"))
+    .map(([file, contents]) => [`.monoatlas/${file}`, contents]));
+  proposal.configCandidate = readConfigurationFiles((file) => files[file]).authored;
+  proposal.configurationFiles = files;
   Object.assign(proposal, { candidateStatus: "proposed" });
   proposal.tasks = proposal.tasks.map((task) => ({
     ...task,
@@ -33,7 +37,7 @@ export function proposeWorkspaceAdoption({ root, mapping }: { root?: string; map
   }));
   proposal.tasks = proposal.tasks.filter(({ id }) => !id.startsWith("assign:"));
   proposal.tasks.push({ id: "review-canonical-config", status: "review",
-    message: "Review the complete canonical configuration candidate, then save it as .monoatlas/config.yaml." });
+    message: "Review the complete candidate and its configuration files before running matlas init." });
   if (rootIsReact) {
     proposal.suggestedWorkspaces["."] = {
       root: ".", manifest: "package.json", packageName: inventory.rootPackage?.name ?? null,

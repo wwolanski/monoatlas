@@ -447,7 +447,7 @@ try {
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".monoatlas/config.yaml")));
   const authoredConfig = loadSeedConfiguration(configApi, temporaryRoot).authored;
-  assert.equal(authoredConfig.architectureVersion, 3, "installed seed must persist owner architecture v3");
+  assert.equal(authoredConfig.architectureVersion, 4, "installed seed must persist owner architecture v4");
   assert.ok(authoredConfig.applications.client.architecture.features.orders,
     "canonical client architecture must declare its features in the features map");
   assert.equal(Object.hasOwn(authoredConfig.applications.client, "units"), false,

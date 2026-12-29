@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { hasAuthoredArchitecture } from "#src/features/architecture/index.js";
+import { hasAuthoredArchitecture, isArchitectureDefaultsConfig } from "#src/features/architecture/index.js";
 import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { readRepositoryConfig } from "#src/features/configuration/node.js";
@@ -46,8 +46,8 @@ export const observeInspectionConfiguration: InspectConfigurationPort = ({ root 
     throw new TypeError(`Configuration path "${configPath}" must be a regular file.`);
   }
   const { directory, parsed, authored, configurationMounts } = readRepositoryConfig(repositoryRoot);
-  return { directory, parsed: parsed as RepositoryModelConfig, configurationMounts,
-    ...(hasAuthoredArchitecture(authored) ? { ownerConfigurationVersion: authored.architectureVersion } : {}) };
+  return { directory, parsed: parsed as RepositoryModelConfig, configurationMounts, authoredConfiguration: authored,
+    ...((hasAuthoredArchitecture(authored) || isArchitectureDefaultsConfig(authored)) ? { ownerConfigurationVersion: authored.architectureVersion } : {}) };
 };
 
 export const observeInspectionTarget: InspectTargetPort = (input: InspectionTargetRequest): InspectionTargetObservation => {
@@ -66,7 +66,8 @@ export const observeInspectionTarget: InspectTargetPort = (input: InspectionTarg
     ...(!input.fullSelection ? { queryPaths: [targetPath, ...(input.roleDirectoryPaths ?? [])] } : {}) });
   const observed = observeInspectionPath({ ...input, selectionOptions, selection });
   return { ...observed, selection, directory: configuration.directory, parsed: configuration.parsed,
-    configurationMounts: configuration.configurationMounts, ownerConfigurationVersion: configuration.ownerConfigurationVersion };
+    configurationMounts: configuration.configurationMounts, authoredConfiguration: configuration.authoredConfiguration,
+    ownerConfigurationVersion: configuration.ownerConfigurationVersion };
 };
 
 /**

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 
-import { editChangePlanConfig, readChangePlanConfig } from "#tests/support/change-plan-config.js";
+import { editChangePlanConfig, readChangePlanConfig, writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 import { readManifest } from "#tests/support/changes-documents.js";
 import { authorRepositoryConfiguration, type AuthoredRepositoryConfig } from "@monoatlas/analyzer/architecture";
 import {
@@ -48,6 +48,7 @@ function rootWithOrders() {
       features: { orders: structuredClone(simple), billing: structuredClone(simple) },
     },
   });
+  writeVersion3ChangeFixture(root);
   const billing = path.join(root, "client/src/features/billing");
   fs.mkdirSync(path.join(billing, "infrastructure/api"), { recursive: true });
   fs.writeFileSync(path.join(billing, "index.ts"), "// sibling boundary\n");

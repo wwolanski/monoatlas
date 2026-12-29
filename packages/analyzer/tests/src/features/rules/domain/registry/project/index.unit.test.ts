@@ -8,6 +8,8 @@ describe("projectMessages", () => {
       "TOOLING-011",
       "TOOLING-012",
       "TOOLING-013",
+      "TOOLING-014",
+      "TOOLING-015",
       "circularDependencies",
       "duplicateExports",
       "sourceDirectory",

@@ -11,7 +11,7 @@ import { createSeedDesign, createSeedProject } from "#src/features/seed/composit
 import { createRepositorySeedProject } from "#src/features/seed/composition/repository-seed.js";
 import { createServerSeedDesign, createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
 import { createSystemSeedProject } from "#src/features/seed/composition/system-seed.js";
-import { seedJson, seedObject, seedConfiguration } from "#tests/support/seed-json.js";
+import { seedJson, seedObject, effectiveSeedConfiguration } from "#tests/support/seed-json.js";
 
 import { type FixtureConfig, repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -73,7 +73,7 @@ describe("repository design seed project", () => {
     const project = createRepositorySeedProject(createRepositoryDesign(config));
     const entries = new Map(project.entries.map((entry) => [entry.path, entry]));
     expect(project.config.packages.workflows.architecture.decisions.portable).toEqual(portable);
-    expect(seedConfiguration(project.entries, "packages", "workflows", "architecture", "decisions", "portable")).toEqual(portable);
+    expect(effectiveSeedConfiguration(project.entries, "packages", "workflows", "architecture", "decisions", "portable")).toEqual(portable);
     expect(seedJson(entries.get("packages/workflows/package.json")!.content, "dependencies")).toEqual({ xstate: expect.any(String) });
     expect(seedJson(entries.get("packages/workflows/package.json")!.content, "dependencies")).not.toHaveProperty("@xstate/react");
     expect([...entries.keys()].some((path) => path.includes("src/workflows"))).toBe(false);
@@ -151,7 +151,7 @@ describe("repository design seed project", () => {
     expect(seedJson(byPath.get("package.json")!.content)).not.toHaveProperty("devDependencies");
     expect(seedJson(byPath.get("package.json")!.content, "scripts").check).toBe("matlas check");
     expect(byPath.get(".monoatlas/AGENTS.md")?.content).toContain("<!-- monoatlas:generated-testing-guide:start -->");
-    expect(seedConfiguration(first.entries)).toEqual(first.config);
+    expect(effectiveSeedConfiguration(first.entries)).toEqual(first.config);
     expect(first.entries.filter(({ path }) => path.endsWith(".monoatlas/AGENTS.md")).map(({ path }) => path))
       .toEqual([".monoatlas/AGENTS.md"]);
     expect(byPath.has("apps/storefront/src/app/main.ts")).toBe(true);
@@ -166,8 +166,8 @@ describe("repository design seed project", () => {
     expect(byPath.get("apps/storefront/src/app/main.ts")!.repositoryOwners).toContainEqual({
       kind: "application", id: "storefront", workspaceId: "storefront",
     });
-    expect(seedConfiguration(first.entries, "applications", "storefront").rules).toEqual(config.applications.storefront.rules);
-    expect(seedConfiguration(first.entries, "packages", "contracts").architecture)
+    expect(effectiveSeedConfiguration(first.entries, "applications", "storefront").rules).toEqual(config.applications.storefront.rules);
+    expect(effectiveSeedConfiguration(first.entries, "packages", "contracts").architecture)
       .toEqual(createRepositoryDesign(config).config.packages.contracts.architecture);
     for (const entry of first.entries.filter((item) => item.kind === "file")) {
       expect(entry.contentFingerprint).toEqual(expect.any(String));
@@ -177,7 +177,7 @@ describe("repository design seed project", () => {
 
   it("emits the one-app seed directly as the current repository model", () => {
     const singleApp = createSeedProject(createSeedDesign());
-    const source = seedConfiguration(singleApp.entries);
+    const source = effectiveSeedConfiguration(singleApp.entries);
     expect(source).not.toHaveProperty("configVersion");
     expect(source).toMatchObject({ catalogVersion: 1,
       workspaces: { client: { root: "client", manifest: "client/package.json" } },
@@ -218,7 +218,7 @@ describe("repository design seed project", () => {
 
   it("projects independent server module boundaries and the declared Fastify runtime", () => {
     const source = createServerSeedProject(createServerSeedDesign({ units: ["billing", "jobs"], example: true, registration: "autoload" }));
-    const config = projectedFixture(createRepositoryDesign(seedConfiguration(source.entries)).config);
+    const config = projectedFixture(createRepositoryDesign(effectiveSeedConfiguration(source.entries)).config);
     config.applications.api.architecture.modules.billing.portsAndAdapters = false;
     delete config.applications.api.architecture.modules.billing.portsAndAdaptersLayout;
     const project = createRepositorySeedProject(createRepositoryDesign(config));
@@ -228,7 +228,7 @@ describe("repository design seed project", () => {
     expect(files.get("server/src/modules/billing/infrastructure/in-memory-example-repository-adapter.ts")!.content).toContain('from "../application/example-repository-port.ts"');
     expect(files.get("server/src/modules/billing/composition/fastify-plugin.ts")!.content).toContain('from "../infrastructure/in-memory-example-repository-adapter.ts"');
     expect(files.get("server/src/app/assembly/index.ts")!.content).toContain("@fastify/autoload");
-    expect(seedConfiguration(project.entries)).toEqual(project.config);
+    expect(effectiveSeedConfiguration(project.entries)).toEqual(project.config);
   });
 
   it("round-trips an edited Notes system, runtime plugins, rule controls and mixed module boundaries", () => {
@@ -274,7 +274,7 @@ describe("repository design seed project", () => {
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts")!.content).toContain('from "#src/features/notes/infrastructure/api/notes-request.ts"');
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts")!.content).toContain('from "#src/shared/http/client.ts"');
     expect(clientFiles.has("apps/client/src/shared/http/client.ts")).toBe(true);
-    expect(seedConfiguration([...clientFiles.values()])).toEqual(createRepositoryDesign(config).config);
+    expect(effectiveSeedConfiguration([...clientFiles.values()])).toEqual(createRepositoryDesign(config).config);
   });
 
   it.each([true, false])("reproduces authored Notes designs with HTTP OpenAPI exposure %s", (exposeOpenApi) => {

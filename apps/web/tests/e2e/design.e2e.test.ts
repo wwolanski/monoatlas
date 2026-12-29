@@ -107,9 +107,10 @@ test("return to seed settings from preview, then follow a decision into checks a
   const clientCount = files.filter((file) => file.startsWith("client/")).length;
   expect(clientCount).toBeGreaterThan(0);
   expect(strFromU8(archive[".monoatlas/config.yaml"])).toContain("applications: !include config/applications.yaml");
-  for (const group of ["applications", "workspaces", "tooling", "testingSystem"]) {
+  for (const group of ["applications", "packages", "workspaces", "tooling", "testing"]) {
     expect(files).toContain(`.monoatlas/config/${group}.yaml`);
   }
+  expect(files).toContain(".monoatlas/config/applications/client.yaml");
   await expect(page.getByRole("dialog")).toContainText(`Showing ${clientCount} of ${files.length} files`);
   await page.getByRole("button", { name: "Seed settings" }).click();
   const workspaces = page.getByRole("list", { name: "Included workspaces" });
@@ -348,4 +349,32 @@ test("opens tests for the active workspace and saves optional package runtimes",
   await expect(page.getByRole("heading", { name: "HTTP settings" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel.getByRole("button", { name: "Configure HTTP" })).toBeFocused();
+});
+
+
+test("previews a local architecture choice, restores it after reload and returns to inheritance", async ({ page }) => {
+  await page.goto("/structure");
+  const openChoices = async () => {
+    await page.getByRole("button", { name: "Repository actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit architecture choice…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Architecture choices" });
+    await dialog.getByLabel("Scope").selectOption("unit");
+    await dialog.getByLabel("Choice ID").fill("ui-local-state");
+    return dialog;
+  };
+  let dialog = await openChoices();
+  await dialog.getByLabel("Value as JSON").fill('"components-and-hooks"');
+  await dialog.getByRole("button", { name: "Preview explicit value" }).click();
+  const firstPreview = dialog.getByRole("region", { name: "Architecture edit preview" });
+  await expect(firstPreview).toContainText("applications.client.architecture.features.orders.decisions.ui-local-state");
+  await expect(firstPreview.getByRole("list", { name: "Affected recipients" })).toContainText("components-and-hooks");
+  await firstPreview.getByRole("button", { name: "Apply to design" }).click();
+  await expect(firstPreview).toHaveCount(0);
+  await page.reload();
+  dialog = await openChoices();
+  await dialog.getByRole("button", { name: "Preview inheritance" }).click();
+  const inherited = dialog.getByRole("region", { name: "Architecture edit preview" });
+  await expect(inherited.getByRole("list", { name: "Affected recipients" })).toContainText('"components-and-hooks" → "components"');
+  await inherited.getByRole("button", { name: "Apply to design" }).click();
+  await expect(inherited).toHaveCount(0);
 });

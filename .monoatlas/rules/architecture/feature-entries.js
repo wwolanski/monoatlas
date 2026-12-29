@@ -71,7 +71,7 @@ export const featureEntries = {
     environment: "browser",
     consumers: [
       "application/changes", "application/seed", "composition/analysis", "composition/seed", "domain/seed",
-      "infrastructure/analysis/checks", "infrastructure/repository", "infrastructure/seed/generation",
+      "infrastructure/analysis/checks", "infrastructure/changes/repository", "infrastructure/repository", "infrastructure/seed/generation",
       "public/architecture",
     ],
   },
@@ -168,6 +168,10 @@ export const featureEntries = {
       "infrastructure/analysis/extensions", "infrastructure/changes/workspace", "infrastructure/inspection",
       "infrastructure/seed/workspace", "public/config",
     ],
+  },
+  "configuration/sources": {
+    environment: "browser",
+    consumers: ["application/analysis", "composition/architecture"],
   },
   "configuration/paths": {
     environment: "browser",

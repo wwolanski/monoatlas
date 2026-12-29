@@ -18,7 +18,7 @@ import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { inspectFastifyRoutes } from "#src/public/http.js";
-import { seedConfigurationOnDisk } from "#tests/support/seed-json.js";
+import { version3FixtureFromSeed } from "#tests/support/seed-json.js";
 import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
 const temporary: string[] = [];
@@ -30,7 +30,7 @@ function mutableClone<T>(value: T): Mutable<T> {
 }
 
 const routeFile = "server/src/app/plugins/route-probe.ts";
-const configFile = ".monoatlas/config/applications.yaml";
+const configFile = ".monoatlas/config/applications/api.yaml";
 const response = { type: "object", properties: { id: { type: "string" } } };
 
 function routeSource(errorSchema: boolean) {
@@ -55,7 +55,7 @@ it("reports reviewed, new, implicit, and unresolved registrations without writin
   temporary.push(root);
   seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
   const local = (file: string) => path.join(root, file);
-  const parsedConfig = seedConfigurationOnDisk(root);
+  const parsedConfig = version3FixtureFromSeed(root);
   const resolvedConfig = readRepositoryConfiguration(parsedConfig);
   if (!hasAuthoredArchitecture(parsedConfig)) throw new TypeError("Seeded configuration is missing owner-authored architecture.");
   const authoredConfig: AuthoredRepositoryConfig = parsedConfig;
@@ -100,7 +100,7 @@ export function ${entry.export}() {
   const fallbackProposal = mutableClone(fallback.proposal);
   fallbackProposal.success = [{ status: 200, contentType: "image/png" }];
   httpArchitecture.routes.push(mutableClone(first.proposal), mutableClone(noContent), mutableClone(legacyProposal), fallbackProposal);
-  fs.writeFileSync(local(configFile), stringify(originalConfig.applications));
+  fs.writeFileSync(local(configFile), stringify(originalConfig.applications.api));
   expect(inspectFastifyRoutes({ root, applicationId: "api" }).routes.find(({ url }) => url === first.url)?.status).toBe("unchanged");
   fs.writeFileSync(local(routeFile), routeSource(false));
   const bytes = fs.readFileSync(local(configFile));

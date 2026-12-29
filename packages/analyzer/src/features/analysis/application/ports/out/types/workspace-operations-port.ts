@@ -2,7 +2,8 @@ import type { ProviderOperation } from "#src/features/analysis/application/ports
 import type { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import type { AnalysisOptions, AnalysisReport } from "#src/features/analysis/domain/run-options.types.js";
-import type { RepositoryModel } from "#src/features/architecture/index.js";
+import type { ArchitectureAliasFact, AuthoredRepositoryConfigV4, RepositoryModel } from "#src/features/architecture/index.js";
+import type { ConfigurationMount } from "#src/features/configuration/sources.js";
 import type { RepositorySelection } from "#src/features/repository/selection.js";
 import type { RuleControl } from "#src/features/rules/controls.js";
 import type { defineRepoExtension, mergeRuleRegistries } from "#src/features/rules/validation.js";
@@ -40,6 +41,8 @@ export interface WorkspaceConfig {
   typeLocality?: { ignoredPrefixes?: readonly string[] };
   applications?: Record<string, { testing?: object | null }>;
   configurationSources?: ReadonlyMap<string, unknown>;
+  configurationAuthored?: AuthoredRepositoryConfigV4;
+  configurationMounts?: readonly ConfigurationMount[];
 }
 
 export interface WorkspaceContext extends AnalysisOptions {
@@ -320,7 +323,13 @@ interface AnchorFact {
   documentIndex?: number;
 }
 
-type OperationFacts = Record<string, unknown> | AnchorFact[];
+export interface ArchitectureYamlFacts {
+  readonly kind: "architecture-yaml";
+  readonly aliases: readonly ArchitectureAliasFact[];
+  readonly positions: ReadonlyMap<string, { line: number; column: number }>;
+}
+
+type OperationFacts = Record<string, unknown> | AnchorFact[] | ArchitectureYamlFacts;
 export type Observation = Unresolved | { facts: OperationFacts; unknown?: never };
 
 export interface OperationInput {

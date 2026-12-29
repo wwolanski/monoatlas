@@ -1,4 +1,4 @@
-import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, isArchitectureDefaultsConfig } from "@monoatlas/analyzer/architecture";
 import {
   readRepositoryConfig,
   resolveRepositoryConfig,
@@ -70,7 +70,7 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
     const resolved = resolveRepositoryConfig(state.parsed, state.directory);
     const input = state.authored ?? state.parsed;
     if (!isRepositoryConfig(input)) throw new TypeError("Invalid repository configuration.");
-    const proposal = authorRepositoryConfiguration(input);
+    const proposal = isArchitectureDefaultsConfig(input) ? input : authorRepositoryConfiguration(input);
     const result = {
       apiVersion,
       command,

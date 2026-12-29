@@ -1,12 +1,13 @@
 import type {
-  Observation, OperationCheck, OperationCollectorFactory, OperationInput, OperationScope, OperationTarget,
+  ArchitectureYamlFacts, Observation, OperationCheck, OperationCollectorFactory, OperationInput, OperationScope, OperationTarget,
   Unresolved, WorkspaceConfig, WorkspaceError, WorkspaceRecord, WorkspaceUnknown,
 } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { operationRequirements } from "#src/features/architecture/contracts.js";
-import { evaluateYamlAnchors, operationTargets } from "#src/features/architecture/index.js";
+import { evaluateArchitectureAliases, evaluateRepeatedArchitectureChoices, evaluateYamlAnchors, operationTargets } from "#src/features/architecture/index.js";
+import { configurationSourceAt } from "#src/features/configuration/sources.js";
 import { checkerCertainties, createDiagnostic } from "#src/features/diagnostics/index.js";
 import { getRuleControl, isRuleExcepted } from "#src/features/rules/controls.js";
-import { architectureOperations, suppressionJustification, yamlAnchorNames } from "#src/features/rules/index.js";
+import { architectureOperations, repeatedArchitectureChoice, sharedArchitectureAlias, suppressionJustification, yamlAnchorNames } from "#src/features/rules/index.js";
 import { validateRuleData } from "#src/features/rules/validation.js";
 
 interface Finding {
@@ -28,6 +29,7 @@ interface OperationResult {
 
 const definitions: Record<string, typeof yamlAnchorNames> = {
   ...architectureOperations, [suppressionJustification.code]: suppressionJustification, [yamlAnchorNames.code]: yamlAnchorNames,
+  [repeatedArchitectureChoice.code]: repeatedArchitectureChoice, [sharedArchitectureAlias.code]: sharedArchitectureAlias,
 };
 
 const targetsFor: (model: WorkspaceConfig["model"]) => OperationTarget[] = operationTargets;
@@ -57,9 +59,25 @@ function selectCheck(target: OperationTarget, selected: boolean, scope: Operatio
   return { ...target, control, status, workspaceId, group: operationRequirements[ruleId]?.group ?? "yaml" };
 }
 
-function evaluate(check: OperationCheck, observation: Observation): (Finding | Unresolved)[] {
+function evaluateConfiguration(check: OperationCheck, facts: ArchitectureYamlFacts, config: WorkspaceConfig): (Finding | Unresolved)[] {
+  if (check.ruleId === sharedArchitectureAlias.code) return evaluateArchitectureAliases(facts.aliases);
+  if (!config.configurationAuthored) return [{ unknown: "The v4 declaration is unavailable." }];
+  return evaluateRepeatedArchitectureChoices(config.configurationAuthored, (keys) => facts.positions.has(JSON.stringify(keys)))
+    .map(({ local, inherited }) => {
+      const source = configurationSourceAt(inherited.source!.keys, config.configurationMounts);
+      return {
+        ...facts.positions.get(JSON.stringify(local.editKeys)),
+        values: { declaration: local.editKeys.join("."), inherited: `${source.file}#${source.keys.join(".")}` },
+        evidence: { inheritedSource: source, localKeys: local.editKeys },
+      };
+    });
+}
+
+function evaluate(check: OperationCheck, observation: Observation, config: WorkspaceConfig): (Finding | Unresolved)[] {
   if (observation.unknown !== undefined) return [observation];
-  if (check.group === "yaml" && Array.isArray(observation.facts)) return evaluateYamlAnchors(observation.facts);
+  if (check.group === "yaml") return Array.isArray(observation.facts)
+    ? evaluateYamlAnchors(observation.facts)
+    : evaluateConfiguration(check, observation.facts as ArchitectureYamlFacts, config);
   const { ruleId, entry } = check;
   return operationRequirements[ruleId].evaluate(ruleId, entry, observation.facts);
 }
@@ -69,8 +87,9 @@ export function checkOperationContracts(
   { root, config, projects, inventory, selected, scope }: OperationInput,
 ): OperationResult {
   const checks = targetsFor(config.model).map((target) => selectCheck(target, selected, scope));
-  const ruleId = yamlAnchorNames.code;
-  for (const file of config.configurationSources?.keys() ?? []) {
+  const yamlRules = config.configurationAuthored
+    ? [yamlAnchorNames.code, repeatedArchitectureChoice.code, sharedArchitectureAlias.code] : [yamlAnchorNames.code];
+  for (const file of config.configurationSources?.keys() ?? []) for (const ruleId of yamlRules) {
     checks.push(selectCheck({ ruleId, controls: config.tooling.rules, entry: { file }, owner: { kind: "repository" } }, selected, scope));
   }
   const diagnostics: Diagnostic[] = [];
@@ -86,7 +105,7 @@ export function checkOperationContracts(
     let error: { kind: "provider"; message: string } | undefined;
     if (check.status === "completed") {
       try {
-        for (const issue of evaluate(check, collect(check))) {
+        for (const issue of evaluate(check, collect(check), config)) {
           if (issue.unknown === undefined) diagnostics.push(diagnostic(check, issue));
           else {
             reasons.push(issue.unknown);

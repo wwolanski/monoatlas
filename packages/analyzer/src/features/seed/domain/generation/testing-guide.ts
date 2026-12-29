@@ -68,6 +68,13 @@ npm exec --no -- matlas check
 \`check --owner WORKSPACE_ID\` limits the check to one workspace.
 \`check --help\` lists all check options.
 
+## Configuration sources
+
+Version 4 stores shared defaults in \`config.yaml\` and separate files under
+\`config/applications/\` and \`config/packages/\`. Use \`matlas config resolve\`
+to find a value and its source. Preserve named units when restoring inheritance.
+Run \`matlas config layout\` after changing includes.
+
 ## Other commands
 
 - \`context PATH\` or \`context --symbol NAME\` shows code ownership, public entries,

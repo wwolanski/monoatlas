@@ -12,7 +12,7 @@ import path from "node:path";
 
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parse, stringify } from "yaml";
+import { stringify } from "yaml";
 
 import { authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { repositoryConfigurationCatalog } from "#src/features/architecture/domain/repository-configuration.js";
@@ -25,6 +25,7 @@ import { ensureCustomRulesScaffold, getScaffoldFiles } from "#src/features/seed/
 import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { prepareWorkspaceSync } from "#src/features/seed/infrastructure/workspace/sync-workspace.js";
+import { writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 
 const roots: string[] = [];
 
@@ -90,7 +91,9 @@ function mutableClone<T>(value: T): Mutable<T> {
 }
 
 function readAuthoredConfig(root: string): AuthoredConfigFixture {
-  const parsed = loadConfigurationFiles(root).authored;
+  const loaded = loadConfigurationFiles(root);
+  const parsed = hasAuthoredArchitecture(loaded.authored)
+    ? loaded.authored : authorRepositoryConfiguration(readRepositoryConfiguration(loaded.parsed));
   if (!hasAuthoredArchitecture(parsed)) throw new TypeError("Repository configuration is missing owner-authored architecture.");
   readRepositoryConfiguration(parsed);
   if (!isToolingFixture(parsed.tooling)) throw new TypeError("Repository tooling does not match the test fixture contract.");
@@ -161,7 +164,7 @@ function read(root: string, file: string): string {
 }
 
 function editConfig(root: string, edit: (config: RepositoryConfigFixture) => void): void {
-  const resolved = mutableClone(readRepositoryConfiguration(parse(read(root, "config.yaml"))));
+  const resolved = mutableClone(readRepositoryConfiguration(loadConfigurationFiles(root).parsed));
   if (!isToolingFixture(resolved.tooling)) throw new TypeError("Repository tooling does not match the test fixture contract.");
   const config: RepositoryConfigFixture = { ...resolved, tooling: resolved.tooling };
   edit(config);
@@ -177,6 +180,7 @@ function createRoot({ fallback = false }: { fallback?: boolean } = {}): string {
   write(root, "client/index.html", '<script type="module" src="/src/main.tsx"></script>');
   if (!fallback) write(root, "client/tsconfig.json", { include: ["src/**/*.tsx"] });
   ensureCustomRulesScaffold(root);
+  writeVersion3ChangeFixture(root, "inline");
   return root;
 }
 
@@ -259,6 +263,7 @@ describe("workspace synchronization", () => {
     syncWorkspace(root);
 
     const after = readAuthoredConfig(root);
+    expect(loadConfigurationFiles(root).authored).toMatchObject({ architectureVersion: 4 });
     expect(read(root, "config.yaml")).toBe(index);
     expect(after.applications).toEqual(before.applications);
     expect(after.tooling.paths).toEqual(before.tooling.paths);

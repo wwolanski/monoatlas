@@ -26,7 +26,7 @@ export function normalizeArchitecturePresets(value: unknown, field: string): Rec
 
 /** Expand local profiles after inheritance, without enabling any responsibility. */
 export function resolveArchitecturePresets(
-  architecture: NormalizedArchitecture, featureName: string | undefined, enabled: Record<string, boolean>,
+  architecture: Pick<NormalizedArchitecture, "blueprint"> & { features: Readonly<Record<string, ArchitectureFeatureSelections>> }, featureName: string | undefined, enabled: Record<string, boolean>,
 ): { presetRecord: ArchitecturePresetRecord[]; presetDecisions: Map<string, ArchitecturePresetSelection & { module: string; value: string; }>; } {
   const feature: ArchitectureFeatureSelections = featureName === undefined ? {} : architecture.features[featureName] ?? {};
   const presetRecord: ArchitecturePresetRecord[] = [];

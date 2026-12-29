@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/features/architecture/primitives.js";
+import { assertSafeWriteTargets } from "#src/features/repository/observations.js";
 import { readCodeGraphGitignore } from "#src/features/repository/observations.js";
 import { discoverPackageSourceEntrypoints } from "#src/features/repository/typescript.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/features/rules/validation.js";
@@ -316,7 +317,24 @@ export function writeScaffoldFiles(directory: string, layout: SeedScaffoldLayout
   fs.mkdirSync(directory, { recursive: true });
   const created: string[] = [];
   const updated: string[] = [];
+  const root = path.dirname(directory);
+  const initializeConfiguration = !fs.existsSync(path.join(directory, "config.yaml"));
+  const fragments = Object.entries(files).filter(([name]) => name.startsWith("config/"));
+  if (initializeConfiguration) {
+    assertSafeWriteTargets(root, fragments.map(([name]) => `.monoatlas/${name}`), { allowMissingParents: true });
+    for (const [name, contents] of fragments) {
+      const file = path.join(directory, name);
+      if (fs.existsSync(file) && fs.readFileSync(file, "utf8") !== contents) throw new Error(`${name}: configuration fragment already exists. Preserve it and resolve the collision.`);
+    }
+    for (const [name, contents] of fragments) {
+      const file = path.join(directory, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      if (writeMissingFile(file, contents)) created.push(name);
+      else if (fs.readFileSync(file, "utf8") !== contents) throw new Error(`${name}: configuration fragment changed during initialization.`);
+    }
+  }
   for (const [name, contents] of Object.entries(files)) {
+    if (name.startsWith("config/")) continue;
     const filePath = path.join(directory, name);
     if (writeMissingFile(filePath, contents)) {
       created.push(name);

@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { parse } from "yaml";
 
+import { readConfigurationFiles } from "#src/features/configuration/node.js";
 import type { Mapping } from "#src/features/seed/infrastructure/workspace/scaffold-state.types.js";
 
 export const SYNC_STATE_FILE = "sync-state.json";
@@ -63,7 +64,8 @@ export function createScaffoldState(files: Readonly<Record<string, string>>): { 
   const generated: Record<string, Mapping> = {};
   for (const name of ["config.yaml", "knip.json", "tsconfig.json", "tsconfig.eslint.json"]) {
     if (files[name] === undefined) continue;
-    const parsed = parseScaffoldFile(name, files[name]);
+    const parsed = name === "config.yaml"
+      ? readConfigurationFiles((file) => files[file.slice(".monoatlas/".length)]).parsed : parseScaffoldFile(name, files[name]);
     generated[name] = {};
     for (const keys of managedFields(name)) {
       const value = getValue(parsed, keys);

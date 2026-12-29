@@ -64,7 +64,7 @@ export function createAnalysisStages(registry: StageRuleRegistry): readonly Anal
     { id: "operation-contracts", commands: ["check", "lint", "repo"],
       executors: Object.keys(operationRequirements).map((ruleId) => native("operation-contracts", ruleId)) },
     { id: "configuration-anchors", commands: ["check", "lint", "repo"],
-      executors: [native("configuration-anchors", "TOOLING-013")] },
+      executors: registeredNative("configuration-anchors") },
     { id: "server-architecture", commands: ["check", "lint", "repo"],
       when: ({ config }) => (config.model?.applications ?? []).some((app) => app.profile?.id === "node-server"),
       executors: serverRuleIds.map((ruleId) => native("server-architecture", ruleId)) },

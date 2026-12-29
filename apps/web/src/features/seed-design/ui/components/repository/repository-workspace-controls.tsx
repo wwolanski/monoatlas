@@ -9,11 +9,12 @@ import { Entity } from "@web/shared/ui/components/entity.js";
 
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
 import { exportRepositoryJson, repositoryNavigation } from "@web/features/seed-design/domain/repository-draft.js";
+import { ArchitectureChoiceEditor } from "@web/features/seed-design/ui/components/repository/architecture-choice-editor.js";
 import { NewOwnerForm } from "@web/features/seed-design/ui/components/repository/new-owner-form.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
 import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hooks/workspace-draft.types.js";
 
-import type { RepositoryModelConfig, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
+import type { ArchitectureChoiceEdit, AuthoredRepositoryConfigV4, RepositoryModelConfig, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 interface RepositoryWorkspaceControlsProps {
@@ -23,6 +24,8 @@ interface RepositoryWorkspaceControlsProps {
   onSelectRepository: () => void;
   onSeedSettings: () => void;
   config: RepositoryModelConfig;
+  authoredConfig?: AuthoredRepositoryConfigV4;
+  onEditChoice: (edit: ArchitectureChoiceEdit) => string | null;
   reference: RepositoryModelReference;
   selectedPath: string;
   text: string;
@@ -40,11 +43,12 @@ const downloadJson = (source: string): string => `data:application/json;charset=
 const dialogs = {
   add: { title: "Add application or package", description: "What do you want to build? Keep the suggested names or enter your own.", width: "664px" },
   browse: { title: "Browse repository", description: "Select an application, package or directory to configure or inspect.", width: "800px" },
+  choices: { title: "Architecture choices", description: "Override an inherited choice or edit its shared template.", width: "664px" },
   configuration: { title: "Repository configuration", description: "Edit the complete design used by the configuration panels and seed export.", width: "800px" },
   example: { title: "Replace this design?", description: "The POS/WMS example will replace the repository design saved in this project. To keep both designs, load the example in a new project.", width: "450px" },
 };
 
-export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, onSelectRepository, onSeedSettings, config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
+export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, onSelectRepository, onSeedSettings, config, authoredConfig, onEditChoice, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
   const [dialog, setDialog] = useState<keyof typeof dialogs | null>(null);
   const [search, setSearch] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
@@ -53,7 +57,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
   const fileInput = useRef<HTMLInputElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const exportUrl = useMemo(() => downloadJson(exportRepositoryJson(config)), [config]);
+  const exportUrl = useMemo(() => downloadJson(exportRepositoryJson(authoredConfig ?? config)), [authoredConfig, config]);
   const navigation = useMemo(() => repositoryNavigation(reference), [reference]);
   const filtered = useMemo(() => navigation.filter((entry) => `${entry.label} ${entry.path} ${entry.kind}`.toLowerCase().includes(search.toLowerCase())), [navigation, search]);
   const visibleEntries = filtered.slice(0, 200);
@@ -164,6 +168,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
       <DropdownMenu.Content align="end" onCloseAutoFocus={(event) => { if (dialog) event.preventDefault(); }}>
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("browse"); }}><MagnifyingGlassIcon />Browse repository…</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("configuration"); }}><GearIcon />Edit configuration JSON…</DropdownMenu.Item>
+        {authoredConfig && <DropdownMenu.Item disabled={Boolean(error)} onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("choices"); }}>Edit architecture choice…</DropdownMenu.Item>}
         <DropdownMenu.Item onSelect={onSeedSettings}>Seed settings</DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("example"); }}>Load POS/WMS full-system example</DropdownMenu.Item>
@@ -178,7 +183,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
       <div className={styles.dialogHeading}><Dialog.Title>{activeDialog.title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${activeDialog.title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
       <Dialog.Description className={styles.description}>{activeDialog.description}</Dialog.Description>
       {dialog === "example" && <div className={styles.dialogFooter}><Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close><Button color="red" onClick={loadFullSystemExample}>Replace design</Button></div>}
-      {dialog === "add" && <NewOwnerForm config={config} onCreate={(next, path) => {
+      {dialog === "add" && <NewOwnerForm config={config} packageDefaults={authoredConfig?.defaults.package} onCreate={(next, path) => {
         const problem = onEdit(() => next, path);
         if (problem) throw new Error(problem);
         setDialog(null);
@@ -191,6 +196,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
         </nav>
         {filtered.length > 200 && <p className={styles.muted}>Showing 200 of {filtered.length} entries. Search to narrow the list.</p>}
       </>}
+      {dialog === "choices" && authoredConfig && <ArchitectureChoiceEditor config={authoredConfig} reference={reference} onApply={onEditChoice} />}
       {dialog === "configuration" && <>
         <TextArea className={styles.jsonEditor} aria-label="Repository configuration" spellCheck={false} value={text} onChange={(event) => onReplaceText(event.target.value)} />
         {error && <p className={styles.error} role="alert">{error}</p>}

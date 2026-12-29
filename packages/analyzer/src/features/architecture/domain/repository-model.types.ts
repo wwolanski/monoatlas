@@ -1,3 +1,5 @@
+import type { ArchitectureChoiceLevel } from "#src/features/architecture/domain/architecture-defaults.types.js";
+import type { AuthoredRepositoryConfigV4 } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import type { PortAdapterGraph, ImportBoundaryPolicy } from "#src/features/architecture/domain/import-boundaries.types.js";
 import type {
   ArchitectureJsonSchema, ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture,
@@ -266,11 +268,17 @@ export interface OwnerArchitectureChoice {
   readonly id: string;
   readonly value: unknown;
   readonly enabled?: boolean;
+  readonly active?: boolean;
+  readonly blockedBy?: readonly string[];
+  readonly edit?: { readonly logicalKeys: readonly string[]; readonly file: string | null; readonly keys: readonly (string | number)[] };
   readonly owner: RepositoryOwner;
   /** Canonical path in the owner architecture declaration. */
   readonly path: string;
   /** Actual source path is retained for legacy profile configuration input. */
-  readonly source: { readonly kind: "repository-configuration"; readonly path: string; readonly declared: boolean };
+  readonly source: { readonly kind: "repository-configuration"; readonly path: string; readonly declared: boolean;
+    readonly level?: ArchitectureChoiceLevel; readonly file?: string | null; readonly keys?: readonly (string | number)[];
+    readonly preset?: { readonly id: string; readonly version: number };
+  };
 }
 
 export interface OwnerArchitectureChoiceProjection {
@@ -301,6 +309,7 @@ export interface OwnerHttpRuntimeOptionsDefinition {
 }
 
 export interface RepositoryModelReference extends Omit<RepositoryModel, "applications" | "system"> {
+  readonly ownerConfigurationVersion?: 4;
   readonly uiContracts?: readonly StyleIntegrityContract[];
   readonly system?: RepositorySystemConfig & { readonly ruleApplications: readonly RepositoryRuleApplication[] };
   readonly packages: readonly (RepositoryModel["packages"][number] & { readonly ownerChoices: OwnerArchitectureChoiceProjection; readonly ruleApplications: readonly RepositoryRuleApplication[] })[];
@@ -413,6 +422,11 @@ export interface ServerInspectionNode {
 export interface RepositoryDesign {
   readonly apiVersion: "monoatlas.repository-design/v2"; readonly catalogVersion: 1;
   readonly fingerprint: string; readonly config: AuthoredRepositoryConfig;
+}
+
+export interface RepositoryDesignV3 {
+  readonly apiVersion: "monoatlas.repository-design/v3"; readonly catalogVersion: 1;
+  readonly fingerprint: string; readonly config: AuthoredRepositoryConfigV4;
 }
 
 export interface RepositoryModelIssue { readonly field: string; readonly code: string; readonly message: string; readonly hint?: string; readonly relatedFields?: readonly string[] }

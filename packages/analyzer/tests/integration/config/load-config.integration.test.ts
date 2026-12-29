@@ -84,7 +84,7 @@ describe("physical repository configuration files", () => {
     expect(writes.map(({ path }) => path)).toEqual([".monoatlas/config/packages.yaml"]);
     expect(writes[0].contents).toContain("# package declarations remain in their owning fragment");
     expect(writes[0].contents).toContain("source-lint: false");
-    const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
+    const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents ?? undefined : sources[file]);
     expect(patched.parsed).toStrictEqual(target);
     expect((patched.authored as typeof authored).packages.phaser.architecture.extensions["source-lint"]).toBe(false);
   });
@@ -159,7 +159,7 @@ describe("physical repository configuration files", () => {
     const writes = patchConfigurationFiles(config, target);
     expect(writes.map(({ path }) => path)).toEqual([".monoatlas/config/rules.yaml"]);
     expect(writes[0].contents).toContain("# local rule");
-    const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
+    const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents ?? undefined : sources[file]);
     expect(patched.parsed).toStrictEqual({
       rules: {
         first: { enabled: true, exceptions: [] },

@@ -1,5 +1,5 @@
 import { createServerArchitecture, createServerSeedDesign, serverModuleBoundaryPaths } from "#src/features/architecture/index.js";
-import type { AuthoredRepositoryConfig, ServerArchitectureConfig } from "#src/features/architecture/index.js";
+import type { AuthoredRepositoryConfig, AuthoredRepositoryConfigV4, ServerArchitectureConfig } from "#src/features/architecture/index.js";
 import { createServerSeedProject } from "#src/features/seed/application/server-seed-project.js";
 import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragment-config.js";
 import { serverModuleFiles } from "#src/features/seed/infrastructure/generation/server-module-files.js";
@@ -10,7 +10,7 @@ function renderServerSeedDesign(options?: Parameters<typeof createServerSeedDesi
 }
 
 function renderServerSeedProject(input: ReturnType<typeof createServerSeedDesign>, declaredRuntime?: Parameters<typeof createServerSeedProject>[2]):
-  ReturnType<typeof createServerSeedProject> & { readonly config: AuthoredRepositoryConfig } {
+  ReturnType<typeof createServerSeedProject> & { readonly config: AuthoredRepositoryConfig; readonly authoredConfig: AuthoredRepositoryConfigV4 } {
   return fragmentSeedConfiguration(renderRepositoryServer(input, declaredRuntime));
 }
 
@@ -20,13 +20,17 @@ export function renderRepositoryServer(input: ReturnType<typeof createServerSeed
 }
 
 /** Project just the default module contract and files into an existing server layout. */
-function createServerModuleSeed({ root, unit, starters, architecture }: {
+function createServerModuleSeed({ root, unit, starters, architecture, template }: {
   root: string; unit: string; starters: boolean; architecture: ServerArchitectureConfig;
-}): { module: { portsAndAdapters: boolean; portsAndAdaptersLayout?: "flat" | "directional" };
+  template?: Partial<ServerArchitectureConfig["modules"][string]>;
+}): { module: ServerArchitectureConfig["modules"][string];
   entries: { kind: "file" | "directory"; path: string; content?: string }[] } {
   const defaults = createServerArchitecture({ units: [unit] }).modules[unit];
-  const module = { portsAndAdapters: defaults.portsAndAdapters,
-    ...(defaults.portsAndAdaptersLayout === undefined ? {} : { portsAndAdaptersLayout: defaults.portsAndAdaptersLayout }) };
+  const portsAndAdapters = template?.portsAndAdapters ?? defaults.portsAndAdapters;
+  const portsAndAdaptersLayout = portsAndAdapters ? template?.portsAndAdaptersLayout ?? defaults.portsAndAdaptersLayout : undefined;
+  const module = { portsAndAdapters,
+    ...(portsAndAdaptersLayout === undefined ? {} : { portsAndAdaptersLayout }),
+    ...(template?.portable ? { portable: structuredClone(template.portable) } : {}) };
   const modulePath = `${root === "." ? "" : `${root}/`}${architecture.directories.units}/${unit}`;
   const files = serverModuleFiles(root === "." ? "" : root, unit, 0, {
     example: false, httpRegistration: Boolean(architecture.fastify), moduleRoot: architecture.directories.units,
