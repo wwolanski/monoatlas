@@ -47,7 +47,7 @@ export interface ServerUpdate {
   applicationId: string; workspace?: RepositoryModelConfig["workspaces"][string];
   previousArchitecture: ServerDraft; nextArchitecture: ServerDraft;
 }
-export interface SeedFile { path: string; kind: string; content?: string }
+interface SeedFile { path: string; kind: string; content?: string }
 interface ServerProject { entries: SeedFile[]; architecture: ServerDraft }
 interface PathApi {
   join(...parts: string[]): string;
@@ -86,6 +86,9 @@ export interface PlanningServices extends ComparisonServices {
   projectFastifyOptions(options: FastifyRuntimeOptions | null, settings?: { environmentExpression: string }): FastifyProjection;
   projectServerRuntimeRegistration(kind: string, root: string | undefined, declarations: object, architecture: ServerArchitectureConfig): { path: string; content?: string } | null;
   createServerSeedProject(design: object): ServerProject;
+  createServerModuleSeed?(input: { root: string; unit: string; starters: boolean; architecture: ServerArchitectureConfig }): {
+    module: { portsAndAdapters: boolean; portsAndAdaptersLayout?: "flat" | "directional" }; entries: SeedFile[];
+  };
   inspectFastifyRoutes(input: { root: string; applicationId: string }): FastifyRouteInspection;
   collectTestingInventory(input: { root: string; owners: readonly object[]; suites: TestingSystemDeclaration["suites"]; ignorePatterns: readonly string[] }): {
     files: { path: string; candidate?: boolean; discovered?: boolean; language: string }[];

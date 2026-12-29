@@ -11,12 +11,12 @@ import { planningCatalogFingerprint } from "#src/features/changes/composition/pl
 import type { ChangePlan, PlanRequest } from "#src/features/changes/domain/change-plan.types.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/workspace/change-planning-operations.js";
 import { collectTestingInventory } from "#src/features/repository/typescript.js";
-import { createServerSeedProject, getArchitectureSeedPlan } from "#src/features/seed/index.js";
+import { createServerModuleSeed, createServerSeedProject, getArchitectureSeedPlan } from "#src/features/seed/index.js";
 
 const operations = {
   ...createChangePlanningOperations(),
   catalogFingerprint: planningCatalogFingerprint,
-  getArchitectureSeedPlan, compareArchitectureContracts, inspectFastifyRoutes, createServerSeedProject, observeMonorepoChange, collectTestingInventory,
+  getArchitectureSeedPlan, compareArchitectureContracts, inspectFastifyRoutes, createServerSeedProject, createServerModuleSeed, observeMonorepoChange, collectTestingInventory,
 } as PlanningServices;
 
 /** Compose synchronous repository observations with the browser-safe planner. */

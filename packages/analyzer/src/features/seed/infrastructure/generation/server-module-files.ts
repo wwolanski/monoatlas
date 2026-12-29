@@ -25,7 +25,7 @@ export function serverModuleFiles(root: string, unit: string, index: number, {
   compositionLayer = "composition",
   publicEntry = "index.ts",
 }: { example: boolean; runtimeExports?: RuntimeExports; runtimeProducer?: boolean; httpRegistration?: boolean; moduleRoot?: string; applicationLayer?: string; compositionLayer?: string; publicEntry?: string }): { kind: "file"; path: string; content: string; contentKind: ArchitectureContentKind; technical: true; reason: { code: string; message: string; }; }[] {
-  const modulePath = `${root}/${moduleRoot}/${unit}`;
+  const modulePath = `${root ? `${root}/` : ""}${moduleRoot}/${unit}`;
   const entry = `${modulePath}/${publicEntry}`;
   const exports = [
     ...(example && index === 0 ? ['export { createExampleUseCase } from "./application/create-example.ts";'] : []),

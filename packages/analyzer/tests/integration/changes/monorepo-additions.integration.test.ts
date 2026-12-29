@@ -13,6 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
+import { createServerModuleSeed } from "#src/features/seed/index.js";
 import { readFixtureYaml, readKnip, readManifest, readProject } from "#tests/support/changes-documents.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { createServerSeedDesign, createServerSeedProject } from "@monoatlas/analyzer/architecture";
@@ -154,6 +155,38 @@ describe("add-server monorepo planning", () => {
 });
 
 describe("add-module monorepo planning", () => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])(
+    "projects the full seed's module files with HTTP=%s and starters=%s", (http, starters) => {
+      const design = createServerSeedDesign({ applicationId: "api", root: "services/api", units: ["billing"],
+        starters, example: false, registration: "explicit", http });
+      const full = createServerSeedProject(design);
+      const projection = createServerModuleSeed({ root: "services/api", unit: "billing", starters, architecture: full.architecture });
+      const moduleRoot = "services/api/src/modules/billing";
+      const comparable = (entries: readonly { path: string; kind: string; content?: string }[]) => entries
+        .filter(({ path }) => path === moduleRoot || path.startsWith(`${moduleRoot}/`))
+        .map(({ path, kind, content }) => ({ path, kind, content })).sort((a, b) => a.path.localeCompare(b.path));
+      expect(projection.module).toEqual(full.architecture.modules.billing);
+      expect(comparable(projection.entries)).toEqual(comparable(full.entries));
+    },
+  );
+  it.each([false, true])("preserves a separately authored OpenAPI exporter with starters=%s", (starters) => {
+    const root = fixture({ server: { units: ["orders"] } });
+    const configPath = path.join(root, ".monoatlas/config.yaml");
+    const config = readFixtureYaml<FixtureConfig<never, "api">>(fs.readFileSync(configPath, "utf8"));
+    const fastify = config.applications.api.architecture.fastify!;
+    const exporter = { file: "src/app/assembly/openapi.ts", export: "exportOpenApi" };
+    fastify.options.openapiExport = { artifact: "dist/openapi.json", entry: exporter };
+    write(root, ".monoatlas/config.yaml", stringify(config));
+    write(root, "services/api/src/app/assembly/openapi.ts", "export function exportOpenApi() {}\n");
+
+    const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters });
+
+    expect(result.blockers).toEqual([]);
+    expect(result.targetContract.applications.api.architecture.fastify!.options).toEqual(fastify.options);
+    expect(result.operations).toContainEqual(expect.objectContaining({ path: "services/api/src/modules/billing/register-http.ts", kind: "create-file" }));
+    expect(result.operations.some(({ path }) => path === "services/api/src/app/assembly/openapi.ts")).toBe(false);
+  });
+
   it("renders only a new module, updates its declared architecture and leaves assembly wiring as a task", () => {
     const root = fixture({ server: { units: ["orders"] } });
     const assemblyPath = path.join(root, "services/api/src/app/assembly/index.ts");
@@ -236,7 +269,7 @@ describe("add-module monorepo planning", () => {
   it("dry-runs and applies the public monorepo plan while persisting the YAML contract", async () => {
     const root = fixture({ server: { units: ["orders"] } });
     const change = { kind: "add-module", application: "api", unit: "billing", starters: false };
-    const result = plan(root, change);
+    const result = planRepositoryChange({ root, change });
     const configPath = path.join(root, ".monoatlas/config.yaml");
     const configBefore = fs.readFileSync(configPath, "utf8");
     const moduleEntry = path.join(root, "services/api/src/modules/billing/index.ts");

@@ -1,12 +1,12 @@
 import {
-  getDisabledHttpRuntimeOptions, normalizeServerSeedDesign, readRepositoryConfiguration,
+  normalizeServerSeedDesign, readRepositoryConfiguration,
 } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { isJsonObject, jsonObject } from "#src/features/changes/application/json-document.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/features/changes/application/monorepo-plan.js";
 import type { PlanContext } from "#src/features/changes/application/monorepo-plan.types.js";
 import type {
-  ChangeInput, PlanningServices, RepositoryDraft, SeedFile, ServerDraft,
+  ChangeInput, PlanningServices, RepositoryDraft,
 } from "#src/features/changes/application/planning-services.types.js";
 import { addTestingOwnerScope } from "#src/features/changes/application/testing-owner-scope.js";
 import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.js";
@@ -282,23 +282,6 @@ function planServer(context: PlanContext, change: ServerChange, operations: Plan
   });
 }
 
-function remapModuleEntry(entry: SeedFile, defaultBase: string, targetBase: string, architecture: ServerDraft) {
-  if (entry.path !== defaultBase && !entry.path.startsWith(`${defaultBase}/`)) return null;
-  const suffix = entry.path.slice(defaultBase.length).replace(/^\//, "");
-  const parts = suffix ? suffix.split("/") : [];
-  if (parts[0] === "index.ts") parts[0] = architecture.entries.public;
-  else if (parts[0] && Object.hasOwn(architecture.layers, parts[0])) {
-    parts[0] = architecture.layers[parts[0] as keyof typeof architecture.layers];
-  }
-  const relative = parts.join("/");
-  const targetPath = relative ? `${targetBase}/${relative}` : targetBase;
-  let contents = entry.content;
-  if (entry.kind === "file" && suffix === "register-http.ts") {
-    contents = contents!.replace("./composition/fastify-plugin.ts", `./${architecture.layers.composition}/fastify-plugin.ts`);
-  }
-  return { ...entry, path: targetPath, content: contents };
-}
-
 function planModule(context: PlanContext, change: ModuleChange, operations: PlanningServices) {
   const application = context.target.applications?.[change.application];
   const workspace = context.parsed.workspaces?.[application?.workspaceId];
@@ -318,21 +301,6 @@ function planModule(context: PlanContext, change: ModuleChange, operations: Plan
       summary: { kind: "add-module", application: change.application, unit: change.unit, starters: change.starters },
     });
   }
-  const design = normalizeServerSeedDesign({
-    apiVersion: "monoatlas.server-seed-design/v1",
-    applicationId: change.application,
-    root: workspace.root === "." ? "server" : workspace.root,
-    units: [change.unit],
-    starters: change.starters,
-    example: false,
-    http: Boolean(application.architecture.fastify),
-    httpOptions: structuredClone(application.architecture.fastify?.options ?? {
-      ...getDisabledHttpRuntimeOptions(), openapiExport: { artifact: "dist/openapi.json" },
-    }),
-    schedule: false,
-    workers: false,
-    registration: application.architecture.fastify?.registration ?? "explicit",
-  });
   if (application.units.includes(change.unit)) context.block("module-exists", `applications.${change.application}.units`, `Module ${change.unit} is already declared; preserve its files and choose an unused module ID.`);
   if (Object.hasOwn(application.architecture.modules, change.unit)) context.block("module-architecture-exists", `applications.${change.application}.architecture.modules.${change.unit}`, "Preserve the existing module architecture declaration and resolve its ownership before planning.");
   const { architecture } = application;
@@ -351,14 +319,11 @@ function planModule(context: PlanContext, change: ModuleChange, operations: Plan
     });
   }
 
-  const generated = operations.createServerSeedProject(design);
-  const generatedArchitecture = generated.architecture;
-  const moduleDeclaration = generatedArchitecture.modules[change.unit];
-  const moduleEntry = generatedArchitecture.fastify?.modules?.[change.unit];
-  if (!moduleDeclaration || application.architecture.fastify && !moduleEntry) throw new TypeError("The server seed renderer did not return the requested module contract.");
+  if (!operations.createServerModuleSeed) throw new TypeError("add-module requires the server module seed renderer.");
+  const generated = operations.createServerModuleSeed({ root: workspace.root, unit: change.unit, starters: change.starters, architecture });
 
   application.units = [...new Set([...application.units, change.unit])].sort();
-  architecture.modules[change.unit] = structuredClone(moduleDeclaration);
+  architecture.modules[change.unit] = structuredClone(generated.module);
   const { fastify } = architecture;
   if (fastify) {
     const registrationFile = `${modulePath}/register-http.ts`;
@@ -368,8 +333,7 @@ function planModule(context: PlanContext, change: ModuleChange, operations: Plan
     }
   }
 
-  const generatedModule = `${design.root}/${generatedArchitecture.directories.units}/${change.unit}`;
-  const entries = generated.entries.map((entry) => remapModuleEntry(entry, generatedModule, targetRoot, architecture)).filter((entry) => !!entry)
+  const entries = generated.entries
     .sort((left, right) => left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path));
   for (const entry of entries) {
     if (entry.kind === "directory") context.mkdir(entry.path);

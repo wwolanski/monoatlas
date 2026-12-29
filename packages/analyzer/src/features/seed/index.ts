@@ -1,7 +1,7 @@
 export {
   createSeedDesignFromPreset, getArchitectureSeedPlan, getSeedCatalogFingerprint,
 } from "#src/features/seed/composition/client-seed.js";
-export { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
+export { createServerSeedProject, createServerModuleSeed } from "#src/features/seed/composition/server-seed.js";
 export {
   publicCreateServerSeedDesign,
   publicCreateSystemSeedProject,
