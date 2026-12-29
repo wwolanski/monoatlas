@@ -106,6 +106,10 @@ function serverChoices(app: ResolvedRepositoryApplication & { architecture: Serv
     addChoice(choices, { kind: "decision", id: "storage", value: module.storage ?? null,
       owner: unit.owner, keys: [...base, "modules", unit.id, "storage"], authored, sourceConfig,
       declared: Object.hasOwn(module, "storage") });
+    if (module.plannedStorage !== undefined) addChoice(choices, { kind: "decision", id: "planned-storage", value: module.plannedStorage,
+      owner: unit.owner, keys: [...base, "modules", unit.id, "plannedStorage"], authored, sourceConfig });
+    if (module.storageBinding !== undefined) addChoice(choices, { kind: "decision", id: "storage-binding", value: module.storageBinding,
+      owner: unit.owner, keys: [...base, "modules", unit.id, "storageBinding"], authored, sourceConfig });
   }
   return projection(owner, choices);
 }

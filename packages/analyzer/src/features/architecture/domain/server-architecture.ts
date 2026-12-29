@@ -9,7 +9,7 @@ import { scheduleConfigSchema, workersConfigSchema, validateRuntimeConfig } from
 export function createServerArchitecture({ units = [], portsAndAdapters = true, modules = {}, entries = {} }: {
   units?: readonly string[];
   portsAndAdapters?: boolean;
-  modules?: Readonly<Record<string, { portsAndAdapters?: boolean; portsAndAdaptersLayout?: "flat" | "directional"; storage?: "memory" | "postgres"; portable?: PortableArchitecture | null }>>;
+  modules?: Readonly<Record<string, { portsAndAdapters?: boolean; portsAndAdaptersLayout?: "flat" | "directional"; storage?: "memory" | "postgres"; plannedStorage?: "memory" | "postgres"; storageBinding?: ServerArchitectureConfig["modules"][string]["storageBinding"]; portable?: PortableArchitecture | null }>>;
   entries?: { public?: string };
 } = {}): ServerArchitectureConfig {
   return { profile: "module-layered", version: 1,
@@ -25,6 +25,8 @@ export function createServerArchitecture({ units = [], portsAndAdapters = true, 
         portsAndAdapters: enabled,
         ...(layout === undefined ? {} : { portsAndAdaptersLayout: layout }),
         ...(module?.storage === undefined ? {} : { storage: module.storage }),
+        ...(module?.plannedStorage === undefined ? {} : { plannedStorage: module.plannedStorage }),
+        ...(module?.storageBinding === undefined ? {} : { storageBinding: structuredClone(module.storageBinding) }),
         ...(module?.portable ? { portable: structuredClone(module.portable) } : {}),
       }];
     })),
@@ -40,6 +42,12 @@ const paths = (keys: string[]) => object(Object.fromEntries(keys.map((key) => [k
 const moduleSchema = object({ portsAndAdapters: { type: "boolean" } });
 moduleSchema.properties.portsAndAdaptersLayout = { enum: ["flat", "directional"] };
 moduleSchema.properties.storage = { enum: ["memory", "postgres"] };
+moduleSchema.properties.plannedStorage = { enum: ["memory", "postgres"] };
+const storageEntry = object({ file: text, export: text });
+const storageAdapters = object({});
+storageAdapters.properties.memory = storageEntry;
+storageAdapters.properties.postgres = storageEntry;
+moduleSchema.properties.storageBinding = object({ composition: storageEntry, adapters: { ...storageAdapters, minProperties: 1 } });
 moduleSchema.properties.portable = { anyOf: [portableArchitectureSchema, { type: "null" }] };
 export const serverArchitectureSchema = object({ profile: { const: "module-layered" }, version: { const: 1 },
   directories: paths(["source", "units", "tests", "shared", "bootstrap", "assembly", "plugins"]),
@@ -93,6 +101,15 @@ export function validateServerArchitecture(architecture: ServerArchitectureConfi
       issue(`modules.${id}.portsAndAdaptersLayout`, "Select flat or directional ports and adapters layout.");
     } else if (module.portsAndAdaptersLayout !== undefined && !module.portsAndAdapters) {
       issue(`modules.${id}.portsAndAdaptersLayout`, "Enable ports-and-adapters before selecting its layout.");
+    }
+    if (module.storage !== undefined && module.plannedStorage !== undefined) issue(`modules.${id}.plannedStorage`, "Choose planned storage or enforced storage, not both.");
+    if (module.storageBinding && module.storage === undefined) issue(`modules.${id}.storageBinding`, "Declare enforced storage before configuring a binding.");
+    if (module.storageBinding) {
+      const entries = [module.storageBinding.composition, ...Object.values(module.storageBinding.adapters)];
+      for (const entry of entries) if (!normalized(entry.file) || !/\.[cm]?[jt]s$/.test(entry.file) || !/^[A-Za-z_$][\w$]*$/.test(entry.export))
+        issue(`modules.${id}.storageBinding`, "Use normalized module-relative source files and named exports.");
+      if (!serverPathInside(architecture.layers.composition, module.storageBinding.composition.file)) issue(`modules.${id}.storageBinding.composition`, "Place the binding inside the module composition layer.");
+      for (const entry of Object.values(module.storageBinding.adapters)) if (!serverPathInside(architecture.layers.infrastructure, entry.file)) issue(`modules.${id}.storageBinding.adapters`, "Place adapter sources inside the module infrastructure layer.");
     }
     if (module.portable) {
       const problem = portableArchitectureIssue(module.portable, "node-server", "layered");

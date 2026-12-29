@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
+import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { evaluateFastifyArchitecture } from "#src/features/architecture/domain/fastify-contract.js";
+import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { createServerArchitecture, resolveServerLocation, serverModuleBoundaryPaths, serverPortBoundaryContexts, validateServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
-import { evaluateServerArchitecture } from "#src/features/architecture/domain/server-boundary-contract.js";
+import { evaluateServerArchitecture, serverRuleApplications } from "#src/features/architecture/domain/server-boundary-contract.js";
 
 function application(layout?: "flat" | "directional") {
   const architecture = createServerArchitecture({
@@ -20,6 +23,19 @@ function application(layout?: "flat" | "directional") {
 }
 
 describe("server ports and adapters layout", () => {
+  it("round trips planning intent without activating storage enforcement", () => {
+    const app = application();
+    const architecture = createServerArchitecture({ units: ["orders"], modules: { orders: { plannedStorage: "postgres" } } });
+    const authored = authorOwnerArchitecture("node-server", architecture);
+    expect(authored.modules.orders.decisions["planned-storage"]).toBe("postgres");
+    expect(validateDeclarations(ownerArchitectureSchemas["node-server"], authored)).toEqual([]);
+    expect(projectOwnerArchitecture("node-server", authored).architecture.modules.orders.plannedStorage).toBe("postgres");
+    expect(projectOwnerArchitectureChoices({ applications: [{ ...app, architecture }] }).applications[0].choices).toContainEqual(expect.objectContaining({ id: "planned-storage", value: "postgres" }));
+    expect(serverRuleApplications({ ...app, architecture }).some(({ ruleId }) => ruleId === "SERVER-003")).toBe(false);
+    const conflicting = createServerArchitecture({ units: ["orders"], modules: { orders: { storage: "memory", plannedStorage: "postgres" } } });
+    expect(validateServerArchitecture(conflicting, ["orders"])).toContainEqual(expect.objectContaining({ field: "architecture.modules.orders.plannedStorage" }));
+  });
+
   it("keeps missing layout equivalent to the flat paths", () => {
     const architecture = createServerArchitecture({ units: ["orders"] });
     const app = application();

@@ -10,6 +10,11 @@ import type { PortableArchitectureOptions } from "#src/features/architecture/dom
 import type { StyleIntegrityContract } from "#src/features/architecture/domain/style-integrity-policy.types.js";
 import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.types.js";
 
+interface ServerStorageBinding {
+  readonly composition: { readonly file: string; readonly export: string };
+  readonly adapters: Readonly<Partial<Record<"memory" | "postgres", { readonly file: string; readonly export: string }>>>;
+}
+
 export interface ServerArchitectureConfig {
   readonly typedSwitchExhaustiveness?: true | null;
   readonly profile: "module-layered"; readonly version: 1;
@@ -17,6 +22,7 @@ export interface ServerArchitectureConfig {
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
   readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean;
     readonly portsAndAdaptersLayout?: "flat" | "directional"; readonly storage?: "memory" | "postgres";
+    readonly plannedStorage?: "memory" | "postgres"; readonly storageBinding?: ServerStorageBinding;
     readonly portable?: PortableArchitecture | null }>>;
   readonly entries: Readonly<Record<"public", string>>;
   readonly fastify?: FastifyArchitectureConfig;

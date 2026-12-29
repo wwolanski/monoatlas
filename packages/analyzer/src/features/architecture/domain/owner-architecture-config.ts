@@ -77,6 +77,8 @@ const clientOwner = object({ ...select(clientProperties, ["profile", "version", 
 
 const serverUnit = object({ extensions: object({ "ports-and-adapters": serverProperties.modules.additionalProperties.properties.portsAndAdapters }),
   decisions: object({ storage: serverProperties.modules.additionalProperties.properties.storage,
+    "planned-storage": serverProperties.modules.additionalProperties.properties.plannedStorage,
+    "storage-binding": serverProperties.modules.additionalProperties.properties.storageBinding,
     "ports-and-adapters-layout": serverProperties.modules.additionalProperties.properties.portsAndAdaptersLayout,
     portable: nullable(portableArchitectureSchema) }, ["portable"]) });
 const { units: moduleDirectorySchema, ...serverDirectorySchemas } = serverProperties.directories.properties;
@@ -219,9 +221,11 @@ function authoredApplication(input: ApplicationInput): AuthoredInput {
   }
   const { fastify, logging, schedule, workers, modules, directories, typedSwitchExhaustiveness, ...owner } = architecture as ServerArchitectureConfig;
   const { units: moduleDirectory, ...otherDirectories } = directories;
-  const authoredModules = Object.fromEntries(Object.entries(modules).map(([id, { portsAndAdapters, portsAndAdaptersLayout, storage }]) => [id,
+  const authoredModules = Object.fromEntries(Object.entries(modules).map(([id, { portsAndAdapters, portsAndAdaptersLayout, storage, plannedStorage, storageBinding }]) => [id,
     { extensions: { "ports-and-adapters": portsAndAdapters }, decisions: {
       ...(storage === undefined ? {} : { storage }),
+      ...(plannedStorage === undefined ? {} : { "planned-storage": plannedStorage }),
+      ...(storageBinding === undefined ? {} : { "storage-binding": storageBinding }),
       ...(portsAndAdaptersLayout === undefined ? {} : { "ports-and-adapters-layout": portsAndAdaptersLayout }),
       portable: modules[id].portable ?? null,
     } }]));
@@ -263,6 +267,8 @@ function projectApplication({ architecture: input, ...application }: AuthoredInp
   const modules = Object.fromEntries(Object.entries(authoredModules).map(([id, module]) => [id,
     { portsAndAdapters: module.extensions["ports-and-adapters"],
       ...(module.decisions.storage === undefined ? {} : { storage: module.decisions.storage }),
+      ...(module.decisions["planned-storage"] === undefined ? {} : { plannedStorage: module.decisions["planned-storage"] }),
+      ...(module.decisions["storage-binding"] === undefined ? {} : { storageBinding: module.decisions["storage-binding"] }),
       ...(module.decisions["ports-and-adapters-layout"] === undefined ? {} : { portsAndAdaptersLayout: module.decisions["ports-and-adapters-layout"] }),
       ...(module.decisions.portable === null ? {} : { portable: module.decisions.portable }),
     }]));
@@ -386,6 +392,8 @@ export function authoredConfigurationPath(keys: readonly string[]): readonly str
     if (field === "directories" && entry === "units") return [...root, "directories", "modules", ...keys.slice(5)];
     if (field === "modules") {
       if (choice === "portsAndAdapters") return [...root, "modules", entry, "extensions", "ports-and-adapters", ...rest];
+      if (choice === "plannedStorage") return [...root, "modules", entry, "decisions", "planned-storage", ...rest];
+      if (choice === "storageBinding") return [...root, "modules", entry, "decisions", "storage-binding", ...rest];
       if (choice === "storage" || choice === "portable") return [...root, "modules", entry, "decisions", choice, ...rest];
       if (choice === "portsAndAdaptersLayout") return [...root, "modules", entry, "decisions", "ports-and-adapters-layout", ...rest];
       return keys;

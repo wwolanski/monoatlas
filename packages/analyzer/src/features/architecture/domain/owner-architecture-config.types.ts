@@ -27,7 +27,7 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
   readonly decisions: { readonly "named-exports"?: boolean; readonly "typed-switch-exhaustiveness"?: true | null };
   readonly modules: Readonly<Record<string, {
     readonly extensions: { readonly "ports-and-adapters": boolean };
-    readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "ports-and-adapters-layout"?: "flat" | "directional"; readonly portable: PortableArchitecture | null };
+    readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "planned-storage"?: "memory" | "postgres"; readonly "storage-binding"?: ServerArchitectureConfig["modules"][string]["storageBinding"]; readonly "ports-and-adapters-layout"?: "flat" | "directional"; readonly portable: PortableArchitecture | null };
   }>>;
 }
 

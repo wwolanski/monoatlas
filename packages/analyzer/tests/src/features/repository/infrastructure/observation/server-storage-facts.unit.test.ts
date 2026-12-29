@@ -46,6 +46,56 @@ afterEach(() => {
 });
 
 describe("bounded server storage facts", () => {
+  it("recognizes only direct returned custom adapter bindings", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-storage-custom-"));
+    temporaryRoots.push(root);
+    const unit = { id: "orders", path: "apps/api/src/modules/orders" };
+    const composition = `${unit.path}/composition/store.ts`;
+    const adapter = `${unit.path}/infrastructure/adapters/postgres.ts`;
+    for (const file of [composition, adapter]) fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, adapter), "export function createStore() { return {}; }");
+    const write = (body: string) => fs.writeFileSync(path.join(root, composition),
+      `import { createStore as postgres } from "../infrastructure/adapters/postgres.ts";\nexport function bindStore() { ${body} }`);
+    const architecture = createServerArchitecture({ units: ["orders"], modules: { orders: {
+      storage: "postgres", storageBinding: { composition: { file: "composition/store.ts", export: "bindStore" },
+        adapters: { postgres: { file: "infrastructure/adapters/postgres.ts", export: "createStore" } } },
+    } } });
+    const application = { id: "api", root: "apps/api", units: [unit], architecture };
+    const collect = () => collectServerStorageFacts({ root, files: [composition, adapter], application });
+    write("return postgres();");
+    expect(collect().facts).toMatchObject([{ declared: "postgres", observed: "postgres" }]);
+    const mismatched = { ...application, architecture: { ...architecture, modules: { orders: { ...architecture.modules.orders, storage: "memory" as const } } } };
+    expect(evaluateServerStorage({ application: mismatched, facts: collectServerStorageFacts({ root, files: [composition, adapter], application: mismatched }) }).findings).toHaveLength(1);
+    for (const body of ["postgres(); return other();", "return flag ? postgres() : other();", "return options.store;", "return postgres?.();", "if (flag) return postgres(); return other();"]) {
+      write(body);
+      expect(collect().unknown).toHaveLength(1);
+    }
+    write("return postgres();");
+    expect(collectServerStorageFacts({ root, files: [composition], application }).unknown).toHaveLength(1);
+    const valid = fs.readFileSync(path.join(root, composition), "utf8");
+    for (const invalid of [
+      valid.replace("import {", "import type {"),
+      valid.replace("bindStore()", "bindStore({ postgres })"),
+      valid.replace("export function", "export default function"),
+      valid.replace("export function", "export function*"),
+      'import { other as postgres } from "./other.ts";\n' + valid,
+    ]) {
+      fs.writeFileSync(path.join(root, composition), invalid);
+      expect(collect().unknown).toHaveLength(1);
+    }
+    write("return postgres();");
+    for (const declaration of ["export default function", "export function*"]) {
+      fs.writeFileSync(path.join(root, adapter), `${declaration} createStore() { return {}; }`);
+      expect(collect().unknown).toHaveLength(1);
+    }
+  });
+
+  it("does not claim evidence for planned storage", () => {
+    const architecture = createServerArchitecture({ units: ["orders"], modules: { orders: { plannedStorage: "postgres" } } });
+    expect(architecture.modules.orders.plannedStorage).toBe("postgres");
+    expect(collectServerStorageFacts({ files: [], application: { id: "api", root: ".", units: [{ id: "orders", path: "src/modules/orders" }], architecture } })).toEqual({ facts: [], unknown: [] });
+  });
+
   it("recognizes the default memory adapter selected inside Notes registration", () => {
     const { application, facts, file } = fixture([
       'import { createMemoryNotesRepository } from "../infrastructure/adapters/in-memory-notes-repository-adapter.ts";',

@@ -108,6 +108,32 @@ boundary or an observation error can leave the result `unknown`. Disabled
 rules and path exceptions keep their own statuses. Independent unknown facts
 remain in the report.
 
+To record intended storage before implementation, use `planned-storage:
+postgres` or `planned-storage: memory` in the server module's decisions.
+This records intent without activating SERVER-003. Replace it with `storage`
+when enforcement should begin. Existing `storage` declarations remain active.
+
+For a custom composition factory, add a `storage-binding` alongside `storage`.
+Paths are relative to the module. For example, the following decisions name
+a factory in the composition layer and one adapter in infrastructure.
+
+```yaml
+storage: postgres
+storage-binding:
+  composition: { file: composition/store.ts, export: bindStore }
+  adapters:
+    postgres: { file: infrastructure/adapters/postgres.ts, export: createStore }
+```
+
+The declared mapping identifies the engine. The checker separately verifies
+that a named composition function directly returns the imported adapter
+call as its only statement. Use named function exports and a relative
+value import that includes the adapter file extension. A local alias is
+allowed. A recognized different engine violates
+SERVER-003. Missing, ambiguous or dynamic bindings remain unknown. The
+check does not verify the actual database connection. Generated compositions
+retain their existing recognition when no custom binding is declared.
+
 ## Production source checks in Oxlint
 
 `matlas lint` and `matlas check` run these native checks by default as warnings in eligible production sources of the selected client, server and packages with source lint enabled. The owner inventory excludes tests, tooling configuration, declarations and ignored files. A production module named `testing` remains eligible. No consumer Oxlint configuration is needed. The existing `--fix` path does not apply repairs for these IDs.

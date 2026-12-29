@@ -36,9 +36,10 @@ function importedBindings(source: ts.SourceFile, file: string, expectedTargets: 
   const bindings = new Map<string, string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
-        !statement.importClause?.namedBindings || !ts.isNamedImports(statement.importClause.namedBindings)) continue;
+        !statement.importClause?.namedBindings || statement.importClause.isTypeOnly || !ts.isNamedImports(statement.importClause.namedBindings)) continue;
     const target = slash(path.posix.normalize(path.posix.join(path.posix.dirname(file), statement.moduleSpecifier.text)));
     for (const item of statement.importClause.namedBindings.elements) {
+      if (item.isTypeOnly) continue;
       const imported = (item.propertyName ?? item.name).text;
       const expected = expectedTargets.get(imported);
       if (expected === target || expected instanceof Set && expected.has(target)) bindings.set(item.name.text, imported);
@@ -251,12 +252,69 @@ function inventoryCompositionFact(root: string, file: string, unit: Unit, applic
   return recognized ? { storage: "memory", path: file, line } : null;
 }
 
+/** Recognize a declared composition factory only when it directly returns one imported adapter factory. */
+function namedFactory(source: ts.SourceFile, name: string) {
+  const declarations = source.statements.filter((node): node is ts.FunctionDeclaration =>
+    ts.isFunctionDeclaration(node) && node.name?.text === name);
+  const factory = declarations[0];
+  if (declarations.length !== 1 || !factory.body || factory.asteriskToken ||
+      !factory.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) ||
+      factory.modifiers.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) return null;
+  return factory;
+}
+
+function uniqueAdapterImport(source: ts.SourceFile, file: string, local: string) {
+  const imports = [];
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const clause = statement.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    const bindings = clause.namedBindings;
+    if (clause.name?.text === local || bindings && ts.isNamespaceImport(bindings) && bindings.name.text === local) return null;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const item of bindings.elements) {
+      if (item.isTypeOnly || item.name.text !== local) continue;
+      const specifier = statement.moduleSpecifier.text;
+      if (!specifier.startsWith("./") && !specifier.startsWith("../")) return null;
+      imports.push({ file: path.posix.join(path.posix.dirname(file), specifier), name: (item.propertyName ?? item.name).text });
+    }
+  }
+  return imports.length === 1 ? imports[0] : null;
+}
+
+function customStorageFact(root: string, unit: Unit, application: Application, files: Set<string>) {
+  const binding = application.architecture.modules[unit.id]?.storageBinding;
+  if (!binding) return null;
+  const file = `${unit.path}/${binding.composition.file}`;
+  if (!files.has(file)) return null;
+  const source = parseFile(root, file);
+  if (!source) return null;
+  const factory = namedFactory(source, binding.composition.export);
+  if (!factory?.body || factory.body.statements.length !== 1) return null;
+  const statement = factory.body.statements[0];
+  if (!ts.isReturnStatement(statement) || !statement.expression) return null;
+  const call = unwrap(statement.expression);
+  if (!ts.isCallExpression(call) || call.questionDotToken || !ts.isIdentifier(call.expression)) return null;
+  const calledName = call.expression.text;
+  const bindsName = (name: ts.BindingName): boolean => ts.isIdentifier(name) ? name.text === calledName :
+    name.elements.some((element) => !ts.isOmittedExpression(element) && bindsName(element.name));
+  if (factory.parameters.some((parameter) => bindsName(parameter.name))) return null;
+  const imported = uniqueAdapterImport(source, file, calledName);
+  if (!imported || !files.has(imported.file)) return null;
+  const matches = Object.entries(binding.adapters).filter(([, adapter]) =>
+    imported.file === `${unit.path}/${adapter.file}` && imported.name === adapter.export);
+  if (matches.length !== 1) return null;
+  const adapterSource = parseFile(root, imported.file);
+  if (!adapterSource || !namedFactory(adapterSource, imported.name)) return null;
+  return { storage: matches[0][0], path: file, line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1 };
+}
+
 interface StorageFacts {
   facts: { unitId: string; declared: "memory" | "postgres"; observed: string; path: string; line: number }[];
   unknown: { ruleId: string; applicationId: string; unitId: string; path: string; reason: string }[];
 }
 
-/** Recognize only the generated Notes repository and Inventory composition bindings. */
+/** Recognize generated bindings and explicitly declared direct custom factory bindings. */
 export function collectServerStorageFactsWith(useNotesRepositoryFact: typeof notesRepositoryFact, { root = process.cwd(), files, application }: { root?: string; files?: readonly (string | { path: string })[]; application?: Application } = {}): StorageFacts {
   const fileSet = new Set((files ?? []).map((file) => typeof file === "string" ? file : file?.path).filter(Boolean));
   const facts = [];
@@ -269,7 +327,8 @@ export function collectServerStorageFactsWith(useNotesRepositoryFact: typeof not
     const appFactory = application.root === "." ? application.architecture.fastify?.entry?.file
       : `${application.root}/${application.architecture.fastify?.entry?.file}`;
     const httpComposition = `${unit.path}/${application.architecture.layers.composition}/fastify-plugin.ts`;
-    const recognized = [
+    const binding = application.architecture.modules[unit.id]?.storageBinding;
+    const recognized = binding ? [customStorageFact(root, unit, application, fileSet)].filter((fact) => fact != null) : [
       fileSet.has(notesComposition) && appFactory && fileSet.has(appFactory) ? useNotesRepositoryFact(root, notesComposition, appFactory, unit, application) : null,
       fileSet.has(httpComposition) ? notesModuleStorageFact(root, httpComposition, unit, application) : null,
       fileSet.has(httpComposition) ? inventoryCompositionFact(root, httpComposition, unit, application) : null,
@@ -277,8 +336,9 @@ export function collectServerStorageFactsWith(useNotesRepositoryFact: typeof not
     if (recognized.length === 1) facts.push({ unitId: unit.id, declared, observed: recognized[0].storage,
       path: recognized[0].path, line: recognized[0].line });
     else unknown.push({ ruleId: "SERVER-003", applicationId: application.id, unitId: unit.id,
-      path: fileSet.has(httpComposition) ? httpComposition : fileSet.has(notesComposition) ? notesComposition : unit.path,
-      reason: recognized.length > 1 ? "Multiple generated storage bindings are recognized." :
+      path: binding ? `${unit.path}/${binding.composition.file}` : fileSet.has(httpComposition) ? httpComposition : fileSet.has(notesComposition) ? notesComposition : unit.path,
+      reason: recognized.length > 1 ? "Multiple storage bindings are recognized." :
+        binding ? "The declared custom storage binding could not be established." :
         "Storage is not bound through a recognized generated Notes or Inventory composition." });
   }
   return { facts, unknown };
