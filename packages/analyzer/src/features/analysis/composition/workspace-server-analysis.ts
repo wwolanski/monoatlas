@@ -379,11 +379,41 @@ export function runWorkspaceServerAnalysis({
         const control = getRuleControl(rules, application.ruleId);
         const hasConfiguredPortAdapterEntries = application.ruleId !== "BOUNDARY-063" || Boolean(bindingResult);
         const activePaths = scopedFiles.filter((file) => isRuleEnabled(rules, application.ruleId, file, { root: repositoryRoot }));
+        // An empty selected set proves absence only when inventory covered the repository
+        // and no selection or observation gap can hide files in these boundaries.
+        const emptyBoundaryRule = ["API-010", "BOUNDARY-041"].includes(application.ruleId);
+        const scopeOwner: ScopedOwner = application.repositoryScope;
+        const scopeName = scopeOwner.unitId ? `${app.id}/${scopeOwner.unitId}` : app.id;
+        const emptyObservationGap = emptyBoundaryRule && !scopedFiles.length && control.enabled && (() => {
+          const unit = scopeOwner.unitId ? app.units.find(({ id }) => id === scopeOwner.unitId) : null;
+          const ownedSources = scopeOwner.unitId ? unit && files.some((file) => inside(unit.path, file)) : files.length > 0;
+          const overlapsScope = (candidate: string) => declaredPaths.some((target) => inside(target, candidate) || inside(candidate, target));
+          const selection = inventory.selection;
+          const selectionIncomplete = !selection || selection.scope !== "repository" || selection.status === "unavailable" ||
+            selection.limitations.length > 0 || inventory.issues.length > 0 ||
+            declaredPaths.some((target) => isIgnoredPath(target, tooling.ignores ?? []) ||
+              inventory.repositorySelection && (!inventory.repositorySelection.mayTraverse(target) ||
+                !inventory.repositorySelection.classify(target, { directory: true }).visible)) ||
+            inventory.excluded.some((entry) => typeof entry === "string" ? overlapsScope(entry) :
+              "path" in entry && typeof entry.path === "string" && overlapsScope(entry.path));
+          return !ownedSources || selectionIncomplete ||
+            (graph?.unknown ?? []).some((entry) => {
+              const file = entry.path ?? entry.file;
+              return (!file || overlapsScope(file)) && unknownAppliesToRule(entry, application);
+            }) || effectFacts.errors.some((entry) => !entry.field || overlapsScope(entry.field)) ||
+            (effectFacts.unknown ?? []).some((entry: UnknownEntry) => {
+              const file = entry.path ?? entry.file;
+              return !file || overlapsScope(file);
+            }) || [...(portsAndAdapters.unknown ?? []), ...evaluationUnknown].some((entry: UnknownEntry) => {
+              const file = entry.path ?? entry.file;
+              return (!file || overlapsScope(file)) && unknownAppliesToRule(entry, application);
+            });
+        })();
         const runtimeErrors = isRuntime && !application.filePresence && runtimeFacts.errors.some((error) =>
           unknownAppliesToRule(error, application) && activePaths.includes(error.path));
         const status = !control.enabled ? "disabled"
           : !hasConfiguredPortAdapterEntries ? "not-applicable"
-          : !scopedFiles.length ? isPortOperation ? "not-applicable" : "unknown"
+          : !scopedFiles.length ? isPortOperation || emptyBoundaryRule && !emptyObservationGap ? "not-applicable" : "unknown"
             : !activePaths.length ? "excepted"
               : runtimeErrors || transportErrors.length || !application.filePresence && !isRuntime &&
                 (effectFacts.errors.length && failedPaths.length === 0 || failedPaths.some((failedPath) => activePaths.includes(failedPath)))
@@ -416,7 +446,11 @@ export function runWorkspaceServerAnalysis({
               activePaths.some((file) => inside(entry.path ?? entry.file, file) || inside(file, entry.path ?? entry.file)))) : [])];
         const finalStatus = status === "completed" && scopedUnknown.length ? "unknown" : status;
         execution.push(record({ ruleId: application.ruleId, ruleApplicationId: application.id, owner: application.repositoryOwner ?? owner, status: finalStatus,
-          paths: scopedFiles, description: `Server architecture ${application.activation} for ${app.id}.`,
+          paths: scopedFiles, description: emptyBoundaryRule && !scopedFiles.length && control.enabled
+            ? status === "not-applicable"
+              ? `No eligible ${application.ruleId === "API-010" ? "inbound adapter" : "API or storage infrastructure"} source files were found for ${scopeName}.`
+              : `Cannot establish whether ${application.ruleId} has eligible source files for ${scopeName}. Selection or observation is incomplete.`
+            : `Server architecture ${application.activation} for ${app.id}.`,
           ...(finalStatus === "failed" ? { error: "One or more owned source files could not be read or parsed." } : {}) }));
       }
       const openapi = (app.architecture.fastify as { openapiEvidence?: {

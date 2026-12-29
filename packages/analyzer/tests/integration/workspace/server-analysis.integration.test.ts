@@ -64,6 +64,12 @@ vi.mock("#src/features/architecture/domain/server-boundary-contract.js", () => (
   { ruleId: "BOUNDARY-040", paths: ["api/src/modules/orders/presentation"], activation: "ports-and-adapters",
     repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
     repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } },
+  ...[["API-010", ["api/src/modules/orders/infrastructure/adapters/in"]],
+    ["BOUNDARY-041", ["api/src/modules/orders/infrastructure/api", "api/src/modules/orders/infrastructure/storage"]]].map(([ruleId, paths]) => ({
+      ruleId, paths, activation: ruleId === "API-010" ? "directional" : "ports-and-adapters",
+      repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
+      repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" },
+    })),
   { ruleId: "BOUNDARY-063", paths: ["api/src/modules/orders/composition"], activation: "ports-and-adapters",
     repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
     repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } },
@@ -119,6 +125,38 @@ describe("workspace server analysis dispatch", () => {
       line: 4, column: 2, details: "Domain imports an application module." },
     { ruleId: "BOUNDARY-007", path: "api/src/modules/orders/domain/model.ts", line: 5,
       details: "Cross-module import needs a public entrypoint.", templateData: { entrypoint: "api/src/modules/orders/index.ts" } }], unknown: [] };
+  });
+
+  it("explains empty rule boundaries only when selection and observations are complete", () => {
+    const complete = input();
+    complete.inventory.selection = { status: "filesystem", scope: "repository", digest: "", membershipDigest: "", ruleFiles: [], indexPaths: [], limitations: [],
+      counts: { files: 1, directories: 1, excludedFiles: 0, excludedDirectories: 0 } };
+    const records = (value: AnalysisInput) => runWorkspaceServerAnalysis(value).execution.filter(({ ruleId }) => ["API-010", "BOUNDARY-041"].includes(ruleId ?? ""));
+    expect(records(complete)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "API-010", status: "not-applicable", scope: expect.objectContaining({ paths: [], description: expect.stringContaining("inbound adapter") }) }),
+      expect.objectContaining({ ruleId: "BOUNDARY-041", status: "not-applicable", scope: expect.objectContaining({ paths: [], description: expect.stringContaining("API or storage") }) }),
+    ]));
+    const partial = structuredClone(complete);
+    partial.inventory.selection!.scope = "paths";
+    expect(records(partial).map(({ status }) => status)).toEqual(["unknown", "unknown"]);
+    const unreadable = structuredClone(complete);
+    state.effectFacts.errors.push({ stage: "server-architecture", field: "api/src/modules/orders/infrastructure/api/broken.ts", message: "read failed" });
+    expect(records(unreadable).find(({ ruleId }) => ruleId === "BOUNDARY-041")?.status).toBe("unknown");
+    state.effectFacts.errors = [];
+    const disabled = input({ rules: { "API-010": false } });
+    expect(records(disabled).find(({ ruleId }) => ruleId === "API-010")?.status).toBe("disabled");
+    const present = structuredClone(complete);
+    present.inventory.files.push({ path: "api/src/modules/orders/infrastructure/api/route.ts", workspaceId: "api",
+      owner: complete.inventory.files[0].owner });
+    expect(records(present).find(({ ruleId }) => ruleId === "BOUNDARY-041")?.status).toBe("completed");
+    const excepted = input({ rules: { "BOUNDARY-041": { exceptions: ["api/src/modules/orders/infrastructure/api/route.ts"] } },
+      files: present.inventory.files });
+    expect(records(excepted).find(({ ruleId }) => ruleId === "BOUNDARY-041")?.status).toBe("excepted");
+    const unresolved = structuredClone(complete);
+    unresolved.graph.unknown.push({ workspaceId: "api", reason: "unresolved observation" });
+    const result = runWorkspaceServerAnalysis(unresolved);
+    expect(result.execution.find(({ ruleId }) => ruleId === "API-010")?.status).toBe("unknown");
+    expect(result.unknown).toEqual(expect.arrayContaining([expect.objectContaining({ reason: "unresolved observation" })]));
   });
 
   it("dispatches owned source, maps findings, and respects per-rule disable controls", () => {

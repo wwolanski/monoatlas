@@ -98,6 +98,16 @@ Use `node scripts/baselines/rule-coverage.mjs analysis.json` on a saved JSON rep
 - BOUNDARY-024 checks whether a recognized library import has an active integration at the importing production file. A flat or auto package's `sourceRoots` limits the selection to those directories. For example, selecting XState in `lib` still leaves an import in the same package's `other/work.ts` unselected. Test files, workspace tooling entries and files owned by another workspace fall outside this check for that package. BOUNDARY-025 separately evaluates allowed import roles. If a selected source root lacks a declared role, role coverage remains unknown.
 - ENV-001 checks the declaration of a secret in `browserExports` once for the named browser application. ENV-002 checks direct static `import.meta.env` reads in the client and package files reachable via browser value imports. Evaluation uses the consuming client’s declarations. A type-only edge supplies no browser runtime reachability. Node-only usage supplies no evidence about the browser. Computed keys and runtime indirection can escape static recognition.
 
+### Empty server scopes and storage evidence
+
+For server modules, API-010 selects inbound adapter signatures and
+BOUNDARY-041 selects API and storage infrastructure. When a complete
+observation finds no eligible source in one of these scopes, its execution
+record explains the `not-applicable` result. Incomplete selection, an excluded
+boundary or an observation error can leave the result `unknown`. Disabled
+rules and path exceptions keep their own statuses. Independent unknown facts
+remain in the report.
+
 ## Production source checks in Oxlint
 
 `matlas lint` and `matlas check` run these native checks by default as warnings in eligible production sources of the selected client, server and packages with source lint enabled. The owner inventory excludes tests, tooling configuration, declarations and ignored files. A production module named `testing` remains eligible. No consumer Oxlint configuration is needed. The existing `--fix` path does not apply repairs for these IDs.
