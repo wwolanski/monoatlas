@@ -540,6 +540,30 @@ test("waits until cancelled", () => { next("cancelled"); return new Promise(reso
   }
 });
 
+test("Node coverage fingerprints the analyzer converter outside the consumer without admitting external project inputs", async () => {
+  const repository = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-node-coverage-"));
+  try {
+    const file = "sample.unit.test.js";
+    await fs.writeFile(path.join(repository, file), 'import test from "node:test"; import "./source.js"; test("runs", () => {});\n');
+    await fs.writeFile(path.join(repository, "source.js"), "export const value = 42;\n");
+    const declared = suite("node-test", repository, null, process.versions.node);
+    declared.expectedFiles = [file];
+    declared.files.include = [file];
+    const run = (fingerprintInputs: string[] = []) => runTestSuite({ root: repository, suite: { ...declared, fingerprintInputs }, variant: declared.variants[0] });
+    const converter = "runner-package:v8-to-istanbul";
+    const plain = await run();
+    assert.equal(plain.execution.result, "passed", JSON.stringify(plain.errors));
+    assert.ok(!plain.fingerprint.inputs?.some((input) => input.path === converter));
+    declared.coverage = { mode: "report", metrics: ["lines"], thresholds: {}, include: ["source.js"], exclude: [] };
+    const covered = await run();
+    assert.equal(covered.execution.result, "passed", JSON.stringify(covered.errors));
+    assert.equal(covered.coverage.status, "observed");
+    assert.match(covered.fingerprint.inputs?.find((input) => input.path === converter)?.sha256 ?? "", /^[a-f0-9]{64}$/);
+    const invalid = await run(["../external.json"]);
+    assert.ok(invalid.errors.some(({ message }) => message.includes("Fingerprint path escapes the repository")));
+  } finally { await fs.rm(repository, { recursive: true, force: true }); }
+});
+
 test("node-test adapter normalizes its real per-file coverage events", async () => {
   const sample = await fixture("node-test");
   const source = `${path.relative(root, sample.directory).split(path.sep).join("/")}/source.js`;

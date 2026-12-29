@@ -1,10 +1,17 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const compareText = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0;
 const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
+
+/** Resolve the converter from the adapter installation, independently of the consumer workspace. */
+export async function nodeCoverageInput(): Promise<{ path: string; sha256: string }> {
+  const manifest = createRequire(import.meta.url).resolve("v8-to-istanbul/package.json");
+  return { path: "runner-package:v8-to-istanbul", sha256: sha256(await readFile(manifest)) };
+}
 
 /** One runtime identity for both runner observations and persisted evidence freshness. */
 export async function testingRuntimeInputs(): Promise<{ path: string; sha256: string; }[]> {

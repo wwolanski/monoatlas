@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import type { TestingSuiteDeclaration } from "#src/features/architecture/index.js";
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { buildOutputFilter } from "#src/features/testing/infrastructure/runner/build-outputs.js";
-import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
+import { nodeCoverageInput, testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 
 interface FingerprintSuite extends Partial<Pick<TestingSuiteDeclaration, "id" | "runnerVersion" | "cwd" | "config" | "command" | "timeoutMs" | "retryPolicy" | "executionPolicy">> {
   runner?: string;
@@ -333,6 +333,7 @@ export function createTestInputFingerprintSession({ root, system, respectGitigno
       const worktreeId = sha256(absoluteRoot);
       const commands = new Map<string, Promise<string[]>>();
       const runnerManifests = new Map<string, Promise<Digest | null>>();
+      let converter: Promise<Digest> | undefined;
       const runnerManifest = (packageForRunner: string) => {
         if (!runnerManifests.has(packageForRunner)) runnerManifests.set(packageForRunner, (async () => {
           try {
@@ -357,6 +358,10 @@ export function createTestInputFingerprintSession({ root, system, respectGitigno
         const commandFiles = await commands.get(commandKey)!;
         const extraFiles = [...new Set([...suitePathInputs(suite).filter((file) => fileSet.has(file)), ...commandFiles])];
         const manifests = [];
+        if (suite?.runner === "node-test" && suite.coverage?.mode !== "none") {
+          converter ??= nodeCoverageInput();
+          manifests.push(await converter);
+        }
         const runnerPackages = suite?.runner === "vitest" ? ["vitest", ...(suite.coverage?.mode !== "none" ? ["@vitest/coverage-v8"] : [])]
           : suite?.runner === "playwright" ? ["@playwright/test"] : [];
         for (const packageForRunner of runnerPackages) {

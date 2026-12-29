@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import type { RunnerOptions, RunnerFingerprint, RunnerSuite, RunnerVariant, TestRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
@@ -21,7 +20,7 @@ import { startSuiteLifecycle, stopSuiteLifecycle } from "#src/features/testing/i
 import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/features/testing/infrastructure/runner/process.js";
 import type { ProcessResult } from "#src/features/testing/infrastructure/runner/process.types.js";
 import { analyzerAdapterVersion, processError, readJson, selectors, validateDeclaredVersion, vitestReporterAttempts, writeJson } from "#src/features/testing/infrastructure/runner/runner-adapter-utils.js";
-import { testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
+import { nodeCoverageInput, testingRuntimeInputs } from "#src/features/testing/infrastructure/runner/runtime-inputs.js";
 import { validateVitestExecutionProfileSidecar } from "#src/features/testing/infrastructure/runner/vitest-execution-profile.js";
 import { prepareVitestRuntimeObservation } from "#src/features/testing/infrastructure/runner/vitest-runtime-observation.js";
 
@@ -98,11 +97,10 @@ interface BridgeReport {
 
 async function fingerprintSuite(context: Context, runner: Runner, selectedFiles: readonly string[] = []) {
   const inputs = [...(context.suite.fingerprintInputs ?? []),
-    ...(runner?.manifest ? [path.relative(context.root, runner.manifest)] : []),
-    ...(runner?.id === "node-test" && context.suite.coverage?.mode !== "none"
-      ? [path.relative(context.root, resolvePackage(path.dirname(fileURLToPath(import.meta.url)), "v8-to-istanbul").manifest)] : [])];
+    ...(runner?.manifest ? [path.relative(context.root, runner.manifest)] : [])];
   const selection = observeRepositorySelection(context.root);
   const observed = await fingerprintInputs(context.root, { ...context.suite, fingerprintInputs: inputs }, selectedFiles, selection);
+  if (runner.id === "node-test" && context.suite.coverage?.mode !== "none") observed.inputs.push(await nodeCoverageInput());
   const environmentInputs = Object.entries(context.suite.environmentVariables ?? {}).sort(([left], [right]) => left.localeCompare(right))
     .map(([name, declaration]) => {
       const value = process.env[name];

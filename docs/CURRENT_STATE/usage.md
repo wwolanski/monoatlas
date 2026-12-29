@@ -18,6 +18,37 @@ package responsibilities and dependency boundaries.
 Run `matlas --version` on its own to print the installed CLI package version.
 It works outside a repository and skips configuration loading and analysis.
 
+### Working with a local CLI build
+
+To try an unreleased pair, build the MonoAtlas checkout, pack both workspaces
+and install the two archives together in the consumer. Use an empty directory
+for the archives. The CLI depends on the matching analyzer version.
+
+```bash
+# From the MonoAtlas checkout
+npm ci
+npm run build:packages
+archives=$(mktemp -d)
+npm pack --workspace @monoatlas/analyzer --workspace @monoatlas/cli --pack-destination "$archives"
+# From the consumer root
+cd /path/to/consumer
+npm install --save-dev "$archives"/monoatlas-{analyzer,cli}-*.tgz
+npm exec --no -- matlas check
+```
+
+For a quick run from the consumer root, use
+`node ../monoatlas-analyzer/packages/cli/bin/matlas.js check` after building
+the adjacent checkout. An installed `matlas` on `PATH` also runs against the
+current directory. Check which executable the shell selects with
+`command -v matlas`. The external tool supplies its own Node coverage converter.
+The consumer still supplies project tools such as Vitest and Playwright.
+
+A dependency such as `file:../monoatlas-analyzer/packages/cli` declares a
+directory link. Workspace discovery expects that directory to have an owner
+inside the repository and rejects an external target even if npm installed
+the executable successfully. An existing local tarball is a package archive
+and can be installed from outside the checkout.
+
 ## Configuration
 
 The consumer-owned configuration lives at `.monoatlas/config.yaml`. Run
