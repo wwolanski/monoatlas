@@ -1,3 +1,4 @@
+export { renderConfigurationLayout } from "#src/features/configuration/domain/configuration-layout.js";
 export { ignoredPathRuleIds, isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
 export { normalizePackagePolicy, resolvePackageLayers } from "#src/features/configuration/domain/package-policy.js";
 export {

@@ -335,8 +335,10 @@
   },
   "@monoatlas/analyzer/config": {
     "node": [
+      "inspectConfigurationLayout",
       "loadConfig",
       "materializeRepositoryConfig",
+      "migrateConfigurationLayout",
       "readRepositoryConfig",
       "resolveRepositoryConfig",
       "resolveRepositoryRoot",
