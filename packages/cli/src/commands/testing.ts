@@ -53,6 +53,7 @@ interface TestReport {
     errors?: Reason[];
     inputChanges?: TestingInputChanges;
     runnerInputChanges?: TestingInputChanges;
+    verificationInputChanges?: TestingInputChanges;
   }[];
   vitestExecutionPolicy?: { status?: string; findings?: readonly {
     ruleId: string; suiteId: string; variantId: string; shard: string; status: string; enabled?: boolean;
@@ -196,14 +197,16 @@ function inventoryReasonLines(result: TestReport) {
 }
 
 function inputChangeLines(result: TestReport) {
-  const diffs = [result.inputChanges, ...(result.runs ?? []).flatMap(({ inputChanges, runnerInputChanges }) => [inputChanges, runnerInputChanges])];
+  const diffs = [result.inputChanges, ...(result.runs ?? []).flatMap(({ inputChanges, runnerInputChanges, verificationInputChanges }) =>
+    [inputChanges, runnerInputChanges, verificationInputChanges])];
   const lines = new Set<string>();
   for (const diff of diffs) {
     if (!diff || diff.before === diff.after) continue;
     for (const [kind, paths] of [["Added", diff.added], ["Removed", diff.removed], ["Modified", diff.modified]] as const) {
       for (const filename of paths) lines.add(`${kind} test input: ${filename}`);
     }
-    if (diff.metadataChanged) lines.add("Test execution metadata changed.");
+    if (diff.metadataChanged) lines.add(diff.metadataFields?.length
+      ? `Test execution metadata changed: ${diff.metadataFields.join(", ")}.` : "Test execution metadata changed.");
     if (!diff.metadataChanged && !diff.added.length && !diff.removed.length && !diff.modified.length) {
       lines.add("Test input fingerprint changed without an identified path.");
     }

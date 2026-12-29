@@ -467,7 +467,13 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     return { apiVersion: "monoatlas.test-gate/v1", ...gateResult, status, passed, suites: policySuites,
       findings: [...findings, ...staticFailures], coverage, requirements,
       vitestExecutionPolicy,
-      runs: selectedRuns,
+      runs: selectedRuns.map((run) => {
+        const expected = expectedFingerprints[`${run.scope?.suiteId}:${run.scope?.variantId}`];
+        const value = run.fingerprint?.sha256 ?? run.fingerprint?.value;
+        if (!expected || !value || value === expected.value || !run.fingerprint?.inputs ||
+            (run.trust?.status !== "local" && run.trust?.status !== "verified-ci")) return run;
+        return { ...run, verificationInputChanges: diffTestingInputs({ ...run.fingerprint, value }, expected) };
+      }),
       freshness: { status: gateResult.suites.some((entry) => entry.reasons.includes("stale-fingerprint") || entry.reasons.includes("inputs-changed-during-run")) ? "stale"
         : selectedRuns.length > 0 && gateResult.suites.every((entry) => !entry.reasons.some((reason) => /missing-execution|missing-fingerprint|missing-shard/.test(reason))) ? "current" : "unknown" },
       provenance: { trust: selectedRuns.length > 0 && selectedRuns.every((run) => run.trust?.status === "local") ? "local"

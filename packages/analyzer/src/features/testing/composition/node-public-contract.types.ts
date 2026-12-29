@@ -28,6 +28,7 @@ export interface TestingInputChanges {
   readonly removed: readonly string[];
   readonly modified: readonly string[];
   readonly metadataChanged: boolean;
+  readonly metadataFields?: readonly string[];
 }
 
 export interface TestingOperationReport {

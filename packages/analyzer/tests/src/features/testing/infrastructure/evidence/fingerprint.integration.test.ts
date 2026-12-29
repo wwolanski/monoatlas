@@ -153,6 +153,40 @@ describe("testing input fingerprints", () => {
     expect(changedOtherOwner.value).not.toBe(changedBridge.value);
   });
 
+  it("separates report moves, tracked selection, HEAD and declared environment changes", async () => {
+    const root = await temporaryDirectory();
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+      "-c", "commit.gpgsign=false", ...args], { cwd: root });
+    git("init", "--quiet");
+    const report = ".monoatlas/reports/status.md";
+    const archived = ".monoatlas/reports/archive/status.md";
+    await mkdir(path.dirname(path.join(root, archived)), { recursive: true });
+    await writeFile(path.join(root, report), "first");
+    git("add", report);
+    git("commit", "-qm", "report");
+    const fingerprint = (value = "first") => fingerprintTestInputs({ root, suite: { id: "node", runner: "node-test",
+      coverage: { mode: "none" }, environmentVariables: { MODE: { classification: "public" } } }, environment: { MODE: value } });
+    const initial = await fingerprint();
+    await rename(path.join(root, report), path.join(root, archived));
+    const moved = await fingerprint();
+    expect(diffTestingInputs(initial, moved)).toMatchObject({ added: [archived], removed: [report], metadataFields: [] });
+    git("add", "-A");
+    const staged = await fingerprint();
+    expect(diffTestingInputs(moved, staged)).toMatchObject({ modified: ["repository:selection"], metadataFields: [] });
+    git("commit", "-qm", "archive");
+    const committed = await fingerprint();
+    expect(diffTestingInputs(staged, committed)).toMatchObject({ metadataFields: ["revision"] });
+    const environment = diffTestingInputs(committed, await fingerprint("private-mode"));
+    expect(environment).toMatchObject({ added: [], removed: [], modified: [], metadataFields: ["environment"] });
+    expect(JSON.stringify(environment)).not.toContain("private-mode");
+    const command = () => fingerprintTestInputs({ root, suite: { ...fixtureSuite, command: { executable: "cat", args: [archived] } } });
+    const declared = await command();
+    await writeFile(path.join(root, archived), "second");
+    expect(diffTestingInputs(declared, await command())).toMatchObject({ modified: [archived] });
+    await writeFile(path.join(root, ".monoatlas/config.yaml"), "catalogVersion: 1");
+    expect(diffTestingInputs(committed, await fingerprint())).toMatchObject({ added: [".monoatlas/config.yaml"], modified: [archived] });
+  });
+
   it("invalidates evidence when Git selection rules or tracked membership change while retaining ignored fixtures", async () => {
     const root = await temporaryDirectory();
     execFileSync("git", ["init", "--quiet"], { cwd: root });
