@@ -8,6 +8,7 @@ export interface SeedDocument {
   activeFeatureName: string;
   configuration: SeedConfiguration;
   selection: {
+    storage?: Array<NonNullable<SeedProject["design"]["selection"]["storage"]>[number]>;
     excluded: Array<SeedProject["design"]["selection"]["excluded"][number]>;
     examples: Array<SeedProject["design"]["selection"]["examples"][number]>;
     starters: boolean;
@@ -47,6 +48,7 @@ export type SeedEdit =
   | { type: "exclude"; nodeId: string; owner: string; excluded: boolean }
   | { type: "example"; id: string; owner: string; included: boolean }
   | { type: "starters"; included: boolean }
+  | { type: "storage"; owner: string; included: boolean }
   | { type: "root"; root: "packages"; enabled: boolean }
   | { type: "application-identity"; id: string }
   | { type: "application-root"; root: string }

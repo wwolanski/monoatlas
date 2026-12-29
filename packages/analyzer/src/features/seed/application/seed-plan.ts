@@ -157,8 +157,9 @@ export function getArchitectureSeedPlan(
   if (new Set(includeRoots).size !== includeRoots.length) throw new TypeError("Seed includeRoots contains duplicates");
   const excluded = selection.excluded ?? [];
   const examples = selection.examples ?? [];
+  const storage = selection.storage ?? [];
   if (selection.starters !== undefined && typeof selection.starters !== "boolean") throw new TypeError("Seed selection starters must be a boolean");
-  if (![excluded, examples].every(Array.isArray)) throw new TypeError("Seed selection requires excluded and examples arrays");
+  if (![excluded, examples, storage].every(Array.isArray)) throw new TypeError("Seed selection requires storage, excluded and examples arrays");
   const allNodes = reference.nodes;
   const declaredPaths = new Set(allNodes.map((node) => node.path));
   for (const node of allNodes) {
@@ -195,13 +196,27 @@ export function getArchitectureSeedPlan(
     }
   }
 
+  const storageByOwner = new Map<string, boolean>();
+  for (const item of storage) {
+    if (!item || typeof item.owner !== "string" || typeof item.enabled !== "boolean") {
+      throw new TypeError("Storage selections require a feature owner and boolean enabled value");
+    }
+    if (storageByOwner.has(item.owner)) throw new TypeError(`Duplicate storage selection for "${item.owner}"`);
+    if (!allNodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
+      throw new TypeError(`Storage selection owner "${item.owner}" is not a feature in this seed plan`);
+    }
+    storageByOwner.set(item.owner, item.enabled);
+  }
+
   const selected = new Map<string, SeedPlanNode>();
   const ordered = [...nodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
   for (const node of ordered) {
     const parent = node.path.slice(0, node.path.lastIndexOf("/"));
     if (parent && ordered.some((candidate) => candidate.path === parent) && !selected.has(parent)) continue;
     if (excludedKeys.has(pairKey(node))) continue;
-    if (selection.starters === false && node.contentKind === "starter") continue;
+    if (node.contentKind === "starter" && (node.nodeId === "feature.storage-file"
+      ? !(storageByOwner.get(node.owner ?? "") ?? (selection.starters !== false))
+      : selection.starters === false)) continue;
     if (["packages", "tests"].includes(node.role) && !includeRoots.includes(node.role as "packages" | "tests")) continue;
     if (node.role === "package" && !includeRoots.includes("packages")) continue;
     if (node.contentKind === "example") continue;

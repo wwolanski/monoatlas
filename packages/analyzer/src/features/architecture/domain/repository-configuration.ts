@@ -44,7 +44,7 @@ type MaterializedTooling = {
   testing: Required<Omit<NonNullable<ToolingProposal["testing"]>, "client">> & { client?: object | null };
   typeLocality: { ignoredPrefixes: string[] };
   rules: Record<string, { enabled: boolean; severity: string | null; options: object; exceptions: string[] }>;
-  scaffolding: { version: number; runtime: string; selection: { starters: boolean; excluded: object[]; examples: string[] } } | null;
+  scaffolding: { version: number; runtime: string; selection: { starters: boolean; storage?: { owner: string; enabled: boolean }[]; excluded: object[]; examples: object[] } } | null;
 }
 
 export const repositoryConfigurationCatalog = catalog;

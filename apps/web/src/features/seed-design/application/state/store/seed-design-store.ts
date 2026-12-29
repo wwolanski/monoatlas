@@ -118,6 +118,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
       toggleExcluded: (nodeId, owner, excluded) => edit({ type: "exclude", nodeId, owner, excluded }),
       toggleExample: (id, owner, included) => edit({ type: "example", id, owner, included }),
       setStartersIncluded: (included) => edit({ type: "starters", included }),
+      setFeatureStorageIncluded: (owner, included) => edit({ type: "storage", owner, included }),
       setRootEnabled: (root, enabled) => edit({ type: "root", root, enabled }),
       setApplicationIdentity: (id) => edit({ type: "application-identity", id }),
       setApplicationRoot: (root) => edit({ type: "application-root", root }),

@@ -438,6 +438,12 @@ and serialize the returned design with its new fingerprint. This composes
 the workspaces and their build and test scaffolding. Implement the business
 operations that connect them in the generated applications.
 
+For a React seed, `selection.storage` can override `selection.starters` by
+feature. For example, pass `selection: { starters: true, storage: [{ owner:
+"sessions", enabled: false }] }` to `createSeedDesign` to omit the sessions
+storage starter. Other features inherit the global choice. The setting
+does not change port declarations, UI or example selection.
+
 ## Configure package features
 
 In Explorer, select a package, open **Project**, then **Package contract** and choose

@@ -224,6 +224,34 @@ describe("seed application composition", () => {
     expect(disabled[bootstrapPath]).not.toMatch(/globals\.css/);
   });
 
+  it("selects storage starters per feature while preserving the global starter default", () => {
+    const render = (selection?: NonNullable<Parameters<typeof createSeedDesign>[0]>["selection"]) => createSeedProject(createSeedDesign({
+      featureNames: ["orders", "billing"], selection,
+    }));
+    const paths = (project: ReturnType<typeof render>) => new Set(project.entries.map((entry) => entry.path));
+    const defaultPaths = paths(render());
+    expect(defaultPaths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(true);
+    expect(defaultPaths.has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(true);
+
+    const selected = render({ starters: false, storage: [
+      { owner: "orders", enabled: true }, { owner: "billing", enabled: false },
+    ] });
+    const selectedPaths = paths(selected);
+    expect(selectedPaths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(true);
+    expect(selectedPaths.has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(false);
+    expect(selectedPaths.has("client/src/features/orders/ui/components/greeting-form.tsx")).toBe(false);
+    expect(selectedPaths.has("client/src/features/billing/ui/components/greeting-form.tsx")).toBe(false);
+    expect(selected.design.selection.storage).toEqual([
+      { owner: "billing", enabled: false }, { owner: "orders", enabled: true },
+    ]);
+    expect(render({ starters: true }).design.selection).not.toHaveProperty("storage");
+    const suppressed = paths(render({ starters: true, storage: [{ owner: "orders", enabled: false }] }));
+    expect(suppressed.has("client/src/features/orders/infrastructure/storage")).toBe(false);
+    expect(suppressed.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(false);
+    expect(suppressed.has("client/src/features/orders/ui/components/greeting-form.tsx")).toBe(true);
+    expect(suppressed.has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(true);
+  });
+
   it("declares a primary browser suite for selected browser examples without Vitest or starters", () => {
     const design = createSeedDesignFromPreset("warehouse-management", {
       applications: { client: { kind: "react-client", root: "client", testing: null } },

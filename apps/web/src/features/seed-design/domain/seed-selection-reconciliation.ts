@@ -8,6 +8,7 @@ import {
 interface SeedExampleSelection {
   excluded: Array<{ nodeId: string; owner: string }>;
   examples: Array<{ id: string; owner: string }>;
+  storage?: Array<{ owner: string; enabled: boolean }>;
   starters: boolean;
 }
 

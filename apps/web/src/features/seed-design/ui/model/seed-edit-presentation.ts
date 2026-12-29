@@ -44,6 +44,7 @@ export function describeSeedEdit(change: SeedDesignChange | null): ArchitectureE
     case "application-root": return { ...fallback, label: "Application root", summary: `${Object.values(before.design.applications)[0]?.root} → ${Object.values(after.design.applications)[0]?.root}` };
     case "root": return { ...fallback, label: "Packages directory", summary: command.enabled ? "Disabled → Enabled" : "Enabled → Disabled" };
     case "reset": return { ...fallback, label: "Reset configuration", summary: "Restored initial architecture choices" };
+    case "storage": return { ...fallback, label: "Storage starter", owner: command.owner, summary: command.included ? "Excluded → Included" : "Included → Excluded" };
     case "starters": return { ...fallback, label: "Starter files", summary: command.included ? "Excluded → Included" : "Included → Excluded" };
     case "exclude": return { ...fallback, label: "Seed selection", owner: command.owner, summary: `${command.nodeId}: ${command.excluded ? "Included → Excluded" : "Excluded → Included"}` };
     case "example": return { ...fallback, label: "Example selection", owner: command.owner, summary: `${command.id}: ${command.included ? "Excluded → Included" : "Included → Excluded"}` };

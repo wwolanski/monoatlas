@@ -48,7 +48,7 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
         }])),
       },
       applications: structuredClone(design.applications), paths: { packages: null },
-      selection: { starters: design.selection.starters !== false, excluded: design.selection.excluded.map((item) => ({ ...item })), examples: design.selection.examples.map((item) => ({ ...item })) }, selectionNotice: null,
+      selection: { starters: design.selection.starters !== false, ...(design.selection.storage?.length ? { storage: design.selection.storage.map((item) => ({ ...item })) } : {}), excluded: design.selection.excluded.map((item) => ({ ...item })), examples: design.selection.examples.map((item) => ({ ...item })) }, selectionNotice: null,
       layers: { ...projected.layers },
     };
   } catch {
@@ -81,7 +81,7 @@ export function commitClientDocument(config: RepositoryModelConfig, applicationI
   delete applications[applicationId];
   const selection = projection.design.selection;
   const original = Object.entries(baseline.applications).find(([, declaration]) => declaration.workspaceId === app.workspaceId);
-  const usesDefaultSelection = selection.starters && !selection.excluded.length && !selection.examples.length;
+  const usesDefaultSelection = selection.starters && !(selection.storage?.length) && !selection.excluded.length && !selection.examples.length;
   applications[nextId] = { ...app, units: rendered.units, architecture: rendered.architecture, testing: rendered.testing,
     scaffolding: (original?.[1] ?? app).scaffolding === null && usesDefaultSelection ? null : { ...app.scaffolding, ...rendered.scaffolding } };
   const next: RepositoryModelConfig = { ...relocateWorkspace(config, app.workspaceId, client.root), applications,

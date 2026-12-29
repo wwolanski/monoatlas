@@ -161,6 +161,9 @@ const scaffoldingSchema = {
     version: { const: 1 }, runtime: { const: "react-vite" }, selection: {
       type: "object", additionalProperties: false, required: ["excluded", "examples"], properties: {
         starters: { type: "boolean", default: true },
+        storage: { type: "array", items: { type: "object", additionalProperties: false, required: ["owner", "enabled"], properties: {
+          owner: { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }, enabled: { type: "boolean" },
+        } } },
         excluded: { type: "array", items: { type: "object", additionalProperties: false, required: ["nodeId", "owner"], properties: {
           nodeId: { type: "string", pattern: "^[a-z][a-z0-9.-]*$" }, owner: { type: "string", minLength: 1 },
         } } },

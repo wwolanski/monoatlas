@@ -14,6 +14,7 @@ export interface SeedDesignActions {
   toggleExcluded: (nodeId: string, owner: string, excluded: boolean) => void;
   toggleExample: (id: string, owner: string, included: boolean) => void;
   setStartersIncluded: (included: boolean) => void;
+  setFeatureStorageIncluded: (owner: string, included: boolean) => void;
   setRootEnabled: (root: "packages", enabled: boolean) => void;
   setApplicationIdentity: (id: string) => void;
   setApplicationRoot: (root: string) => void;
@@ -51,7 +52,7 @@ export interface RepositoryEditorState {
   seedError: string | null;
 }
 
-export type ClientSeedEdit = Extract<SeedEdit, { type: "seed-preset" | "example" | "exclude" | "starters" }>;
+export type ClientSeedEdit = Extract<SeedEdit, { type: "seed-preset" | "example" | "exclude" | "starters" | "storage" }>;
 
 export interface RepositoryEditorActions {
   editClientSeed: (applicationId: string, command: ClientSeedEdit) => string | null;

@@ -66,6 +66,7 @@ export function createSeedDocumentFromPreset(id: string, current: SeedDocument):
     },
     selection: {
       starters: design.selection.starters !== false,
+      ...(design.selection.storage?.length ? { storage: design.selection.storage.map((item) => ({ ...item })) } : {}),
       excluded: design.selection.excluded.map((item) => ({ ...item })),
       examples: design.selection.examples.map((item) => ({ ...item })),
     },

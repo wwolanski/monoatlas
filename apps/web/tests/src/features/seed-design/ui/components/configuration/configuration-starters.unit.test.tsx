@@ -21,6 +21,34 @@ function RepositorySeedPanel({ store, onLoadSystem = () => {} }: { store: SeedDe
 }
 
 describe("repository seed view", () => {
+  it("honors an older file exclusion and clears it when the storage starter is selected", () => {
+    const store = createSeedDesignStore();
+    store.getState().actions.toggleExcluded("feature.storage-file", "orders", true);
+    render(<RepositorySeedPanel store={store} />);
+    const storage = screen.getByRole("checkbox", { name: "Include storage starter for orders" });
+    expect(storage).not.toBeChecked();
+    fireEvent.click(storage);
+    expect(storage).toBeChecked();
+    expect(store.getState().projection.project.entries.some((entry) => entry.nodeId === "feature.storage-file")).toBe(true);
+    expect(store.getState().document.selection.excluded).toEqual([]);
+  });
+
+  it("keeps feature storage selectable when global starter files are disabled", () => {
+    const store = createSeedDesignStore();
+    render(<RepositorySeedPanel store={store} />);
+
+    const storage = screen.getByRole("checkbox", { name: "Include storage starter for orders" });
+    expect(storage).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include neutral starter files" }));
+    expect(storage).not.toBeChecked();
+    fireEvent.click(storage);
+
+    expect(storage).toBeChecked();
+    expect(store.getState().projection.project.entries.some((entry) => entry.path === "client/src/features/orders/infrastructure/storage/storage.ts")).toBe(true);
+    expect(store.getState().projection.project.entries.some((entry) => entry.path === "client/src/features/orders/ui/components/greeting-form.tsx")).toBe(false);
+    expect(store.getState().document.selection.storage).toEqual([{ owner: "orders", enabled: true }]);
+  });
+
   it("keeps starter selections in the Seed view and restores saved choices when toggled", () => {
     const store = createSeedDesignStore();
     const reference = store.getState().projection.project.references[0];

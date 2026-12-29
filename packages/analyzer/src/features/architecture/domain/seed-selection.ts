@@ -27,10 +27,11 @@ export function getSeedExampleAvailability(id: string, reference: ReferenceArchi
 /** Project already-validated preferences without losing choices for inactive variants. */
 export function selectActiveSeedSelection(
   reference: ReferenceArchitecture, selection: SeedSelection,
-): { starters: boolean; excluded: { readonly nodeId: string; readonly owner: string; }[]; examples: { readonly id: string; readonly owner: string; }[]; } {
+): { starters: boolean; storage: { readonly owner: string; readonly enabled: boolean }[]; excluded: { readonly nodeId: string; readonly owner: string; }[]; examples: { readonly id: string; readonly owner: string; }[]; } {
   const feature = reference.nodes.find((node) => node.role === "feature")?.owner;
   return {
     starters: selection.starters !== false,
+    storage: (selection.storage ?? []).filter((entry) => entry.owner === feature),
     excluded: selection.excluded.filter((entry) => reference.nodes.some((node) =>
       node.nodeId === entry.nodeId && node.owner === entry.owner)),
     examples: selection.examples.filter((entry) => entry.owner === feature),

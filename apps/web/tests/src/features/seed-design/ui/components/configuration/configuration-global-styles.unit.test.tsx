@@ -29,6 +29,7 @@ function ConfigurationHarness({ store }: { store: Store }): ReactElement {
     toggleExcluded: state.actions.toggleExcluded,
     toggleExample: state.actions.toggleExample,
     setStartersIncluded: state.actions.setStartersIncluded,
+    setFeatureStorageIncluded: state.actions.setFeatureStorageIncluded,
     setApplicationIdentity: noop,
     setApplicationRoot: noop,
     setClientTesting: noop,

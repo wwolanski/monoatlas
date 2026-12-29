@@ -123,7 +123,7 @@ export function createSeedDesign(options: SeedDesignOptions = {}, operations: Pi
   const names = featureNames.map((name) => featureName(name, "featureNames[]")).sort(lexical);
   if (new Set(names).size !== names.length) throw new TypeError("featureNames contains duplicate instances.");
   const selection = normalizeSeedSelection(options.selection);
-  for (const selected of [...selection.excluded, ...selection.examples]) {
+  for (const selected of [...selection.excluded, ...selection.examples, ...(selection.storage ?? [])]) {
     if (selected.owner !== "repository" && !names.includes(selected.owner)) {
       throw new TypeError(`Selection owner "${selected.owner}" is not a selected feature.`);
     }

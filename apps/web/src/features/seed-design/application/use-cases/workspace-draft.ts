@@ -66,7 +66,9 @@ function isSeedDocument(value: unknown): value is SeedDocument {
   if (!isRecord(value) || !Array.isArray(value.featureNames) || !value.featureNames.every((name) => typeof name === "string") ||
     typeof value.activeFeatureName !== "string" || !isRecord(value.configuration) || !isRecord(value.configuration.options) ||
     !isRecord(value.configuration.featureConfigurations) || !isRecord(value.selection) ||
-    typeof value.selection.starters !== "boolean" || !Array.isArray(value.selection.excluded) || !Array.isArray(value.selection.examples) ||
+    typeof value.selection.starters !== "boolean" || (value.selection.storage !== undefined && (!Array.isArray(value.selection.storage) ||
+      !value.selection.storage.every((item) => isRecord(item) && typeof item.owner === "string" && typeof item.enabled === "boolean"))) ||
+    !Array.isArray(value.selection.excluded) || !Array.isArray(value.selection.examples) ||
     !nullableString(value.selectionNotice) || !isRecord(value.applications) || !isRecord(value.paths)) return false;
   return value.paths.packages === null || typeof value.paths.packages === "string";
 }

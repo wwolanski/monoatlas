@@ -22,6 +22,8 @@ export interface ArchitectureSeedPlan {
 export interface SeedSelection {
   /** Neutral starter implementations; omission defaults to true. Examples are independent. */
   readonly starters?: boolean;
+  /** Per-feature storage starter overrides; omission for an owner inherits `starters`. */
+  readonly storage?: readonly { readonly owner: string; readonly enabled: boolean }[];
   readonly excluded: readonly { readonly nodeId: string; readonly owner: string }[];
   readonly examples: readonly { readonly id: string; readonly owner: string }[];
 }

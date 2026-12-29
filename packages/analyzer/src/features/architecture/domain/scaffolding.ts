@@ -25,14 +25,25 @@ function authoredNodes() {
 
 /** Validate the persisted selection without inventing filesystem or library defaults. */
 export function normalizeSeedSelection(value: unknown = {}): SeedSelection {
-  mapping(value, "selection", ["starters", "excluded", "examples"]);
+  mapping(value, "selection", ["starters", "storage", "excluded", "examples"]);
   if (value.starters !== undefined && typeof value.starters !== "boolean") throw new TypeError("selection.starters must be a boolean.");
-  return { starters: value.starters ?? true, ...Object.fromEntries(["excluded", "examples"].map((group) => {
+  const storage = value.storage === undefined ? [] : value.storage;
+  if (!isArray(storage)) throw new TypeError("selection.storage must be an array.");
+  const seenStorage = new Set<string>();
+  const normalizedStorage = storage.map((item) => {
+    mapping(item, "selection.storage[]", ["owner", "enabled"]);
+    if (typeof item.enabled !== "boolean") throw new TypeError("selection.storage[].enabled must be a boolean.");
+    const owner = item.owner === "repository" ? item.owner : featureName(item.owner, "selection.storage[].owner");
+    if (owner === "repository") throw new TypeError("selection.storage requires a feature owner.");
+    if (seenStorage.has(owner)) throw new TypeError(`Duplicate selection.storage entry for "${owner}".`);
+    seenStorage.add(owner);
+    return { owner, enabled: item.enabled };
+  }).sort((left, right) => lexical(left.owner, right.owner));
+  const normalizeEntries = (group: "excluded" | "examples", idKey: "nodeId" | "id") => {
     const entries = value[group] === undefined ? [] : value[group];
     if (!isArray(entries)) throw new TypeError(`selection.${group} must be an array.`);
     const seen = new Set();
-    const idKey = group === "excluded" ? "nodeId" : "id";
-    return [group, entries.map((entry) => {
+    return entries.map((entry) => {
       mapping(entry, `selection.${group}[]`, [idKey, "owner"]);
       if (typeof entry[idKey] !== "string" || !/^[a-z][a-z0-9.-]*$/.test(entry[idKey])) throw new TypeError(`selection.${group} requires a catalog ${idKey}.`);
       const owner = entry.owner === "repository" ? entry.owner : featureName(entry.owner, `selection.${group}.owner`);
@@ -50,9 +61,13 @@ export function normalizeSeedSelection(value: unknown = {}): SeedSelection {
       const key = `${owner}:${id}`;
       if (seen.has(key)) throw new TypeError(`Duplicate selection.${group} entry: ${key}.`);
       seen.add(key);
-      return { [idKey]: id, owner };
-    }).sort((left, right) => lexical(`${left.owner}:${left[idKey]}`, `${right.owner}:${right[idKey]}`))];
-   })) } as SeedSelection;
+      return { id, owner };
+    }).sort((left, right) => lexical(`${left.owner}:${left.id}`, `${right.owner}:${right.id}`));
+  };
+  const normalizedExcluded = normalizeEntries("excluded", "nodeId").map(({ id, owner }) => ({ nodeId: id, owner }));
+  const normalizedExamples = normalizeEntries("examples", "id").map(({ id, owner }) => ({ id, owner }));
+  return { starters: value.starters ?? true, ...(normalizedStorage.length ? { storage: normalizedStorage } : {}),
+    excluded: normalizedExcluded, examples: normalizedExamples };
 }
 
 export function normalizeScaffolding(value: unknown = { version: 1 }): { version: 1; selection: SeedSelection; runtime: "react-vite"; } {

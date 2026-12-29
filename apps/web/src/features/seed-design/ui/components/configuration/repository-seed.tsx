@@ -109,7 +109,7 @@ export function RepositorySeed({ config, activeClient, seedProject, seedError, a
       </section>
       {project && reference ? <>
         <ConfigurationSeedPresetPicker applySeedPreset={(id) => edit({ type: "seed-preset", id })} />
-        <ConfigurationStarters reference={reference} selection={project.design.selection} toggleExcluded={(nodeId, owner, excluded) => edit({ type: "exclude", nodeId, owner, excluded })} setStartersIncluded={(included) => edit({ type: "starters", included })} />
+        <ConfigurationStarters reference={reference} selection={project.design.selection} toggleExcluded={(nodeId, owner, excluded) => edit({ type: "exclude", nodeId, owner, excluded })} setStartersIncluded={(included) => edit({ type: "starters", included })} setFeatureStorageIncluded={(owner, included) => edit({ type: "storage", owner, included })} />
         <ConfigurationSeed reference={reference} featureName={featureName} selection={project.design.selection} toggleExample={(id, owner, included) => edit({ type: "example", id, owner, included })} />
       </> : <section className={layoutStyles["configuration-section"]}>
       <h3 className={layoutStyles["configuration-section-label"]}>Seed choices</h3>

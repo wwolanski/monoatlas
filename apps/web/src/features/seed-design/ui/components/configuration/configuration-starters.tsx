@@ -10,9 +10,10 @@ import { explainSeedExample, explainSeedNode } from "@web/features/seed-design/u
 import type { ReactElement } from "react";
 
 
-export function ConfigurationStarters({ reference, selection, toggleExcluded, setStartersIncluded }: Pick<ConfigurationProps, "reference" | "toggleExcluded" | "setStartersIncluded"> & { selection: SeedDesign["selection"] }): ReactElement {
+export function ConfigurationStarters({ reference, selection, toggleExcluded, setStartersIncluded, setFeatureStorageIncluded }: Pick<ConfigurationProps, "reference" | "toggleExcluded" | "setStartersIncluded" | "setFeatureStorageIncluded"> & { selection: SeedDesign["selection"] }): ReactElement {
   const areas = reference.nodes.filter((node) => node.seedSelection === "area");
-  const files = reference.nodes.filter((node) => node.seedSelection === "file" && node.contentKind === "starter");
+  const files = reference.nodes.filter((node) => node.seedSelection === "file" && node.contentKind === "starter" && node.nodeId !== "feature.storage-file");
+  const storageFiles = reference.nodes.filter((node) => node.seedSelection === "file" && node.contentKind === "starter" && node.nodeId === "feature.storage-file");
   const excludedNodes = reference.nodes.filter((node) => selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner));
   return <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["project-selection-section"]} ${layoutStyles["starter-files"]}`}>
       <h3 className={layoutStyles["configuration-section-label"]}>Starter files</h3>
@@ -20,6 +21,19 @@ export function ConfigurationStarters({ reference, selection, toggleExcluded, se
         <label htmlFor="include-neutral-starters"><strong>Include neutral starter files</strong><small>Add editable templates to this application.</small></label>
         <input id="include-neutral-starters" type="checkbox" aria-label="Include neutral starter files" checked={selection.starters} onChange={(event) => setStartersIncluded(event.target.checked)} />
       </div>
+      {storageFiles.length > 0 && <>
+        <h4 className={layoutStyles["configuration-section-label"]}>Feature storage</h4>
+        <p className={layoutStyles["configuration-field-hint"]}>Choose storage starter files per feature. Each feature inherits the global starter setting until you change it here.</p>
+        {storageFiles.map((node) => {
+          const override = selection.storage?.find((item) => item.owner === node.owner);
+          const excluded = excludedNodes.includes(node);
+          const parentExcluded = excludedNodes.some((ancestor) => ancestor.kind === "directory" && node.path.startsWith(ancestor.path + "/"));
+          return <div className={layoutStyles["starter-choice"]} key={`${node.owner}:${node.nodeId}`}>
+            <label htmlFor={`storage-${node.owner}`}><code>{node.path}</code><small>Feature: {node.owner}</small></label>
+            <input id={`storage-${node.owner}`} type="checkbox" aria-label={`Include storage starter for ${node.owner}`} disabled={parentExcluded} checked={!excluded && !parentExcluded && (override?.enabled ?? selection.starters !== false)} onChange={(event) => setFeatureStorageIncluded(node.owner, event.target.checked)} />
+          </div>;
+        })}
+      </>}
       {areas.length > 0 && <>
       <h4 className={layoutStyles["configuration-section-label"]}>Application structure</h4>
       <p className={layoutStyles["configuration-field-hint"]}>Choose starting folders shared by this application’s features.</p>
