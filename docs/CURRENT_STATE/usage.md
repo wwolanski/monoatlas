@@ -416,6 +416,28 @@ choices are declared in `architecture.extensions.http` and
 `architecture.directories.modules`. Package architecture uses the same
 owner-level split between extensions and decisions.
 
+### Custom workspaces and starters
+
+The full-system v3 design is the Notes example. List the available recipes
+with `matlas seed --list-presets`, including Inventory in
+`warehouse-management@1`. For independent React and server applications
+with your own modules and packages, start from the
+[custom repository design](../../examples/custom-system.design.json).
+It declares a sessions client and API plus a contracts package. Run these
+commands in an empty target directory, adjusting the path to the checkout.
+
+```bash
+design=../monoatlas-analyzer/examples/custom-system.design.json
+matlas seed --design "$design" --dry-run
+matlas seed --design "$design"
+```
+
+To customize the example, edit its `config` value, call
+`createRepositoryDesign(config)` from `@monoatlas/analyzer/architecture`
+and serialize the returned design with its new fingerprint. This composes
+the workspaces and their build and test scaffolding. Implement the business
+operations that connect them in the generated applications.
+
 ## Configure package features
 
 In Explorer, select a package, open **Project**, then **Package contract** and choose

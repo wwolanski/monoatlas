@@ -119,7 +119,7 @@ function validateV3(input: unknown): SystemSeedDesign {
   const design: SystemSeedDesign = { apiVersion, exposeHeadRoutes: input.exposeHeadRoutes, applications: input.applications as SystemSeedDesign["applications"] };
   const api = projectOwnerArchitecture("node-server", design.applications.api.architecture).architecture;
   const client = projectOwnerArchitecture("react-client", design.applications.client.architecture);
-  if (!api.modules.notes || !Object.hasOwn(api.modules.notes, "storage")) throw new TypeError("The Notes system requires explicit notes storage in applications.api.architecture.modules.notes.decisions.storage.");
+  if (!api.modules.notes || !Object.hasOwn(api.modules.notes, "storage")) throw new TypeError("The v3 full-system seed is the Notes preset and requires explicit notes storage in applications.api.architecture.modules.notes.decisions.storage. For custom modules and packages use a monoatlas.repository-design/v2 design instead.");
   if (!api.fastify) throw new TypeError("The Notes system requires applications.api.architecture.extensions.http.");
   if (!client.transport || client.transport.api !== "api" || !["proxy", "cors"].includes(client.transport.mode)) {
     throw new TypeError("system seed client architecture.decisions.transport must target api and use proxy or cors mode.");
@@ -128,7 +128,7 @@ function validateV3(input: unknown): SystemSeedDesign {
     throw new TypeError("direct CORS transport requires an explicitly enabled HTTP CORS option.");
   }
   if (Object.keys(client.architecture.features ?? {}).join("\0") !== "notes") {
-    throw new TypeError("The Notes system renderer supports exactly the notes client unit.");
+    throw new TypeError("The v3 full-system seed is the Notes preset and supports exactly the notes client unit. For custom modules and packages use a monoatlas.repository-design/v2 design instead.");
   }
   const expectedDesign = canonicalizeLegacy({ applications: {
     api: { architecture: { fastify: { options: api.fastify.options }, ...(api.logging ? { logging: api.logging } : {}) } },

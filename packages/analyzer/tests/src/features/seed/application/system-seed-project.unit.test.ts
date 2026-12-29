@@ -149,6 +149,14 @@ describe("full system seed", () => {
     expect(() => createSystemSeedProject(executable)).toThrow(/non-data/);
   });
 
+  it("directs custom modules to the repository design instead of the Notes preset", () => {
+    const design = structuredClone(createSystemSeedDesign());
+    const modules: Record<string, unknown> = design.applications.api.architecture.modules;
+    modules.sessions = modules.notes;
+    delete modules.notes;
+    expect(() => normalizeSystemSeedDesign(design)).toThrow(/Notes preset.*monoatlas\.repository-design\/v2/);
+  });
+
   it("proposes integration changes with fingerprints and explicit environment work", () => {
     const before = createSystemSeedDesign();
     const beforeOptions = projectSystemSeedDesign(before).applications.api.architecture.fastify.options;
