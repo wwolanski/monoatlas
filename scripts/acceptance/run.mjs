@@ -4,6 +4,8 @@ import path from "node:path";
 // Keep each installed consumer in its own process and stop at the first failure.
 const suites = [
   "lifecycle",
+  "config-layout",
+  "client-starters",
   "policy-projection-consumer",
   "react",
   "styles",
@@ -15,9 +17,13 @@ const suites = [
   "global-state",
   "core-boundaries",
   "server-architecture",
+  "server-projection",
+  "server-empty-boundaries",
+  "server-storage-binding",
   "server-runtime",
   "server-background-runtime",
   "system-runtime",
+  "custom-system",
   "package-core",
   "consumer-tooling",
   "type-locality",
@@ -38,6 +44,8 @@ const suites = [
   "cs2-consumer-remediation",
   "testing-system",
   "testing-session",
+  "node-coverage",
+  "testing-context",
 ];
 
 const [selected, ...args] = process.argv.slice(2);

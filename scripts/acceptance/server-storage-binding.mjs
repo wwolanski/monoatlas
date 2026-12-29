@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
+import { installedSeedFixture, runNode } from "./fixtures/installed-seed.mjs";
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+
+const { scratch, install } = installedSeedFixture("storage-binding");
+const installer = path.join(scratch, "installer");
+const consumer = path.join(scratch, "consumer");
+let passed = false;
+try {
+  fs.mkdirSync(installer);
+  fs.mkdirSync(consumer);
+  fs.writeFileSync(path.join(installer, "package.json"), '{"private":true}\n');
+  install(installer);
+  const cli = path.join(installer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const require = createRequire(path.join(installer, "package.json"));
+  const { stringify } = require("yaml");
+  const { authorRepositoryConfiguration, createServerArchitecture } = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/architecture")).href);
+  fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ name: "storage-consumer", private: true, type: "module", workspaces: ["apps/*"] }));
+  fs.mkdirSync(path.join(consumer, "apps/api"), { recursive: true });
+  fs.writeFileSync(path.join(consumer, "apps/api/package.json"), JSON.stringify({ name: "@example/api", private: true, type: "module" }));
+  const model = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "apps/api", units: ["sessions"] }], packages: [], unmanaged: [] });
+  model.applications.api.architecture = createServerArchitecture({ units: ["sessions"] });
+  for (const name of ["eslint", "typecheck", "knip"]) model.tooling.tools[name].enabled = false;
+  for (const rule of ["TYPE-001", "TYPE-003", "TYPE-004"]) model.tooling.rules[rule] = false;
+  const config = authorRepositoryConfiguration(model);
+  const decisions = config.applications.api.architecture.modules.sessions.decisions;
+  const unit = "apps/api/src/modules/sessions";
+  const write = (file, contents) => { const target = path.join(consumer, unit, file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, contents); };
+  const configure = () => { fs.mkdirSync(path.join(consumer, ".monoatlas"), { recursive: true }); fs.writeFileSync(path.join(consumer, ".monoatlas/config.yaml"), stringify(config)); };
+  const command = (args, statuses) => JSON.parse(runNode([cli, ...args, "--format", "json", "--full"], consumer, statuses));
+  const observe = () => { const report = command(["lint", "--checks-only"], [0, 1]); assert.deepEqual(report.errors, []); return report; };
+  fs.mkdirSync(path.join(consumer, ".monoatlas"), { recursive: true });
+  fs.writeFileSync(path.join(consumer, ".monoatlas/tsconfig.json"), JSON.stringify({ files: ["noop.ts"] }));
+  fs.writeFileSync(path.join(consumer, ".monoatlas/noop.ts"), "export {};\n");
+  write("presentation/view.ts", "export const view = 1;\n");
+  decisions["planned-storage"] = "postgres";
+  configure();
+  const planned = observe();
+  assert.ok(!planned.execution.records.some((entry) => entry.ruleId === "SERVER-003" && ["completed", "unknown"].includes(entry.status)));
+  assert.ok(!planned.diagnostics.some((entry) => entry.ruleId === "SERVER-003"));
+  const plannedInspection = command(["inspect", `${unit}/presentation/view.ts`]);
+  assert.ok(plannedInspection.ownerChoices.choices.some((entry) => entry.id === "planned-storage" && entry.value === "postgres"));
+  delete decisions["planned-storage"];
+  decisions.storage = "postgres";
+  decisions["storage-binding"] = { composition: { file: "composition/store.ts", export: "bindStore" }, adapters: {
+    postgres: { file: "infrastructure/adapters/postgres.ts", export: "createStore" },
+  } };
+  write("infrastructure/adapters/postgres.ts", "export function createStore() { return {}; }\n");
+  const composition = 'import { createStore } from "../infrastructure/adapters/postgres.ts";\nexport function bindStore() { return createStore(); }\n';
+  write("composition/store.ts", composition);
+  configure();
+  const correct = observe();
+  assert.deepEqual(correct.errors, []);
+  assert.ok(!correct.diagnostics.some((entry) => entry.ruleId === "SERVER-003"));
+  assert.ok(correct.execution.records.some((entry) => entry.ruleId === "SERVER-003" && entry.status === "completed"));
+  decisions.storage = "memory";
+  configure();
+  assert.ok(observe().diagnostics.some((entry) => entry.ruleId === "SERVER-003"));
+  config.tooling.rules["SERVER-003"] = false;
+  configure();
+  const disabled = observe();
+  assert.ok(!disabled.diagnostics.some((entry) => entry.ruleId === "SERVER-003"));
+  assert.ok(disabled.execution.records.some((entry) => entry.ruleId === "SERVER-003" && entry.status === "disabled"));
+  config.tooling.rules["SERVER-003"] = { enabled: true, severity: "error", options: {}, exceptions: [`${unit}/**`] };
+  configure();
+  const excepted = observe();
+  assert.ok(!excepted.diagnostics.some((entry) => entry.ruleId === "SERVER-003"));
+  assert.ok(excepted.execution.records.some((entry) => entry.ruleId === "SERVER-003" && entry.status === "excepted"));
+  delete config.tooling.rules["SERVER-003"];
+  configure();
+  write("composition/store.ts", composition.replace("return createStore();", "return options.store;"));
+  const unknown = observe();
+  assert.ok(!unknown.diagnostics.some((entry) => entry.ruleId === "SERVER-003"));
+  assert.ok(unknown.execution.records.some((entry) => entry.ruleId === "SERVER-003" && entry.status === "unknown"));
+  assert.ok(JSON.stringify(command(["inspect-rule", "SERVER-003"])).includes("storage-binding"));
+  passed = true;
+  console.log("PASS installed planned and custom server storage binding");
+} finally {
+  if (passed) fs.rmSync(scratch, { recursive: true, force: true });
+  else console.error(`Consumer and evidence retained at ${scratch}`);
+}
