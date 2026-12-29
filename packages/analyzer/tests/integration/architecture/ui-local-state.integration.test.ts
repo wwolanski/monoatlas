@@ -17,7 +17,8 @@ import { describe, expect, it } from "vitest";
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "#src/public/architecture.js";
+import { architectureDecisionCatalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog } from "#src/public/architecture.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 
 import pilot from "../../fixtures/policy-projection.json" with { type: "json" };
 import { eslintRules } from "../../support/eslint-rules.js";
@@ -116,7 +117,7 @@ describe("generated React UI under local state policy", () => {
         fs.mkdirSync(path.dirname(path.join(root, entry.path)), { recursive: true });
         fs.writeFileSync(path.join(root, entry.path), entry.content!);
       }
-      const config: unknown = JSON.parse(project.entries.find(({ path }) => path === ".monoatlas/config.yaml")!.content!);
+      const config: unknown = seedConfiguration(project.entries);
       if (!config || typeof config !== "object") throw new Error("Missing generated configuration.");
       expect(config).toHaveProperty("applications.client.architecture.decisions.ui-local-state", policy);
       const linter = new Linter({ cwd: root });

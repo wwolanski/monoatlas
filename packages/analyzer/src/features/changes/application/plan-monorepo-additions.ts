@@ -222,10 +222,9 @@ function planServer(context: PlanContext, change: ServerChange, operations: Plan
   const { design, name } = change;
   if (typeof operations.createServerSeedProject !== "function") throw new TypeError("add-server requires the server seed project renderer.");
   const project = operations.createServerSeedProject(design);
-  const configEntry = project.entries.find((entry) => entry.path === configPath && entry.kind === "file");
   const knipEntry = project.entries.find((entry) => entry.path === ".monoatlas/knip.json" && entry.kind === "file");
-  if (!configEntry || !knipEntry) throw new TypeError("The server seed renderer must include its complete config and Knip workspace declarations.");
-  const generatedConfig = readRepositoryConfiguration(jsonObject(configEntry.content!, configPath)) as RepositoryDraft;
+  if (!project.config || !knipEntry) throw new TypeError("The server seed renderer must include its complete config and Knip workspace declarations.");
+  const generatedConfig = readRepositoryConfiguration(project.config) as RepositoryDraft;
   const generatedApplication = generatedConfig.applications[design.applicationId];
   if (!generatedApplication) throw new TypeError("The server seed renderer must declare the requested application.");
   const generatedKnip = jsonObject(knipEntry.content!, ".monoatlas/knip.json");

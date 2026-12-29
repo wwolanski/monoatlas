@@ -211,9 +211,9 @@ describe("portable seed projection", () => {
       .toThrow("Expected monoatlas.seed-design/v2. Export a new seed design.");
     const root = repository();
     seedClientWorkspace(root);
-    const file = path.join(root, ".monoatlas/config.yaml");
+    const file = path.join(root, ".monoatlas/config/applications.yaml");
     const config = seedJson(fs.readFileSync(file, "utf8"));
-    seedObject(config, "applications", "client", "scaffolding").version = 999;
+    seedObject(config, "client", "scaffolding").version = 999;
     fs.writeFileSync(file, JSON.stringify(config));
     expect(() => loadConfig(root)).toThrow("applications.client.scaffolding.version");
   });
@@ -290,7 +290,7 @@ describe("portable seed projection", () => {
     linkWorkspaceNodeModules(root);
     expect(seed.projection.some((entry: { contentKind?: string; path: string }) => entry.contentKind === "example")).toBe(true);
     const result = await analyzeRepository({ root });
-    expect(result.errors).toEqual([]);
+    expect(result.errors, JSON.stringify(result.errors)).toEqual([]);
     expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
     expect(result.ok).toBe(true);
     expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toContain("createRoot");

@@ -32,7 +32,7 @@ interface RepositoryPathInspectorProps {
 
 function ConfigurationLayout(): ReactElement {
   return <section><h3 className={cx("inspector-subheading")}>Configuration layout</h3>
-    <p className={cx("inspector-intro")}>The seed writes all workspace declarations to <code>.monoatlas/config.yaml</code>. Larger repositories can split sections into YAML files under <code>config/</code> using <code>!include</code>.</p>
+    <p className={cx("inspector-intro")}>The seed writes an index to <code>.monoatlas/config.yaml</code>. Each <code>!include</code> points to a group of declarations under <code>.monoatlas/config/</code>.</p>
     <details className={cx("inspector-disclosure layout-example")}><summary>Layout in an existing repository</summary>
       <pre><code>{"applications:\n  web: !include config/applications/web.yaml\ntooling: !include config/tooling.yaml"}</code></pre>
       <p>Custom checks can live in <code>rules/</code>. Change requests and saved reports accumulate under <code>changes/</code> and <code>reports/</code> as the repository is used.</p>

@@ -166,6 +166,12 @@ describe("full system seed", () => {
     const plan = createSystemIntegrationPlan(before, after);
     expect(plan.status).toBe("requires-work");
     expect(plan.execution).toBe("not-run");
+    const beforeFiles = new Map(createSystemSeedProject(before).entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry.content]));
+    const afterFiles = new Map(createSystemSeedProject(after).entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry.content]));
+    const configChanges = [...new Set([...beforeFiles.keys(), ...afterFiles.keys()])]
+      .filter((file) => file.startsWith(".monoatlas/config") && beforeFiles.get(file) !== afterFiles.get(file)).sort();
+    expect(configChanges).toContain(".monoatlas/config/applications.yaml");
+    expect(plan.operations.filter(({ path }) => path.startsWith(".monoatlas/config")).map(({ path }) => path).sort()).toEqual(configChanges);
     expect(plan.operations).toContainEqual(expect.objectContaining({ path: "apps/api/package.json", kind: "update", beforeFingerprint: expect.any(String) }));
     expect(plan.tasks.join(" ")).toContain("JWT_SECRET");
     expect(plan.tasks.join(" ")).toContain("deployment task");

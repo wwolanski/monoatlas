@@ -42,6 +42,7 @@ export const publicCreateServerSeedProject: (input: ServerSeedDesign, declaredRu
 }) => {
   readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
+  readonly config: AuthoredRepositoryConfig;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
     readonly content?: string; readonly contentKind: ArchitectureContentKind;
     readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];

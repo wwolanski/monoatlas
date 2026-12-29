@@ -168,8 +168,11 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
   test.setTimeout(120_000);
   const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-explorer-fastify-routes-"));
   await createFastifyRouteWorkspace(targetRoot);
-  const configurationPath = join(targetRoot, ".monoatlas/config.yaml");
-  const before = await readFile(configurationPath);
+  const readConfiguration = () => Promise.all([
+    readFile(join(targetRoot, ".monoatlas/config.yaml")),
+    readFile(join(targetRoot, ".monoatlas/config/applications.yaml")),
+  ]);
+  const before = await readConfiguration();
   const workspace = await startWorkspace(targetRoot);
   try {
     await page.goto(`${workspace.origin}/operations?command=routes`);
@@ -192,7 +195,7 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
     await planReview.getByRole("button", { name: "Create plan", exact: true }).click();
     await expect(output).toContainText('"kind":"configure-fastify-routes"', { timeout: 45_000 });
     await expect(page.getByText("Saved review plan:")).toBeVisible();
-    await expect(readFile(configurationPath)).resolves.toEqual(before);
+    await expect(readConfiguration()).resolves.toEqual(before);
     await expect(readFile(join(targetRoot, ".monoatlas/fastify-routes-plan.json"), "utf8")).resolves.toContain('"kind": "configure-fastify-routes"');
 
     await page.getByRole("button", { name: "Open apply operation", exact: true }).click();
@@ -201,14 +204,14 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
     const applyReview = page.getByRole("alertdialog", { name: "Review before running" });
     await expect(applyReview).toBeVisible();
     await applyReview.getByRole("button", { name: "Go back", exact: true }).click();
-    await expect(readFile(configurationPath)).resolves.toEqual(before);
+    await expect(readConfiguration()).resolves.toEqual(before);
 
     await page.getByRole("checkbox", { name: "--dry-run", exact: true }).check();
     await page.getByRole("button", { name: "Run operation", exact: true }).click();
     await expect(output).toContainText("dry-run", { timeout: 45_000 });
     await expect(output).toContainText("dryRuntrue");
     await expect(output).toContainText("exit 0");
-    await expect(readFile(configurationPath)).resolves.toEqual(before);
+    await expect(readConfiguration()).resolves.toEqual(before);
   } finally {
     await stopWorkspace(workspace.child);
     await rm(targetRoot, { recursive: true, force: true });

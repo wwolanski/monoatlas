@@ -14,7 +14,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/features/seed/domain/generation/seed-import-order.js";
-import { seedJson, seedObject } from "#tests/support/seed-json.js";
+import { seedJson, seedObject, seedConfiguration, seedConfigurationOnDisk } from "#tests/support/seed-json.js";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject,
   projectOwnerArchitecture, readRepositoryConfiguration, seedRuntimeCatalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
 import { loadConfig } from "@monoatlas/analyzer/config";
@@ -203,7 +203,7 @@ describe("React runtime seed", () => {
     for (const entry of generated.projection.filter((entry: { kind: string }) => entry.kind === "file")) {
       expect(fs.readFileSync(path.join(root, entry.path), "utf8")).toBe(entry.content);
     }
-    const authoredConfig = seedJson(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+    const authoredConfig = seedConfigurationOnDisk(root);
     expect(seedObject(authoredConfig, "applications", "client", "architecture").version).toBe(2);
     expect(seedObject(authoredConfig, "applications", "client", "architecture").features).toHaveProperty("orders");
     expect(readRepositoryConfiguration(authoredConfig).applications.client.architecture)
@@ -222,8 +222,7 @@ describe("React runtime seed", () => {
     const root = repository();
     const { design } = seedClientWorkspace(root);
     expect(design).toHaveProperty("paths.tests", "client/tests");
-    const configPath = path.join(root, ".monoatlas/config.yaml");
-    const before = seedJson(fs.readFileSync(configPath, "utf8"));
+    const before = seedConfigurationOnDisk(root);
     syncWorkspace(root);
     expect(loadConfig(root).tooling.paths).toMatchObject(seedObject(before, "tooling", "paths"));
     expect(loadConfig(root).tooling.testing).toMatchObject({ roots: expect.arrayContaining([{ path: "client/tests", ownership: "mirrored" }]) });
@@ -245,7 +244,7 @@ describe("React runtime seed", () => {
         .toContain(`@/features/${name}/ui/components/greeting-form.js`);
       expect(content["web/client/src/app/main.ts"]).toContain(`@/features/${name}/index.js`);
     }
-    expect(readRepositoryConfiguration(seedJson(content[".monoatlas/config.yaml"]))
+    expect(readRepositoryConfiguration(seedConfiguration(project.entries))
       .applications.client.testing?.runner).toBe("vitest");
     expect(content["web/client/tests/e2e/application-smoke.e2e.test.ts"]).toContain("renders the React application");
     expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.react-vite")

@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
 import type { ArchitectureInput, ExplicitArchitecture, SeedSelection } from "#src/features/architecture/index.js";
+import { readChangePlanConfig } from "#tests/support/change-plan-config.js";
 import { readFixtureYaml, readManifest } from "#tests/support/changes-documents.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { previewArchitectureDecision } from "@monoatlas/analyzer/architecture";
@@ -26,7 +27,7 @@ function fixture(options: { featureNames?: string[]; architecture?: { features?:
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
-  const seeded = readFixtureYaml<ReturnType<typeof explicitFixtureConfig>>(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+  const seeded = readChangePlanConfig<ReturnType<typeof explicitFixtureConfig>>(root);
   const { featureNames: requestedFeatureNames, ...fixtureOptions } = options;
   const featureNames = [...new Set(requestedFeatureNames ?? ["orders", ...Object.keys(options.architecture?.features ?? {})])];
   const configPath = path.join(root, ".monoatlas/config.yaml");

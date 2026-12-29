@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { isRecord } from "#cli/presentation/json-view.js";
@@ -47,8 +48,8 @@ describe("consistent public analysis outcomes", () => {
     const knip = fields(JSON.parse(fs.readFileSync(knipPath, "utf8")));
     knip.entry = ["client/src/app/main.ts"];
     fs.writeFileSync(knipPath, JSON.stringify(knip));
-    const file = path.join(root, ".monoatlas/config.yaml");
-    const config = fields(JSON.parse(fs.readFileSync(file, "utf8")));
+    const repositoryConfig = readRepositoryConfig(root);
+    const config = fields(repositoryConfig.authored);
     const applications = fields(config.applications);
     const appId = Object.keys(applications)[0];
     fields(applications[appId]).rules = Object.fromEntries(["BOUNDARY-007", "STRUCTURE-006"].map((ruleId) => [ruleId, {
@@ -58,7 +59,8 @@ describe("consistent public analysis outcomes", () => {
       exceptions: [],
     }]));
     fields(fields(fields(config.tooling).tools).knip).enabled = false;
-    fs.writeFileSync(file, JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config/applications.yaml"), JSON.stringify(config.applications));
+    fs.writeFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), JSON.stringify(config.tooling));
     const output: string[] = [];
     const result = await runMonoAtlas({ root, argv: ["check", "--format=json", "--full"], write: (value) => output.push(value) });
     const json = fields(JSON.parse(output.join("")));

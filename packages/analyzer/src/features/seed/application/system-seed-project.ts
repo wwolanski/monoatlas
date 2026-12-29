@@ -81,9 +81,10 @@ export function createSystemSeedProject(input: SystemInput, { createSystemRuntim
 }
 
 /** Reviewable proposal only; environment tasks and installation are never executed. */
-export function createSystemIntegrationPlan(before: SystemInput, after: SystemInput, operations: SystemSeedOperations): IntegrationPlan {
-  const previous = createSystemSeedProject(before, operations);
-  const candidate = createSystemSeedProject(after, operations);
+export function createSystemIntegrationPlan(before: SystemInput, after: SystemInput, operations: SystemSeedOperations,
+  renderProject: typeof createSystemSeedProject = createSystemSeedProject): IntegrationPlan {
+  const previous = renderProject(before, operations);
+  const candidate = renderProject(after, operations);
   const oldFiles = new Map(previous.entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry]));
   const newFiles = new Map(candidate.entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry]));
   const changes = [...new Set([...oldFiles.keys(), ...newFiles.keys()])].sort(lexical).flatMap((path) => {

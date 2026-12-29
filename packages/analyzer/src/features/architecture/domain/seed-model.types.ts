@@ -2,7 +2,7 @@ import type {
   ArchitectureNodeKind, ArchitectureInput, ArchitectureOrigin, ArchitectureReferenceNode,
   DecisionReferenceArchitecture, Applications,
 } from "#src/features/architecture/domain/model.types.js";
-import type { AuthoredClientArchitecture } from "#src/features/architecture/domain/owner-architecture-config.types.js";
+import type { AuthoredClientArchitecture, AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.types.js";
 import type { UiArchitectureInput } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 
 export interface ArchitectureSeedEntry extends ArchitectureReferenceNode {
@@ -73,6 +73,8 @@ export interface SeedProjectEntry extends Partial<ArchitectureSeedEntry> {
 }
 
 export interface SeedProject {
+  /** Complete repository declaration for composed projects. Owner-local renders omit this field. */
+  readonly config?: AuthoredRepositoryConfig;
   readonly apiVersion: "monoatlas.seed-project/v1";
   readonly design: SeedDesign;
   readonly architecture: SeedDesign["architecture"];

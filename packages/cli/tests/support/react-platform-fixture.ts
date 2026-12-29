@@ -34,7 +34,8 @@ export function prepareReactPlatformFixture(root: string, sourcePath = "src"): v
 
   const configPath = path.join(repositoryRoot, ".monoatlas/config.yaml");
   if (fs.existsSync(configPath)) {
-    const config = object(readRepositoryConfig(repositoryRoot).parsed);
+    const configuration = readRepositoryConfig(repositoryRoot);
+    const config = object(configuration.authored ?? configuration.parsed);
     const packages = object(config.externalPackages ??= {});
     const declaration = (name: string, entries: string[]) => {
       const installed = object(JSON.parse(fs.readFileSync(path.join(workspaceNodeModules, name, "package.json"), "utf8")));
@@ -45,6 +46,8 @@ export function prepareReactPlatformFixture(root: string, sourcePath = "src"): v
     };
     declaration("react", [".", "./jsx-runtime", "./jsx-dev-runtime"]);
     declaration("react-dom", ["./client"]);
-    fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+    const mounted = configuration.configurationMounts?.find(({ keys }) => keys.length === 1 && keys[0] === "externalPackages");
+    const destination = mounted ? path.join(repositoryRoot, mounted.file) : configPath;
+    fs.writeFileSync(destination, `${JSON.stringify(mounted ? packages : config, null, 2)}\n`);
   }
 }

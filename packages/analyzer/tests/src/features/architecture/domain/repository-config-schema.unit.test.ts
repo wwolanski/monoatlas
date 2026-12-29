@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { Ajv } from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
-import { parse } from "yaml";
 
+import { seedConfigurationOnDisk } from "#tests/support/seed-json.js";
 import { authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
@@ -68,9 +68,8 @@ describe("repository configuration JSON schema", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-schema-seed-"));
     roots.push(root);
     const seed = seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
-    const configPath = path.join(root, ".monoatlas/config.yaml");
     expect(seed.files).toContain(".monoatlas/config.yaml");
-    const parsed: unknown = parse(fs.readFileSync(configPath, "utf8"));
+    const parsed: unknown = seedConfigurationOnDisk(root);
     expect(valid(parsed), JSON.stringify(validate.errors)).toBe(true);
     expect(parsed).toHaveProperty("architectureVersion", 3);
     expect(parsed).not.toHaveProperty("configVersion");

@@ -5,7 +5,7 @@ import { publicRenderPackageBlueprint } from "#src/features/architecture/domain/
 import { createRepositoryDesign } from "#src/features/architecture/domain/repository-design.js";
 import { createSeedDesign, createSeedDesignFromPreset, createSeedProject } from "#src/features/seed/composition/client-seed.js";
 import { createRepositorySeedProject } from "#src/features/seed/composition/repository-seed.js";
-import { seedJson } from "#tests/support/seed-json.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -56,7 +56,6 @@ describe("seed UI policy declarations", () => {
     config.packages.widgets.capabilities = [...generated.capabilities];
     config.packages.widgets.policy = editable(generated.policy) as typeof config.packages.widgets.policy;
     const project = createRepositorySeedProject(createRepositoryDesign(config));
-    const configFile = project.entries.find((entry) => entry.path === ".monoatlas/config.yaml");
-    expect(seedJson(configFile!.content, "packages", "widgets", "architecture", "decisions", "portable")).toEqual(portable);
+    expect(seedConfiguration(project.entries, "packages", "widgets", "architecture", "decisions", "portable")).toEqual(portable);
   });
 });

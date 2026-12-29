@@ -13,9 +13,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stringify } from "yaml";
 
-import { readFixtureYaml } from "#tests/support/changes-documents.js";
+import { editChangePlanConfig, readChangePlanConfig } from "#tests/support/change-plan-config.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
@@ -36,10 +35,7 @@ type ClientConfig = {
   tooling: { alias: string };
 };
 function editConfig(root: string, edit: (config: ClientConfig) => void) {
-  const target = path.join(root, ".monoatlas/config.yaml");
-  const config = readFixtureYaml<ClientConfig>(fs.readFileSync(target, "utf8"));
-  edit(config);
-  fs.writeFileSync(target, stringify(config));
+  editChangePlanConfig<ClientConfig>(root, edit);
 }
 function planFor(root: string, change = {}) {
   return planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing", scope: appScope, ...change } });
@@ -147,16 +143,20 @@ describe("applying a reviewed repository change plan", () => {
     fs.writeFileSync(path.join(root, plan.scope.path, "notes.txt"), "later notes\n");
     editConfig(root, (config) => { config.tooling.alias = "@later"; });
     const before = snapshot(root);
-    expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: false, status: "recovery-required" });
+    const recoveryPreview = recoverRepositoryChangePlan({ root, plan, dryRun: true });
+    expect(recoveryPreview).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({
+      code: "recovery-failed", message: expect.stringContaining(".monoatlas/config/tooling.yaml"),
+    })] });
     expect(snapshot(root)).toEqual(before);
     const recovered = recoverRepositoryChangePlan({ root, plan });
-    expect(recovered).toMatchObject({ ok: false, status: "recovery-required" });
-    expect(recovered.issues.map((entry) => entry.path)).toContain(".monoatlas/config.yaml");
+    expect(recovered).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({
+      code: "recovery-failed", message: expect.stringContaining(".monoatlas/config/tooling.yaml"),
+    })] });
     const expectedTree = plan.scope.path.split("/").reduce((entries, name: string) => entries.find(([entry]) => entry === name)![1] as Snapshot, before);
     expect(snapshot(path.join(root, plan.scope.path))).toEqual(expectedTree);
     expect(fs.readFileSync(userFile, "utf8")).toBe("// later user work\n");
     expect(fs.readFileSync(path.join(root, plan.scope.path, "notes.txt"), "utf8")).toBe("later notes\n");
-    expect(readFixtureYaml<ClientConfig>(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).tooling.alias).toBe("@later");
+    expect(readChangePlanConfig<ClientConfig>(root).tooling.alias).toBe("@later");
   });
 
   it("recovers a real process interrupted after publishing a file", async () => {
@@ -205,11 +205,11 @@ describe("applying a reviewed repository change plan", () => {
     expect(plan.operations.some((step) => step.kind === "update-config")).toBe(true);
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
     editConfig(root, (config) => { config.applications.client.architecture.features.billing.extensions["backend-integration"] = true; });
-    const authoredConfig = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
-    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "recovery-conflict", path: ".monoatlas/config.yaml" })] });
-    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
+    const authoredApplications = fs.readFileSync(path.join(root, ".monoatlas/config/applications.yaml"), "utf8");
+    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "recovery-conflict", path: ".monoatlas/config/applications.yaml" })] });
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config/applications.yaml"), "utf8")).toBe(authoredApplications);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "interrupted-change" })] });
-    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config/applications.yaml"), "utf8")).toBe(authoredApplications);
   });
 
   it.each(["apply", "apply-failure", "recover"])("recognizes a completed receipt after interruption during finalization via %s", async (operation) => {

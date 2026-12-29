@@ -17,12 +17,6 @@ import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
   "declare its suite before treating testing as managed.";
 
-function configurationFromEntries(entries: readonly { path: string; content?: string }[]): RepositoryModelConfig {
-  const config = entries.find(({ path }) => path === ".monoatlas/config.yaml")?.content;
-  if (!config) throw new Error("The seed project has no repository configuration.");
-  return readRepositoryConfiguration(JSON.parse(config) as unknown);
-}
-
 function addReactApplication(config: RepositoryModelConfig, id: string): RepositoryModelConfig {
   return updateRepositoryUnits(addRepositoryApplication(config, id, "react-client"), id, ["orders"]);
 }
@@ -34,7 +28,7 @@ function addServerAndPackage(config: RepositoryModelConfig): RepositoryModelConf
 
 describe("Structure workspace seed design store", () => {
   it("keeps Fastify discovery seedable when adding the first module and removing the last", () => {
-    const initial = configurationFromEntries(createServerSeedProject(createServerSeedDesign({ registration: "autoload" })).entries);
+    const initial = readRepositoryConfiguration(createServerSeedProject(createServerSeedDesign({ registration: "autoload" })).config);
     const added = updateRepositoryUnits(initial, "api", ["billing"]);
     const generated = createRepositorySeedProject(createRepositoryDesign(added));
     expect(generated.entries.some(({ path }) => path === "server/src/modules/billing/index.ts")).toBe(true);
@@ -92,7 +86,7 @@ describe("Structure workspace seed design store", () => {
 
   it("starts from the canonical orders config and exposes its full repository seed", () => {
     const state = createSeedDesignStore().getState();
-    const seedConfig = configurationFromEntries(state.projection.project.entries);
+    const seedConfig = readRepositoryConfiguration(state.projection.project.config);
     const repositorySeed = state.repository.seedProject;
 
     expect(state.document.featureNames).toEqual(["orders"]);
@@ -368,7 +362,7 @@ describe("Structure workspace seed design store", () => {
       extensions: { "ui-state": true },
     });
     expect(state.repository.seedProject?.config).toEqual(authorRepositoryConfiguration(state.repository.config));
-    expect(configurationFromEntries(state.repository.seedProject?.entries ?? [])).toEqual(state.repository.config);
+    expect(readRepositoryConfiguration(state.repository.seedProject?.config)).toEqual(state.repository.config);
   });
 
   it("keeps unsupported seed owners editable and reports the seed limitation", () => {

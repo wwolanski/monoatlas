@@ -8,9 +8,8 @@ import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-lo
 import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@monoatlas/analyzer/architecture";
 
 export function seedProjectConfig(project: SeedProject): RepositoryModelConfig {
-  const entry = project.entries.find(({ path }) => path === ".monoatlas/config.yaml");
-  if (!entry?.content) throw new Error("The seed has no repository configuration.");
-  return readRepositoryConfiguration(JSON.parse(entry.content) as unknown);
+  if (!project.config) throw new Error("The seed has no repository configuration.");
+  return readRepositoryConfiguration(project.config);
 }
 
 /** The rich React editor is a projection of one owner, never another repository document. */

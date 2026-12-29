@@ -100,11 +100,21 @@ test("cancel replacement then download the complete POS/WMS example in another p
 test("return to seed settings from preview, then follow a decision into checks and the contract history", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Preview seed" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Showing 39 of 51 files");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download seed ZIP" }).click();
+  const archive = unzipSync(await readFile(await (await download).path()));
+  const files = Object.keys(archive).filter((file) => !file.endsWith("/"));
+  const clientCount = files.filter((file) => file.startsWith("client/")).length;
+  expect(clientCount).toBeGreaterThan(0);
+  expect(strFromU8(archive[".monoatlas/config.yaml"])).toContain("applications: !include config/applications.yaml");
+  for (const group of ["applications", "workspaces", "tooling", "testingSystem"]) {
+    expect(files).toContain(`.monoatlas/config/${group}.yaml`);
+  }
+  await expect(page.getByRole("dialog")).toContainText(`Showing ${clientCount} of ${files.length} files`);
   await page.getByRole("button", { name: "Seed settings" }).click();
   const workspaces = page.getByRole("list", { name: "Included workspaces" });
-  await expect(workspaces).toContainText("39 files");
-  await expect(workspaces).toContainText("12 files");
+  await expect(workspaces).toContainText(`${clientCount} files`);
+  await expect(workspaces).toContainText(`${files.length - clientCount} files`);
   await expect(page.getByRole("button", { name: "Seed", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByLabel("Seed target application")).toHaveValue("client");
   await page.getByLabel("Active owner").selectOption("client");

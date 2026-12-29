@@ -19,7 +19,7 @@ import { repositoryConfigurationCatalog } from "#src/features/architecture/domai
 import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import type { AuthoredRepositoryConfig, RepositoryModelConfig, TestingSystemDeclaration } from "#src/features/architecture/index.js";
-import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
+import { loadConfig, loadConfigurationFiles } from "#src/features/configuration/composition/operations/node.js";
 import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.types.js";
 import { ensureCustomRulesScaffold, getScaffoldFiles } from "#src/features/seed/composition/operations/scaffold.js";
 import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
@@ -89,8 +89,8 @@ function mutableClone<T>(value: T): Mutable<T> {
   return structuredClone(value) as Mutable<T>;
 }
 
-function parseAuthoredConfig(source: string): AuthoredConfigFixture {
-  const parsed: unknown = parse(source);
+function readAuthoredConfig(root: string): AuthoredConfigFixture {
+  const parsed = loadConfigurationFiles(root).authored;
   if (!hasAuthoredArchitecture(parsed)) throw new TypeError("Repository configuration is missing owner-authored architecture.");
   readRepositoryConfiguration(parsed);
   if (!isToolingFixture(parsed.tooling)) throw new TypeError("Repository tooling does not match the test fixture contract.");
@@ -238,8 +238,10 @@ describe("workspace synchronization", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-sync-application-"));
     roots.push(root);
     seedWorkspace(root, { featureName: "orders", applications: { storefront: { kind: "react-client", root: "apps/storefront" } } });
-    editConfig(root, (config) => { config.tooling.respectGitignore = false; });
-    const before = parseAuthoredConfig(read(root, "config.yaml"));
+    const tooling = readAuthoredConfig(root).tooling;
+    write(root, ".monoatlas/config/tooling.yaml", stringify({ ...tooling, respectGitignore: false }));
+    const index = read(root, "config.yaml");
+    const before = readAuthoredConfig(root);
     expect(before.tooling.respectGitignore).toBe(false);
     expect(before.workspaces.storefront).toEqual({ root: "apps/storefront", manifest: "apps/storefront/package.json" });
     expect(before.applications.storefront).toMatchObject({
@@ -256,7 +258,8 @@ describe("workspace synchronization", () => {
 
     syncWorkspace(root);
 
-    const after = parseAuthoredConfig(read(root, "config.yaml"));
+    const after = readAuthoredConfig(root);
+    expect(read(root, "config.yaml")).toBe(index);
     expect(after.applications).toEqual(before.applications);
     expect(after.tooling.paths).toEqual(before.tooling.paths);
     expect(after.tooling.respectGitignore).toBe(false);
@@ -312,7 +315,7 @@ describe("workspace synchronization", () => {
       declareTestingOwner(config, "package:contract");
     });
 
-    const { tooling, ...config } = parseAuthoredConfig(read(root, "config.yaml"));
+    const { tooling, ...config } = readAuthoredConfig(root);
     write(root, ".monoatlas/config.yaml", `${stringify(config)}tooling: !include config/tooling.yaml\n`);
     write(root, ".monoatlas/config/tooling.yaml", stringify(tooling));
     const entrypointBefore = read(root, "config.yaml");

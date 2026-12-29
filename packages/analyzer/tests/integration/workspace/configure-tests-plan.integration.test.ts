@@ -11,15 +11,21 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { stringify } from "yaml";
 
+import { editChangePlanConfig, readChangePlanConfig, writeChangePlanConfig } from "#tests/support/change-plan-config.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { readMutableRepositoryConfig } from "#tests/support/read-mutable-repository-config.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
+import type { AuthoredRepositoryConfig } from "@monoatlas/analyzer/architecture";
 
 const roots: string[] = [];
+type Mutable<T> = T extends readonly (infer Item)[]
+  ? Mutable<Item>[]
+  : T extends object
+    ? { -readonly [Key in keyof T]: Mutable<T[Key]> }
+    : T;
+type FixtureConfig = Mutable<AuthoredRepositoryConfig>;
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tests-plan-"));
   roots.push(root);
@@ -28,10 +34,9 @@ function fixture() {
   fs.rmSync(path.join(root, "client/tests"), { recursive: true, force: true });
   fs.rmSync(path.join(root, "vitest.config.js"), { force: true });
   fs.rmSync(path.join(root, "client/vitest.config.js"), { force: true });
-  const configPath = path.join(root, ".monoatlas/config.yaml");
-  const config = readMutableRepositoryConfig(fs.readFileSync(configPath, "utf8"));
+  const config = readChangePlanConfig<FixtureConfig>(root);
   config.applications.client.testing = null;
-  fs.writeFileSync(configPath, stringify(config));
+  writeChangePlanConfig(root, config);
   linkWorkspaceNodeModules(root);
   return root;
 }
@@ -44,7 +49,7 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 describe("configure-tests repository lifecycle plan", () => {
   it("plans the contract and only creates missing test tooling, with E2E excluded", () => {
     const root = fixture();
-    const before = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
+    const before = readChangePlanConfig(root);
     const plan = planRepositoryChange({ root, change: configureTests });
     expect(plan.status).toBe("requires-work");
     expect(plan.scope).toMatchObject({ kind: "application", application: "client", path: "client/tests", module: "tests" });
@@ -55,6 +60,8 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(plan.operations.map(({ path: file }) => file)).toEqual(expect.arrayContaining([
       "client/tests", "client/tests/setup.ts", "client/vitest.config.js", ".monoatlas/config.yaml",
     ]));
+    expect(plan.operations.find((entry) => entry.kind === "update-config")?.configurationFiles)
+      .toEqual([expect.objectContaining({ path: ".monoatlas/config/applications.yaml" })]);
     const vitest = plan.operations.find((entry) => entry.path === "client/vitest.config.js")?.contents;
     expect(vitest).toContain('"tests/e2e/**"');
     expect(vitest).toContain('environment: "jsdom"');
@@ -62,7 +69,7 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(plan.tasks.some((entry) => entry.code === "add-client-test-script")).toBe(true);
     expect(plan.tasks.some((entry) => entry.code === "review-client-test-types" && entry.path === "client/tsconfig.json")).toBe(true);
     expect(plan.tasks.some((entry) => entry.code === "review-client-test-knip" && entry.path === "knip.json")).toBe(true);
-    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(before);
+    expect(readChangePlanConfig(root)).toEqual(before);
   });
 
   it("rejects legacy testing fields and missing application identity", () => {
@@ -78,10 +85,9 @@ describe("configure-tests repository lifecycle plan", () => {
 
   it("preserves existing application test choices when a request changes only part of them", () => {
     const root = fixture();
-    const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = readMutableRepositoryConfig(fs.readFileSync(configPath, "utf8"));
+    const config = readChangePlanConfig<FixtureConfig>(root);
     config.applications.client.testing = { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "none" };
-    fs.writeFileSync(configPath, stringify(config));
+    writeChangePlanConfig(root, config);
 
     const plan = planRepositoryChange({ root, change: { ...configureTests, testing: { ...selectedTesting, coverage: "none" } } });
 
@@ -144,8 +150,7 @@ describe("configure-tests repository lifecycle plan", () => {
 
   it("uses the declared application identity and derives its tests root from the application root", () => {
     const root = fixture();
-    const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = readMutableRepositoryConfig(fs.readFileSync(configPath, "utf8"));
+    const config = readChangePlanConfig<FixtureConfig>(root);
     config.workspaces.storefront = { root: "apps/storefront", manifest: "apps/storefront/package.json" };
     delete config.workspaces.client;
     config.applications.storefront = { ...config.applications.client, workspaceId: "storefront" };
@@ -170,7 +175,7 @@ describe("configure-tests repository lifecycle plan", () => {
     fs.writeFileSync(path.join(root, "apps/storefront/package.json"), JSON.stringify({ name: "storefront" }));
     fs.writeFileSync(path.join(root, "apps/storefront/vite.config.js"), "export default {};\n");
     fs.rmSync(path.join(root, "client/vitest.config.js"), { force: true });
-    fs.writeFileSync(configPath, stringify(config));
+    writeChangePlanConfig(root, config);
     const legacy = "apps/storefront/tests/features/orders/domain/greeting.test.ts";
     fs.mkdirSync(path.dirname(path.join(root, legacy)), { recursive: true });
     fs.writeFileSync(path.join(root, legacy), "test('sample', () => {});\n");
@@ -186,11 +191,10 @@ describe("configure-tests repository lifecycle plan", () => {
   it("invalidates a reviewed plan when its application root changes", () => {
     const root = fixture();
     const plan = planRepositoryChange({ root, change: configureTests });
-    const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = readMutableRepositoryConfig(fs.readFileSync(configPath, "utf8"));
-    config.workspaces.client.root = "apps/storefront";
-    config.workspaces.client.manifest = "apps/storefront/package.json";
-    fs.writeFileSync(configPath, stringify(config));
+    editChangePlanConfig<FixtureConfig>(root, (config) => {
+      config.workspaces.client.root = "apps/storefront";
+      config.workspaces.client.manifest = "apps/storefront/package.json";
+    });
     fs.mkdirSync(path.join(root, "apps/storefront/src"), { recursive: true });
 
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(false);
@@ -231,6 +235,6 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(applied.status).toBe("requires-work");
     expect(fs.existsSync(path.join(root, "client/tests/setup.ts"))).toBe(true);
     expect(fs.existsSync(path.join(root, "client/vitest.config.js"))).toBe(true);
-    expect(readMutableRepositoryConfig(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).applications.client.testing).toMatchObject({ coverage: "v8" });
+    expect(readChangePlanConfig<FixtureConfig>(root).applications.client.testing).toMatchObject({ coverage: "v8" });
   });
 });

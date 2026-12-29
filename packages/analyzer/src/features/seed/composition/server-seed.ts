@@ -1,6 +1,7 @@
 import { createServerArchitecture, createServerSeedDesign, serverModuleBoundaryPaths } from "#src/features/architecture/index.js";
-import type { ServerArchitectureConfig } from "#src/features/architecture/index.js";
+import type { AuthoredRepositoryConfig, ServerArchitectureConfig } from "#src/features/architecture/index.js";
 import { createServerSeedProject } from "#src/features/seed/application/server-seed-project.js";
+import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragment-config.js";
 import { serverModuleFiles } from "#src/features/seed/infrastructure/generation/server-module-files.js";
 import { createServerRuntime } from "#src/features/seed/infrastructure/generation/server-runtime.js";
 
@@ -8,7 +9,13 @@ function renderServerSeedDesign(options?: Parameters<typeof createServerSeedDesi
   return createServerSeedDesign(options);
 }
 
-function renderServerSeedProject(input: ReturnType<typeof createServerSeedDesign>, declaredRuntime?: Parameters<typeof createServerSeedProject>[2]): ReturnType<typeof createServerSeedProject> {
+function renderServerSeedProject(input: ReturnType<typeof createServerSeedDesign>, declaredRuntime?: Parameters<typeof createServerSeedProject>[2]):
+  ReturnType<typeof createServerSeedProject> & { readonly config: AuthoredRepositoryConfig } {
+  return fragmentSeedConfiguration(renderRepositoryServer(input, declaredRuntime));
+}
+
+
+export function renderRepositoryServer(input: ReturnType<typeof createServerSeedDesign>, declaredRuntime?: Parameters<typeof createServerSeedProject>[2]): ReturnType<typeof createServerSeedProject> {
   return createServerSeedProject(input, { createServerArchitecture, createServerRuntime }, declaredRuntime);
 }
 

@@ -11,11 +11,10 @@ import {
 } from "#src/public/architecture.js";
 import { resolveRepositoryConfig } from "#src/public/config.js";
 import { mutableFixture, type MutableFixture } from "#tests/support/mutable-fixture.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 
 const seedConfig = (): MutableFixture<AuthoredRepositoryConfig> => {
-  const file = createSeedProject(createSeedDesign()).entries.find((entry) => entry.path === ".monoatlas/config.yaml");
-  if (!file?.content) throw new Error("Seed is missing .monoatlas/config.yaml");
-  const config: unknown = JSON.parse(file.content);
+  const config = seedConfiguration(createSeedProject(createSeedDesign()).entries);
   expect(validateAuthoredArchitecture(config)).toEqual([]);
   return config as MutableFixture<AuthoredRepositoryConfig>;
 };

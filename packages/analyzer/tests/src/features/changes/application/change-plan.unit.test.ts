@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 
-import { readFixtureYaml, readManifest } from "#tests/support/changes-documents.js";
+import { editChangePlanConfig, readChangePlanConfig } from "#tests/support/change-plan-config.js";
+import { readManifest } from "#tests/support/changes-documents.js";
 import { authorRepositoryConfiguration, type AuthoredRepositoryConfig } from "@monoatlas/analyzer/architecture";
 import {
   planRepositoryChange,
@@ -78,10 +79,7 @@ function write(root: string, relative: string, contents: string) {
 }
 
 function editConfig(root: string, edit: (config: Fixture) => void) {
-  const file = path.join(root, ".monoatlas/config.yaml");
-  const config = readFixtureYaml<Fixture>(fs.readFileSync(file, "utf8"));
-  edit(config);
-  fs.writeFileSync(file, stringify(config));
+  editChangePlanConfig<Fixture>(root, edit);
 }
 
 afterEach(() => {
@@ -230,11 +228,12 @@ describe("repository change planning public API", () => {
 
   it("keeps configuration key ordering semantic and detects catalog changes", () => {
     const root = rootWithOrders();
+    const configFile = path.join(root, ".monoatlas/config.yaml");
+    const config = readChangePlanConfig(root);
+    fs.writeFileSync(configFile, stringify(config));
     const change = { kind: "add-feature", scope: appScope, feature: "returns" };
     const plan = planRepositoryChange({ root, change });
-    const configFile = path.join(root, ".monoatlas/config.yaml");
-    const parsed = readFixtureYaml(fs.readFileSync(configFile, "utf8"));
-    fs.writeFileSync(configFile, stringify(Object.fromEntries(Object.entries(parsed).reverse())));
+    fs.writeFileSync(configFile, stringify(Object.fromEntries(Object.entries(config).reverse())));
     expect(planRepositoryChange({ root, change })).toEqual(plan);
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     saveRepositoryChangePlan({ root, plan, target: "original-review.json" });

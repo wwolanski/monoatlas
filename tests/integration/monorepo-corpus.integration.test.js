@@ -78,8 +78,6 @@ describe("R0 monorepo corpus", () => {
     const referenceRoot = path.join(root, "reference");
     const adoptionRoot = path.join(root, "adoption");
     const makeEslint = (projectRoot) => {
-      const generatedConfig = json(projectRoot, ".monoatlas/config.yaml");
-      fs.writeFileSync(path.join(projectRoot, ".monoatlas/config.yaml"), JSON.stringify(generatedConfig));
       const config = loadConfig(projectRoot);
       return {
         config,

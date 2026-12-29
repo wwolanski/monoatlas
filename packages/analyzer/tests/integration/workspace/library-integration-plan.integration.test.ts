@@ -12,7 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { readFixtureYaml, readManifest } from "#tests/support/changes-documents.js";
+import { readChangePlanConfig } from "#tests/support/change-plan-config.js";
+import { readManifest } from "#tests/support/changes-documents.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
 
@@ -41,7 +42,7 @@ describe("controlled library integration lifecycle", () => {
     const root = fixture();
     writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature", dependencies: { existing: "^1.0.0" } });
     writeJson(root, "client/src/app/package.json", { name: "application", devDependencies: { tooling: "^2.0.0" } });
-    const contract = readFixtureYaml<{ tooling: { rules: unknown }; rules?: unknown }>(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+    const contract = readChangePlanConfig<{ tooling: { rules: unknown }; rules?: unknown }>(root);
     const plan = planRepositoryChange({ root, change: {
       extensions: { "backend-integration": true, "server-cache": true },
       kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
@@ -71,7 +72,7 @@ describe("controlled library integration lifecycle", () => {
       expect(savedManifest.dependencies["@tanstack/query-core"]).toBe("5.104.5");
       expect(savedManifest.dependencies["@tanstack/react-query"]).toBe("5.104.5");
     }
-    expect(readFixtureYaml(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).rules).toEqual(contract.rules);
+    expect(readChangePlanConfig(root).rules).toEqual(contract.rules);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
   });
 
@@ -201,7 +202,7 @@ describe("controlled library integration lifecycle", () => {
     expect(plan.operations.some((operation) => ["remove-file"].includes(operation.kind))).toBe(false);
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
-    const savedConfig = readFixtureYaml<{ applications: { client: { scaffolding: unknown } } }>(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+    const savedConfig = readChangePlanConfig<{ applications: { client: { scaffolding: unknown } } }>(root);
     expect(savedConfig.applications.client.scaffolding).toHaveProperty("selection.examples", []);
     expect(fs.existsSync(path.join(root, exampleSource))).toBe(true);
   });

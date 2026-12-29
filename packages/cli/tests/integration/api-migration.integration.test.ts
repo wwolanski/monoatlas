@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -71,11 +72,13 @@ function fixture() {
   rewriteSeededAliases(path.join(root, "client/tests"));
 
   const configPath = path.join(root, ".monoatlas/config.yaml");
-  const config = object(JSON.parse(fs.readFileSync(configPath, "utf8")));
+  const repositoryConfig = readRepositoryConfig(root);
+  const config = object(repositoryConfig.authored);
   // This migration fixture deliberately exercises a legacy colocated test.
-  // Model the pre-adoption input explicitly; test-system adoption is a separate
-  // migration, while this fixture verifies API moves and import rewriting.
-  delete config.testingSystem;
+  // Remove the optional include from the authored root document to model the
+  // pre-adoption input while keeping the rest of the seeded fragments intact.
+  fs.writeFileSync(configPath, fs.readFileSync(configPath, "utf8").replace(/^testingSystem: !include config\/testingSystem\.yaml\n/m, ""));
+  fs.rmSync(path.join(root, ".monoatlas/config/testingSystem.yaml"), { force: true });
   const client = object(object(config.applications).client);
   const tooling = object(config.tooling);
   client.testing = null;
@@ -86,7 +89,9 @@ function fixture() {
     enabled: true, severity: "error", options: {}, exceptions: ["client/src/features/orders/composition/feature.mjs"],
   };
   tooling.alias = "@migration/source";
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  for (const owner of ["applications", "tooling"] as const) {
+    fs.writeFileSync(path.join(root, `.monoatlas/config/${owner}.yaml`), `${JSON.stringify(config[owner], null, 2)}\n`);
+  }
 
   const applicationManifestPath = path.join(root, "client/package.json");
   const applicationManifest = object(JSON.parse(fs.readFileSync(applicationManifestPath, "utf8")));

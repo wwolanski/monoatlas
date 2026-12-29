@@ -24,6 +24,7 @@ import { createChangePlanningOperations } from "#src/features/changes/infrastruc
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { readMutableRepositoryConfig } from "#tests/support/read-mutable-repository-config.js";
+import { seedConfigurationOnDisk } from "#tests/support/seed-json.js";
 import { inspectFastifyRoutes } from "@monoatlas/analyzer/http";
 
 import type { AuthoredRepositoryConfig, AuthoredServerArchitecture } from "@monoatlas/analyzer/architecture";
@@ -88,7 +89,7 @@ function fixture() {
   roots.push(root);
   seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: ["orders"] }) });
   const configPath = path.join(root, ".monoatlas/config.yaml");
-  const application = serverFixture(fs.readFileSync(configPath, "utf8"));
+  const application = serverFixture(stringify(seedConfigurationOnDisk(root)));
   const http = serverHttp(application.applications.api.architecture);
   http.routes = [];
   http.modules = { orders: "src/modules/orders/register-http.ts" };
@@ -204,7 +205,7 @@ describe("configure-fastify-routes plan", () => {
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = serverFixture(fs.readFileSync(configPath, "utf8"));
+    const config = serverFixture(stringify(seedConfigurationOnDisk(root)));
     serverHttp(config.applications.api.architecture).routes = [];
     const app = config.applications.api;
     const otherApplications = Object.fromEntries(Object.entries(config.applications).filter(([id]) => id !== "api"));
@@ -252,7 +253,7 @@ describe("configure-fastify-routes plan", () => {
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
-    const config = serverFixture(fs.readFileSync(configPath, "utf8"));
+    const config = serverFixture(stringify(seedConfigurationOnDisk(root)));
     const http = serverHttp(config.applications.api.architecture);
     http.routes = [];
     http.decisions["openapi-import"] = { file: "openapi/api.yaml", prefix: "", operations: [
@@ -306,7 +307,7 @@ describe("configure-fastify-routes plan", () => {
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
     const configPath = path.join(root, ".monoatlas/config.yaml");
-    const authored = serverFixture(fs.readFileSync(configPath, "utf8"));
+    const authored = serverFixture(stringify(seedConfigurationOnDisk(root)));
     expect(authored.architectureVersion).toBe(3);
     const api = authored.applications.api;
     const otherApplications = Object.fromEntries(Object.entries(authored.applications).filter(([id]) => id !== "api"));

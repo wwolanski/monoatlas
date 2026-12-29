@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { validateRepositoryLayout } from "#src/features/configuration/composition/operations/node.js";
 import { createFixtureConfig } from "#tests/support/create-config.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 import {
   applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
   resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig
@@ -55,7 +56,7 @@ describe("identified application boundaries", () => {
     deepStrictEqual(persisted, design);
     const project = createSeedProject(persisted);
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
-    const config = parseFile(files[".monoatlas/config.yaml"]);
+    const config = seedConfiguration(project.entries);
     expect(config).not.toHaveProperty("configVersion");
     expect(config).toMatchObject({ catalogVersion: 1,
       workspaces: { storefront: { root: "apps/storefront", manifest: "apps/storefront/package.json" } },

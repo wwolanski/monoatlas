@@ -3,7 +3,8 @@ import type { RepositoryDesign } from "#src/features/architecture/index.js";
 import type { RepositorySeedOperations, RepositorySeedResult } from "#src/features/seed/application/ports/out/types/repository-seed-operations-port.js";
 import { createRepositorySeedProject } from "#src/features/seed/application/repository-seed-project.js";
 import { createSeedDesign, createClientSeedProject } from "#src/features/seed/composition/client-seed.js";
-import { createServerSeedProject } from "#src/features/seed/composition/server-seed.js";
+import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragment-config.js";
+import { renderRepositoryServer } from "#src/features/seed/composition/server-seed.js";
 import { renderRepositorySystem } from "#src/features/seed/composition/system-seed.js";
 import { createInventoryReservationE2EEntries, createInventoryReservationTestEntry } from "#src/features/seed/infrastructure/generation/inventory-reservation-test-source.js";
 import { createInventoryClientEntries } from "#src/features/seed/infrastructure/generation/repository-inventory-client.js";
@@ -23,7 +24,7 @@ const operations: RepositorySeedOperations = {
     return createClientSeedProject(design, connectedInventory);
   },
   createServerArchitecture,
-  createServerSeedProject,
+  createServerSeedProject: renderRepositoryServer,
   renderPackageBlueprint,
   createInventoryServerEntries,
   createInventoryReservationTestEntry,
@@ -34,7 +35,7 @@ const operations: RepositorySeedOperations = {
 };
 
 function renderRepositorySeedProject(design: RepositoryDesign): RepositorySeedResult {
-  return createRepositorySeedProject(design, operations);
+  return fragmentSeedConfiguration(createRepositorySeedProject(design, operations));
 }
 
 export { renderRepositorySeedProject as createRepositorySeedProject };

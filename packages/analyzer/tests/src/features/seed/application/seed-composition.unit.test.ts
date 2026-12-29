@@ -1,9 +1,11 @@
 import semver from "semver";
 import { describe, expect, it } from "vitest";
 
+import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragment-config.js";
 import { composeRepositorySeed } from "#src/features/seed/infrastructure/generation/repository-seed.js";
 import { createApplicationProject } from "#tests/support/application-seed-project.js";
 import { objectAt, parseFixtureJson } from "#tests/support/fixture-json.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 import {
   createSeedDesign,
   createSeedDesignFromPreset,
@@ -26,7 +28,7 @@ describe("seed application composition", () => {
     const applicationProject = createApplicationProject();
     const composedProject = createSeedProject(structuredClone(design));
 
-    expect(applicationProject).toEqual(composedProject);
+    expect(fragmentSeedConfiguration(applicationProject)).toEqual(composedProject);
   });
 
   it("keeps the custom-rule scaffold at the repository root without nested metadata manifests", () => {
@@ -44,7 +46,7 @@ describe("seed application composition", () => {
       kind: "application", id: "client", workspaceId: "client",
     }]) });
     expect(extension[0]).toMatchObject({ owner: "repository", nodeId: "tooling..monoatlas/index.js" });
-    const config = parseFixtureJson(entries.find((entry) => entry.path === ".monoatlas/config.yaml")!.content!);
+    const config = seedConfiguration(project.entries);
     const testingSystem = objectAt(config, "testingSystem");
     const suites = records(testingSystem.suites);
     const gates = records(testingSystem.gates);
@@ -132,7 +134,7 @@ describe("seed application composition", () => {
     const design = createSeedDesign({ featureNames: ["orders"], selection: { starters: false, examples: [], excluded: [] } });
     const project = createSeedProject(design);
     const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content ?? ""]));
-    const config = parseFixtureJson(files.get(".monoatlas/config.yaml")!);
+    const config = seedConfiguration(project.entries);
     const testingSystem = objectAt(config, "testingSystem");
     const rootManifest = parseFixtureJson(files.get("package.json")!);
     const clientManifest = parseFixtureJson(files.get("client/package.json")!);
@@ -229,7 +231,7 @@ describe("seed application composition", () => {
     });
     const project = createSeedProject(design);
     const journey = project.entries.find((entry) => entry.path === "client/tests/e2e/_inventory-orders.example.e2e.test.ts");
-    const config = parseFixtureJson(project.entries.find((entry) => entry.path === ".monoatlas/config.yaml")!.content!);
+    const config = seedConfiguration(project.entries);
 
     expect(journey).toMatchObject({ kind: "file", contentKind: "example" });
     const testingSystem = objectAt(config, "testingSystem");
@@ -251,7 +253,7 @@ describe("seed application composition", () => {
       decisions: { "server-cache-library": "tanstack-query" },
     } });
     const project = createSeedProject(design);
-    const config = parseFixtureJson(project.entries.find((entry) => entry.path === ".monoatlas/config.yaml")!.content!);
+    const config = seedConfiguration(project.entries);
 
     expect(objectAt(config, "externalPackages")["@tanstack/query-core"]).toEqual({ version: "5.104.5", entries: {
       ".": { capabilities: ["browser"], kind: "runtime" },

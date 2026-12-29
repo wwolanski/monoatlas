@@ -48,7 +48,7 @@ export interface ServerUpdate {
   previousArchitecture: ServerDraft; nextArchitecture: ServerDraft;
 }
 interface SeedFile { path: string; kind: string; content?: string }
-interface ServerProject { entries: SeedFile[]; architecture: ServerDraft }
+interface ServerProject { entries: SeedFile[]; architecture: ServerDraft; config: unknown }
 interface PathApi {
   join(...parts: string[]): string;
   dirname(file: string): string;

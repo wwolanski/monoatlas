@@ -11,8 +11,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { parse } from "yaml";
 
+import { readChangePlanConfig } from "#tests/support/change-plan-config.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
@@ -69,7 +69,7 @@ describe("plans preserve explicit architecture configuration", () => {
     expect(await applyRepositoryChangePlan({ root, plan: testingPlan })).toMatchObject({ ok: true });
 
     expect(() => loadConfig(root)).not.toThrow();
-    const loaded = readRepositoryConfiguration(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")));
+    const loaded = readRepositoryConfiguration(readChangePlanConfig(root));
     if (loaded.applications.client.architecture?.profile !== "feature-layered") throw new Error("Expected a feature-layered client");
     expect(loaded.applications.client.architecture.features).toHaveProperty("orders");
     expect(loaded.applications.client.architecture.features).toHaveProperty("billing");

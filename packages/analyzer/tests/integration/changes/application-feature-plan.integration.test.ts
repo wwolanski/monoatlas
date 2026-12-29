@@ -18,6 +18,7 @@ import { stringify } from "yaml";
 import { generatedBrowserPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
 import { makeSteps } from "#src/features/changes/infrastructure/workspace/change-execution.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/workspace/change-planning-operations.js";
+import { readChangePlanConfig } from "#tests/support/change-plan-config.js";
 import { readFixtureYaml } from "#tests/support/changes-documents.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@monoatlas/analyzer";
@@ -186,7 +187,7 @@ describe("application-scoped add-feature plans", () => {
     ].sort();
     expect((applied.verification.diagnostics as { ruleId: string; severity: string; location?: { file?: string } }[]).map(({ ruleId, severity, location }) => [ruleId, severity, location?.file]))
       .toEqual(expectedDeadFiles.map((file) => ["DEAD-001", "warning", file]));
-    const persisted = readFixtureYaml<{ applications: Record<string, { architecture: ExplicitArchitecture }>; packages: Record<string, unknown> }>(fs.readFileSync(configPath, "utf8"));
+    const persisted = readChangePlanConfig<{ applications: Record<string, { architecture: ExplicitArchitecture }>; packages: Record<string, unknown> }>(root);
     expect(persisted.applications.renderer).not.toHaveProperty("units");
     expect(persisted.applications.renderer.architecture.features.billing).toEqual((plan.targetContract.applications.renderer.architecture as ExplicitArchitecture).features.billing);
     expect(persisted.applications.admin).toEqual(untouched.admin);

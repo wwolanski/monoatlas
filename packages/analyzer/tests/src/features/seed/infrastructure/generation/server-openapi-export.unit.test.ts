@@ -7,9 +7,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
 
 import { objectAt, parseFixtureJson } from "#tests/support/fixture-json.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 import { createServerSeedDesign, createServerSeedProject } from "@monoatlas/analyzer/architecture";
 
 function filesFor(options: Parameters<typeof createServerSeedDesign>[0] = {}) {
@@ -23,7 +23,7 @@ describe("standalone server seed OpenAPI artifact", () => {
     const files = filesFor({ registration, exposeHeadRoutes: false });
     const manifest = parseFixtureJson(files.get("server/package.json")!);
     const rootManifest = parseFixtureJson(files.get("package.json")!);
-    const externalPackages = objectAt(parse(files.get(".monoatlas/config.yaml")!), "externalPackages");
+    const externalPackages = objectAt(seedConfiguration([...files].map(([path, content]) => ({ path, content }))), "externalPackages");
     const app = files.get("server/src/app/assembly/build-app.ts")!;
     const assembly = files.get("server/src/app/assembly/index.ts")!;
     const exporter = files.get("server/src/scripts/export-openapi.ts")!;
@@ -51,7 +51,7 @@ describe("standalone server seed OpenAPI artifact", () => {
     const files = filesFor({ http: false });
     const manifest = parseFixtureJson(files.get("server/package.json")!);
     const rootManifest = parseFixtureJson(files.get("package.json")!);
-    const externalPackages = objectAt(parse(files.get(".monoatlas/config.yaml")!), "externalPackages");
+    const externalPackages = objectAt(seedConfiguration([...files].map(([path, content]) => ({ path, content }))), "externalPackages");
 
     expect(objectAt(manifest, "dependencies")["@fastify/swagger"]).toBeUndefined();
     expect(objectAt(manifest, "scripts")["openapi:export"]).toBeUndefined();

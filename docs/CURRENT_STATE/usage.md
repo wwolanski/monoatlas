@@ -80,6 +80,33 @@ are declared in this shared model. CLI and web consumers resolve that model
 through shared domain logic. The [architecture guide](architecture.md) and
 [rule guide](rules.md) describe the current policy model.
 
+### Configuration files
+
+Seeds write a short index in `.monoatlas/config.yaml`. Each declared group
+among `workspaces`, `applications`, `packages`, `technical`, `unmanaged`,
+`tooling`, `testingSystem`, `externalPackages` and `system` gets its own document.
+For example, `applications: !include config/applications.yaml` reads the
+application declarations from `.monoatlas/config/applications.yaml`. Version
+fields stay in the index. Use `readRepositoryConfig(root)` from
+`@monoatlas/analyzer/config` to read the full model across files.
+
+A complete single-file declaration remains valid. To require a direct include
+for each of these groups, run `matlas config layout` as a separate CI check.
+It accepts other valid fragment names and leaves unrelated declarations alone.
+
+```bash
+matlas config --proposal
+matlas config migrate
+matlas config migrate --apply
+matlas config layout
+```
+
+Review the proposed paths before applying. Apply reads the current files
+again, checks that the resolved configuration stays equal and preserves
+existing includes. A different file at a destination stops migration.
+Expand YAML anchors and aliases in the index before moving inline groups.
+Repeating a completed migration produces no writes.
+
 ## Package ports and adapters
 
 For an existing layered package, use `matlas options --owner package:money`

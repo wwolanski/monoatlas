@@ -200,7 +200,7 @@ function generateEntries(project, size) {
   const json = (name) => JSON.parse(entries.get(name).content);
   const put = (name, value) => { entries.get(name).content = JSON.stringify(value, null, 2) + "\n"; };
   const baseSources = [...entries.keys()].filter(sourceName).length;
-  const config = json(".monoatlas/config.yaml");
+  const config = structuredClone(project.config);
   const extraWorkspaces = size.workspaces - Object.keys(config.workspaces).length;
   const sourceRemainder = size.sourceFiles - baseSources;
   assert.ok(extraWorkspaces > 0 && sourceRemainder >= extraWorkspaces, "Profile is smaller than system seed.");
@@ -266,10 +266,10 @@ function generateEntries(project, size) {
     generatedSources += moduleCount;
   }
   assert.equal(generatedSources, sourceRemainder, "Source allocation mismatch.");
-  put(".monoatlas/config.yaml", config);
+  for (const key of ["workspaces", "packages", "tooling", "testingSystem"]) put(`.monoatlas/config/${key}.yaml`, config[key]);
   const result = [...entries.values()].sort((a, b) => a.path.localeCompare(b.path));
   assert.equal(result.filter((entry) => entry.kind === "file" && sourceName(entry.path)).length, size.sourceFiles);
-  return result;
+  return { entries: result, config };
 }
 async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntry) {
   const size = profiles[profile];
@@ -278,7 +278,7 @@ async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntr
   const architecture = await import(pathToFileURL(architectureEntry).href);
   const design = architecture.createSystemSeedDesign({ http: "proxy", persistence: "memory", integrations: {} });
   const project = architecture.createSystemSeedProject(design);
-  const entries = generateEntries(project, size);
+  const { entries, config } = generateEntries(project, size);
   const authoredFingerprint = sha256(JSON.stringify(entries.filter((entry) => entry.kind === "file")
     .map(({ path: name, content }) => ({ path: name, sha256: sha256(content) }))));
   for (const entry of entries) if (entry.kind === "file") write(root, entry.path, entry.content);
@@ -300,8 +300,8 @@ async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntr
   return {
     root, cliPath,
     sourceFiles: countSourceFiles(root),
-    workspaces: Object.keys(JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).workspaces).length,
-    expectedProjects: JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).tooling.tools.typecheck.projects,
+    workspaces: Object.keys(config.workspaces).length,
+    expectedProjects: config.tooling.tools.typecheck.projects,
     fingerprint: fingerprintCorpus(root),
     authoredFingerprint, dependencyVersionsFingerprint,
     artifactSha256: Object.fromEntries(["analyzer", "cli"].map((name) => [name, sha256(fs.readFileSync(path.join(toolsRoot, name + ".tgz")))])),

@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { loadConfig } from "@monoatlas/analyzer/config";
+import { loadConfig, readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -101,7 +101,7 @@ describe("decision architecture public commands", () => {
     const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     const config = loadConfig(root);
-    const applications = objectAt(JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")), "applications");
+    const applications = objectAt(readRepositoryConfig(root).parsed, "applications");
     const app = firstApplication(config);
     expect(app.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
     expect(objectAt(applications, app.workspaceId).architecture).toEqual(app.architecture);

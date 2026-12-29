@@ -2,6 +2,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "#src/public/architecture.js";
+import { seedConfiguration } from "#tests/support/seed-json.js";
 
 function generated({ engine = "react", selectors = "colocated", binding = "hooks", access = "actions", root = "client", featureNames = ["orders"] }: {
   engine?: "react" | "zustand" | "custom"; selectors?: "colocated" | "directory"; binding?: "hooks" | "direct";
@@ -45,7 +46,7 @@ describe("repository global-state seed runtime", () => {
     expect(main).toContain("createElement(GreetingFeature,");
     expect(main).toContain("GreetingFeature as Feature0");
     expect(main).toContain("createElement(Feature0,");
-    const config: unknown = JSON.parse(output[".monoatlas/config.yaml"]);
+    const config: unknown = seedConfiguration(Object.entries(output).map(([path, content]) => ({ path, content })));
     expect(config).toHaveProperty(["applications", "client", "rules", "API-023", "exceptions"], ["client/src/app/main.ts"]);
     expect(output["client/src/app/state/store/state.ts"]).toContain("reduceGlobalState");
     expect(output["client/src/app/hooks/global-state/use-global-state.ts"]).toContain("global-state-binding=hooks");

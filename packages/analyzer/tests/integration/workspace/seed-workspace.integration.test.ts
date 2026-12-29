@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureCustomRulesScaffold } from "#src/features/seed/composition/operations/scaffold.js";
 import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
-import { seedJson, seedObject } from "#tests/support/seed-json.js";
+import { seedJson, seedObject, seedConfiguration, seedConfigurationOnDisk } from "#tests/support/seed-json.js";
 import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { loadConfig } from "@monoatlas/analyzer/config";
 import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
@@ -32,7 +32,7 @@ function createRoot() {
   return root;
 }
 
-const projectedConfig = (content: string | undefined) => readRepositoryConfiguration(seedJson(content));
+const projectedConfig = (root: string) => readRepositoryConfiguration(seedConfigurationOnDisk(root));
 
 interface SeedWrite {
   filename: string;
@@ -98,7 +98,9 @@ describe("seedWorkspace", () => {
     expect(first.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/example", reason: expect.objectContaining({ code: "selected-feature" }) }));
     expect(first.entries.every((entry) => entry.reason.message.length > 0)).toBe(true);
     const sourceFiles = first.projection.filter((entry) => !entry.technical && entry.kind === "file");
-    const rawConfig = seedJson(first.projection.find((entry) => entry.path === ".monoatlas/config.yaml")?.content);
+    expect(first.files).toContain(".monoatlas/config/applications.yaml");
+    expect(first.files).toContain(".monoatlas/config/tooling.yaml");
+    const rawConfig = seedConfiguration(first.projection);
     expect(seedObject(rawConfig, "applications", "client", "architecture").version).toBe(2);
     expect(seedObject(rawConfig, "applications", "client", "architecture").features).toHaveProperty("example");
     expect(readRepositoryConfiguration(rawConfig)).toHaveProperty("applications.client.architecture.features.example");
@@ -122,7 +124,7 @@ describe("seedWorkspace", () => {
     const created = seedWorkspace(root);
     const repeated = seedWorkspace(root);
     const packageJson = seedJson(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
-    const rawConfig = seedJson(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+    const rawConfig = seedConfigurationOnDisk(root);
     expect(seedObject(rawConfig, "applications", "client", "architecture").version).toBe(2);
     expect(seedObject(rawConfig, "applications", "client", "architecture").features).toHaveProperty("example");
     const config = readRepositoryConfiguration(rawConfig);
@@ -180,7 +182,7 @@ describe("seedWorkspace", () => {
     expect(result.files).not.toContain("web/client/src/features/billing/core/.gitkeep");
     expect(result.files).not.toContain("packages/.gitkeep");
     expect(fs.existsSync(path.join(root, "web/client/src/app/main.ts"))).toBe(true);
-    expect(projectedConfig(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"))
+    expect(projectedConfig(root)
       .applications.storefront.architecture).toHaveProperty("layers.domain", "core");
     const readme = fs.readFileSync(path.join(root, "web/client/README.md"), "utf8");
     const change = seedJson(readme.match(/```json\n([\s\S]*?)```/)?.[1]);
@@ -203,7 +205,7 @@ describe("seedWorkspace", () => {
     const created = seedWorkspace(root, options);
     const repeated = seedWorkspace(root, options);
     const byPath = new Map(created.projection.map((entry) => [entry.path, entry.content]));
-    const config = projectedConfig(byPath.get(".monoatlas/config.yaml"));
+    const config = projectedConfig(root);
     const knip = seedJson(byPath.get(".monoatlas/knip.json"));
     const tsconfig = seedJson(byPath.get("tsconfig.json"));
 

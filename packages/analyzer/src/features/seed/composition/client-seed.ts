@@ -8,6 +8,7 @@ import type { SeedProjectOperations } from "#src/features/seed/application/ports
 import { getArchitectureSeedPlan } from "#src/features/seed/application/seed-plan.js";
 import { createSeedDesignFromPreset } from "#src/features/seed/application/seed-presets.js";
 import { createSeedDesign, createSeedProject } from "#src/features/seed/application/seed-project.js";
+import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragment-config.js";
 import { composeRepositorySeed } from "#src/features/seed/infrastructure/generation/repository-seed.js";
 import { seedRuntimeAdapters } from "#src/features/seed/infrastructure/generation/seed-runtime-adapters.js";
 import { createSeedRuntime } from "#src/features/seed/infrastructure/generation/seed-runtime.js";
@@ -44,7 +45,7 @@ function composeCreateSeedDesign(options: SeedDesignOptions = {}): SeedDesign {
 }
 
 function composeCreateSeedProject(input: SeedDesign): SeedProject {
-  return createSeedProject(input, operations);
+  return fragmentSeedConfiguration(createSeedProject(input, operations));
 }
 
 /** Render owner-local client files for the repository seed composer. */

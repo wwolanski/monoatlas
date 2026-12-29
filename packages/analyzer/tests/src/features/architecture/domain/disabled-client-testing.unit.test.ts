@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
 
+import { seedConfiguration } from "#tests/support/seed-json.js";
 import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
 
 describe("explicitly disabled application Vitest testing", () => {
@@ -13,7 +13,7 @@ describe("explicitly disabled application Vitest testing", () => {
     const project = createSeedProject(design);
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
     const manifest: unknown = JSON.parse(files["client/package.json"]!);
-    expect(parse(files[".monoatlas/config.yaml"]!)).toHaveProperty("applications.client.testing", null);
+    expect(seedConfiguration(project.entries)).toHaveProperty("applications.client.testing", null);
     expect(files["vitest.config.js"]).toBeUndefined();
     expect(Object.keys(files).some((name) => name.includes(".unit.test.") || name.includes(".integration.test."))).toBe(false);
     expect(manifest).not.toHaveProperty("devDependencies.vitest");
