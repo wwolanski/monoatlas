@@ -5,14 +5,13 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { packageArchive } from "./package-archive.mjs";
+import { updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-composition-bindings-"));
 const consumer = path.join(scratch, "consumer");
 const feature = "client/src/features/orders";
 const rule = "BOUNDARY-063";
-const configPath = path.join(consumer, ".monoatlas/config.yaml");
-const analyzerRequire = createRequire(path.resolve(import.meta.dirname, "../../packages/analyzer/package.json"));
-const { parse, stringify } = analyzerRequire("yaml");
+let configApi;
 let cli = path.resolve(import.meta.dirname, "../../packages/cli/bin/matlas.js");
 let passed = false;
 
@@ -37,12 +36,12 @@ function write(relative, contents) {
 }
 
 function configure(entries, enabled = true, exceptions = []) {
-  const config = parse(fs.readFileSync(configPath, "utf8"));
-  const architecture = config.applications.client.architecture.features.orders;
-  architecture.extensions["ports-and-adapters"] = true;
-  architecture.decisions["ports-and-adapters-layout"] = "flat";
-  config.tooling.rules[rule] = { enabled, severity: "error", options: { entries }, exceptions };
-  fs.writeFileSync(configPath, stringify(config));
+  updateSeedConfiguration(configApi, consumer, (config) => {
+    const architecture = config.applications.client.architecture.features.orders;
+    architecture.extensions["ports-and-adapters"] = true;
+    architecture.decisions["ports-and-adapters-layout"] = "flat";
+    config.tooling.rules[rule] = { enabled, severity: "error", options: { entries }, exceptions };
+  });
 }
 
 function observe() {
@@ -83,6 +82,7 @@ try {
     "install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...archives,
   ]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
 
   write(`${feature}/application/ports/order-port.ts`, `
 export type Deliver = () => void;

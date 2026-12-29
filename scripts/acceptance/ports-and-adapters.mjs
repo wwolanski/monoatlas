@@ -7,10 +7,10 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
-const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
+let configApi;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-and-adapters-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -152,11 +152,7 @@ function assertExecution(result, relativePath, coverage) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const config = parseYaml(fs.readFileSync(configPath, "utf8"));
-  mutator(config);
-  fs.writeFileSync(configPath, stringifyYaml(config));
-  return config;
+  return updateSeedConfiguration(configApi, consumer, mutator);
 }
 
 function snapshotFiles(ignoredPaths = new Set()) {
@@ -190,14 +186,18 @@ try {
   run("git", ["init", "--quiet"]);
   command(["seed", "--feature", "orders"]);
 
+  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
+  const analyzerTarballSha256 = createHash("sha256").update(fs.readFileSync(tarballs[0])).digest("hex");
+  run(npm, ["install", ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
+
+  const consumerRequire = createRequire(path.join(consumer, "package.json"));
+  configApi = consumerRequire("@monoatlas/analyzer/config");
+
   // Keep two feature owners in one consumer so the feature-level switch can be
   // compared with an otherwise identical feature that remains opted out.
-  const initialConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
-  assert.equal(initialConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
-    "explicit ports must be disabled by default");
-  assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false,
-    "the seeded feature must inherit the disabled default");
-    assert.equal(fs.existsSync(path.join(consumer, orders, "application/ports")), false,
+  assert.equal(fs.existsSync(path.join(consumer, orders, "application/ports")), false,
     "the default seed must not add a ports directory while ports-and-adapters is off");
   write(`${billing}/index.ts`, `/** Public entrypoint for the opted-out sibling feature. */\nexport {};\n`);
   saveConfig((config) => {
@@ -216,13 +216,11 @@ try {
   fs.mkdirSync(path.join(consumer, billing, "application/use-cases"), { recursive: true });
   fs.mkdirSync(path.join(consumer, billing, "infrastructure"), { recursive: true });
 
-  const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
-  const analyzerTarballSha256 = createHash("sha256").update(fs.readFileSync(tarballs[0])).digest("hex");
-  run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
-  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
-  assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
-
-  const consumerRequire = createRequire(path.join(consumer, "package.json"));
+  const initialConfig = loadSeedConfiguration(configApi, consumer).authored;
+  assert.equal(initialConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
+    "explicit ports must be disabled by default");
+  assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false,
+    "the seeded feature must inherit the disabled default");
   const { createSeedDesign } = await import(pathToFileURL(
     consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
   for (const starters of [true, false]) {
@@ -276,7 +274,7 @@ try {
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
-    const seedConfig = parseYaml(fs.readFileSync(path.join(seedRoot, ".monoatlas/config.yaml"), "utf8"));
+    const seedConfig = loadSeedConfiguration(configApi, seedRoot).authored;
     assert.equal(seedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], enabled,
       `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
     assert.equal(seedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], enabled ? "flat" : null);
@@ -557,10 +555,10 @@ export type ExistingApplicationType = typeof loadOrder;
   write(reverseOrdersPath, `import { createMemoryOrdersAdapter } from "../../infrastructure/adapters/orders-memory-adapter.mjs";
 export const adapter = createMemoryOrdersAdapter();
 `);
-  write(`${billing}/infrastructure/storage/billing-adapter.mjs`, `export const billingAdapter = {};
+  write(`${billing}/infrastructure/storage/billing-adapter.mjs`, `export function createBillingAdapter() { return {}; }
 `);
-  write(reverseBillingPath, `import { billingAdapter } from "../../infrastructure/storage/billing-adapter.mjs";
-export const adapter = billingAdapter;
+  write(reverseBillingPath, `import { createBillingAdapter } from "../../infrastructure/storage/billing-adapter.mjs";
+export const adapter = createBillingAdapter();
 `);
 
   const requestPath = "configure-orders-ports.request.json";
@@ -611,7 +609,7 @@ export const adapter = billingAdapter;
   assert.equal(application.ok, true);
   assert.equal(application.status, "requires-work");
   assert.equal(application.verification.status, "not-run");
-  const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
+  const appliedConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(Object.hasOwn(appliedConfig.applications.client, "units"), false,
     "applying a feature transition must keep canonical config free of private top-level units");
   assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
@@ -624,7 +622,7 @@ export const adapter = billingAdapter;
   assert.deepEqual([...afterApply.keys()].sort(), [...beforePlan.keys()].sort(),
     "port configuration must preserve the consumer file set");
   for (const [relative, contents] of beforePlan) {
-    if (relative === ".monoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config/applications.yaml") continue;
     assert.deepEqual(afterApply.get(relative), contents, `port configuration must preserve ${relative}`);
   }
   const repeated = command(["apply", planPath]);
@@ -650,7 +648,7 @@ export const adapter = billingAdapter;
     config.applications.client.architecture.features.orders.decisions["api-operations"] = "flat";
     config.applications.client.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
-  const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
+  const enabledConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(Object.hasOwn(enabledConfig.applications.client, "units"), false);
   assert.equal(enabledConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
@@ -724,7 +722,7 @@ export const adapter = billingAdapter;
   assert.equal(disableApplication.ok, true);
   assert.equal(disableApplication.status, "requires-work");
   assert.equal(disableApplication.verification.status, "not-run");
-  const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
+  const disabledConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(Object.hasOwn(disabledConfig.applications.client, "units"), false);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], null);
@@ -732,7 +730,7 @@ export const adapter = billingAdapter;
   const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".monoatlas/changes"]));
   assert.deepEqual([...afterDisable.keys()].sort(), [...beforeDisableFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableFiles) {
-    if (relative === ".monoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config/applications.yaml") continue;
     assert.deepEqual(afterDisable.get(relative), contents, `disabling ports must preserve ${relative}`);
   }
   result = lint(1);
@@ -789,7 +787,7 @@ export const adapter = billingAdapter;
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");
 
-  const directionalSnapshotExclusions = new Set([".monoatlas/changes", ".monoatlas/config.yaml",
+  const directionalSnapshotExclusions = new Set([".monoatlas/changes", ".monoatlas/config/applications.yaml",
     "configure-billing-directional.request.json", "configure-billing-directional.plan.json"]);
   const beforeDirectionalPlan = snapshotFiles(directionalSnapshotExclusions);
   write("configure-billing-directional.request.json", `${JSON.stringify({
@@ -808,7 +806,7 @@ export const adapter = billingAdapter;
   ], "directional layout planning must never infer source-file moves");
   const directionalApply = command(["apply", "configure-billing-directional.plan.json"]);
   assert.equal(directionalApply.ok, true);
-  const directionalConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
+  const directionalConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(directionalConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], true);
   assert.equal(directionalConfig.applications.client.architecture.features.billing.decisions["ports-and-adapters-layout"], "directional");
   assert.equal(directionalConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat",

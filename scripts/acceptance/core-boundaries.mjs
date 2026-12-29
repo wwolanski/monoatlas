@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-boundaries-"));
@@ -18,6 +20,7 @@ const rules = {
 };
 const featureRoot = "client/src/features/orders";
 let cli = path.join(repository, "packages/cli/bin/matlas.js");
+let configApi;
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -72,11 +75,7 @@ function assertExecutionEvidence(result, ruleId, relativePath, coverage) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  mutator(config);
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
-  return config;
+  return updateSeedConfiguration(configApi, consumer, mutator);
 }
 
 function ruleControl(config, ruleId, control) {
@@ -100,8 +99,8 @@ try {
   run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "the consumer must run the installed CLI tarball");
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const initialConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
+  const initialConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false);
   assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["backend-integration"], false);
   saveConfig((config) => {

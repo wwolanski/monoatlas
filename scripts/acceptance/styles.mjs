@@ -9,15 +9,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
-const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-styles-acceptance-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const node = process.execPath;
 let cli = path.join(repository, "packages/cli/bin/matlas.js");
+let configApi;
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -60,12 +60,11 @@ function clean(root, projection, operations = []) {
 }
 
 function setRule(root, ruleId, control) {
-  const configPath = path.join(root, ".monoatlas/config.yaml");
-  const config = parseYaml(fs.readFileSync(configPath, "utf8"));
-  config.tooling.rules ??= {};
-  if (control === null) delete config.tooling.rules[ruleId];
-  else config.tooling.rules[ruleId] = control;
-  fs.writeFileSync(configPath, stringifyYaml(config));
+  updateSeedConfiguration(configApi, root, (config) => {
+    config.tooling.rules ??= {};
+    if (control === null) delete config.tooling.rules[ruleId];
+    else config.tooling.rules[ruleId] = control;
+  });
 }
 
 function snapshotFiles(root, ignoredPaths = new Set()) {
@@ -105,6 +104,7 @@ try {
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   const installedRequire = createRequire(path.join(consumer, "package.json"));
+  configApi = installedRequire("@monoatlas/analyzer/config");
   const { createSeedDesign } = await import(pathToFileURL(
     installedRequire.resolve("@monoatlas/analyzer/architecture")).href);
   const modules = path.join(consumer, "node_modules");
@@ -377,7 +377,7 @@ try {
     "activation leaves bootstrap imports for the reported semantic work");
   const enabledStyleFiles = snapshotFiles(noStyles, new Set(["configure-global-styles.plan.json", ".monoatlas/changes"]));
   for (const [relative, contents] of beforeStylePreview) {
-    if (relative === ".monoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config/applications.yaml") continue;
     assert.deepEqual(enabledStyleFiles.get(relative), contents, `style activation must preserve ${relative}`);
   }
   assert.ok(enabledStyleFiles.has(globals));
@@ -385,7 +385,7 @@ try {
     "applying the style transition must preserve existing off-target CSS bytes");
   assert.deepEqual(fs.readFileSync(path.join(noStyles, bootstrap)), bootstrapBytes,
     "applying the style transition must preserve existing bootstrap import bytes");
-  const enabledStyleConfig = parseYaml(fs.readFileSync(path.join(noStyles, ".monoatlas/config.yaml"), "utf8"));
+  const enabledStyleConfig = loadSeedConfiguration(configApi, noStyles).authored;
   assert.equal(enabledStyleConfig.applications.client.architecture.extensions["global-styles"], true);
   assert.equal(enabledStyleConfig.applications.client.architecture.decisions["global-style-organization"], "split");
   const styleDiagnostics = check(noStyles, 1);
@@ -448,7 +448,7 @@ try {
   assert.equal(disableStyleApplication.ok, true);
   assert.equal(disableStyleApplication.status, "requires-work");
   assert.equal(disableStyleApplication.verification.status, "not-run");
-  const disabledStyleConfig = parseYaml(fs.readFileSync(path.join(split, ".monoatlas/config.yaml"), "utf8"));
+  const disabledStyleConfig = loadSeedConfiguration(configApi, split).authored;
   assert.equal(disabledStyleConfig.applications.client.architecture.extensions["global-styles"], false);
   assert.equal(disabledStyleConfig.applications.client.architecture.decisions["global-style-organization"], null,
     "disabling global styles retires the selected organization decision");
@@ -459,7 +459,7 @@ try {
   const afterDisableStyle = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".monoatlas/changes"]));
   assert.deepEqual([...afterDisableStyle.keys()].sort(), [...beforeDisableStyleFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableStyleFiles) {
-    if (relative === ".monoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config/applications.yaml") continue;
     assert.deepEqual(afterDisableStyle.get(relative), contents, `disabling global styles must preserve ${relative}`);
   }
   const disabledStyleDiagnostics = check(split, 1);

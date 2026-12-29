@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-acceptance-"));
@@ -104,8 +105,8 @@ try {
 
   const installedModules = path.join(installer, "node_modules");
   const installerRequire = createRequire(path.join(installer, "package.json"));
-  const { parse: parseYaml } = await import(pathToFileURL(path.join(installedModules, "yaml/dist/index.js")).href);
   const installedCli = path.join(installedModules, "@monoatlas/cli/bin/matlas.js");
+  const configApi = installerRequire("@monoatlas/analyzer/config");
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
     installerRequire.resolve("@monoatlas/analyzer/architecture")).href);
 
@@ -115,8 +116,7 @@ try {
   const lifecycleDesign = createInstalledSeedDesign({ runtime: "react-vite", featureNames: ["orders"] });
   write(lifecycleRoot, "design.json", `${JSON.stringify(lifecycleDesign, null, 2)}\n`);
   run(process.execPath, [installedCli, "seed", "--design", "design.json", "--format", "json"], lifecycleRoot);
-  const configPath = path.join(lifecycleRoot, ".monoatlas/config.yaml");
-  const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).applications?.client?.architecture?.features;
+  const featureConfigBefore = loadSeedConfiguration(configApi, lifecycleRoot).authored.applications?.client?.architecture?.features;
   const optionsOutput = run(process.execPath, [installedCli, "options", "client/src/app/state", "--format", "json", "--full"], lifecycleRoot);
   assert.match(optionsOutput, /global-state-engine/);
 
@@ -148,9 +148,9 @@ try {
   run(process.execPath, [installedCli, "apply", "directory-selectors.plan.json"], lifecycleRoot);
   assert.equal(fs.existsSync(path.join(lifecycleRoot, "client/src/app/state/selectors")), false,
     "directory selector decision does not require an empty optional boundary");
-  assert.equal(parseYaml(fs.readFileSync(configPath, "utf8")).applications.client.architecture.decisions["global-state-selectors"], "directory");
+  assert.equal(loadSeedConfiguration(configApi, lifecycleRoot).authored.applications.client.architecture.decisions["global-state-selectors"], "directory");
   assert.equal(fs.readFileSync(stateFile, "utf8"), "// Existing repository state implementation stays under application control.\n");
-  assert.deepEqual(parseYaml(fs.readFileSync(configPath, "utf8")).applications.client.architecture.features, featureConfigBefore,
+  assert.deepEqual(loadSeedConfiguration(configApi, lifecycleRoot).authored.applications.client.architecture.features, featureConfigBefore,
     "repository global-state changes preserve feature-level settings");
   const project = withIsolationHarness(createSeedProject(createInstalledSeedDesign(options)));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")

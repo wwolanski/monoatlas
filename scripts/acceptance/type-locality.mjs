@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-type-locality-"));
@@ -14,6 +15,7 @@ const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
 const feature = "client/src/features/orders";
 let cli = path.join(repository, "packages/cli/bin/matlas.js");
+let configApi;
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -71,12 +73,7 @@ function pack(packageName) {
 }
 
 function setRuleControl(ruleId, control) {
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const requireFromAnalyzer = createRequire(path.join(repository, "packages/analyzer/package.json"));
-  const { parse, stringify } = requireFromAnalyzer("yaml");
-  const config = parse(fs.readFileSync(configPath, "utf8"));
-  config.tooling.rules[ruleId] = control;
-  fs.writeFileSync(configPath, stringify(config));
+  updateSeedConfiguration(configApi, consumer, (config) => { config.tooling.rules[ruleId] = control; });
 }
 
 try {
@@ -87,6 +84,7 @@ try {
   const tarballs = [pack("analyzer"), pack("cli")];
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI tarball");
 
   const colocatedTypes = `${feature}/application/use-cases/order-query.types.ts`;

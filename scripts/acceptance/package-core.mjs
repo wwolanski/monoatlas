@@ -5,6 +5,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { createRequire } from "node:module";
+import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-core-"));
@@ -13,6 +15,7 @@ const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const xstateVersion = "5.33.4";
 const ids = ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"];
 let cli = path.join(repository, "packages/cli/bin/matlas.js");
+let configApi;
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -80,11 +83,7 @@ function executionFor(result, relativePath, ruleId) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  mutator(config);
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
-  return config;
+  return updateSeedConfiguration(configApi, consumer, mutator);
 }
 
 function addWorkspacePattern(pattern) {
@@ -189,6 +188,10 @@ try {
   run(npm, ["install", installMode, "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs, `xstate@${xstateVersion}`]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
+  configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
+  const initialConfig = loadSeedConfiguration(configApi, consumer).authored;
+  assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false);
+  assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["backend-integration"], false);
   write("node_modules/axios/package.json", JSON.stringify({
     name: "axios", version: "0.0.0-acceptance", type: "module", main: "index.mjs", exports: { ".": "./index.mjs" },
   }));
@@ -459,13 +462,13 @@ export function nextAction(event) {
   // rule's meaning: domain React, domain/application direct effects, and
   // application transport imports are independently exercised.
   const domainInfra = `${packagePaths.layered}/src/core/axios.mjs`;
-  write(domainInfra, 'import axios from "axios";\nexport const client = axios;\n');
+  write(domainInfra, 'import axios from "axios";\nexport const client = axios.create();\n');
   const domainIo = `${packagePaths.layered}/src/core/network.mjs`;
   write(domainIo, 'export async function load(url) { return await fetch(url); }\n');
   const applicationReact = `${packagePaths.layered}/src/use/react.mjs`;
   write(applicationReact, 'import { createElement } from "react";\nexport const view = createElement("div");\n');
   const applicationTransport = `${packagePaths.layered}/src/use/axios.mjs`;
-  write(applicationTransport, 'import axios from "axios";\nexport const client = axios;\n');
+  write(applicationTransport, 'import axios from "axios";\nexport const client = axios.create();\n');
   const applicationIo = `${packagePaths.layered}/src/use/network.mjs`;
   write(applicationIo, 'export async function load(url) { return await fetch(url); }\n');
   const coreViolations = lint(1);

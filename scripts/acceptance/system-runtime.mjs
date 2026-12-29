@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-system-runtime-"));
@@ -219,6 +220,7 @@ async function installToolTarballs() {
   assert.ok(fs.existsSync(cli), "CLI must be loaded from its installed npm tarball");
   const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
   const architecture = await import(pathToFileURL(architectureEntry).href);
+  const configuration = consumerRequire("@monoatlas/analyzer/config");
   const workspaceEntry = consumerRequire.resolve("@monoatlas/analyzer/workspace");
   evidence.versions.npm = run(npm, ["--version"], toolsRoot).stdout.trim();
   evidence.versions.analyzer = readJson(path.join(toolsRoot, "node_modules/@monoatlas/analyzer/package.json")).version;
@@ -226,7 +228,7 @@ async function installToolTarballs() {
   evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
     name, filename: path.basename(filename), sha256: digest, size, fileCount: files.length,
   })));
-  return { cli, consumerRequire, architecture, workspaceEntry,
+  return { cli, consumerRequire, architecture, configuration, workspaceEntry,
     analyzerTarball: tarballs.find(({ name }) => name === "analyzer").filename,
     cliTarball: tarballs.find(({ name }) => name === "cli").filename };
 }
@@ -607,8 +609,7 @@ function withRuleMutation(installed, fixture, {
   expectedSeverity = "error",
   evidenceId = `installed-rule-controls:${ruleId}`,
 }) {
-  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
-  const configOriginal = fs.readFileSync(configPath, "utf8");
+  const originalConfiguration = loadSeedConfiguration(installed.configuration, fixture.root);
   const sourcePath = path.join(fixture.root, relativePath);
   const sourceOriginal = fs.readFileSync(sourcePath, "utf8");
   try {
@@ -617,14 +618,14 @@ function withRuleMutation(installed, fixture, {
     const finding = assertOneRuleFinding(active, ruleId, `${ruleId} static mutation`);
     if (expectedSeverity) assert.equal(finding.severity, expectedSeverity);
 
-    const config = JSON.parse(configOriginal);
+    const config = structuredClone(originalConfiguration.authored);
     config.tooling.rules[ruleId] = {
       enabled: true,
       severity: "warning",
       options: {},
       exceptions: [],
     };
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     const warningReport = readOnlySystemCheck(installed, fixture, `${ruleId} warning control`);
     const warning = assertOneRuleFinding(warningReport, ruleId, `${ruleId} warning control`);
     assert.equal(warning.severity, "warning", `${ruleId} severity control must reach the installed analyzer`);
@@ -635,7 +636,7 @@ function withRuleMutation(installed, fixture, {
       options: {},
       exceptions: [],
     };
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     const disabledReport = readOnlySystemCheck(installed, fixture, `${ruleId} disabled control`);
     assert.deepEqual(ruleFindings(disabledReport, ruleId), [], `${ruleId} disabled control must suppress the finding`);
 
@@ -645,7 +646,7 @@ function withRuleMutation(installed, fixture, {
       options: {},
       exceptions: [relativePath],
     };
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     const exceptedReport = readOnlySystemCheck(installed, fixture, `${ruleId} exception control`);
     assert.deepEqual(ruleFindings(exceptedReport, ruleId), [], `${ruleId} matching path exception must suppress the finding`);
     record(evidenceId, {
@@ -657,7 +658,7 @@ function withRuleMutation(installed, fixture, {
     });
   } finally {
     fs.writeFileSync(sourcePath, sourceOriginal);
-    fs.writeFileSync(configPath, configOriginal);
+    writeSeedConfiguration(fixture.root, originalConfiguration, originalConfiguration.authored);
   }
   const restored = readOnlySystemCheck(installed, fixture, `${ruleId} restored positive fixture`);
   assert.deepEqual(ruleFindings(restored, ruleId), [], `${ruleId} restored fixture should clear the controlled finding`);
@@ -707,21 +708,20 @@ function verifyBaseSystemRuleProbes(installed, fixture) {
     },
   });
 
-  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
-  const configOriginal = fs.readFileSync(configPath, "utf8");
+  const originalConfiguration = loadSeedConfiguration(installed.configuration, fixture.root);
   try {
-    const config = JSON.parse(configOriginal);
+    const config = structuredClone(originalConfiguration.authored);
     config.system.environment.keys.DATABASE_URL = {
       classification: "secret", browserExports: ["client"], browserUses: [],
     };
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     const report = readOnlySystemCheck(installed, fixture, "ENV-001 secret browser-export mutation");
     const finding = assertOneRuleFinding(report, "ENV-001", "DATABASE_URL browser-export mutation");
     assert.equal(finding.severity, "error");
     assert.match(finding.message, /DATABASE_URL/);
     record("installed-system-rule:ENV-001", { key: "DATABASE_URL", application: "client", deterministicSecretExportFinding: true, consumerWrites: false });
   } finally {
-    fs.writeFileSync(configPath, configOriginal);
+    writeSeedConfiguration(fixture.root, originalConfiguration, originalConfiguration.authored);
   }
 
   const clientSource = "apps/client/src/features/notes/ui/components/notes.tsx";
@@ -740,19 +740,18 @@ function verifyBaseSystemRuleProbes(installed, fixture) {
 }
 
 function verifyAuthDeclarationRule(installed, fixture) {
-  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
-  const original = fs.readFileSync(configPath, "utf8");
+  const originalConfiguration = loadSeedConfiguration(installed.configuration, fixture.root);
   try {
-    const config = JSON.parse(original);
+    const config = structuredClone(originalConfiguration.authored);
     assert.equal(config.system.authentication.applications.api.active, true, "AUTH-001 requires authentication to be active for the API");
     delete config.system.authentication.routes["create-note"];
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     const report = readOnlySystemCheck(installed, fixture, "AUTH-001 missing route access declaration");
     const finding = assertOneRuleFinding(report, "AUTH-001", "create-note missing access declaration");
     assert.match(finding.message, /POST \/api\/v1\/notes/);
     record("installed-system-rule:AUTH-001", { operation: "create-note", authenticationActive: true, missingAccessDeclarationFinding: true, consumerWrites: false });
   } finally {
-    fs.writeFileSync(configPath, original);
+    writeSeedConfiguration(fixture.root, originalConfiguration, originalConfiguration.authored);
   }
   const restored = readOnlySystemCheck(installed, fixture, "AUTH-001 restored positive fixture");
   assert.deepEqual(ruleFindings(restored, "AUTH-001"), [], "restored authenticated route declaration should clear AUTH-001");
@@ -780,7 +779,7 @@ function verifyContractArtifactDrift(installed, fixture) {
 }
 
 function verifyContractVersionMigration(installed, fixture) {
-  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
+  const originalConfiguration = loadSeedConfiguration(installed.configuration, fixture.root);
   const manifestPath = path.join(fixture.root, "packages/contracts/package.json");
   const v2Path = path.join(fixture.root, "packages/contracts/src/v2.ts");
   const consumerSources = [
@@ -789,9 +788,9 @@ function verifyContractVersionMigration(installed, fixture) {
     "apps/client/src/features/notes/infrastructure/api/notes-request.ts",
     "apps/client/src/features/notes/ui/components/notes.tsx",
   ].map((relative) => path.join(fixture.root, relative));
-  const originals = new Map([configPath, manifestPath, ...consumerSources]
+  const originals = new Map([manifestPath, ...consumerSources]
     .map((filename) => [filename, fs.readFileSync(filename, "utf8")]));
-  const config = JSON.parse(originals.get(configPath));
+  const config = structuredClone(originalConfiguration.authored);
   const manifest = JSON.parse(originals.get(manifestPath));
   const v1 = config.system.contracts["notes-v1"];
   assert.ok(v1, "generated system must declare the supported notes v1 contract");
@@ -804,7 +803,7 @@ function verifyContractVersionMigration(installed, fixture) {
     source: "src/v2.ts", capabilities: ["browser", "node"], kind: "runtime",
   };
   manifest.exports["./v2"] = { types: "./dist/v2.d.ts", import: "./dist/v2.js" };
-  jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+  writeSeedConfiguration(fixture.root, originalConfiguration, config);
   jsonFile(fixture.root, "packages/contracts/package.json", manifest);
   write(fixture.root, "packages/contracts/src/v2.ts", 'export * from "./v1.js";\n');
   for (const filename of consumerSources) {
@@ -822,7 +821,7 @@ function verifyContractVersionMigration(installed, fixture) {
     record("S100", { compatibleVersions: ["1.0.0", "2.0.0"], existingConsumerPreserved: "notes-v1" });
 
     config.system.consumers.client.version = "2.0.0";
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     const incompatible = cliAnalysis(installed, fixture);
     const compatibilityFindings = (incompatible.diagnostics ?? []).filter(({ ruleId }) => ruleId === "API-009");
     assert.equal(compatibilityFindings.length, 1,
@@ -830,7 +829,7 @@ function verifyContractVersionMigration(installed, fixture) {
 
     config.system.consumers.client.contract = "notes-v2";
     config.system.consumers.client.publicEntry = "./v2";
-    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
+    writeSeedConfiguration(fixture.root, originalConfiguration, config);
     for (const filename of consumerSources) {
       const source = fs.readFileSync(filename, "utf8");
       fs.writeFileSync(filename, source.replaceAll("@example/contracts/v1", "@example/contracts/v2"));
@@ -842,6 +841,7 @@ function verifyContractVersionMigration(installed, fixture) {
     assert.ok(!(migrated.diagnostics ?? []).some(({ ruleId }) => ruleId === "API-009"),
       `explicit public-entry and import migration must clear API-009: ${JSON.stringify(migrated.diagnostics)}`);
   } finally {
+    writeSeedConfiguration(fixture.root, originalConfiguration, originalConfiguration.authored);
     for (const [filename, contents] of originals) fs.writeFileSync(filename, contents);
     fs.rmSync(v2Path, { force: true });
     for (const suffix of [".js", ".d.ts", ".js.map", ".d.ts.map"]) {

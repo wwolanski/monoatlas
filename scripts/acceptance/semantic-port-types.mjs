@@ -6,11 +6,10 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { loadSeedConfiguration, writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 import { packageArchive } from "./package-archive.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
-const { parse, stringify } = analyzerRequire("yaml");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-semantic-ports-"));
 const consumer = path.join(scratch, "consumer");
 const feature = "client/src/features/orders";
@@ -49,16 +48,17 @@ try {
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);
   command(["seed", "--feature", "orders"]);
-  const configFile = ".monoatlas/config.yaml";
-  const declared = parse(fs.readFileSync(path.join(consumer, configFile), "utf8"));
-  declared.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
-  declared.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
-  write(configFile, stringify(declared));
-
   const archives = ["analyzer", "cli"].map((name) => packageArchive(name, scratch).filename);
   run(process.platform === "win32" ? "npm.cmd" : "npm",
-    ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...archives, "zod@4.6.2"]);
+    ["install", ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...archives, "zod@4.6.2"]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+
+  const configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
+  const configuration = loadSeedConfiguration(configApi, consumer);
+  const declared = structuredClone(configuration.authored);
+  declared.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
+  declared.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
+  writeSeedConfiguration(consumer, configuration, declared);
 
   const port = `${feature}/application/ports/inferred-order-port.ts`;
   const good = `${feature}/infrastructure/adapters/inferred-order-adapter.ts`;
@@ -94,7 +94,7 @@ try {
   for (const control of [{ enabled: false }, { enabled: true, exceptions: [data] }]) {
     const changed = structuredClone(declared);
     changed.tooling.rules["API-006"] = { enabled: true, severity: "error", options: {}, exceptions: [], ...changed.tooling.rules["API-006"], ...control };
-    write(configFile, stringify(changed));
+    writeSeedConfiguration(consumer, configuration, changed);
     const controlled = command(["lint", "--eslint-only"]);
     assert.deepEqual(controlled.errors, []);
     assert.ok(!controlled.diagnostics.some(({ ruleId, location }) => ruleId === "API-006" && location.file === data));

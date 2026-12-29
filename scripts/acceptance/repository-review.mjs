@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-repository-review-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
@@ -70,6 +71,7 @@ function installConsumer() {
   const analyzerPackage = path.join(toolsRoot, "node_modules/@monoatlas/analyzer/package.json");
   const cli = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
   const architecture = consumerRequire.resolve("@monoatlas/analyzer/architecture");
+  const configuration = consumerRequire.resolve("@monoatlas/analyzer/config");
   assert.ok(fs.existsSync(cli), "CLI must load from installed tarball");
   assert.ok(architecture.startsWith(path.join(toolsRoot, "node_modules/@monoatlas/analyzer")), "architecture API must resolve inside installed consumer");
   evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
@@ -81,7 +83,7 @@ function installConsumer() {
     analyzer: JSON.parse(fs.readFileSync(analyzerPackage, "utf8")).version,
     cli: JSON.parse(fs.readFileSync(path.join(toolsRoot, "node_modules/@monoatlas/cli/package.json"), "utf8")).version,
   };
-  return { cli, architecture, tarballs: tarballs.map(({ filename }) => filename) };
+  return { cli, architecture, configuration, tarballs: tarballs.map(({ filename }) => filename) };
 }
 
 function configForFixture() {
@@ -161,7 +163,7 @@ function snapshot(root) {
 }
 
 try {
-  const { cli, architecture, tarballs } = installConsumer();
+  const { cli, architecture, configuration, tarballs } = installConsumer();
   const api = await import(pathToFileURL(architecture).href);
   for (const name of ["readAnalysisReviewReport", "compareAnalysisReports", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositoryDesign", "createRepositorySeedProject"]) {
     assert.equal(typeof api[name], "function", `installed architecture API must export ${name}`);
@@ -402,7 +404,8 @@ try {
   assert.deepEqual(written.design.config, apiProject.config);
   assert.deepEqual(written.projection, apiProject.entries);
   assert.deepEqual(written.entries, apiProject.entries);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seedRoot, ".monoatlas/config.yaml"), "utf8")), apiProject.config);
+  const configApi = await import(pathToFileURL(configuration).href);
+  assert.deepEqual(loadSeedConfiguration(configApi, seedRoot).authored, apiProject.config);
   for (const entry of apiProject.entries.filter(({ kind }) => kind === "file")) {
     assert.equal(fs.readFileSync(path.join(seedRoot, entry.path), "utf8"), entry.content, `seed writer must write ${entry.path}`);
   }

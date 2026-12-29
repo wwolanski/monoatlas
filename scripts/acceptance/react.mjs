@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-acceptance-"));
@@ -62,8 +63,9 @@ try {
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
   const extensionWorker = path.join(analyzerRoot, "dist/features/analysis/infrastructure/extensions/run-extension-check.mjs");
   const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
+  const configApi = consumerRequire("@monoatlas/analyzer/config");
   assert.equal(consumerRequire("vite/package.json").version, architectureApi.seedRuntimeCatalog["react-vite"].devDependencies.vite);
-  const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
+  const authoredSeedConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(authoredSeedConfig.applications.client.architecture.version, 2);
   assert.ok(Object.hasOwn(authoredSeedConfig.applications.client.architecture.features, "orders"));
   assert.equal(Object.hasOwn(authoredSeedConfig.applications.client, "units"), false,
@@ -78,13 +80,12 @@ try {
 
   const typeProbeRoot = path.join(scratch, "package-type-locality");
   fs.mkdirSync(typeProbeRoot);
-  for (const relative of ["package.json", ".monoatlas/config.yaml", "client"]) {
+  for (const relative of ["package.json", ".monoatlas/config.yaml", ".monoatlas/config", "client"]) {
     fs.cpSync(path.join(consumer, relative), path.join(typeProbeRoot, relative), { recursive: true });
   }
   fs.symlinkSync(path.join(consumer, "node_modules"), path.join(typeProbeRoot, "node_modules"), "junction");
-  const yaml = consumerRequire("yaml");
-  const typeConfigPath = path.join(typeProbeRoot, ".monoatlas/config.yaml");
-  const typeConfig = yaml.parse(fs.readFileSync(typeConfigPath, "utf8"));
+  const typeConfiguration = loadSeedConfiguration(configApi, typeProbeRoot);
+  const typeConfig = structuredClone(typeConfiguration.authored);
   const packageId = "public-contract";
   const packageRoot = `packages/${packageId}`;
   const packageName = "@acceptance/public-contract";
@@ -126,7 +127,7 @@ try {
   typeConfig.tooling.tools.typecheck.projects = [...new Set([
     ...(typeConfig.tooling.tools.typecheck.projects ?? []), `${packageRoot}/tsconfig.json`,
   ])];
-  fs.writeFileSync(typeConfigPath, yaml.stringify(typeConfig));
+  writeSeedConfiguration(typeProbeRoot, typeConfiguration, typeConfig);
   const workspaceManifestPath = path.join(typeProbeRoot, "package.json");
   const workspaceManifest = JSON.parse(fs.readFileSync(workspaceManifestPath, "utf8"));
   const workspacePatterns = Array.isArray(workspaceManifest.workspaces)
@@ -194,7 +195,7 @@ try {
       [excepted.id]: { enabled: true, severity: null, options: {}, exceptions: [`${packageRoot}/src/${excepted.file}`] },
       [active.id]: { enabled: true, severity: "warning", options: {}, exceptions: [] },
     };
-    fs.writeFileSync(typeConfigPath, yaml.stringify(typeConfig));
+    writeSeedConfiguration(typeProbeRoot, typeConfiguration, typeConfig);
     const controlled = packageTypeCheck();
     assert.equal(packageRecord(controlled, id)?.status, "disabled", id);
     assert.deepEqual(packageFindings(controlled, requirement), [], id);

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-policy-consumer-"));
 const consumer = path.join(scratch, "consumer");
@@ -42,6 +43,7 @@ try {
   const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/dist/public/architecture.js");
   assert.equal(architectureEntry, expectedEntry, "the test must load the installed tarball without workspace aliases");
   const architecture = await import(pathToFileURL(architectureEntry).href);
+  const configApi = consumerRequire("@monoatlas/analyzer/config");
   const sample = architecture.exploreArchitecture({ featureName: "orders" });
   const withCache = architecture.changeExploration(sample, { kind: "extension", id: "server-cache", value: true });
   assert.equal(withCache.controls.find(({ id }) => id === "backend-integration").enabled, true);
@@ -114,11 +116,14 @@ try {
     const seed = architecture.createSeedProject(architecture.createSeedDesign({
       featureNames: ["orders"], architecture: { decisions: decisions(localState) },
     }));
-    const configEntry = seed.entries.find(({ path: entryPath }) => entryPath === ".monoatlas/config.yaml");
-    assert.ok(configEntry?.content, "the generated seed must include its resolved repository configuration");
     const root = path.join(scratch, `lint-${localState}`);
     fs.mkdirSync(root);
-    const config = { ...JSON.parse(configEntry.content), root };
+    for (const entry of seed.entries.filter(({ path: entryPath, kind }) => kind === "file" && entryPath.startsWith(".monoatlas/config"))) {
+      const filename = path.join(root, entry.path);
+      fs.mkdirSync(path.dirname(filename), { recursive: true });
+      fs.writeFileSync(filename, entry.content);
+    }
+    const config = { ...loadSeedConfiguration(configApi, root).parsed, root };
     const eslint = new ESLint({ cwd: root, overrideConfig: createConfig({ config }), overrideConfigFile: true });
     const filePath = path.join(root, "client/src/features/orders/ui/hooks/use-order-state.js");
     const [result] = await eslint.lintText(snippet, { filePath });

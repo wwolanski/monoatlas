@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
+import { writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const timeout = 240_000;
@@ -244,7 +245,12 @@ export function isOrder(value: unknown): value is Order {
   const configPath = path.join(root, ".monoatlas/config.yaml");
   assert.ok(fs.existsSync(configPath), "init must materialize a complete MonoAtlas config");
   const initializedConfig = configApi.loadConfig(root);
-  const initializedAuthoredConfig = configApi.readRepositoryConfig(root).parsed;
+  const initializedConfiguration = configApi.readRepositoryConfig(root);
+  const initializedAuthoredConfig = initializedConfiguration.authored;
+  const configSnapshot = (configuration) => new Map(configuration.configurationMounts.map(({ file }) =>
+    [file, fs.readFileSync(path.join(root, file), "utf8")]));
+  const restoreConfigSnapshot = (snapshot) => snapshot.forEach((contents, file) =>
+    fs.writeFileSync(path.join(root, file), contents));
   const rootApplication = Object.entries(initializedConfig.applications ?? {}).find(([, application]) =>
     initializedConfig.workspaces?.[application.workspaceId]?.root === ".");
   assert.ok(rootApplication, "init must assign the root React project to an explicit application owner");
@@ -272,11 +278,11 @@ export function isOrder(value: unknown): value is Order {
     ["BOUNDARY-037", "STRUCTURE-006"],
     "initialization must expose the existing domain effect and undeclared HTTP boundary without altering authored sources");
 
-  const initializedConfigSource = fs.readFileSync(configPath, "utf8");
-  const authoredPartial = configApi.readRepositoryConfig(root).parsed;
+  const initializedSnapshot = configSnapshot(initializedConfiguration);
+  const authoredPartial = structuredClone(initializedAuthoredConfig);
   authoredPartial.applications[applicationId].architecture = {};
-  fs.writeFileSync(configPath, `${JSON.stringify(authoredPartial, null, 2)}\n`);
-  const partialBeforeProposal = fs.readFileSync(configPath, "utf8");
+  writeSeedConfiguration(root, initializedConfiguration, authoredPartial);
+  const partialBeforeProposal = configSnapshot(configApi.readRepositoryConfig(root));
   const partialProposal = jsonCommand(cli, root, ["config", "--proposal"], [0, 1]);
   assert.equal(partialProposal.value.ok, false,
     "the proposal command must reject an incomplete architecture instead of reconstructing missing declarations");
@@ -284,11 +290,12 @@ export function isOrder(value: unknown): value is Order {
     "an invalid authored architecture must not be silently materialized as a proposal");
   assert.ok((partialProposal.value.errors ?? []).some(({ code }) => code === "CONFIG_PROPOSAL_INVALID"),
     "an incomplete proposal must report the public configuration validation error");
-  assert.equal(fs.readFileSync(configPath, "utf8"), partialBeforeProposal,
+  assert.deepEqual(configSnapshot(configApi.readRepositoryConfig(root)), partialBeforeProposal,
     "refusing an incomplete proposal must preserve the authored partial config");
 
-  fs.writeFileSync(configPath, initializedConfigSource);
-  const completeBeforeProposal = fs.readFileSync(configPath, "utf8");
+  restoreConfigSnapshot(initializedSnapshot);
+  const completeConfiguration = configApi.readRepositoryConfig(root);
+  const completeBeforeProposal = configSnapshot(completeConfiguration);
   const proposalResult = jsonCommand(cli, root, ["config", "--proposal"]);
   assert.equal(proposalResult.value.ok, true, "a complete authored architecture must produce a read-only proposal");
   assert.ok(proposalResult.value.proposal?.applications?.[applicationId]?.architecture &&
@@ -300,11 +307,11 @@ export function isOrder(value: unknown): value is Order {
     "the canonical proposal must not include configVersion");
   assert.deepEqual(proposalResult.value.introducedDeclarations, [],
     "validating a complete authored config must not claim it introduced declarations");
-  const proposalReadOnly = fs.readFileSync(configPath, "utf8") === completeBeforeProposal;
-  assert.equal(proposalReadOnly, true,
+  const proposalReadOnly = configSnapshot(configApi.readRepositoryConfig(root));
+  assert.deepEqual(proposalReadOnly, completeBeforeProposal,
     "proposal generation must not mutate the authored complete config");
 
-  fs.writeFileSync(configPath, initializedConfigSource);
+  restoreConfigSnapshot(initializedSnapshot);
   write(root, "packages/legacy-adapter/package.json", `${JSON.stringify({
     name: "legacy-adapter",
     version: "1.0.0",
@@ -395,8 +402,8 @@ export function isOrder(value: unknown): value is Order {
   };
 }
 `);
-  const adoptedText = `${JSON.stringify(adoptedConfig, null, 2)}\n`;
-  fs.writeFileSync(configPath, adoptedText);
+  writeSeedConfiguration(root, configApi.readRepositoryConfig(root), adoptedConfig);
+  const adoptedSnapshot = configSnapshot(configApi.readRepositoryConfig(root));
   const adoptedArchitecture = configApi.readRepositoryConfig(root).parsed.applications[applicationId].architecture;
   assert.equal(adoptedArchitecture.features.orders.extensions["backend-integration"], true);
   assert.equal(adoptedArchitecture.decisions["http-client"], "feature");
@@ -462,9 +469,7 @@ export function isOrder(value: unknown): value is Order {
     process.stdout.write(String(result));
   `, "after-refactor");
 
-  const malformed = structuredClone(adoptedConfig);
-  malformed.unknownPolicy = true;
-  fs.writeFileSync(configPath, `${JSON.stringify(malformed, null, 2)}\n`);
+  fs.writeFileSync(configPath, `${fs.readFileSync(configPath, "utf8")}unknownPolicy: true\n`);
   const malformedBefore = fs.readFileSync(configPath, "utf8");
   const malformedProposal = jsonCommand(cli, root, ["config", "--proposal"], [0, 1]);
   assert.equal(malformedProposal.value.ok, false, "unknown declarations must block proposal generation");
@@ -475,7 +480,7 @@ export function isOrder(value: unknown): value is Order {
   const malformedPreservedOnRefusal = fs.readFileSync(configPath, "utf8") === malformedBefore;
   assert.equal(malformedPreservedOnRefusal, true,
     "a refused proposal must preserve the malformed authored file for review");
-  fs.writeFileSync(configPath, adoptedText);
+  restoreConfigSnapshot(adoptedSnapshot);
   configApi.loadConfig(root);
 
   const checkSummaries = {

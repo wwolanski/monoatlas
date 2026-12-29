@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, updateSeedConfiguration, writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
@@ -19,6 +20,7 @@ const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
 const feature = "client/src/features/orders";
 let cli = path.join(repository, "packages/cli/bin/matlas.js");
+let configApi;
 let passed = false;
 const artifacts = [];
 
@@ -112,13 +114,10 @@ function typeLocalityFindings(result, relativePath) {
 }
 
 function enablePorts(enabled) {
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const requireFromAnalyzer = createRequire(path.join(repository, "packages/analyzer/package.json"));
-  const { parse, stringify } = requireFromAnalyzer("yaml");
-  const config = parse(fs.readFileSync(configPath, "utf8"));
-  config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = enabled;
-  config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = enabled ? "flat" : null;
-  fs.writeFileSync(configPath, stringify(config));
+  updateSeedConfiguration(configApi, consumer, (config) => {
+    config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = enabled;
+    config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = enabled ? "flat" : null;
+  });
 }
 
 function pack(packageName) {
@@ -164,9 +163,8 @@ function verifyInstalledHelp() {
 }
 
 function verifyMixedProfiles(portPath, portSource) {
-  const { parse, stringify } = createRequire(path.join(repository, "packages/analyzer/package.json"))("yaml");
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const config = parse(fs.readFileSync(configPath, "utf8"));
+  const configuration = loadSeedConfiguration(configApi, consumer);
+  const config = structuredClone(configuration.authored);
   config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
   config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
   config.workspaces.admin = { root: "admin", manifest: "admin/package.json" };
@@ -215,7 +213,7 @@ export function usePortHelper(value: SingleConsumerPortHelper): string { return 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   manifest.workspaces.push("admin", "services/api");
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-  fs.writeFileSync(configPath, stringify(config));
+  writeSeedConfiguration(consumer, configuration, config);
 
   let result = lintChecks();
   const expected = [["TYPE-004", 4], ["TYPE-003", 5]];
@@ -233,7 +231,7 @@ export function usePortHelper(value: SingleConsumerPortHelper): string { return 
   }
 
   config.applications.admin.rules["TYPE-004"] = { enabled: true, severity: null, options: {}, exceptions: [portFiles.get("admin")] };
-  fs.writeFileSync(configPath, stringify(config));
+  writeSeedConfiguration(consumer, configuration, config);
   result = lintChecks();
   assert.deepEqual(typeLocalityFindings(result, portFiles.get("admin")), [["TYPE-003", 5]],
     "a declaration-path exception still applies only to its own client after reference dispatch");
@@ -242,7 +240,7 @@ export function usePortHelper(value: SingleConsumerPortHelper): string { return 
 
   config.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = true;
   config.applications.admin.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
-  fs.writeFileSync(configPath, stringify(config));
+  writeSeedConfiguration(consumer, configuration, config);
   const adapters = lintAdapters();
   for (const [id, ownPort] of portFiles) {
     const adapter = ownPort.replace("application/ports/order-reader-port.types.ts", "infrastructure/adapters/order-reader-adapter.ts");
@@ -263,6 +261,7 @@ try {
   const tarballs = [pack("analyzer"), pack("cli")];
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI tarball");
   verifyInstalledHelp();
 

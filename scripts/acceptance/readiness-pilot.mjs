@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { packageArchive } from "./package-archive.mjs";
+import { writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-readiness-pilot-"));
@@ -152,7 +153,7 @@ try {
   const toolingRequire = createRequire(path.join(tooling, "package.json"));
   installedCli = path.join(tooling, "node_modules/@monoatlas/cli/bin/matlas.js");
   const architectureEntry = toolingRequire.resolve("@monoatlas/analyzer/architecture");
-  const { authorRepositoryConfiguration, createSeedDesign, readRepositoryConfiguration } = await import(pathToFileURL(architectureEntry).href);
+  const { authorRepositoryConfiguration, createSeedDesign } = await import(pathToFileURL(architectureEntry).href);
   assert.ok(fs.existsSync(installedCli), "the pilot must seed through its separately installed CLI");
 
   run("git", ["init", "--quiet"], consumer);
@@ -242,7 +243,8 @@ try {
   write(consumer, clientManifestPath, `${JSON.stringify(clientManifest, null, 2)}\n`);
 
   const configPath = ".monoatlas/config.yaml";
-  const config = readRepositoryConfiguration(JSON.parse(fs.readFileSync(path.join(consumer, configPath), "utf8")));
+  const loadedConfiguration = readRepositoryConfig(consumer);
+  const config = loadedConfiguration.parsed;
   config.tooling.paths.packages = "packages";
   const packageId = path.posix.basename(packageRoot);
   config.workspaces[packageId] = { root: packageRoot, manifest: `${packageRoot}/package.json` };
@@ -273,7 +275,7 @@ try {
     management: "unmanaged",
     reason: "Readiness pilot dependency for workspace graph and type declarations; this package fixture does not define package-owned tests.",
   });
-  write(consumer, configPath, `${JSON.stringify(authorRepositoryConfiguration(config), null, 2)}\n`);
+  writeSeedConfiguration(consumer, loadedConfiguration, authorRepositoryConfiguration(config));
 
   const mainPath = `${sourceRoot}/app/main.ts`;
   let main = fs.readFileSync(path.join(consumer, mainPath), "utf8");

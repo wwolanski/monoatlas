@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-runtime-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
@@ -259,7 +260,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const rootManifest = readJson(path.join(root, "package.json"));
   const manifest = readJson(path.join(appRoot, "package.json"));
   const configPath = path.join(root, ".monoatlas/config.yaml");
-  const authoredConfig = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  const authoredConfig = loadSeedConfiguration(seedApi, root).authored;
   assert.equal(authoredConfig.architectureVersion, 3, "server seeds must author the canonical owner architecture version");
   const authoredServerArchitecture = authoredConfig.applications[design.applicationId].architecture;
   assert.ok(authoredServerArchitecture.extensions && authoredServerArchitecture.modules,
@@ -379,7 +380,8 @@ async function runAppProbe(fixture, statements) {
 }
 
 function saveYaml(fixture, value) {
-  fs.writeFileSync(fixture.configPath, `${JSON.stringify(fixture.seedApi.authorRepositoryConfiguration(value), null, 2)}\n`);
+  writeSeedConfiguration(fixture.root, loadSeedConfiguration(fixture.seedApi, fixture.root),
+    fixture.seedApi.authorRepositoryConfiguration(value));
   fixture.config = value;
 }
 
@@ -488,12 +490,16 @@ function routePolicyWorkflow(fixture, cli) {
 
   const routesPath = ".monoatlas/config/server-routes.yaml";
   write(fixture.root, routesPath, fixture.yaml.stringify(fastify.routes));
-  const main = fixture.yaml.parseDocument(fs.readFileSync(fixture.configPath, "utf8"));
+  const configuration = loadSeedConfiguration(fixture.seedApi, fixture.root);
+  const applicationsFile = configuration.configurationMounts.find(({ keys }) => keys.length === 1 && keys[0] === "applications")?.file;
+  assert.ok(applicationsFile, "server seed must expose the applications configuration fragment");
+  const applicationsPath = path.join(fixture.root, applicationsFile);
+  const main = fixture.yaml.parseDocument(fs.readFileSync(applicationsPath, "utf8"));
   const include = main.createNode("config/server-routes.yaml");
   include.tag = "!include";
-  main.setIn(["applications", "api", "architecture", "extensions", "http", "routes"], include);
+  main.setIn(["api", "architecture", "extensions", "http", "routes"], include);
   const originalYaml = main.toString();
-  fs.writeFileSync(fixture.configPath, originalYaml);
+  fs.writeFileSync(applicationsPath, originalYaml);
 
   const inspection = cliCommand(cli, fixture.root, ["routes", "api"]);
   const row = inspection.routes.find(({ url }) => url === contract.url);
@@ -515,7 +521,7 @@ function routePolicyWorkflow(fixture, cli) {
   assert.equal(applied.status, "completed", JSON.stringify({
     issues: applied.issues, diagnostics: applied.verification.diagnostics, errors: applied.verification.errors,
   }));
-  assert.equal(fs.readFileSync(fixture.configPath, "utf8"), originalYaml);
+  assert.equal(fs.readFileSync(applicationsPath, "utf8"), originalYaml);
   assert.deepEqual(fixture.yaml.parse(fs.readFileSync(fragment, "utf8")).at(-1), contract);
   const appliedAgain = cliCommand(cli, fixture.root, ["apply", "routes-acceptance-plan.json"]);
   assert.equal(appliedAgain.status, "completed");
@@ -545,12 +551,12 @@ function routePolicyWorkflow(fixture, cli) {
     } } },
   });
   fs.writeFileSync(fragment, fragmentBefore);
-  main.setIn(["applications", "api", "architecture", "extensions", "http", "decisions", "openapi-import"], {
+  main.setIn(["api", "architecture", "extensions", "http", "decisions", "openapi-import"], {
     file: specification, prefix: "/v1", operations: [{
       method: contract.method, url: contract.url, file: routeFile, kind: "business",
     }],
   });
-  fs.writeFileSync(fixture.configPath, main.toString());
+  fs.writeFileSync(applicationsPath, main.toString());
   const fromOpenApi = cliCommand(cli, fixture.root, ["routes", "api"]);
   const imported = fromOpenApi.routes.find(({ url }) => url === contract.url);
   assert.equal(imported.source, "openapi");
@@ -739,14 +745,14 @@ async function rateLimitAcceptance(fixture, cli) {
   fs.writeFileSync(generatedEntry, `${plannedSource}\n// Changed after review.\n`);
   const staleApply = cliCommand(cli, fixture.root, ["apply", path.basename(planFile)], [1]);
   assert.equal(staleApply.status, "rejected", "apply must reject a factory changed after the plan was reviewed");
-  assert.equal(fixture.seedApi.readRepositoryConfiguration(fixture.yaml.parse(fs.readFileSync(fixture.configPath, "utf8")))
+  assert.equal(loadSeedConfiguration(fixture.seedApi, fixture.root).parsed
     .applications.api.architecture.fastify.options.rateLimit.max, 2,
   "a rejected stale plan must leave the declared limiter value unchanged");
   fs.writeFileSync(generatedEntry, plannedSource);
   const applied = cliCommand(cli, fixture.root, ["apply", path.basename(planFile)], [0, 1]);
   assert.ok(applied.ok && ["completed", "requires-work"].includes(applied.status),
     JSON.stringify({ status: applied.status, issues: applied.issues, verification: applied.verification }));
-  const changedConfig = fixture.seedApi.readRepositoryConfiguration(fixture.yaml.parse(fs.readFileSync(fixture.configPath, "utf8")));
+  const changedConfig = loadSeedConfiguration(fixture.seedApi, fixture.root).parsed;
   assert.equal(changedConfig.applications.api.architecture.fastify.options.rateLimit.max, 3,
     "plan apply must update the declared request budget");
   const changedSource = fs.readFileSync(generatedEntry, "utf8");
@@ -1010,7 +1016,8 @@ async function main() {
   const analyzerEntry = installed.consumerRequire.resolve("@monoatlas/analyzer");
   const analyzer = await import(pathToFileURL(analyzerEntry).href);
   const yaml = installed.consumerRequire("yaml");
-  const seedApi = { ...architectureApi, seedWorkspace: workspaceApi.seedWorkspace };
+  const configurationApi = await import(pathToFileURL(installed.consumerRequire.resolve("@monoatlas/analyzer/config")).href);
+  const seedApi = { ...architectureApi, ...configurationApi, seedWorkspace: workspaceApi.seedWorkspace };
 
   // S081: fresh consumer, default explicit design, CLI preview, public writer,
   // workspace install/build/test, and an emitted process serving health.

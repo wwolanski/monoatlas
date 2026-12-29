@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { checkOperationContracts, checkPublicExports, checkTestingInputs } from "./fixtures/operation-contracts.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
@@ -10,6 +11,7 @@ import { resolvePackageManager } from "./package-manager.mjs";
 import { selfArchitectureSources } from "./fixtures/self-architecture.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
@@ -21,6 +23,7 @@ const cliPath = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js"
 const timeout = Number(process.env.MONOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
 const keepOnFailure = process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
 let failed = false;
+let configApi;
 
 function run(executable, args, cwd, expectedStatus = 0) {
   const result = spawnSync(executable, args, {
@@ -64,6 +67,7 @@ function installCli() {
   const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm.executable, [...npm.args, "install", "--ignore-scripts", "--no-audit", "--no-fund",
     ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], toolsRoot);
+  configApi = createRequire(path.join(toolsRoot, "package.json"))("@monoatlas/analyzer/config");
   assert.ok(fs.existsSync(cliPath), `Installed CLI entrypoint not found: ${cliPath}`);
 }
 
@@ -160,13 +164,14 @@ function diagnosticKeys(analysis) {
 }
 
 function appendRuleControl(ruleId, control) {
-  const configPath = path.join(temporaryRoot, ".monoatlas/config.yaml");
-  const original = fs.readFileSync(configPath, "utf8");
-  const parsed = JSON.parse(original);
-  parsed.tooling.rules ??= {};
-  parsed.tooling.rules[ruleId] = typeof control === "boolean" ? control : { enabled: true, severity: null, options: {}, exceptions: [], ...control };
-  fs.writeFileSync(configPath, `${JSON.stringify(parsed, null, 2)}\n`);
-  return () => fs.writeFileSync(configPath, original);
+  const configuration = loadSeedConfiguration(configApi, temporaryRoot);
+  const files = [[".monoatlas/config.yaml", fs.readFileSync(path.join(temporaryRoot, ".monoatlas/config.yaml"), "utf8")],
+    ...configuration.configurationMounts.map(({ file }) => [file, fs.readFileSync(path.join(temporaryRoot, file), "utf8")])];
+  updateSeedConfiguration(configApi, temporaryRoot, (parsed) => {
+    parsed.tooling.rules ??= {};
+    parsed.tooling.rules[ruleId] = typeof control === "boolean" ? control : { enabled: true, severity: null, options: {}, exceptions: [], ...control };
+  });
+  return () => files.forEach(([file, contents]) => fs.writeFileSync(path.join(temporaryRoot, file), contents));
 }
 
 function checkCodeGraphOptIns(cleanCheck) {
@@ -441,7 +446,7 @@ try {
   assert.equal(seed.apiVersion, "monoatlas.seed/v2");
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".monoatlas/config.yaml")));
-  const authoredConfig = JSON.parse(fs.readFileSync(path.join(temporaryRoot, ".monoatlas/config.yaml"), "utf8"));
+  const authoredConfig = loadSeedConfiguration(configApi, temporaryRoot).authored;
   assert.equal(authoredConfig.architectureVersion, 3, "installed seed must persist owner architecture v3");
   assert.ok(authoredConfig.applications.client.architecture.features.orders,
     "canonical client architecture must declare its features in the features map");

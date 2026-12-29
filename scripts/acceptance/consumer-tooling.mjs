@@ -6,10 +6,12 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
+import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-consumer-tooling-"));
 const consumer = path.join(scratch, "consumer");
+let configApi;
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const npmCacheArgs = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "0" ? [] : ["--offline"];
 let passed = false;
@@ -39,10 +41,7 @@ function json(relativePath, value) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".monoatlas/config.yaml");
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  mutator(config);
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  return updateSeedConfiguration(configApi, consumer, mutator);
 }
 
 function addWorkspacePattern(manifest, pattern) {
@@ -91,6 +90,7 @@ try {
 
   const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   run(npm, ["install", ...npmCacheArgs, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
   const cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must execute the packed CLI from its installed consumer");
   const analyzerRequire = createRequire(path.join(consumer, "package.json"));
@@ -122,7 +122,10 @@ try {
     "export const pattern = /[\\x00]/;",
   ].join("\n"));
   write(typedFile, "export function pending(): void { Promise.resolve(1); }\n");
-  const originalConfig = fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8");
+  const originalConfig = loadSeedConfiguration(configApi, consumer);
+  const originalConfigFiles = new Map(originalConfig.configurationMounts.filter(({ keys }) => keys.length > 0).map(({ file }) =>
+    [file, fs.readFileSync(path.join(consumer, file), "utf8")]));
+  const originalConfigIndex = fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8");
   const originalExtension = fs.readFileSync(path.join(consumer, ".monoatlas/index.js"), "utf8");
   const extensionModule = ".monoatlas/rules/debugger.js";
   write(extensionModule, `export default {
@@ -175,7 +178,8 @@ try {
     fs.rmSync(path.join(consumer, typedFile));
     fs.rmSync(path.join(consumer, extensionModule));
     write(".monoatlas/index.js", originalExtension);
-    write(".monoatlas/config.yaml", originalConfig);
+    write(".monoatlas/config.yaml", originalConfigIndex);
+    for (const [relative, contents] of originalConfigFiles) write(relative, contents);
   }
 
   // Both repair paths must work through the executable installed from npm pack.
