@@ -18,6 +18,7 @@ export function resolverOptions(input: ResolverInput): ObservationOptions {
 }
 
 type Graph = ReturnType<typeof observeWorkspaceImports>;
+const graphVersion = "test-runner-reachability-v1";
 type GraphParts = Pick<Graph, "edges" | "featureFiles" | "packageContractFacts" | "declarations"> & {
   modules: Map<string, string>; contractDigest?: string;
 };
@@ -41,11 +42,11 @@ function reusableRows(parts: GraphParts, cache: NonNullable<Cache>, inventory: O
 function cachedGraph(context: Observation, cache: Cache) {
   const input = resolverOptions(context);
   if (!cache || context.projectErrors.length) return observeWorkspaceImports(input);
-  const key = cacheDigest(JSON.stringify(["export-surface-v3", cache.snapshot, cache.installation, input.projects]));
+  const key = cacheDigest(JSON.stringify([graphVersion, cache.snapshot, cache.installation, input.projects]));
   const stored = cache.get<ReturnType<typeof observeWorkspaceImports>>("graph", key);
   if (stored) return { ...stored, cache: { kind: "resolved-graph", hits: 1, memoryHits: 0, misses: 0, writes: 0, ignored: 0 } };
   const resolver = cachedWorkspaceResolver(input, cache);
-  const layout = cacheDigest(JSON.stringify(["export-surface-v3", cache.layout, cache.common, cache.installation, input.projects, input.inventory.files]));
+  const layout = cacheDigest(JSON.stringify([graphVersion, cache.layout, cache.common, cache.installation, input.projects, input.inventory.files]));
   const parts = cache.get<GraphParts>("graph-parts", layout);
   const previous = parts && reusableRows(parts, cache, input.inventory);
   const graph = observeWorkspaceImports({ ...input, resolver, previous });

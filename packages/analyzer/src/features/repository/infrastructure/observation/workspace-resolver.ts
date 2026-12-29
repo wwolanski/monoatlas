@@ -22,6 +22,7 @@ type Installation = { root: string; manifestPath: string; manifest: Manifest } |
 type Lookup = (importer: string, name: string) => Installation;
 interface ResolutionRequest {
   path: string; specifier: string | null; kind?: string; form?: string; host?: string; testOnly?: boolean;
+  reachedByTypeScriptTestRunner?: boolean;
 }
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
@@ -269,8 +270,9 @@ export function createWorkspaceResolverWith(useTypeScriptProjectMembership: type
   const installedNode = createInstalledNodeLookup(root, fileExists);
   const projectMembership = useTypeScriptProjectMembership(projects, resolverContext);
   const typeScriptTests = new Set(inventory.files?.filter(({ executesTypeScript }) => executesTypeScript).map(({ path }) => path));
-  const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false }: ResolutionRequest, depth = 0): Resolution => {
-    const key = JSON.stringify([importer, specifier, kind, form, host, testOnly]);
+  const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false,
+    reachedByTypeScriptTestRunner = false }: ResolutionRequest, depth = 0): Resolution => {
+    const key = JSON.stringify([importer, specifier, kind, form, host, testOnly, reachedByTypeScriptTestRunner]);
     if (depth === 0 && cache.has(key)) return cache.get(key)!;
     const finish = (result: Resolution) => { if (depth === 0) cache.set(key, result); return result; };
     if (typeof specifier !== "string" || depth > 12) return finish({ status: "unknown", reason: "Computed or recursive module target.", conditions: [] });
@@ -433,7 +435,9 @@ export function createWorkspaceResolverWith(useTypeScriptProjectMembership: type
         !project.options.outDir && projectMembership.hasFile(project, direct));
       const crossWorkspaceRelative = via === "relative" && targetNode?.managed &&
         path.extname(target) === ".js" && candidates.length === 1;
-      const testSource = testOnly && ((localRelative || crossWorkspaceRelative) && typeScriptTests.has(importer) ||
+      const observedTestSource = (localRelative || crossWorkspaceRelative) && typeScriptTests.has(importer);
+      const reachedTestSource = via === "relative" && targetNode?.managed && candidates.length === 1 && reachedByTypeScriptTestRunner;
+      const testSource = testOnly && (observedTestSource || reachedTestSource ||
         testRunnerResolvesTypeScript(config, importerNode, importer));
       const toolingSource = !bundledSource && !testSource && packageScriptUsesTsx(root, importerNode, importer, installedNode);
       if (bundledSource || testSource || toolingSource) {

@@ -607,14 +607,18 @@ describe("R2 shared workspace resolver", () => {
       status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
     });
   });
-  it("keeps transitive Playwright helper loader mode unknown even when a selected test reaches it", () => {
+  it("uses the Playwright loader through declared test helpers and retains Node evidence when they are shared", () => {
     const { root, config, inventory } = fixture();
     const test = "services/api/tests/e2e/consumer.e2e.test.ts";
     const helper = "services/api/tests/support/helper.ts";
-    const target = "services/api/tests/support/target.ts";
+    const target = "packages/nested/contracts/tests/support/target.ts";
+    const intermediate = "services/api/tests/support/intermediate.ts";
+    const targetImport = "../../../../packages/nested/contracts/tests/support/target.js";
+    const artifact = "packages/nested/contracts/dist/support/target.js";
     const production = "services/api/src/main.ts";
     write(root, test, 'import { test } from "@playwright/test"; import { value } from "../support/helper.js"; test("consumer", () => { void value; });\n');
-    write(root, helper, 'export { value } from "./target.js";\n');
+    write(root, helper, 'export { value } from "./intermediate.js";\n');
+    write(root, intermediate, `export { value } from "${targetImport}";\n`);
     write(root, target, "export const value = 1;\n");
     const suite: Suite = { ...testingSuite("api-e2e", "application:api", test), kind: "e2e", runner: "playwright",
       runnerVersion: "1.64.1", config: "playwright.config.ts", environment: "browser" };
@@ -622,29 +626,41 @@ describe("R2 shared workspace resolver", () => {
       apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
       owners: [
         { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
-        { owner: "package:contracts", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "No fixture tests." },
+        { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "no-executable", reason: "Test helpers only." },
       ],
       suites: [suite], gates: [], requirements: [], quarantine: [], deviations: [],
     };
-    const observe = () => {
+    const observe = (edges?: ReturnType<typeof observeWorkspaceImports>["edges"]) => {
       const observed = inventory();
-      const graph = observeWorkspaceImports({ root, config, inventory: observed, projects: [], resolverContext: createResolverContext() });
+      const previous = edges && {
+        edges: new Map([[helper, edges.filter((edge) => edge.path === helper)], [intermediate, edges.filter((edge) => edge.path === intermediate)]]),
+        features: new Map(),
+      };
+      const graph = observeWorkspaceImports({ root, config, inventory: observed, projects: [{
+        path: "packages/nested/contracts/tsconfig.json", workspaceId: "contracts",
+        fileNames: [path.join(root, target)],
+        options: {
+          rootDir: path.join(root, "packages/nested/contracts/tests"),
+          outDir: path.join(root, "packages/nested/contracts/dist"),
+        },
+      }], resolverContext: createResolverContext(), previous });
       return { observed, graph };
     };
-    const verify = ({ observed, graph }: ReturnType<typeof observe>) => {
-      expect(observed.files.find(({ path: filename }) => filename === test)).toMatchObject({ executesTypeScript: true });
-      expect(observed.files.find(({ path: filename }) => filename === helper)?.executesTypeScript).toBeUndefined();
-      expect(graph.edges).toContainEqual(expect.objectContaining({ path: test, specifier: "../support/helper.js", host: "node",
-        status: "resolved", sourceTarget: helper, sourceMode: "typescript-test-runner" }));
-      expect(graph.edges).toContainEqual(expect.objectContaining({ path: helper, specifier: "./target.js", host: "node",
-        status: "unknown", sourceTarget: target, reason: expect.stringContaining("rootDir/outDir mapping") }));
-    };
-    verify(observe());
+    const baseline = observe();
+    expect(baseline.observed.files.find(({ path: filename }) => filename === helper)).toMatchObject({ testOnly: true });
+    expect(baseline.graph.edges).toContainEqual(expect.objectContaining({ path: test, specifier: "../support/helper.js", host: "node",
+      status: "resolved", sourceTarget: helper, sourceMode: "typescript-test-runner" }));
+    expect(baseline.graph.edges).toContainEqual(expect.objectContaining({ path: intermediate, specifier: targetImport, host: "node",
+      status: "resolved", target, sourceTarget: target, sourceMode: "typescript-test-runner", toWorkspaceId: "contracts" }));
+    expect(baseline.graph.prerequisites).not.toContainEqual(expect.objectContaining({ field: intermediate, specifier: targetImport }));
+
     write(root, production, 'import "../tests/support/helper.js";\n');
-    const shared = observe();
-    verify(shared);
+    const shared = observe(baseline.graph.edges);
     expect(shared.graph.edges).toContainEqual(expect.objectContaining({ path: production, specifier: "../tests/support/helper.js",
       host: "node", status: "unknown", sourceTarget: helper }));
+    expect(shared.graph.edges).toContainEqual(expect.objectContaining({ path: intermediate, specifier: targetImport, host: "node",
+      status: "missing-artifact", target: artifact, sourceTarget: target }));
+    expect(shared.graph.prerequisites).toContainEqual(expect.objectContaining({ code: "missing-artifact", field: intermediate, specifier: targetImport }));
   });
   it("resolves test-runner .js imports to TypeScript sources when the workspace runs tests through tsx", () => {
     const { root, resolver } = fixture();

@@ -262,6 +262,66 @@ interface WorkspaceGraph {
   cache?: ReturnType<typeof createImportFactsCache>["stats"];
 }
 
+function testHelperPaths(inventory: Options["inventory"]) {
+  const helperRoles = new Set(["support", "fixture", "setup"]);
+  return new Set(inventory.files.filter((file) => file.testOnly && !file.toolingConfig &&
+    helperRoles.has(inventory.testingFiles?.get(file.path)?.role ?? "")).map((file) => file.path));
+}
+
+/**
+ * Follow the runtime imports of selected test entrypoints through declared helpers.
+ * A helper reached in ordinary Node retains its ordinary resolution evidence.
+ */
+function observeTestHelperResolution(edges: Edge[], helperPaths: Set<string>, inventory: Options["inventory"],
+  resolver: ReturnType<typeof createWorkspaceResolver>) {
+  if (!helperPaths.size) return;
+  const testEntries = new Set(inventory.files.filter((file) => file.executesTypeScript).map((file) => file.path));
+  if (!testEntries.size) return;
+
+  const testReach = new Set<string>();
+  const nodeReach = new Set<string>();
+  const helperEdges = new Map<string, Edge[]>();
+  const follow = (edge: Edge, reached: Set<string>) => {
+    const target = edge.sourceTarget ?? edge.target;
+    if (target && helperPaths.has(target)) reached.add(target);
+  };
+  for (const edge of edges) {
+    if (edge.host !== "node" || edge.runtime !== "value" || !edge.via || edge.status === "blocked") continue;
+    if (helperPaths.has(edge.path)) {
+      const outgoing = helperEdges.get(edge.path) ?? [];
+      outgoing.push(edge);
+      helperEdges.set(edge.path, outgoing);
+    } else if (testEntries.has(edge.path) && edge.testOnly && edge.via === "relative" && edge.status === "resolved") {
+      follow(edge, testReach);
+    } else {
+      follow(edge, nodeReach);
+    }
+  }
+  // Keep the ordinary path even when an import's emitted target is missing.
+  for (const helper of nodeReach) {
+    for (const edge of helperEdges.get(helper) ?? []) follow(edge, nodeReach);
+  }
+  for (const helper of testReach) {
+    for (const edge of helperEdges.get(helper) ?? []) {
+      if (edge.via !== "relative") continue;
+      if (edge.status === "resolved") {
+        follow(edge, testReach);
+      } else if (edge.sourceTarget) {
+        const resolution = resolver.resolve({ ...edge, kind: "value", reachedByTypeScriptTestRunner: true });
+        if (resolution.status !== "resolved" || resolution.sourceMode !== "typescript-test-runner" ||
+            resolution.target !== edge.sourceTarget) continue;
+        follow(edge, testReach);
+        if (!nodeReach.has(helper)) {
+          edge.status = resolution.status;
+          edge.target = resolution.target;
+          edge.sourceMode = resolution.sourceMode;
+          delete edge.reason;
+        }
+      }
+    }
+  }
+}
+
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
 export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof createImportFactsCache, { root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver, previous }: Options): WorkspaceGraph {
   const resolver = suppliedResolver ?? createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
@@ -304,6 +364,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
   // graph-dependent checks even when Git excludes that target from discovery.
   const pending = [...inventory.files];
   const subjects = new Set(pending.map((file) => file.path));
+  const helperPaths = testHelperPaths(inventory);
   const queued = new Set<string>();
   const realRoot = fs.realpathSync(root);
   const enqueueTargets = (newEdges: readonly Edge[], importer: (typeof pending)[number]) => {
@@ -329,7 +390,8 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
     }
   };
   for (const file of pending) {
-    const unchanged = previous?.edges.get(file.path);
+    // Test helper resolutions also depend on entrypoints that may have changed.
+    const unchanged = helperPaths.has(file.path) ? undefined : previous?.edges.get(file.path);
     if (unchanged) {
       for (const edge of unchanged) edges.push(edge);
       enqueueTargets(unchanged, file);
@@ -389,6 +451,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
     }
     enqueueTargets(edges.slice(firstEdge), file);
   }
+  observeTestHelperResolution(edges, helperPaths, inventory, resolver);
   for (const edge of edges) {
     delete edge.targetDeclarations;
     const target = edge.sourceTarget ?? edge.target;
