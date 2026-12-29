@@ -406,7 +406,8 @@ describe("system server runtime renderer", () => {
     const apiConfig = parseFixtureJson(files.get("apps/api/tsconfig.json")!);
     const clientConfig = parseFixtureJson(files.get("apps/client/tsconfig.json")!);
     const packageConfig = parseFixtureJson(files.get("packages/core/tsconfig.json")!);
-    for (const compilerOptions of [apiConfig.compilerOptions, clientConfig.compilerOptions, packageConfig.compilerOptions]) {
+    expect(clientConfig.compilerOptions).toMatchObject({ allowImportingTsExtensions: true, paths: { "#src/*": ["./src/*"] } });
+    for (const compilerOptions of [apiConfig.compilerOptions, packageConfig.compilerOptions]) {
       expect(compilerOptions).toMatchObject({ allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true });
     }
     expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain('from "../../modules/notes/index.ts"');
@@ -418,15 +419,29 @@ describe("system server runtime renderer", () => {
     expect(files.get("packages/core/tests/src/index.unit.test.ts")).toContain('from "@example/core"');
   });
 
+  it("resolves client imports in both Vite and native Node tests", () => {
+    for (const auth of [false, true]) {
+      const files = new Map(renderSystem({ integrations: { auth } }).entries.map(({ path, content }) => [path, content]));
+      const manifest = parseFixtureJson(files.get("apps/client/package.json")!);
+      expect(manifest.imports).toEqual({ "#src/*": "./src/*" });
+      expect(files.get("apps/client/vite.config.ts")).toContain('"#src": fileURLToPath(new URL("./src", import.meta.url))');
+      const view = files.get("apps/client/src/features/notes/ui/components/notes.tsx")!;
+      expect(view).toContain('from "#src/features/notes/application/');
+      expect(view.includes("function changeToken")).toBe(auth);
+    }
+  });
+
   it("typechecks package unit tests without adding them to public package builds", () => {
     const runtime = renderSystem();
     const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
     const packageTestProjects = ["packages/contracts/tsconfig.tests.json", "packages/core/tsconfig.tests.json"];
 
     expect(runtime.config.tooling).toMatchObject({
-      typescript: { projects: expect.arrayContaining(packageTestProjects), manifest: expect.arrayContaining(["packages/*/tests/**/*.ts"]) },
+      typescript: { manifest: expect.arrayContaining(["packages/*/tests/**/*.ts"]) },
       tools: { typecheck: { projects: expect.arrayContaining(packageTestProjects) } },
     });
+
+    for (const project of packageTestProjects) expect(objectAt(runtime.config.tooling, "typescript").projects).not.toContain(project);
 
     for (const name of ["contracts", "core"]) {
       const manifest = parseFixtureJson(files.get(`packages/${name}/package.json`)!);

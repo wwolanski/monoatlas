@@ -55,7 +55,7 @@ function replaceManagedSource(source: string, adapter: PlanningServices, before:
   if (!match) return null;
   const environmentExpression = source.includes("const environment = options.environment ?? process.env;")
     ? "environment"
-    : "process.env";
+    : source.includes("environment?: NodeJS.ProcessEnv;") ? "(options.environment ?? process.env)" : "process.env";
   const beforeProjection = adapter.projectFastifyOptions(before, { environmentExpression });
   const afterProjection = adapter.projectFastifyOptions(after, { environmentExpression });
   if (match[1].trim() !== managedBlock(beforeProjection).trim()) return null;

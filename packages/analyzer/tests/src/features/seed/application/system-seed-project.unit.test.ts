@@ -27,9 +27,9 @@ describe("full system seed", () => {
     expect(paths).toContain(testPath);
     expect(paths).not.toContain("apps/client/src/features/notes/application/ports/notes-api-port.types.ts");
     expect(paths).not.toContain("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts");
-    expect(project.entries.find(({ path }) => path === adapterPath)!.content).toContain('from "../../api/notes-request.ts"');
+    expect(project.entries.find(({ path }) => path === adapterPath)!.content).toContain('from "#src/features/notes/infrastructure/api/notes-request.ts"');
     expect(project.entries.find(({ path }) => path === adapterPath)!.content)
-      .toContain('from "../../../application/ports/out/notes-api-port.types.ts"');
+      .toContain('from "#src/features/notes/application/ports/out/notes-api-port.types.ts"');
     expect(project.entries.find(({ path }) => path === testPath)!.content)
       .toContain('from "../../../../../../src/features/notes/infrastructure/adapters/out/notes-http-adapter.ts"');
   });
@@ -75,6 +75,17 @@ describe("full system seed", () => {
       client: { root: "apps/client", manifest: "apps/client/package.json" }, api: { root: "apps/api", manifest: "apps/api/package.json" },
       contracts: { root: "packages/contracts", manifest: "packages/contracts/package.json" }, core: { root: "packages/core", manifest: "packages/core/package.json" },
     });
+    expect(objectAt(project.config.tooling, "typescript").projects).toEqual([
+      "packages/contracts/tsconfig.json", "packages/core/tsconfig.json", "apps/api/tsconfig.json",
+      "apps/client/tsconfig.json", "tsconfig.tools.json",
+    ]);
+    expect(objectAt(project.config.tooling, "tools", "typecheck").projects).toContain("packages/contracts/tsconfig.tests.json");
+    expect(objectAt(project.config.tooling, "typescript").manifest).toEqual(expect.arrayContaining([
+      "apps/client/tests/**/*.ts", "apps/client/vite.config.ts",
+    ]));
+    expect(project.config.tooling.alias).toBe("#src");
+    expect(files.get("packages/contracts/tests/src/v1.unit.test.ts")).toContain('void test("publishes strict');
+    expect(files.get("packages/core/tests/src/index.unit.test.ts")).toContain('void test("trims surrounding');
     const manifest = parseFixtureJson(files.get("packages/contracts/package.json")!);
     expect(objectAt(manifest, "exports")["./v1"]).toEqual({ types: "./dist/v1.d.ts", import: "./dist/v1.js" });
     const apiManifest = parseFixtureJson(files.get("apps/api/package.json")!);

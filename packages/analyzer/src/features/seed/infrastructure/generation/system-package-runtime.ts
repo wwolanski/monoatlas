@@ -19,8 +19,8 @@ export const systemContractSource = `${Object.entries(systemSchemas).map(([name,
 export type { CreateNoteBody, NoteDto, NotesResponse, ErrorDto } from "./v1.types.js";
 `;
 
-const systemContractTypes = `import type { FromSchema } from "json-schema-to-ts";
-import type { createNoteBodySchema, noteResponseSchema, notesResponseSchema, errorSchema } from "./v1.js";
+const systemContractTypes = `import type { createNoteBodySchema, noteResponseSchema, notesResponseSchema, errorSchema } from "./v1.js";
+import type { FromSchema } from "json-schema-to-ts";
 
 export type CreateNoteBody = FromSchema<typeof createNoteBodySchema>;
 export type NoteDto = FromSchema<typeof noteResponseSchema>;
@@ -56,7 +56,7 @@ import test from "node:test";
 
 import { createNoteBodySchema, errorSchema, noteResponseSchema } from "@example/contracts/v1";
 
-test("publishes strict note request and response schemas", () => {
+void test("publishes strict note request and response schemas", () => {
   assert.deepEqual(createNoteBodySchema.required, ["title"]);
   assert.equal(createNoteBodySchema.additionalProperties, false);
   assert.equal(createNoteBodySchema.properties.title.minLength, 1);
@@ -71,11 +71,11 @@ import test from "node:test";
 
 import { normalizeTitle } from "@example/core";
 
-test("trims surrounding title whitespace and preserves interior text", () => {
+void test("trims surrounding title whitespace and preserves interior text", () => {
   assert.equal(normalizeTitle("  Oak  House  "), "Oak  House");
 });
 
-test("leaves whitespace-only titles empty for the caller to validate", () => {
+void test("leaves whitespace-only titles empty for the caller to validate", () => {
   assert.equal(normalizeTitle(" \t "), "");
 });
 `));

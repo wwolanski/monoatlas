@@ -189,7 +189,7 @@ describe("monorepo contract changes", () => {
       .packages.contracts.architecture).toEqual(pkg);
   });
 
-  it("plans limiter and additional HTTP options through the shared managed projection", () => {
+  it.each([false, true])("plans HTTP options with injected environment: %s", (injected) => {
     const root = fixture();
     const architecture = { ...createServerArchitecture({ units: ["orders"] }), fastify: fastifyArchitecture({ cors: null, rateLimit: null, helmet: false, multipart: null,
       jwt: null, openapiExport: null, openapiPublication: null }) };
@@ -201,7 +201,8 @@ describe("monorepo contract changes", () => {
     write(root, "services/api/src/app.ts", [
       'import Fastify from "fastify";',
       "",
-      "export async function buildApp() {",
+      ...(injected ? ["interface AppOptions { environment?: NodeJS.ProcessEnv; }"] : []),
+      injected ? "export async function buildApp(options: AppOptions = {}) {" : "export async function buildApp() {",
       "  const app = Fastify();",
       "  // monoatlas:managed-http-options:v1",
       "  // monoatlas:managed-http-options:v1:end",
@@ -232,6 +233,7 @@ describe("monorepo contract changes", () => {
     const testUpdate = plan.operations.find(({ path: target }) => target === "services/api/tests/integration/server-runtime.integration.test.ts")!.contents!;
     expect(sourceUpdate).toContain("    max: 42,\n    timeWindow: 30000,");
     expect(testUpdate).toContain('["x-ratelimit-limit"]), "42"');
+    expect(sourceUpdate).toContain(injected ? "(options.environment ?? process.env).CORS_ORIGIN" : "process.env.CORS_ORIGIN");
     expect(sourceUpdate).toContain("app.register(fastifyCors");
     expect(sourceUpdate).toContain("app.register(fastifyHelmet);");
     expect(sourceUpdate).toContain("app.register(fastifyMultipart");

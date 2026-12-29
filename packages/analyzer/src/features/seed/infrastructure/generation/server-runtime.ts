@@ -229,7 +229,7 @@ export async function startServer(config: RuntimeConfig = readRuntimeConfig()${a
 ${runtimeCloseApp}
       ...resources.map((resource) => resource.close()),
     ]);
-    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map((result) => result.reason);
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map((result): unknown => result.reason);
     if (failures.length) throw new AggregateError(failures, "Application shutdown failed.");
   };
   try {
@@ -273,7 +273,7 @@ ${launch.map((line) => `  ${line}`).join("\n")}
 }
 
 function healthSource() {
-  return String.raw`import type { FastifyInstance } from "fastify";
+  return String.raw`import type { FastifyPluginCallback } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
 const healthResponse = {
@@ -285,10 +285,13 @@ const healthResponse = {
 
 const healthSchema = { response: { 200: healthResponse } } as const;
 
-export default async function healthPlugin(app: FastifyInstance): Promise<void> {
+const healthPlugin: FastifyPluginCallback = (app, _options, done) => {
   const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();
-  typedApp.get("/health", { schema: healthSchema }, async () => ({ status: "ok" as const }));
-}
+  typedApp.get("/health", { schema: healthSchema }, () => ({ status: "ok" as const }));
+  done();
+};
+
+export default healthPlugin;
 `;
 }
 
@@ -339,7 +342,7 @@ export default async function registerApplication(app: FastifyInstance): Promise
 function buildAppSource(design: ServerDesign, fastify: FastifyArchitectureConfig, registrations: string, logging: ServerArchitectureConfig["logging"]) {
   const { entry } = fastify;
   const standardExport = entry.export === "buildApp";
-  const options = projectFastifyOptions(fastify.options, { environmentExpression: "environment" });
+  const options = projectFastifyOptions(fastify.options, { environmentExpression: "(options.environment ?? process.env)" });
   const logger = logging?.requests ? `{ redact: { paths: ${JSON.stringify(logging.redact)}, censor: "[Redacted]" } }` : "false";
   return String.raw`import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
@@ -378,7 +381,6 @@ function errorMessage(value: unknown): string {
 }
 
 ${standardExport ? "export " : ""}function buildApp(options: AppOptions = {}): FastifyInstance {
-  const environment = options.environment ?? process.env;
   const bodyLimit = options.bodyLimit ?? DEFAULT_BODY_LIMIT;
   if (!Number.isSafeInteger(bodyLimit) || bodyLimit < 1) {
     throw new TypeError("bodyLimit must be a positive safe integer.");
@@ -565,7 +567,7 @@ import { ${hasTopLevelBackground ? "after, " : ""}test } from "node:test";
 import { startServer${hasTopLevelBackground ? ", closeTopLevelBackground" : ""} } from "../../src/app/bootstrap/main.ts";
 ${hasTopLevelBackground ? "after(async () => closeTopLevelBackground());" : ""}
 
-test("server runtime removes the signal listeners it owns", async () => {
+void test("server runtime removes the signal listeners it owns", async () => {
   const beforeInt = process.listenerCount("SIGINT");
   const beforeTerm = process.listenerCount("SIGTERM");
   const runtime = await startServer();
@@ -581,7 +583,7 @@ test("server runtime removes the signal listeners it owns", async () => {
 `;
   const { testFixtures } = projectFastifyOptions(architecture.fastify.options);
   const exampleAssertions = design.example ? String.raw`
-test("declared example validates input and returns the module use case result", async (context) => {
+void test("declared example validates input and returns the module use case result", async (context) => {
   const app = buildApp({ environment });
   context.after(() => app.close());
 
@@ -605,7 +607,7 @@ test("declared example validates input and returns the module use case result", 
   const requestPayload = design.example ? "{ label: \"12345678901234567890\" }" : "{ value: \"12345678901234567890\" }";
   const url = design.example ? "/examples/probe" : "/__test/validation";
   const healthAssertions = architecture.fastify?.routes?.some(({ method, url }) => method === "GET" && url === "/health")
-    ? `test("health endpoint returns a typed JSON response", async () => {
+    ? `void test("health endpoint returns a typed JSON response", async () => {
   const response = await app.inject({ method: "GET", url: "/health" });
   assert.equal(response.statusCode, 200);
   assert.equal(String(response.headers["content-type"] ?? "").split(";")[0], "application/json");
@@ -636,7 +638,7 @@ ${httpNewClientTestHelper.join("\n")}
 
 before(async () => {
   const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();
-  typedApp.post("${url}", { schema: { body: bodySchema } }, async (request) => request.body);
+  typedApp.post("${url}", { schema: { body: bodySchema } }, (request) => request.body);
   await app.ready();
 });
 
@@ -645,20 +647,20 @@ after(async () => {
   ${hasTopLevelBackground ? "await closeTopLevelBackground();" : ""}
 });
 
-${healthAssertions}test("unknown routes use the stable JSON error contract", async () => {
+${healthAssertions}void test("unknown routes use the stable JSON error contract", async () => {
   const response = await app.inject({ method: "GET", url: "/missing" });
   assert.equal(response.statusCode, 404);
   assert.deepEqual(response.json(), { statusCode: 404, error: "Not Found", message: "Route not found." });
 });
 
-test("invalid JSON body returns a 400 JSON error", async () => {
+void test("invalid JSON body returns a 400 JSON error", async () => {
   const response = await app.inject({ method: "POST", url: "${url}", payload: {} });
   assert.equal(response.statusCode, 400);
   assert.equal(String(response.headers["content-type"] ?? "").split(";")[0], "application/json");
-  assert.equal(response.json().statusCode, 400);
+  assert.equal(response.json<{ statusCode: number }>().statusCode, 400);
 });
 
-test("malformed JSON and unsupported content types return JSON errors", async () => {
+void test("malformed JSON and unsupported content types return JSON errors", async () => {
   const malformed = await app.inject({ method: "POST", url: "${url}", headers: { "content-type": "application/json" }, payload: "{" });
   assert.equal(malformed.statusCode, 400);
   const unsupported = await app.inject({ method: "POST", url: "${url}", headers: { "content-type": "application/x-unsupported" }, payload: "text" });
@@ -666,13 +668,13 @@ test("malformed JSON and unsupported content types return JSON errors", async ()
   assert.equal(String(unsupported.headers["content-type"] ?? "").split(";")[0], "application/json");
 });
 
-test("body limits are isolated between app instances", async (context) => {
+void test("body limits are isolated between app instances", async (context) => {
   const smallApp = buildApp({ bodyLimit: 16, environment });
   const largerApp = buildApp({ bodyLimit: 128, environment });
   context.after(async () => Promise.all([smallApp.close(), largerApp.close()]));
   const registerProbe = (instance: FastifyInstance) => {
     const typedApp = instance.withTypeProvider<JsonSchemaToTsProvider>();
-    typedApp.post("/__test/body-limit", { schema: { body: bodySchema } }, async (request) => request.body);
+    typedApp.post("/__test/body-limit", { schema: { body: bodySchema } }, (request) => request.body);
   };
   registerProbe(smallApp);
   registerProbe(largerApp);
@@ -684,7 +686,7 @@ test("body limits are isolated between app instances", async (context) => {
   assert.equal(accepted.statusCode, 200);
 });
 
-test("runtime configuration validates HOST and PORT without opening listeners", () => {
+void test("runtime configuration validates HOST and PORT without opening listeners", () => {
   assert.deepEqual(readRuntimeConfig({}), { host: "127.0.0.1", port: 3000 });
   assert.deepEqual(readRuntimeConfig({ HOST: "0.0.0.0", PORT: "8080" }), { host: "0.0.0.0", port: 8080 });
   assert.throws(() => readRuntimeConfig({ PORT: "0" }), /PORT must be an integer/);
@@ -692,7 +694,7 @@ test("runtime configuration validates HOST and PORT without opening listeners", 
   assert.throws(() => readRuntimeConfig({ HOST: "bad host" }), /HOST must be/);
 });
 
-test("server shutdown removes the signal listeners it owns", async () => {
+void test("server shutdown removes the signal listeners it owns", async () => {
   const beforeInt = process.listenerCount("SIGINT");
   const beforeTerm = process.listenerCount("SIGTERM");
   const server = await startServer({ host: "127.0.0.1", port: 0 }, environment);
@@ -730,7 +732,7 @@ function backgroundTestSource(architecture: ServerArchitectureConfig, applicatio
   const idempotentHandler = architecture.workers?.consumers.find(({ handler }) => handler.export === "handleExampleMessage");
   if (producerUnit) imports.push(`import { publishExampleMessage } from "${relativeSeedPath(testFile, `${architecture.directories.units}/${producerUnit}/${architecture.entries.public}`)}";`);
   const tests = [];
-  if (architecture.schedule) tests.push(`test("schedule entry connects the declared handlers and the timer stops after close", async () => {
+  if (architecture.schedule) tests.push(`void test("schedule entry connects the declared handlers and the timer stops after close", async () => {
   const registrations: Array<{ id: string; handler: () => Promise<void> }> = [];
   await scheduleJobs({ schedule: (job) => { registrations.push(job); }, close: async () => {} });
   assert.deepEqual(registrations.map(({ id }) => id), ${JSON.stringify(architecture.schedule.jobs.map(({ id }) => id))});
@@ -746,7 +748,7 @@ function backgroundTestSource(architecture: ServerArchitectureConfig, applicatio
   assert.ok(runsAtClose > 0);
   assert.equal(runs, runsAtClose);
 });`);
-  if (architecture.workers) tests.push(`test("worker entry registers declared queues, retries failures and drains on shutdown", async () => {
+  if (architecture.workers) tests.push(`void test("worker entry registers declared queues, retries failures and drains on shutdown", async () => {
   const registrations: Array<{ id: string; queue: string }> = [];
   await startWorkers({ register: ({ id, queue, handler }) => { registrations.push({ id, queue }); assert.equal(typeof handler, "function"); } });
   assert.deepEqual(registrations, ${JSON.stringify(architecture.workers.consumers.map(({ id, queue }) => ({ id, queue })))});
@@ -762,7 +764,7 @@ function backgroundTestSource(architecture: ServerArchitectureConfig, applicatio
   await runtime.close();
   await assert.rejects(runtime.enqueue("retry-probe", { id: "message-2", text: "test" }), /closed/);
 });`);
-  if (idempotentHandler) tests.push(`test("the example worker safely acknowledges a duplicate message", async () => {
+  if (idempotentHandler) tests.push(`void test("the example worker safely acknowledges a duplicate message", async () => {
   const runtime = new InMemoryWorkerRuntime();
   await startWorkers(runtime);
   const message = { id: "duplicate-probe", text: "confirmation" };

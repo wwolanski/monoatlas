@@ -75,9 +75,9 @@ function repositoryConfig(
   const materialized = materializeRepositoryTooling({
     architecture: clientArchitecture ?? defaultClientArchitecture,
     applications: { client: { kind: "react-client", root: "apps/client", testing: null } },
-    paths: { packages: "packages", tsconfig: "apps/client/tsconfig.json" },
-    typescript: { lintProject: "apps/client/tsconfig.json", projects: typecheckProjects,
-      manifest: ["apps/client/src/**/*.ts", "apps/client/src/**/*.tsx", "apps/api/src/**/*.ts", "apps/api/tests/**/*.ts", "apps/api/scripts/**/*.ts",
+    paths: { packages: "packages", tsconfig: "apps/client/tsconfig.json" }, alias: "#src",
+    typescript: { lintProject: "apps/client/tsconfig.json", projects: typecheckProjects.filter((project) => !project.endsWith("/tsconfig.tests.json")),
+      manifest: ["apps/client/src/**/*.ts", "apps/client/src/**/*.tsx", "apps/client/tests/**/*.ts", "apps/client/vite.config.ts", "apps/api/src/**/*.ts", "apps/api/tests/**/*.ts", "apps/api/scripts/**/*.ts",
         "packages/*/src/**/*.ts", "packages/*/tests/**/*.ts", "scripts/**/*.ts"] },
     ignores: ["**/node_modules/**", "**/dist/**", "**/generated/**", "**/coverage/**"],
     tools: { eslint: { enabled: false }, typecheck: { enabled: true, projects: typecheckProjects },

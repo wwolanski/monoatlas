@@ -271,8 +271,8 @@ describe("repository design seed project", () => {
     config.applications.api.rules = { "TYPECHECK-001": { enabled: false, severity: "warning", exceptions: [], options: {} } };
     const clientFiles = new Map(project().entries.map((entry) => [entry.path, entry]));
     expect(clientFiles.has("apps/client/src/features/notes/application/ports/notes-api-port.types.ts")).toBe(true);
-    expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts")!.content).toContain('from "../api/notes-request.ts"');
-    expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts")!.content).toContain('from "../../../../shared/http/client.ts"');
+    expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts")!.content).toContain('from "#src/features/notes/infrastructure/api/notes-request.ts"');
+    expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts")!.content).toContain('from "#src/shared/http/client.ts"');
     expect(clientFiles.has("apps/client/src/shared/http/client.ts")).toBe(true);
     expect(seedConfiguration([...clientFiles.values()])).toEqual(createRepositoryDesign(config).config);
   });
