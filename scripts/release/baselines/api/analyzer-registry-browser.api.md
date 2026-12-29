@@ -22,6 +22,16 @@ export const lintMessageRegistry: {
     };
     architecture: Record<string, RuleDefinition>;
     quality: {
+        complexity: RuleDefinition;
+        functionLines: RuleDefinition;
+        blockDepth: RuleDefinition;
+        dependencies: RuleDefinition;
+        preserveCause: RuleDefinition;
+        missingThrow: RuleDefinition;
+        callbackReturn: RuleDefinition;
+        fetchOptions: RuleDefinition;
+        listenerReference: RuleDefinition;
+        sharedFill: RuleDefinition;
         suppressionJustification: RuleDefinition;
         fileLines: Omit<RuleDefinition, "configuration"> & {
             configuration: RuleConfiguration;
@@ -48,13 +58,12 @@ export const lintMessageRegistry: {
     query: {
         [k: string]: RuleDefinition;
     };
-    react: Readonly<{
-        [k: string]: RuleDefinition;
-    }>;
-    relativeImports: {
-        [k: string]: RuleDefinition;
-    };
+    react: Readonly<Record<string, RuleDefinition>>;
+    relativeImports: Record<string, RuleDefinition>;
     typescript: {
+        unsafeAdapterAssertion: RuleDefinition;
+        returnAwait: RuleDefinition;
+        unknownRejection: RuleDefinition;
         doubleAssertion: RuleDefinition;
         noFloatingPromises: RuleDefinition;
         switchExhaustiveness: Omit<RuleDefinition, "configuration"> & {
@@ -158,10 +167,10 @@ export const lintMessageRegistry: {
 // Warnings were encountered during analysis:
 //
 // dist/features/rules/domain/registry/message-registry.d.ts:3:9 - (ae-forgotten-export) The symbol "RuleDefinition" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:9:13 - (ae-forgotten-export) The symbol "RuleConfiguration" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:60:17 - (ae-forgotten-export) The symbol "RuleSchema" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:65:17 - (ae-forgotten-export) The symbol "RuleInput" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:78:13 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:19:13 - (ae-forgotten-export) The symbol "RuleConfiguration" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:69:17 - (ae-forgotten-export) The symbol "RuleSchema" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:74:17 - (ae-forgotten-export) The symbol "RuleInput" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:87:13 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point registry-browser.d.ts
 
 // (No @packageDocumentation comment for this package)
 

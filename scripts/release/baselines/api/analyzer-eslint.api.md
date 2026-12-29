@@ -69,6 +69,16 @@ export function inspectEslintRule(ruleId: string, input?: {
         };
         architecture: Record<string, RuleDefinition>;
         quality: {
+            complexity: RuleDefinition;
+            functionLines: RuleDefinition;
+            blockDepth: RuleDefinition;
+            dependencies: RuleDefinition;
+            preserveCause: RuleDefinition;
+            missingThrow: RuleDefinition;
+            callbackReturn: RuleDefinition;
+            fetchOptions: RuleDefinition;
+            listenerReference: RuleDefinition;
+            sharedFill: RuleDefinition;
             suppressionJustification: RuleDefinition;
             fileLines: Omit<RuleDefinition, "configuration"> & {
                 configuration: RuleConfiguration;
@@ -95,13 +105,12 @@ export function inspectEslintRule(ruleId: string, input?: {
         query: {
             [k: string]: RuleDefinition;
         };
-        react: Readonly<{
-            [k: string]: RuleDefinition;
-        }>;
-        relativeImports: {
-            [k: string]: RuleDefinition;
-        };
+        react: Readonly<Record<string, RuleDefinition>>;
+        relativeImports: Record<string, RuleDefinition>;
         typescript: {
+            unsafeAdapterAssertion: RuleDefinition;
+            returnAwait: RuleDefinition;
+            unknownRejection: RuleDefinition;
             doubleAssertion: RuleDefinition;
             noFloatingPromises: RuleDefinition;
             switchExhaustiveness: Omit<RuleDefinition, "configuration"> & {
@@ -228,7 +237,7 @@ export { RuleTester }
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/composition/operations/rule-inspection.d.ts:80:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
+// dist/features/analysis/composition/operations/rule-inspection.d.ts:89:17 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point eslint.d.ts
 
 // (No @packageDocumentation comment for this package)
 

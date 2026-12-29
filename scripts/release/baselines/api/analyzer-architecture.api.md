@@ -75,7 +75,13 @@ export interface AnalysisReportComparison {
     // (undocumented)
     readonly findings: AnalysisReportChanges;
     // (undocumented)
-    readonly freshness: Readonly<Record<string, unknown>>;
+    readonly freshness: Readonly<Record<string, unknown>> & {
+        readonly toolchain?: {
+            readonly status: string;
+            readonly versionsChanged: boolean | null;
+            readonly locationsChanged: boolean | null;
+        };
+    };
     // (undocumented)
     readonly limitations: readonly string[];
     // (undocumented)
@@ -91,7 +97,37 @@ export interface AnalysisReportComparison {
         readonly after: readonly unknown[];
     };
     // (undocumented)
-    readonly verification: AnalysisReportChanges & Readonly<Record<string, unknown>>;
+    readonly verification: AnalysisReportChanges & Readonly<Record<string, unknown>> & {
+        readonly completedRulePaths?: CompletedRulePaths;
+        readonly completedRulePathsByOwner?: {
+            readonly owners: readonly {
+                readonly owner: unknown;
+                readonly sharedCount: number;
+                readonly addedCount: number;
+                readonly lostCount: number;
+                readonly unknownExecution: {
+                    readonly before: number;
+                    readonly after: number;
+                };
+                readonly unknownBindings: {
+                    readonly before: number | null;
+                    readonly after: number | null;
+                };
+            }[];
+            readonly unbound: {
+                readonly before: number;
+                readonly after: number;
+            };
+            readonly unboundUnknownExecution: {
+                readonly before: number;
+                readonly after: number;
+            };
+            readonly unboundUnknownBindings: {
+                readonly before: number | null;
+                readonly after: number | null;
+            };
+        };
+    };
 }
 
 // Warning: (ae-missing-release-tag) "AnalysisReviewFingerprintComparison" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2053,6 +2089,8 @@ export const authoredRepositoryConfigSchema: {
                                                     additionalProperties: false;
                                                     properties: {
                                                         storage: object;
+                                                        "planned-storage": object;
+                                                        "storage-binding": object;
                                                         "ports-and-adapters-layout": object;
                                                         portable: {
                                                             anyOf: unknown[];
@@ -3338,6 +3376,23 @@ export const authoredRepositoryConfigSchema: {
                                         type: string;
                                         default: boolean;
                                     };
+                                    storage: {
+                                        type: string;
+                                        items: {
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                owner: {
+                                                    type: string;
+                                                    pattern: string;
+                                                };
+                                                enabled: {
+                                                    type: string;
+                                                };
+                                            };
+                                        };
+                                    };
                                     excluded: {
                                         type: string;
                                         items: {
@@ -3417,6 +3472,8 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
         };
         readonly decisions: {
             readonly storage?: "memory" | "postgres";
+            readonly "planned-storage"?: "memory" | "postgres";
+            readonly "storage-binding"?: ServerArchitectureConfig["modules"][string]["storageBinding"];
             readonly "ports-and-adapters-layout"?: "flat" | "directional";
             readonly portable: PortableArchitecture | null;
         };
@@ -3861,6 +3918,7 @@ export const createServerSeedProject: (input: ServerSeedDesign, declaredRuntime?
     readonly design: ServerSeedDesign;
     readonly architecture: ServerArchitectureConfig;
     readonly fingerprint: string;
+    readonly config: AuthoredRepositoryConfig;
     readonly entries: readonly {
         readonly kind: "file" | "directory";
         readonly path: string;
@@ -5277,6 +5335,8 @@ export const ownerArchitectureSchemas: Readonly<{
                             additionalProperties: false;
                             properties: {
                                 storage: object;
+                                "planned-storage": object;
+                                "storage-binding": object;
                                 "ports-and-adapters-layout": object;
                                 portable: {
                                     anyOf: unknown[];
@@ -6512,6 +6572,16 @@ export function projectOwnerArchitecture(profile: "node-server", architecture: A
     readonly namedExports?: boolean;
 };
 
+// Warning: (ae-missing-release-tag) "projectServerDirectories" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function projectServerDirectories(config: unknown, applicationId: string): {
+    apiVersion: "monoatlas.server-directories/v1";
+    owner: RepositoryOwner;
+    architecture: ServerArchitectureConfig;
+    directories: string[];
+};
+
 // Warning: (ae-forgotten-export) The symbol "OwnerInventory" needs to be exported by the entry point architecture.d.ts
 // Warning: (ae-missing-release-tag) "proposeTestingSystem" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -7636,6 +7706,7 @@ export interface SeedProject {
     readonly apiVersion: "monoatlas.seed-project/v1";
     // (undocumented)
     readonly architecture: SeedDesign["architecture"];
+    readonly config?: AuthoredRepositoryConfig;
     // (undocumented)
     readonly design: SeedDesign;
     // (undocumented)
@@ -7723,6 +7794,10 @@ export interface SeedSelection {
         readonly owner: string;
     }[];
     readonly starters?: boolean;
+    readonly storage?: readonly {
+        readonly owner: string;
+        readonly enabled: boolean;
+    }[];
 }
 
 // Warning: (ae-missing-release-tag) "SemanticIdentity" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -7758,6 +7833,8 @@ export interface ServerArchitectureConfig {
         readonly portsAndAdapters: boolean;
         readonly portsAndAdaptersLayout?: "flat" | "directional";
         readonly storage?: "memory" | "postgres";
+        readonly plannedStorage?: "memory" | "postgres";
+        readonly storageBinding?: ServerStorageBinding;
         readonly portable?: PortableArchitecture | null;
     }>>;
     // (undocumented)
@@ -8135,6 +8212,7 @@ export interface TestCoverageEvaluation {
     // (undocumented)
     readonly findings?: readonly {
         readonly ruleId: "TEST-032" | "TEST-033";
+        readonly message: string;
         readonly status: string;
         readonly passed: boolean | null;
         readonly missing: readonly string[];
@@ -9197,11 +9275,13 @@ export interface VitestPolicy {
 
 // Warnings were encountered during analysis:
 //
+// dist/features/analysis/domain/comparison-public-contract.types.d.ts:36:9 - (ae-forgotten-export) The symbol "CompletedRulePaths" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:379:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:801:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/public-contract.d.ts:44:5 - (ae-forgotten-export) The symbol "PackageBlueprintOptions" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/public-contract.d.ts:44:5 - (ae-forgotten-export) The symbol "PackageBlueprintResult" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/repository-model.types.d.ts:29:9 - (ae-forgotten-export) The symbol "ServerStorageBinding" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:19:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:77:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:245:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
@@ -9210,9 +9290,9 @@ export interface VitestPolicy {
 // dist/features/rules/domain/registry/public-contract.d.ts:4:5 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:37:9 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts
 // dist/features/testing/domain/test-evidence.d.ts:20:5 - (ae-forgotten-export) The symbol "QuarantineRecord" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:28:5 - (ae-forgotten-export) The symbol "RuntimeFingerprint" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:43:9 - (ae-forgotten-export) The symbol "RequirementReview" needs to be exported by the entry point architecture.d.ts
-// dist/features/testing/domain/test-evidence.d.ts:132:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:30:5 - (ae-forgotten-export) The symbol "RuntimeFingerprint" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:45:9 - (ae-forgotten-export) The symbol "RequirementReview" needs to be exported by the entry point architecture.d.ts
+// dist/features/testing/domain/test-evidence.d.ts:134:5 - (ae-forgotten-export) The symbol "RuntimeEvidence" needs to be exported by the entry point architecture.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -26,9 +26,11 @@ for (const [index, entry] of guide.entries()) {
   assert.equal(isRuleEnabled(disabled, neighbor), true, neighbor);
   if (kind === "project-validation") continue;
 
+  const schema = configuration.options.schema;
+  const options = "default" in schema ? schema.default : {};
   for (const owner of possibleWorkspaces.length ? possibleWorkspaces : ["repository"]) {
     const target = owner + "/orders/index.ts";
-    const control = { enabled: true, options: {}, exceptions: [owner + "/orders/**"],
+    const control = { enabled: true, options, exceptions: [owner + "/orders/**"],
       severity: severity === "warning" ? "error" : "warning" };
     const rules = validateRuleConfiguration(lintMessageRegistry, { [code]: control });
     assert.deepEqual(getRuleControl(rules, code), control, code);

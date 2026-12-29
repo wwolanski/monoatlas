@@ -4,7 +4,15 @@
 
 ```ts
 
+import { Document as Document_2 } from 'yaml';
 import { ResolvedRepositoryConfig } from '../../domain/resolve-config.types.js';
+
+// Warning: (ae-forgotten-export) The symbol "BoundOperation" needs to be exported by the entry point config.d.ts
+// Warning: (ae-forgotten-export) The symbol "inspectConfigurationLayoutWith" needs to be exported by the entry point config.d.ts
+// Warning: (ae-missing-release-tag) "inspectConfigurationLayout" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const inspectConfigurationLayout: BoundOperation<typeof inspectConfigurationLayoutWith>;
 
 // Warning: (ae-missing-release-tag) "loadConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -18,6 +26,12 @@ export const loadConfig: (cwd?: string | undefined) => ResolvedRepositoryConfig;
 export function materializeRepositoryConfig(input?: Partial<RepositoryModelConfig>, input2?: {
     includeSeedPackageContracts?: boolean | undefined;
 }): RepositoryModelConfig & Record<string, unknown>;
+
+// Warning: (ae-forgotten-export) The symbol "migrateConfigurationLayoutWith" needs to be exported by the entry point config.d.ts
+// Warning: (ae-missing-release-tag) "migrateConfigurationLayout" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const migrateConfigurationLayout: BoundOperation<typeof migrateConfigurationLayoutWith>;
 
 // Warning: (ae-missing-release-tag) "readRepositoryConfig" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -56,7 +70,6 @@ export function validateExplicitRepositoryConfig(parsed: unknown): readonly Repo
 // @public (undocumented)
 export function validateRepositoryConfigValues(parsed: unknown): void;
 
-// Warning: (ae-forgotten-export) The symbol "BoundOperation" needs to be exported by the entry point config.d.ts
 // Warning: (ae-forgotten-export) The symbol "validateRepositoryLayoutWith" needs to be exported by the entry point config.d.ts
 // Warning: (ae-missing-release-tag) "validateRepositoryLayout" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //

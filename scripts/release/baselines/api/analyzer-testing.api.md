@@ -154,6 +154,8 @@ export interface TestingInputChanges {
     // (undocumented)
     readonly metadataChanged: boolean;
     // (undocumented)
+    readonly metadataFields?: readonly string[];
+    // (undocumented)
     readonly modified: readonly string[];
     // (undocumented)
     readonly removed: readonly string[];

@@ -108,6 +108,10 @@ export interface AnalysisReport {
     freshness: {
         status: "current" | "stale" | "unknown";
         fingerprint: string | null;
+        causes?: Array<{
+            kind: "source" | "observed-dependency" | "semantic" | "toolchain" | "cache-input" | "installation" | "dynamic-input" | "selection" | "cache-verification" | "verification";
+            path: null;
+        }>;
     };
     // (undocumented)
     limitations: (string | {
