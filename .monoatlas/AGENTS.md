@@ -51,6 +51,14 @@ Start with CodeGraph using the channel name or the symbols for the sender and re
 
 <!-- repository-specific guidance -->
 
+## Configuration sources
+
+The v4 entrypoint contains shared profile defaults. Edit an owner in its
+file under `.monoatlas/config/applications/` or `.monoatlas/config/packages/`.
+Run `matlas config resolve --application web --feature seed-design` to find
+the effective value and its source. Preserve named units when removing an
+override. Run `matlas config layout` after changing the YAML include graph.
+
 ## Choosing and checking a test
 
 After building the packages, run `node packages/cli/bin/matlas.js tests inspect --file PATH --format json --select /suitePlans`.

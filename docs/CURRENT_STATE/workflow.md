@@ -23,7 +23,10 @@ a package `check` script during initialization.
 Review `.monoatlas/config.yaml` for the actual source, feature, package, test,
 and TypeScript paths; workspace ownership; architecture declarations; tool
 settings; and rule controls. The persisted configuration must be complete.
-Inspect the resolved model with `matlas config --proposal`, then check the repository.
+Inspect the declared and resolved models with `matlas config --proposal`.
+Use `matlas config resolve --application web` to locate the source of a choice,
+and edit the owning fragment for a local exception. Review a template edit
+with `plan` to see which scopes inherit it. Then check the repository.
 
 ```bash
 matlas check

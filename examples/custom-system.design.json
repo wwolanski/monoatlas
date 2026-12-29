@@ -1,9 +1,9 @@
 {
-  "apiVersion": "monoatlas.repository-design/v2",
+  "apiVersion": "monoatlas.repository-design/v3",
   "catalogVersion": 1,
-  "fingerprint": "a46d820449879076cef20b9565610bd949274d2e823b3416cf86d1460cc60311",
+  "fingerprint": "e414583f8cd8f7df3200d5b8b2966ca1aa2223be9decea1f79a9d6eb99327f36",
   "config": {
-    "architectureVersion": 3,
+    "architectureVersion": 4,
     "catalogVersion": 1,
     "workspaces": {
       "client": {
@@ -123,85 +123,8 @@
             "ui": "ui",
             "composition": "composition"
           },
-          "decisions": {
-            "ports-and-adapters-layout": null,
-            "use-case-organization": "flat",
-            "http-client": "shared",
-            "api-operations": null,
-            "api-contracts": null,
-            "state-selectors": null,
-            "cache-invalidation": null,
-            "server-cache-library": null,
-            "state-engine": null,
-            "state-binding": null,
-            "state-access": null,
-            "ui-state-engine": null,
-            "ui-state-binding": null,
-            "ui-state-access": null,
-            "ui-state-selectors": null,
-            "ui-state-actions": null,
-            "workflow-engine": null,
-            "ui-hooks": "directory",
-            "ui-model": "colocated",
-            "ui-model-mappers": "colocated",
-            "ui-model-formatters": "colocated",
-            "state-subscriptions": null,
-            "ui-state-subscriptions": null,
-            "global-state-engine": null,
-            "global-state-selectors": null,
-            "global-state-binding": null,
-            "global-state-access": null,
-            "global-state-subscriptions": null,
-            "ui-local-state": "components",
-            "global-style-organization": "single-file"
-          },
-          "extensions": {
-            "backend-integration": false,
-            "client-state": false,
-            "server-cache": false,
-            "ui-state": false,
-            "workflow-state": false,
-            "global-state": false,
-            "global-styles": true,
-            "ports-and-adapters": false
-          },
           "features": {
-            "sessions": {
-              "decisions": {
-                "use-case-organization": "flat",
-                "ports-and-adapters-layout": null,
-                "api-operations": null,
-                "api-contracts": null,
-                "state-selectors": null,
-                "cache-invalidation": null,
-                "server-cache-library": null,
-                "state-engine": null,
-                "state-binding": null,
-                "state-access": null,
-                "ui-state-engine": null,
-                "ui-state-binding": null,
-                "ui-state-access": null,
-                "ui-state-selectors": null,
-                "ui-state-actions": null,
-                "workflow-engine": null,
-                "ui-hooks": "directory",
-                "ui-model": "colocated",
-                "ui-model-mappers": "colocated",
-                "ui-model-formatters": "colocated",
-                "state-subscriptions": null,
-                "ui-state-subscriptions": null,
-                "ui-local-state": "components"
-              },
-              "presets": {},
-              "extensions": {
-                "backend-integration": false,
-                "client-state": false,
-                "server-cache": false,
-                "ui-state": false,
-                "workflow-state": false,
-                "ports-and-adapters": false
-              }
-            }
+            "sessions": {}
           }
         }
       },
@@ -237,22 +160,7 @@
             "modules": "src/modules"
           },
           "modules": {
-            "sessions": {
-              "extensions": {
-                "ports-and-adapters": true
-              },
-              "decisions": {
-                "ports-and-adapters-layout": "flat",
-                "portable": null
-              }
-            }
-          },
-          "decisions": {},
-          "extensions": {
-            "http": null,
-            "logging": null,
-            "schedule": null,
-            "workers": null
+            "sessions": {}
           }
         }
       }
@@ -269,28 +177,11 @@
           "examples": false
         },
         "architecture": {
-          "extensions": {
-            "package-policy": true,
-            "public-imports": true,
-            "ports-and-adapters": false,
-            "source-lint": true
-          },
           "decisions": {
-            "layout": "flat",
-            "layers": {
-              "domain": "src/domain",
-              "application": "src/application",
-              "infrastructure": "src/infrastructure",
-              "ui": "src/ui",
-              "composition": "src/composition"
-            },
             "source-entrypoints": [
               "src/index.ts"
             ],
             "allowed-dependencies": null,
-            "ports-and-adapters-layout": null,
-            "facade": null,
-            "portable": null,
             "contract": {
               "kind": "contracts",
               "distribution": "publishable",
@@ -306,6 +197,79 @@
               }
             }
           }
+        }
+      }
+    },
+    "defaults": {
+      "react-client": {
+        "featureDefaults": {
+          "extensions": {
+            "backend-integration": false,
+            "client-state": false,
+            "server-cache": false,
+            "ui-state": false,
+            "workflow-state": false,
+            "ports-and-adapters": false
+          },
+          "decisions": {
+            "use-case-organization": "flat",
+            "ui-hooks": "directory",
+            "ui-model": "colocated",
+            "ui-model-mappers": "colocated",
+            "ui-model-formatters": "colocated",
+            "ui-local-state": "components"
+          }
+        },
+        "extensions": {
+          "global-state": false,
+          "global-styles": true
+        },
+        "decisions": {
+          "http-client": "shared",
+          "global-state-engine": null,
+          "global-state-selectors": null,
+          "global-state-binding": null,
+          "global-state-access": null,
+          "global-state-subscriptions": null,
+          "global-style-organization": "single-file"
+        }
+      },
+      "node-server": {
+        "moduleDefaults": {
+          "extensions": {
+            "ports-and-adapters": true
+          },
+          "decisions": {
+            "ports-and-adapters-layout": "flat",
+            "portable": null
+          }
+        },
+        "extensions": {
+          "http": null,
+          "logging": null,
+          "schedule": null,
+          "workers": null
+        }
+      },
+      "package": {
+        "extensions": {
+          "package-policy": true,
+          "public-imports": true,
+          "ports-and-adapters": false,
+          "source-lint": true
+        },
+        "decisions": {
+          "layout": "flat",
+          "layers": {
+            "domain": "src/domain",
+            "application": "src/application",
+            "infrastructure": "src/infrastructure",
+            "ui": "src/ui",
+            "composition": "src/composition"
+          },
+          "facade": null,
+          "portable": null,
+          "ports-and-adapters-layout": null
         }
       }
     }

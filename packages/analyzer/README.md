@@ -105,7 +105,9 @@ Each row describes **one** object in `options.entries`. Add a required `file` to
 ### Other declarations
 
 - API-015 checks the public export keys of a package with package policy and an entrypoint catalog. Report missing contract entries on the supplying manifest. Private imports remain subject to BOUNDARY-017.
-- TOOLING-013 checks YAML anchor names in the configuration entrypoint and each included fragment independently. The configuration writer preserves alias targets when it renames duplicate anchors in a changed document.
+- TOOLING-013 checks that each anchor name is defined once per loaded YAML document.
+- TOOLING-014 reports a local v4 choice whose deletion would leave an equivalent declaration inherited from a template.
+- TOOLING-015 reports YAML aliases that share v4 architecture choices. Use a profile or owner template for the shared selection.
 - TEST-037 checks active source roots declared by managed testing owners. TEST-009 and TEST-026 use the test-root inventory, including recognized test APIs outside suite globs. Runner discovery remains separate evidence.
 - SCHEDULE-003 and SCHEDULE-007 recognize recurring callbacks with a stored handle and paired cleanup in a lifecycle hook or returned disposer. One-shot delays and unpaired timers are excluded. These facts alone cannot establish job identity or timing.
 - IMPORT-002 uses the owner’s source scope. Exclude generated output by its actual path. Keep directional `ports/out` and `adapters/out` inside the source scan. TYPESCRIPT-003 checks nested assertions in TypeScript across client, package and Node profiles.

@@ -93,13 +93,27 @@ wildcard re-exports at public feature entrypoints.
 
 ## Canonical repository architecture YAML
 
-Repository configuration writes use the owner-oriented schema marked by the
-root `architectureVersion: 3`. Each application and package owns its
-`architecture` block. `extensions` declares enabled capabilities,
-`decisions` carries selected values and parameters. React features and Node
-modules have profile-specific maps in `architecture.features` and
-`architecture.modules`. This is the persisted YAML shape; profile resolvers
-project it into private analysis models.
+New configurations use `architectureVersion: 4`. The entrypoint
+`.monoatlas/config.yaml` contains the version fields and a `defaults` mapping
+with the `react-client`, `node-server` and `package` profiles. Each owner has
+a file named by its ID under `config/applications/` or `config/packages/`.
+The corresponding index maps that ID to a direct `!include`.
+
+`extensions` selects capabilities and `decisions` carries values. Owner
+settings layer profile defaults with local choices. React features and
+feature-layered package features layer profile `featureDefaults`, owner
+`featureDefaults` and the named feature. Node modules use `moduleDefaults`
+in the same way. An empty named unit inherits its template. A local
+selection stays pinned until its declaration is removed. Values such as
+lists and layer maps replace the entire choice. A disabled capability
+masks its parameters and re-enabling it requires a complete compatible
+selection. React presets take precedence over a template, and explicit
+feature decisions can override a preset.
+
+The resolver validates the abbreviated declaration and the complete
+effective architecture. The choice source and local edit destination
+accompany the projected model. Profiles still own their requirements
+and effects when a choice comes from a shared template.
 
 The main owner paths are:
 
@@ -148,7 +162,7 @@ the infrastructure root. It uses the declared composition root for wiring.
 The package owns all three boundaries. Earlier package declarations that omit
 both fields retain their existing policy with the extension inactive.
 
-The [analyzer configuration](../../.monoatlas/config/packages.yaml) uses the
+The [analyzer configuration](../../.monoatlas/config/packages/analyzer.yaml) uses the
 directional layout for analysis, inspection, seed and testing. Its worker and
 inspection observers use TypeScript port declarations and composition wiring.
 The host application retains ownership of routing, HTTP registration and background process startup.
@@ -263,13 +277,14 @@ directories, including nested helpers, are subject to `STRUCTURE-009` and
 `STRUCTURE-010`.
 
 Readers retain compatibility with historical repository configuration
-shapes. The checked-in `.monoatlas/config.yaml` and its included owner
-fragments use the canonical `architectureVersion: 3` model. Configuration
-exports and newly generated blueprints use the same owner model. A top-level
+shapes. The checked-in `.monoatlas/config.yaml`, seeds and new scaffolds use
+the v4 owner files and profiles. A top-level
 application's feature or module membership is inferred from its
 `architecture.features` or `architecture.modules` map.
 
-The web design document is `RepositoryDesign` version 2. Direct seed inputs use
+The web design envelope `monoatlas.repository-design/v3` preserves v4 choices,
+including explicit overrides equal to their template. Existing design envelopes
+remain readable. Direct seed inputs use
 profile-specific public envelopes: React `monoatlas.seed-design/v2`, Node
 server `monoatlas.server-seed-design/v2`, and Notes
 `monoatlas.system-seed-design/v3`. Profile code uses private projections of
@@ -305,7 +320,7 @@ For feature-level and server structure, follow the configured profile's declared
 
 ### UI presentation and style decisions
 
-UI policies are optional owner decisions in the existing version 3 architecture.
+UI policies are optional decisions in the owning architecture scope.
 For a React client, place them in `applications.<id>.architecture.decisions`
 or a feature's `architecture.features.<feature>.decisions`. For a package or
 package feature, place UI decisions in its `decisions.portable.decisions` and

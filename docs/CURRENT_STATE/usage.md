@@ -58,54 +58,82 @@ adoption proposal before making configuration decisions. Run
 `matlas config --proposal` to display and validate the declared and resolved
 configuration.
 
-Analysis commands require a valid configuration. Declarations must be
-complete. Use explicit `null`, empty collections, and disabled controls to
-represent intentional absences or exclusions. Analysis uses the submitted
-declaration, while generators supply suggestions in seeds and proposals. See
-the checked-in [`.monoatlas/config.yaml`](../../.monoatlas/config.yaml) and its
-included owner fragments for a complete canonical configuration.
-
-New and exported repository configurations use the owner-oriented schema with
-root `architectureVersion: 3`. Each application declares
-`architecture.extensions`, `architecture.decisions` and
-`architecture.features` for React features or `architecture.modules` for Node
-modules. Packages declare their own `architecture.extensions` and
-`architecture.decisions`. Packages with `layout: feature-layered` declare each feature in `architecture.features`. Readers retain compatibility with historical
-repository configuration shapes, while exports and newly generated blueprints
-use the canonical owner model. See [architecture](architecture.md) for the
-owner-specific paths.
-
-Applications, packages, owners, architecture, tool settings, and rule controls
-are declared in this shared model. CLI and web consumers resolve that model
-through shared domain logic. The [architecture guide](architecture.md) and
-[rule guide](rules.md) describe the current policy model.
+Analysis requires complete effective architecture. New repositories use
+`architectureVersion: 4`. The root `.monoatlas/config.yaml` declares
+`defaults.react-client`, `defaults.node-server` and `defaults.package`.
+Owner settings can inherit from their profile, and units can inherit from the
+profile and owner templates. Name each React feature, Node module and
+feature-layered package feature explicitly. An entry such as `catalog: {}`
+inherits its template. A local `false` overrides an inherited `true`.
+List and object choices replace the whole value. Required choices must be
+present after resolution. Disabled extensions can leave their inactive
+parameters out of the declaration.
 
 ### Configuration files
 
-Seeds write a short index in `.monoatlas/config.yaml`. Each declared group
-among `workspaces`, `applications`, `packages`, `technical`, `unmanaged`,
-`tooling`, `testingSystem`, `externalPackages` and `system` gets its own document.
-For example, `applications: !include config/applications.yaml` reads the
-application declarations from `.monoatlas/config/applications.yaml`. Version
-fields stay in the index. Use `readRepositoryConfig(root)` from
-`@monoatlas/analyzer/config` to read the full model across files.
-
-A complete single-file declaration remains valid. To require a direct include
-for each of these groups, run `matlas config layout` as a separate CI check.
-It accepts other valid fragment names and leaves unrelated declarations alone.
+The root includes an index for each owner collection. For example,
+`applications: !include config/applications.yaml` includes the application
+index, whose `web: !include config/applications/web.yaml` entry names the
+owner file. Packages follow the same convention under `config/packages/`.
+Other declared groups each have a direct include, and may reference
+additional fragments. Includes are relative to `.monoatlas/`. Version
+fields and defaults appear directly in the root. Both `matlas check` and
+`matlas config layout` reject invalid v4 declarations and layouts, including
+unreachable YAML in the managed owner directories.
 
 ```bash
 matlas config --proposal
-matlas config migrate
-matlas config migrate --apply
+matlas config resolve --application web --feature seed-design --format text
+matlas config resolve --package analyzer --format json --full
 matlas config layout
 ```
 
-Review the proposed paths before applying. Apply reads the current files
-again, checks that the resolved configuration stays equal and preserves
-existing includes. A different file at a destination stops migration.
-Expand YAML anchors and aliases in the index before moving inline groups.
-Repeating a completed migration produces no writes.
+`config resolve` reports the effective value, activity, declaration source and
+the local edit path. Omit the unit flags to see owner settings and the unit
+template. Use `--module` for a Node server module. In a file-free Explorer
+design the source is a logical declaration path.
+
+For a reviewed local pin or a reset to inheritance, supply a JSON request to
+`matlas plan` with `kind: "edit-architecture-choice"`. For example, the
+following request pins one feature's UI choice. Use `action: "inherit"` and
+omit `value` to remove that local choice. Set `target` to an owner with
+`scope: "template"` or to `{ "profile": "react-client", "scope": "template" }`
+to change a template and review its affected recipients.
+
+```json
+{
+  "kind": "edit-architecture-choice",
+  "edit": {
+    "target": { "owner": { "kind": "application", "id": "web" }, "scope": "feature", "unit": "seed-design" },
+    "choice": "decisions",
+    "id": "ui-local-state",
+    "action": "set",
+    "value": "components-and-hooks"
+  }
+}
+```
+
+### Migrating an existing repository
+
+Readers accept earlier architectures. Preview an explicit upgrade and
+review the file changes and the new sources of inherited settings. Keep
+the original root and fragments together in version control.
+
+```bash
+matlas config migrate --to 4 --format json --full
+matlas config migrate --to 4 --apply
+matlas config layout
+matlas check
+```
+
+The migration verifies the effective model and refuses conflicting
+destinations. It expands supported local aliases and transfers comments
+with moved declarations. A second migration returns an empty plan.
+After an interrupted write, run `matlas config migrate --to 4 --recover`.
+Recovery checks for later edits before restoring files. After a successful
+migration, use your version-control snapshot to roll back the configuration.
+`matlas config migrate` without `--to` retains the historical split of inline
+groups on older versions.
 
 ## Package ports and adapters
 
@@ -408,8 +436,8 @@ Use the [runtime guide](runtime.md) for the generated server and system contract
 Direct design envelopes are React `monoatlas.seed-design/v2`, Node server
 `monoatlas.server-seed-design/v2`, and Notes
 `monoatlas.system-seed-design/v3`. Profile code uses private profile
-projections. Newly generated repository configuration uses the canonical owner-oriented
-`architectureVersion: 3` model. The React transport is declared in the
+projections. Generated YAML uses the v4 defaults and owner layout. A design
+that preserves v4 declarations uses `monoatlas.repository-design/v3`. The React transport is declared in the
 application's `architecture.decisions.transport`; Node server HTTP and module
 choices are declared in `architecture.extensions.http` and
 `architecture.modules`, with the module directory at

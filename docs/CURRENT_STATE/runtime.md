@@ -235,10 +235,10 @@ independent of npm package versions.
 Declared artifacts include their source paths and a source fingerprint. Their
 owners are qualified references such as `{ kind: "application", id: "api" }`
 or `{ kind: "package", id: "contracts" }`, so equal local IDs remain
-unambiguous. These repository declarations use the canonical owner-oriented
-`architectureVersion: 3` YAML model used by the checked-in config and owner
-fragments. Readers retain compatibility with historical repository
-configuration shapes. The web design contract is `RepositoryDesign` version 2.
+unambiguous. The repository declaration uses v4 YAML with shared defaults
+and separate owner fragments. Readers accept historical repository
+configuration shapes. The web design envelope for v4 is
+`monoatlas.repository-design/v3`.
 Direct seed inputs use React `monoatlas.seed-design/v2`, server
 `monoatlas.server-seed-design/v2`, and Notes
 `monoatlas.system-seed-design/v3` envelopes. System applications use canonical

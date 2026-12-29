@@ -96,3 +96,12 @@ Use `--profile recommended` to preview an explicit one-worker proposal.
 Review the changes before adding `--apply`. Save the previous files in
 version control. To roll back, restore only the planned files and rerun
 the check and gate commands for the restored declaration.
+
+
+## Repository configuration
+
+New repositories use architecture configuration v4 with profile defaults and
+one file per application or package. `matlas config layout` checks the file
+tree. `matlas config resolve --application web --feature catalog` shows an
+effective choice and where it is declared. Preview upgrades with
+`matlas config migrate --to 4` before applying them. See the [usage guide](../../docs/CURRENT_STATE/usage.md#configuration).
