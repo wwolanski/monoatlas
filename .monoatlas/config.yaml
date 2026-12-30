@@ -24,6 +24,23 @@ defaults:
         ui-model-mappers: colocated
         ui-model-formatters: colocated
         ui-local-state: components-and-hooks
+        ports-and-adapters-layout: null
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        ui-state-actions: null
+        workflow-engine: null
+        state-subscriptions: null
+        ui-state-subscriptions: null
     extensions:
       global-state: false
       global-styles: true
@@ -41,10 +58,30 @@ defaults:
       logging: null
       schedule: null
       workers: null
+    decisions: {}
+    moduleDefaults:
+      extensions:
+        ports-and-adapters: null
+      decisions:
+        ports-and-adapters-layout: null
+        portable: null
   package:
     extensions:
       package-policy: true
       public-imports: true
       source-lint: true
+      ports-and-adapters: null
     decisions:
       portable: null
+      layout: null
+      layers: null
+      facade: null
+      shared-layers: null
+      ports-and-adapters-layout: null
+    featureDefaults:
+      extensions:
+        ports-and-adapters: null
+      decisions:
+        ports-and-adapters-layout: null
+        portable: null
+        public-entries: null
