@@ -3,7 +3,7 @@ interface FileChange {
   field: string;
   before?: unknown;
   after: unknown;
-  action?: "create";
+  action?: "create" | "format";
 }
 
 interface Preserved {

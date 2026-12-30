@@ -19,11 +19,12 @@ import { repositoryConfigurationCatalog } from "#src/features/architecture/domai
 import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import type { AuthoredRepositoryConfig, RepositoryModelConfig, TestingSystemDeclaration } from "#src/features/architecture/index.js";
-import { loadConfig, loadConfigurationFiles } from "#src/features/configuration/composition/operations/node.js";
+import { inspectConfigurationLayout, loadConfig, loadConfigurationFiles } from "#src/features/configuration/composition/operations/node.js";
 import type { ResolvedRepositoryConfig } from "#src/features/configuration/domain/resolve-config.types.js";
 import { ensureCustomRulesScaffold, getScaffoldFiles } from "#src/features/seed/composition/operations/scaffold.js";
 import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
+import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { prepareWorkspaceSync } from "#src/features/seed/infrastructure/workspace/sync-workspace.js";
 import { writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 
@@ -272,6 +273,41 @@ describe("workspace synchronization", () => {
       source: "apps/storefront/src",
       tests: "apps/storefront/tests",
     });
+  });
+
+  it.each(["storefront", "api"])("repairs an older v4 layout in %s without rewriting authored choices", (id) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-sync-config-layout-"));
+    roots.push(root);
+    const server = id === "api";
+    seedWorkspace(root, server ? { design: createServerSeedDesign({ units: ["orders"] }) } :
+      { featureName: "orders", applications: { storefront: { kind: "react-client", root: "apps/storefront" } } });
+    syncWorkspace(root);
+    const entrypoint = ".monoatlas/config.yaml";
+    const ownerFile = `.monoatlas/config/applications/${id}.yaml`;
+    const documents = loadConfigurationFiles(root).files;
+    const defaults = documents.get(entrypoint)!.document;
+    defaults.deleteIn(["defaults", "package", "featureDefaults"]);
+    write(root, entrypoint, defaults.toString());
+    const owner = documents.get(ownerFile)!.document;
+    const template = ["architecture", server ? "moduleDefaults" : "featureDefaults"];
+    if (server) owner.setIn([...template, "decisions", "portable"], null);
+    const authoredTemplate = owner.getIn(template, true) ?? owner.createNode({});
+    owner.deleteIn(template);
+    owner.setIn(template, authoredTemplate);
+    const original = owner.toString();
+    write(root, ownerFile, original);
+
+    const before = loadConfigurationFiles(root).parsed;
+    const preview = syncWorkspace(root, { dryRun: true });
+    expect(preview.changes.filter(({ action }) => action === "format").map(({ file }) => file).sort()).toEqual([entrypoint, ownerFile].sort());
+    expect(fs.readFileSync(path.join(root, ownerFile), "utf8")).toBe(original);
+    expect(syncWorkspace(root).files.sort()).toEqual([entrypoint, ownerFile].sort());
+    expect(inspectConfigurationLayout(root).ok).toBe(true);
+    const after = loadConfigurationFiles(root);
+    expect(after.parsed).toEqual(before);
+    expect(after.files.get(ownerFile)?.document.hasIn(template)).toBe(true);
+    expect(after.files.get(ownerFile)?.document.getIn([...template, "decisions", "portable"])).toBeUndefined();
+    expect(syncWorkspace(root).files).toEqual([]);
   });
 
   it("reuses one live selection for layout and scaffold generation", () => {

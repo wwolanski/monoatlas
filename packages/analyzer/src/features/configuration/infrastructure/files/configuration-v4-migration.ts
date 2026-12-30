@@ -8,9 +8,9 @@ import {
   hasArchitectureVersion, isArchitectureDefaultsConfig, prepareArchitectureDefaults,
 } from "#src/features/architecture/index.js";
 import type { ArchitectureDefaultsTransfer, AuthoredRepositoryConfigV4 } from "#src/features/architecture/index.js";
-import { configurationGroupPath, configurationOwnerPath, groups, ownerCollections } from "#src/features/configuration/domain/configuration-layout.js";
+import { configurationGroupPath, configurationOwnerPath, groups, hasConfigurationPresentationOrder, orderConfigurationDocument, ownerCollections } from "#src/features/configuration/domain/configuration-layout.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/domain/repository-config.js";
-import { listManagedFiles, readConfigurationFilesWith } from "#src/features/configuration/infrastructure/files/configuration-files.js";
+import { listManagedFiles, patchConfigurationFilesWith, readConfigurationFilesWith } from "#src/features/configuration/infrastructure/files/configuration-files.js";
 import type { loadConfigurationFiles } from "#src/features/configuration/infrastructure/files/configuration-files.js";
 import {
   applyConfigurationMigration, assertNoPendingConfigurationMigration, migrationSource, recoverConfigurationMigration,
@@ -129,7 +129,7 @@ function proposedFiles(configuration: ConfigurationFiles, config: AuthoredReposi
   }
   const proposed = new Map<string, string>();
   for (const mount of mounts) {
-    const value = structuredClone(at(config, mount.keys));
+    const value = orderConfigurationDocument(structuredClone(at(config, mount.keys)), mount.keys);
     const local = new Document(value);
     const includes = mounts.filter((other) => other.keys.length && owning(other.keys, false).path === mount.path).map(({ path, keys }) => ({
       file: path, keys: keys.slice(mount.keys.length),
@@ -141,7 +141,8 @@ function proposedFiles(configuration: ConfigurationFiles, config: AuthoredReposi
     }
     const original = configuration.files.get(mount.path);
     const notes = comments.get(mount.path) ?? [];
-    if (original && equal(original.value, local.toJS()) && equal(original.includes, includes) && !notes.some(({ changed }) => changed)) {
+    if (original && equal(original.value, local.toJS()) && equal(original.includes, includes) &&
+        hasConfigurationPresentationOrder(original.value, mount.keys) && !notes.some(({ changed }) => changed)) {
       proposed.set(mount.path, original.source);
       continue;
     }
@@ -155,9 +156,13 @@ function proposedFiles(configuration: ConfigurationFiles, config: AuthoredReposi
   return proposed;
 }
 
-function migrationPlan(root: string, configuration: ConfigurationFiles) {
+function migrationPlan(root: string, configuration: ConfigurationFiles, load: typeof loadConfigurationFiles) {
   const input = configuration.authored ?? configuration.parsed;
   const { config, transfers } = prepareArchitectureDefaults(input);
+  if (isArchitectureDefaultsConfig(input)) {
+    const read = readConfigurationFilesWith.bind(undefined, parseDocument);
+    return { config, input, transfers, writes: patchConfigurationFilesWith(read, load(root), config, "layout") };
+  }
   const planned = proposedFiles(configuration, config, transfers);
   const writes: MigrationWrite[] = [];
   for (const [file, contents] of planned) {
@@ -189,11 +194,7 @@ export function migrateConfigurationV4With(load: typeof loadConfigurationFiles, 
   if (recover) return { ...result, recovery: recoverConfigurationMigration(root) };
   assertNoPendingConfigurationMigration(root);
   const baseline = load(root, { layoutOnly: true });
-  if (isArchitectureDefaultsConfig(baseline.authored)) {
-    load(root);
-    return result;
-  }
-  const plan = migrationPlan(root, baseline);
+  const plan = migrationPlan(root, baseline, load);
   const writes = plan.writes.map(({ path, expected, contents }) => ({
     path, kind: contents === null ? "remove" as const : expected === null ? "create" as const : "update" as const,
   }));

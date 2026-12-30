@@ -8,9 +8,12 @@ import { authoredFastifyDeclaration } from "#src/features/architecture/contracts
 import type { RepositoryModelConfig, RepositoryModelIssue, authoredConfigurationPath } from "#src/features/architecture/index.js";
 import {
   authorRepositoryConfiguration, hasArchitectureVersion, hasAuthoredArchitecture, isArchitectureDefaultsConfig,
-  readRepositoryConfiguration, updateArchitectureDefaultsConfiguration, validateRepositoryModelConfig,
+  normalizeArchitectureDefaultsLayout, readRepositoryConfiguration, updateArchitectureDefaultsConfiguration, validateRepositoryModelConfig,
 } from "#src/features/architecture/index.js";
-import { checkConfigurationLayoutV4, configurationGroupPath, configurationOwnerPath, groups, ownerCollections } from "#src/features/configuration/domain/configuration-layout.js";
+import {
+  checkConfigurationLayoutV4, configurationGroupPath, configurationOwnerPath, configurationPresentationPath, groups,
+  hasConfigurationPresentationOrder, orderConfigurationDocument, orderConfigurationKeys, ownerCollections,
+} from "#src/features/configuration/domain/configuration-layout.js";
 import { configurationSourceAt } from "#src/features/configuration/domain/configuration-source.js";
 import { ConfigurationContractError } from "#src/features/configuration/domain/explicit-config.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
@@ -270,7 +273,7 @@ function makeAnchorNamesUnique(document: Document) {
   for (const [alias, target] of aliases) if (typeof target?.anchor === "string") alias.source = target.anchor;
 }
 
-function patchDocument(entry: ConfigurationEntry, target: unknown, newIncludes: readonly Include[] = []) {
+function patchDocument(entry: ConfigurationEntry, target: unknown, newIncludes: readonly Include[] = [], order = false) {
   const document = entry.document.clone();
   const { aliases } = inspectNodes(document, entry.value, { trackAliases: true });
   const changed = new Set<unknown>();
@@ -311,6 +314,14 @@ function patchDocument(entry: ConfigurationEntry, target: unknown, newIncludes: 
     const include = document.createNode(file.slice(".monoatlas/".length));
     include.tag = includeTag;
     document.setIn(keys, include);
+  }
+  if (order) {
+    const path = configurationPresentationPath(entry.keys);
+    const map = path?.length ? document.getIn(path, true) : path ? document.contents : undefined;
+    if (isMap(map)) {
+      const byKey = new Map(map.items.map((pair) => [isScalar(pair.key) ? String(pair.key.value) : String(pair.key), pair]));
+      map.items = orderConfigurationKeys(entry.keys, [...byKey.keys()]).map((key) => byKey.get(key)!);
+    }
   }
   // A sibling still using a changed or removed anchor keeps its original value.
   visit(document, {
@@ -396,7 +407,7 @@ function structuralWrites(configuration: ConfigurationFiles, target: Mapping) {
     if (!index || !record(owners)) continue;
     for (const [id, declaration] of Object.entries(owners)) {
       if (!index.includes.some(({ keys }) => keys.length === 1 && keys[0] === id)) {
-        create(indexPath, [id], configurationOwnerPath(collection, id), declaration);
+      create(indexPath, [id], configurationOwnerPath(collection, id), orderConfigurationDocument(declaration, [collection, id]));
       }
     }
   }
@@ -405,10 +416,11 @@ function structuralWrites(configuration: ConfigurationFiles, target: Mapping) {
 
 /** Route reviewed values to physical files and compare both the model and authored choices. */
 export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof readConfigurationFiles, configuration: ConfigurationFiles,
-  target: unknown, scope?: "testingSystem"): ConfigurationWrite[] {
+  target: unknown, scope?: "testingSystem" | "layout"): ConfigurationWrite[] {
   const canonical = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed);
   const targetIsAuthored = hasAuthoredArchitecture(target) || isArchitectureDefaultsConfig(target);
   const currentV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
+  const formatV4 = Boolean(currentV4 && scope === "layout");
   let targetForWrites = stripOpenApiProjection(target);
   if (currentV4) {
     if (scope === "testingSystem" && record(target)) targetForWrites = { ...currentV4, testingSystem: target.testingSystem };
@@ -425,6 +437,7 @@ export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof re
     targetForWrites = hasAuthoredArchitecture(target) ? authorRepositoryConfiguration(target)
       : authorRepositoryConfiguration(targetForWrites as RepositoryModelConfig);
   }
+  if (formatV4 && isArchitectureDefaultsConfig(targetForWrites)) targetForWrites = normalizeArchitectureDefaultsLayout(targetForWrites);
 
   const expected = targetIsAuthored ? readRepositoryConfiguration(target) : structuredClone(target);
   const hasResolvedOpenApi = hasOpenApiProjection(expected, true);
@@ -448,8 +461,8 @@ export function patchConfigurationFilesWith(useReadConfigurationFiles: typeof re
       if (valueAtPath(localTarget, keys) !== undefined) setIncludedValue(localTarget, keys, valueAtPath(entry.value, keys));
     }
     const definitions = structure.includes.get(file);
-    if (equal(entry.value, localTarget) && !definitions?.length) continue;
-    writes.push({ path: file, contents: patchDocument(entry, localTarget, definitions), expected: entry.source });
+    if (equal(entry.value, localTarget) && !definitions?.length && (!formatV4 || hasConfigurationPresentationOrder(entry.value, entry.keys))) continue;
+    writes.push({ path: file, contents: patchDocument(entry, localTarget, definitions, Boolean(currentV4 && scope !== "testingSystem")), expected: entry.source });
   }
   writes.push(...removals);
   const patched = new Map(writes.map(({ path, contents }) => [path, contents]));

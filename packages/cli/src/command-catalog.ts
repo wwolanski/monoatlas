@@ -145,7 +145,7 @@ export const commandCatalog: Record<string, CommandDefinition> = {
   config: {
     group: "setup",
     summary: "Inspect the canonical repository configuration or organize its YAML fragments.",
-    arguments: [{ name: "[operation]", description: "Use layout to check the file layout or migrate to preview splitting inline groups." }],
+    arguments: [{ name: "[operation]", description: "Use layout to check the file layout or migrate to preview configuration updates." }],
     usage: "--proposal [options] | layout [options] | resolve --application ID|--package ID [--feature ID|--module ID] | migrate [--to 4] [--apply | --recover] [options]",
     mutation: { effect: "conditional", match: "any", writeWhen: [{ flag: "--apply", present: true }, { flag: "--recover", present: true }] },
     options: { "--proposal": { description: "Validate and display the canonical model." },
@@ -158,7 +158,8 @@ export const commandCatalog: Record<string, CommandDefinition> = {
       "--recover": { description: "Recover an interrupted v4 configuration migration." }, "--format": jsonFormat },
     examples: ["matlas config --proposal", "matlas config layout", "matlas config resolve --application web --feature online", "matlas config migrate", "matlas config migrate --to 4", "matlas config migrate --to 4 --apply"],
     notes: ["Displays the declared and resolved models. Use --proposal for this read-only check. Run matlas init when .monoatlas/config.yaml is missing.",
-      "In v4, check and config layout require a separate fragment for every application and package. Migration preserves reachable includes and refuses collisions."],
+      "In v4, check and config layout require a separate fragment for every application and package. Migration preserves reachable includes and refuses collisions.",
+      "config layout also checks profile defaults, sparse owner templates and section order. Use config migrate --to 4 --apply to update existing v4 files."],
   },
   sync: {
     group: "setup",
@@ -167,7 +168,8 @@ export const commandCatalog: Record<string, CommandDefinition> = {
     arguments: [],
     options: { "--dry-run": { description: "Preview changes without writing files." }, "--format": textFormat },
     examples: ["matlas sync --dry-run", "matlas sync"],
-    notes: ["Requires .monoatlas/config.yaml. Reconciles declared tooling settings while preserving authored values and owner assignments."],
+    notes: ["Requires .monoatlas/config.yaml. Reconciles declared tooling settings while preserving authored values and owner assignments.",
+      "For v4, sync lists unset profile defaults, removes owner template placeholders and orders the YAML sections."],
   },
   seed: {
     group: "setup",

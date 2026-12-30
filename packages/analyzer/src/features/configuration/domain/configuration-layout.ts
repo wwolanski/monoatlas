@@ -1,4 +1,6 @@
+import { isArchitectureDefaultsConfig, legacyArchitectureOwnerTemplateEntries, missingArchitectureProfileDefaults, normalizeArchitectureDefaultsLayout } from "#src/features/architecture/index.js";
 import type { ConfigurationLayoutIssue } from "#src/features/configuration/domain/configuration-layout.types.js";
+import { configurationSourceAt } from "#src/features/configuration/domain/configuration-source.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/domain/repository-config.js";
 
 export const groups = ["workspaces", "applications", "packages", "technical", "unmanaged", "tooling", "testingSystem", "externalPackages", "system"] as const;
@@ -8,9 +10,10 @@ export const includes = (key: string): string => `config/${key}.yaml`;
 /** A predictable split for generated documents, with JSON fragments valid as YAML. */
 export function renderConfigurationLayout(value: object): Record<string, string> {
   const files: Record<string, string> = {};
-  const v4 = "architectureVersion" in value && value.architectureVersion === 4;
+  const v4 = isArchitectureDefaultsConfig(value);
+  const document = v4 ? orderConfigurationDocument(normalizeArchitectureDefaultsLayout(value), []) : value;
   const lines: string[] = [];
-  for (const [key, item] of Object.entries(value)) {
+  for (const [key, item] of Object.entries(document as object)) {
     if ((groups as readonly string[]).includes(key)) {
       const destination = v4 ? configurationGroupPath(key as typeof groups[number]) : target(key);
       lines.push(`${key}: !include ${destination.slice(".monoatlas/".length)}`);
@@ -19,7 +22,7 @@ export function renderConfigurationLayout(value: object): Record<string, string>
         for (const [id, declaration] of Object.entries(item)) {
           const file = configurationOwnerPath(key, id);
           entries.push(`${id}: !include ${file.slice(".monoatlas/".length)}`);
-          files[file] = JSON.stringify(declaration, null, 2) + "\n";
+          files[file] = JSON.stringify(orderConfigurationDocument(declaration, [key, id]), null, 2) + "\n";
         }
         files[destination] = (entries.join("\n") || "{}") + "\n";
       } else files[destination] = JSON.stringify(item, null, 2) + "\n";
@@ -53,6 +56,67 @@ interface ConfigurationLayoutDocument {
 
 const mapping = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+type Keys = readonly (string | number)[];
+
+/** Locate the one mapping with a display order in a root or owner document. */
+export function configurationPresentationPath(keys: Keys): Keys | undefined {
+  if (!keys.length) return [];
+  if (keys[0] !== "applications" && keys[0] !== "packages") return undefined;
+  if (keys.length === 2) return ["architecture"];
+  if (keys.length === 3 && keys[2] === "architecture") return [];
+  return undefined;
+}
+
+export function orderConfigurationKeys(keys: Keys, fields: readonly string[]): readonly string[] {
+  const first = !keys.length ? ["architectureVersion", "catalogVersion"] :
+    ["profile", "version", "blueprint", "layers", "entries", "directories", "featureDefaults", "moduleDefaults"];
+  const last = !keys.length ? ["defaults"] : [];
+  if (keys.length && !fields.includes("featureDefaults") && !fields.includes("moduleDefaults")) return fields;
+  return [...first.filter((field) => fields.includes(field)), ...fields.filter((field) => !first.includes(field) && !last.includes(field)),
+    ...last.filter((field) => fields.includes(field))];
+}
+
+export function orderConfigurationDocument(value: unknown, keys: Keys): unknown {
+  const path = configurationPresentationPath(keys);
+  if (!path || !mapping(value)) return value;
+  const node = path.length ? value.architecture : value;
+  if (!mapping(node)) return value;
+  const ordered = Object.fromEntries(orderConfigurationKeys(keys, Object.keys(node)).map((key) => [key, node[key]]));
+  return path.length ? { ...value, architecture: ordered } : ordered;
+}
+
+export function hasConfigurationPresentationOrder(value: unknown, keys: Keys): boolean {
+  const path = configurationPresentationPath(keys);
+  if (!path || !mapping(value)) return true;
+  const node = path.length ? value.architecture : value;
+  if (!mapping(node)) return true;
+  const fields = Object.keys(node);
+  return orderConfigurationKeys(keys, fields).every((key, index) => key === fields[index]);
+}
+
+/** Check the authored presentation separately from the compatible schema reader. */
+export function checkConfigurationPresentation(documents: ReadonlyMap<string, ConfigurationLayoutDocument>, authored: unknown): ConfigurationLayoutIssue[] {
+  const root = documents.get(CONFIG_FILE_NAME);
+  const issues = missingArchitectureProfileDefaults(mapping(root?.value) ? root.value.defaults : undefined).map((keys) => ({
+    path: CONFIG_FILE_NAME, field: keys.join("."), message: "Declare this profile default. Run matlas config migrate --to 4 --apply to list missing choices.",
+  }));
+  if (isArchitectureDefaultsConfig(authored)) {
+    const mounts = [...documents].map(([file, { keys }]) => ({ file, keys }));
+    for (const keys of legacyArchitectureOwnerTemplateEntries(authored)) {
+      issues.push({ path: configurationSourceAt(keys, mounts).file ?? CONFIG_FILE_NAME, field: keys.join("."),
+        message: "Use an owner template entry only for an explicit override. Run matlas config migrate --to 4 --apply to update this entry." });
+    }
+  }
+  for (const [file, { value, keys }] of documents) {
+    if (hasConfigurationPresentationOrder(value, keys)) continue;
+    const field = !keys.length ? "defaults" : "architecture";
+    const message = !keys.length ? "Place the configuration includes before defaults." :
+      "Place featureDefaults or moduleDefaults after the architecture metadata and before extensions, decisions and unit declarations.";
+    issues.push({ path: file, field, message: `${message} Run matlas config migrate --to 4 --apply.` });
+  }
+  return issues;
+}
 
 export function checkConfigurationLayoutV4(documents: ReadonlyMap<string, ConfigurationLayoutDocument>,
   managedFiles: readonly string[] = []): ConfigurationLayoutIssue[] {

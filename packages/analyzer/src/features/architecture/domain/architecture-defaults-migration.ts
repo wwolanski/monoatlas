@@ -1,5 +1,5 @@
 import { compatibleArchitectureDefaultsProjection, splitArchitectureDefaults } from "#src/features/architecture/domain/architecture-defaults-edit.js";
-import { defaultChoiceSchemas } from "#src/features/architecture/domain/architecture-defaults-schema.js";
+import { defaultChoiceSchemas, isProfileNullPlaceholder, normalizeArchitectureDefaultsLayout } from "#src/features/architecture/domain/architecture-defaults-schema.js";
 import { expandArchitectureDefaults, isArchitectureDefaultsConfig } from "#src/features/architecture/domain/architecture-defaults.js";
 import type { ArchitectureDefaultsProfile, ArchitectureDefaultsTransfer, AuthoredRepositoryConfigV4 } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
@@ -12,7 +12,7 @@ interface PreparedArchitectureDefaults {
 }
 
 type Mapping = Record<string, unknown>;
-type Kind = "extensions" | "decisions";
+type Choices = (typeof defaultChoiceSchemas)[ArchitectureDefaultsProfile]["owner" | "template"];
 const kinds = ["extensions", "decisions"] as const;
 const isMapping = (input: unknown): input is Mapping => input !== null && typeof input === "object" && !Array.isArray(input);
 const equality = (before: unknown, after: unknown) => before === after || canonicalJson(before) === canonicalJson(after);
@@ -37,12 +37,13 @@ function compact(scope: Scope) {
   if (isMapping(scope.value.presets) && !Object.keys(scope.value.presets).length) delete scope.value.presets;
 }
 
-function sharedChoices(from: readonly Scope[], to: Scope, allowed: Record<Kind, readonly string[]>, transfers: ArchitectureDefaultsTransfer[]) {
+function sharedChoices(from: readonly Scope[], to: Scope, allowed: Choices, transfers: ArchitectureDefaultsTransfer[]) {
   if (!from.length) return;
-  for (const kind of kinds) for (const id of allowed[kind]) {
+  for (const kind of kinds) for (const id of Object.keys(allowed[kind].properties!)) {
     const values = from.map((scope) => at(scope.value, [kind, id]));
     const value = values[0];
     if (value === undefined || !safeToShare(id, value) || values.some((other) => !equality(value, other))) continue;
+    if (value === null && to.keys[0] === "defaults" && isProfileNullPlaceholder(allowed, kind, id)) continue;
     const existing = to.value[kind];
     const target = isMapping(existing) ? existing : (to.value[kind] = {});
     target[id] = value;
@@ -77,7 +78,9 @@ export function assertArchitectureDefaultsEquivalent(before: unknown, after: unk
 export function prepareArchitectureDefaults(input: unknown): PreparedArchitectureDefaults {
   if (isArchitectureDefaultsConfig(input)) {
     readRepositoryConfiguration(input);
-    return { config: structuredClone(input), transfers: [] };
+    const config = normalizeArchitectureDefaultsLayout(structuredClone(input));
+    assertArchitectureDefaultsEquivalent(input, config);
+    return { config, transfers: [] };
   }
   const original = compatibleArchitectureDefaultsProjection(readRepositoryConfiguration(input));
   const config = splitArchitectureDefaults(authorRepositoryConfiguration(original));
@@ -97,9 +100,7 @@ export function prepareArchitectureDefaults(input: unknown): PreparedArchitectur
     declaredUnits.push(...units);
     if (!units.length || profile === "react-client" || profile === "package" && at(value, ["decisions", "layout"]) !== "feature-layered") continue;
     const template: Scope = { value: {}, keys: [...scope.keys, specification.key] };
-    sharedChoices(units, template, {
-      extensions: Object.keys(specification.template.extensions.properties!), decisions: Object.keys(specification.template.decisions.properties!),
-    }, transfers);
+    sharedChoices(units, template, specification.template, transfers);
     if (Object.keys(template.value).length) value[specification.key] = template.value;
   }
   for (const [profile, owners] of groupedOwners) {
@@ -111,17 +112,13 @@ export function prepareArchitectureDefaults(input: unknown): PreparedArchitectur
       keys: [...keys, specification.key],
     } as Scope));
     const central: Scope = { value: {}, keys: [...profileScope.keys, specification.key] };
-    sharedChoices(templates, central, {
-      extensions: Object.keys(specification.template.extensions.properties!), decisions: Object.keys(specification.template.decisions.properties!),
-    }, transfers);
+    sharedChoices(templates, central, specification.template, transfers);
     if (Object.keys(central.value).length) profileScope.value[specification.key] = central.value;
     for (const { value } of eligible) {
       const remaining = value[specification.key];
       if (isMapping(remaining) && !Object.keys(remaining).length) delete value[specification.key];
     }
-    sharedChoices(owners, profileScope, {
-      extensions: Object.keys(specification.owner.extensions.properties!), decisions: Object.keys(specification.owner.decisions.properties!),
-    }, transfers);
+    sharedChoices(owners, profileScope, specification.owner, transfers);
   }
 
   assertArchitectureDefaultsEquivalent(original, config);
@@ -158,6 +155,7 @@ export function prepareArchitectureDefaults(input: unknown): PreparedArchitectur
       compact({ value: template, keys: [] });
     }
   }
-  assertArchitectureDefaultsEquivalent(original, config);
-  return { config, transfers };
+  const completed = normalizeArchitectureDefaultsLayout(config);
+  assertArchitectureDefaultsEquivalent(original, completed);
+  return { config: completed, transfers };
 }

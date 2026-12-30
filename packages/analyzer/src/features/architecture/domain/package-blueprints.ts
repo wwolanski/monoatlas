@@ -1,4 +1,5 @@
 import { packageDecisionKeys, packageExtensionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
+import { defaultChoiceSchemas, isProfileNullPlaceholder } from "#src/features/architecture/domain/architecture-defaults-schema.js";
 import type { ArchitectureChoiceDeclarations, AuthoredRepositoryConfigV4 } from "#src/features/architecture/domain/architecture-defaults.types.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
@@ -245,21 +246,25 @@ export function packageLayerDefaults(featureFirst = false): Policy["layers"] {
     .map(([role, path]) => [role, featureFirst ? path.replace("src/", "src/features/{feature}/") : path])) as Policy["layers"];
 }
 
-function inheritedFields(choices: ArchitectureChoiceDeclarations,
+function inheritedFields(choices: ArchitectureChoiceDeclarations, schema: typeof defaultChoiceSchemas.package.owner,
   decisions: Readonly<Record<string, string>>, extensions: Readonly<Record<string, string>>) {
-  const values = (declared: Readonly<Record<string, unknown>>, fields: Readonly<Record<string, string>>) =>
-    Object.entries(fields).filter(([id]) => Object.hasOwn(declared, id)).map(([id, field]) => [field, declared[id]] as const);
-  return Object.fromEntries<unknown>([...values(choices.extensions ?? {}, extensions), ...values(choices.decisions ?? {}, decisions)]);
+  const values = (kind: "decisions" | "extensions", fields: Readonly<Record<string, string>>) => {
+    const declared = choices[kind] ?? {};
+    return Object.entries(fields).filter(([id]) => Object.hasOwn(declared, id) &&
+      (declared[id] !== null || !isProfileNullPlaceholder(schema, kind, id))).map(([id, field]) => [field, declared[id]] as const);
+  };
+  return Object.fromEntries<unknown>([...values("extensions", extensions), ...values("decisions", decisions)]);
 }
 
 function blueprintDefaults(defaults: NonNullable<BlueprintInput["architectureDefaults"]>, input: Partial<Policy>): Partial<Policy> {
   const decisions = Object.fromEntries<string>(Object.entries(packageDecisionKeys).filter(([id]) =>
     id !== "source-entrypoints" && id !== "allowed-dependencies"));
-  const inherited = inheritedFields(defaults, { ...decisions, facade: "facade", portable: "portable" }, packageExtensionKeys) as Partial<Policy>;
+  const inherited = inheritedFields(defaults, defaultChoiceSchemas.package.owner,
+    { ...decisions, facade: "facade", portable: "portable" }, packageExtensionKeys) as Partial<Policy>;
   const policy = { ...inherited, ...input };
   if (input.portsAndAdapters === false && !Object.hasOwn(input, "portsAndAdaptersLayout")) policy.portsAndAdaptersLayout = null;
   if (policy.layout !== "feature-layered" || !policy.features || !defaults.featureDefaults) return policy;
-  const template = inheritedFields(defaults.featureDefaults,
+  const template = inheritedFields(defaults.featureDefaults, defaultChoiceSchemas.package.template,
     { "ports-and-adapters-layout": "portsAndAdaptersLayout", "public-entries": "publicEntries", portable: "portable" },
     { "ports-and-adapters": "portsAndAdapters" });
   return { ...policy, features: Object.fromEntries(Object.entries(policy.features).map(([name, choices]) => {

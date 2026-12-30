@@ -67,7 +67,12 @@ feature-layered package feature explicitly. An entry such as `catalog: {}`
 inherits its template. A local `false` overrides an inherited `true`.
 List and object choices replace the whole value. Required choices must be
 present after resolution. Disabled extensions can leave their inactive
-parameters out of the declaration.
+parameters unset. The root profile defaults list every choice available in
+that scope, with `null` for choices with no configured value. Owner templates,
+named features and modules declare only their overrides. Omit a setting in an
+owner template to inherit it from the profile. Use `false` to explicitly clear
+an inherited server or package `portable` configuration or package feature
+`ports-and-adapters-layout`.
 
 ### Configuration files
 
@@ -77,9 +82,13 @@ index, whose `web: !include config/applications/web.yaml` entry names the
 owner file. Packages follow the same convention under `config/packages/`.
 Other declared groups each have a direct include, and may reference
 additional fragments. Includes are relative to `.monoatlas/`. Version
-fields and defaults appear directly in the root. Both `matlas check` and
-`matlas config layout` reject invalid v4 declarations and layouts, including
-unreachable YAML in the managed owner directories.
+fields are followed by the includes and then `defaults`. In an owner file,
+place `featureDefaults` or `moduleDefaults`
+after the architecture metadata and before extensions, decisions and unit
+declarations. Both `matlas check` and `matlas config layout` reject invalid v4
+declarations and include layouts. `matlas config layout` also checks the list
+of profile defaults, sparse owner templates and section order. `matlas sync` brings existing v4
+files into this layout while reconciling discovered tooling metadata.
 
 ```bash
 matlas config --proposal
@@ -129,6 +138,9 @@ matlas check
 The migration verifies the effective model and refuses conflicting
 destinations. It expands supported local aliases and transfers comments
 with moved declarations. A second migration returns an empty plan.
+For files already on v4, the same command lists missing profile defaults,
+removes owner template placeholders and orders the sections while preserving
+the effective configuration.
 After an interrupted write, run `matlas config migrate --to 4 --recover`.
 Recovery checks for later edits before restoring files. After a successful
 migration, use your version-control snapshot to roll back the configuration.

@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
 
 import { isArchitectureDefaultsConfig } from "#src/features/architecture/index.js";
-import { checkConfigurationLayoutV4, groups, includes, target } from "#src/features/configuration/domain/configuration-layout.js";
+import { checkConfigurationLayoutV4, checkConfigurationPresentation, groups, includes, target } from "#src/features/configuration/domain/configuration-layout.js";
 import { ConfigurationContractError } from "#src/features/configuration/domain/explicit-config.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/domain/repository-config.js";
 import type { loadConfigurationFiles } from "#src/features/configuration/infrastructure/files/configuration-files.js";
@@ -60,9 +60,11 @@ export function inspectConfigurationLayoutWith(loadConfigurationFiles: Loader, r
     assertParents(root);
     const configuration = loadConfigurationFiles(root, { layoutOnly: true });
     if (isArchitectureDefaultsConfig(configuration.authored)) {
+      const declarationIssues = configurationDeclarationIssues(configuration.authored, configuration.files);
       const issues = [
         ...checkConfigurationLayoutV4(configuration.files, configuration.managedFiles),
-        ...configurationDeclarationIssues(configuration.authored, configuration.files),
+        ...checkConfigurationPresentation(configuration.files, declarationIssues.length ? undefined : configuration.authored),
+        ...declarationIssues,
       ];
       if (issues.length) return result(issues);
       loadConfigurationFiles(root);

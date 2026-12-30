@@ -21,7 +21,7 @@ import { loadConfig, loadConfigurationFiles, migrateConfigurationV4, patchConfig
 import { workspaceInputFingerprint } from "#src/features/repository/workspace.js";
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@monoatlas/analyzer";
 import {
-  authorRepositoryConfiguration, createRepositoryDesign, createServerHttp, expandArchitectureDefaults, inspectRepositoryModelPath,
+  authorRepositoryConfiguration, createRepositoryDesign, createServerHttp, editRepositoryArchitectureChoice, expandArchitectureDefaults, inspectRepositoryModelPath,
   readRepositoryConfiguration, readRepositoryDesign, resolveRepositoryModel, validateRepositoryModelConfig,
 } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
@@ -569,6 +569,91 @@ test.each([2, 3])("D03 migrates v%i with a read-only preview and an empty second
     expect(inspectConfigurationLayoutWith(loadConfigurationFiles, root).ok).toBe(true);
     expect(migrateConfigurationV4(root, { apply: true })).toMatchObject({ writes: [], applied: false });
   } finally { fs.rmSync(root, { force: true, recursive: true }); }
+});
+
+test("formats existing v4 profile defaults and owner templates without changing effective choices", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "matlas-v4-format-"));
+  const entrypoint = ".monoatlas/config.yaml";
+  const renderer = ".monoatlas/config/applications/storefront.yaml";
+  const api = ".monoatlas/config/applications/api.yaml";
+  try {
+    const config = withDefaults();
+    const files = renderConfigurationLayout(config);
+    // Reproduce sparse v4 as authored before all profile choices were listed.
+    const defaultsStart = files[entrypoint].indexOf('"defaults": ');
+    const includesStart = files[entrypoint].indexOf("workspaces:");
+    files[entrypoint] = `${files[entrypoint].slice(0, includesStart)}defaults: ${JSON.stringify(config.defaults)}\n${files[entrypoint].slice(includesStart, defaultsStart)}`;
+    for (const [file, section] of [[renderer, "featureDefaults"], [api, "moduleDefaults"]]) {
+      const owner = JSON.parse(files[file]) as { architecture: Record<string, unknown> };
+      delete owner.architecture[section];
+      owner.architecture[section] = { extensions: { "ports-and-adapters": null }, decisions: { [section === "moduleDefaults" ? "portable" : localState]: null } };
+      files[file] = JSON.stringify(owner, null, 2).replace(`    "${section}": {`, `    # retained template note\n    "${section}": {`);
+    }
+    writeFiles(root, files);
+    const before = loadConfigurationFiles(root).parsed;
+    expect(inspectConfigurationLayoutWith(loadConfigurationFiles, root).issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: entrypoint, field: "defaults.node-server.moduleDefaults" }),
+      expect.objectContaining({ path: renderer, field: "architecture" }),
+      expect.objectContaining({ path: api, field: "architecture" }),
+    ]));
+    const preview = migrateConfigurationV4(root);
+    expect(preview.writes.map(({ path }) => path).sort()).toEqual([api, entrypoint, renderer].sort());
+    expect(fs.readFileSync(path.join(root, renderer), "utf8")).toBe(files[renderer]);
+    expect(migrateConfigurationV4(root, { apply: true })).toMatchObject({ applied: true });
+    const after = loadConfigurationFiles(root);
+    expect(after.parsed).toEqual(before);
+    expect(after.authored).toMatchObject({ defaults: {
+      "react-client": { featureDefaults: { decisions: { [localState]: "components" } } },
+      "node-server": { extensions: { http: null }, moduleDefaults: { extensions: { "ports-and-adapters": null } } },
+      package: { featureDefaults: { decisions: { portable: null } } },
+    }, applications: {
+      storefront: { architecture: { featureDefaults: {}, features: { catalog: {} } } },
+      api: { architecture: { moduleDefaults: {} } },
+    } });
+    const authored = after.authored as AuthoredRepositoryConfigV4;
+    expect(authored.applications.storefront.architecture).toHaveProperty("featureDefaults", {});
+    expect(authored.applications.api.architecture).not.toHaveProperty("moduleDefaults.decisions");
+    expect(authored.packages.domain.architecture).not.toHaveProperty("featureDefaults");
+    expect(after.files.get(entrypoint)?.source).toMatch(/workspaces: !include[\s\S]*packages: !include[\s\S]*defaults:/);
+    for (const file of [renderer, api]) expect(after.files.get(file)?.source).toContain("# retained template note");
+    expect(inspectConfigurationLayoutWith(loadConfigurationFiles, root).ok).toBe(true);
+    expect(migrateConfigurationV4(root).writes).toEqual([]);
+  } finally { fs.rmSync(root, { force: true, recursive: true }); }
+});
+
+test("clearing a profile choice restores null and clearing an owner override restores omission", () => {
+  const files = renderConfigurationLayout(withDefaults());
+  const config = readConfigurationFiles((file) => files[file]).authored as AuthoredRepositoryConfigV4;
+  const choice = { target: { profile: "node-server", scope: "template" }, choice: "decisions", id: "ports-and-adapters-layout" } as const;
+  const selected = editRepositoryArchitectureChoice(config, { ...choice, action: "set", value: "directional" });
+  const cleared = editRepositoryArchitectureChoice(selected.config, { ...choice, action: "inherit" });
+  expect(cleared.config.defaults["node-server"].moduleDefaults?.decisions?.[choice.id]).toBeNull();
+  expect(readRepositoryConfiguration(cleared.config)).toEqual(readRepositoryConfiguration(config));
+  const ownerChoice = { target: { owner: { kind: "application", id: "storefront" }, scope: "template" }, choice: "decisions", id: localState } as const;
+  const updated = editRepositoryArchitectureChoice(config, { ...ownerChoice, action: "set", value: "components-and-hooks" });
+  const restored = editRepositoryArchitectureChoice(updated.config, { ...ownerChoice, action: "inherit" });
+  expect(restored.config.applications.storefront.architecture).not.toHaveProperty("featureDefaults.decisions.ui-local-state");
+  expect(readRepositoryConfiguration(restored.config)).toEqual(readRepositoryConfiguration(config));
+  const updatedProfile = editRepositoryArchitectureChoice(restored.config, {
+    ...ownerChoice, target: { profile: "react-client", scope: "template" }, action: "set", value: "components-and-hooks",
+  });
+  expect(readRepositoryConfiguration(updatedProfile.config).applications.storefront.architecture).toMatchObject({
+    features: { catalog: { decisions: { [localState]: "components-and-hooks" } } },
+  });
+});
+
+test("keeps an explicit legacy clear when a package template would otherwise inherit a concrete value", () => {
+  const config = withDefaults();
+  Object.assign(config.defaults.package, { featureDefaults: {
+    extensions: { "ports-and-adapters": true }, decisions: { "ports-and-adapters-layout": "directional" },
+  } });
+  Object.assign(config.packages.domain.architecture, { featureDefaults: { decisions: { "ports-and-adapters-layout": null } } });
+  const files = renderConfigurationLayout(config);
+  const loaded = readConfigurationFiles((file) => files[file]);
+  expect(loaded.authored).toMatchObject({ packages: { domain: { architecture: {
+    featureDefaults: { decisions: { "ports-and-adapters-layout": false } },
+  } } } });
+  expect(loaded.parsed).toEqual(readRepositoryConfiguration(config));
 });
 
 test("D04 moves shared architecture with aliases and preserves comments and existing includes", () => {

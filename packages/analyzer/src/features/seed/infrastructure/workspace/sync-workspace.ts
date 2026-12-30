@@ -6,6 +6,7 @@ import { minimatch } from "minimatch";
 import ts from "typescript";
 import { isNode, isMap, isScalar, isSeq, parseDocument } from "yaml";
 
+import { isArchitectureDefaultsConfig } from "#src/features/architecture/index.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/node.js";
 import { detectRepositoryLayout } from "#src/features/configuration/workspace.js";
@@ -181,6 +182,7 @@ export function prepareWorkspaceSync(
   // Validate the input before planning writes. Layout validation is deliberately
   // deferred: stale paths are precisely what synchronization can repair.
   const configurationFiles = loadConfigurationFiles(repositoryRoot);
+  const authoredConfig = configurationFiles.authored;
   const resolvedConfig = resolveRepositoryConfig(configurationFiles.parsed, repositoryRoot);
   const toolingIgnores = patterns(resolvedConfig.tooling.ignores, "tooling.ignores");
   const selection = observeRepositorySelection(repositoryRoot, {
@@ -313,11 +315,13 @@ export function prepareWorkspaceSync(
         preserved.push({ file: fieldFile, field: keys.join(".") });
       }
     }
-    if (fileChanges.length === 0) continue;
+    const formatConfig = name === "config.yaml" && isArchitectureDefaultsConfig(authoredConfig);
+    if (fileChanges.length === 0 && !formatConfig) continue;
     let contents;
     if (name === "config.yaml") {
       if (configurationFiles.files.size > 1) {
-        const configurationWrites = patchConfigurationFiles(configurationFiles, merged);
+        const target = formatConfig ? { ...authoredConfig, tooling: merged.tooling } : merged;
+        const configurationWrites = patchConfigurationFiles(configurationFiles, target, formatConfig ? "layout" : undefined);
         assertSafeWriteTargets(repositoryRoot, configurationWrites.map(({ path: file }) => file), { allowMissingParents: true });
         for (const configurationWrite of configurationWrites) {
           if (configurationWrite.contents === null) throw new Error(`Sync cannot remove a declared owner fragment: ${configurationWrite.path}.`);
@@ -326,6 +330,9 @@ export function prepareWorkspaceSync(
             contents: configurationWrite.contents,
             expected: configurationWrite.expected,
           });
+          if (!fileChanges.some(({ file }) => file === configurationWrite.path)) {
+            changes.push({ file: configurationWrite.path, field: "configuration layout", action: "format", after: "canonical" });
+          }
         }
         continue;
       }

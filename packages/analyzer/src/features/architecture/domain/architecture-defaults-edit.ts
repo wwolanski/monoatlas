@@ -1,5 +1,5 @@
 import { evaluateRepeatedArchitectureChoices } from "#src/features/architecture/domain/architecture-defaults-quality.js";
-import { defaultChoiceSchemas } from "#src/features/architecture/domain/architecture-defaults-schema.js";
+import { completeArchitectureProfileDefaults, defaultChoiceSchemas, missingArchitectureProfileDefaults, normalizeArchitectureDefaultsLayout } from "#src/features/architecture/domain/architecture-defaults-schema.js";
 import { expandArchitectureDefaults } from "#src/features/architecture/domain/architecture-defaults.js";
 import type {
   ArchitectureChoiceEdit, ArchitectureChoiceEditResult, ArchitectureChoiceRecipient, ArchitectureChoiceTarget,
@@ -36,6 +36,9 @@ export function editRepositoryArchitectureChoice(config: AuthoredRepositoryConfi
       !["owner", "template", "feature", "module"].includes(target.scope) ||
       !["set", "inherit"].includes(edit.action) || (edit.action === "set" && !Object.hasOwn(edit, "value"))) {
     throw new TypeError("Choose a valid architecture selection and either set an explicit value or restore inheritance.");
+  }
+  if ("owner" in target && target.scope === "template" && edit.action === "set" && (edit.value === null || edit.value === "inherit")) {
+    throw new TypeError("Use the inherit action to remove an owner template override.");
   }
   const scopeKeys: string[] = [];
   if ("profile" in target) {
@@ -80,7 +83,9 @@ export function editRepositoryArchitectureChoice(config: AuthoredRepositoryConfi
     destination[choice] = { ...current, [id]: structuredClone(edit.value) };
   }
   readRepositoryConfiguration(result);
-  const next = expandArchitectureDefaults(result).provenance!;
+  const declaration = "profile" in target && edit.action === "inherit" && !missingArchitectureProfileDefaults(config.defaults).length
+    ? completeArchitectureProfileDefaults(result) : result;
+  const next = expandArchitectureDefaults(declaration).provenance!;
   const changed: ArchitectureChoiceRecipient[] = [];
   const overridden: ArchitectureChoiceRecipient[] = [];
   const editKeys = [...scopeKeys, choice, id];
@@ -105,7 +110,7 @@ export function editRepositoryArchitectureChoice(config: AuthoredRepositoryConfi
       }
     }
   }
-  return { config: result, editKeys, changed, overridden };
+  return { config: declaration, editKeys, changed, overridden };
 }
 
 /** Historical active server modules without a saved layout use the flat contract. */
@@ -160,7 +165,7 @@ export function updateArchitectureDefaultsConfiguration(config: AuthoredReposito
   const after = splitArchitectureDefaults(authorRepositoryConfiguration(compatibleArchitectureDefaultsProjection(target)));
   const declaration = overlayDelta(config, before, after) as AuthoredRepositoryConfigV4;
   const repeated = evaluateRepeatedArchitectureChoices(declaration, (keys) => at(before, keys.slice(0, -2)) === undefined);
-  if (!repeated.length) return declaration;
+  if (!repeated.length) return normalizeArchitectureDefaultsLayout(declaration, config);
   const abbreviated = structuredClone(declaration);
   for (const { local } of repeated) {
     const keys = local.editKeys;
@@ -169,6 +174,7 @@ export function updateArchitectureDefaultsConfiguration(config: AuthoredReposito
     delete group[local.id];
     if (!Object.keys(group).length) delete container[local.kind];
   }
-  return equal(expandArchitectureDefaults(declaration).expanded, expandArchitectureDefaults(abbreviated).expanded)
+  const updated = equal(expandArchitectureDefaults(declaration).expanded, expandArchitectureDefaults(abbreviated).expanded)
     ? abbreviated : declaration;
+  return normalizeArchitectureDefaultsLayout(updated, config);
 }

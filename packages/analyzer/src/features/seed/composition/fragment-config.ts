@@ -32,7 +32,7 @@ export function fragmentSeedConfiguration<T extends { entries: readonly SeedEntr
     throw new Error("Seed already contains configuration fragment paths.");
   }
   const entries = project.entries.filter((entry) => entry.path !== index);
-  const authoredConfig = declaration ?? prepareArchitectureDefaults(persisted).config;
+  const authoredConfig = prepareArchitectureDefaults(declaration ?? persisted).config;
   if (declaration) assertArchitectureDefaultsEquivalent(persisted, declaration);
   const files = renderConfigurationLayout(authoredConfig);
   for (const [file, content] of Object.entries(files)) {

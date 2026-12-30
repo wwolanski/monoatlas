@@ -703,9 +703,10 @@ describe("v4 owner fragments", () => {
 
   it("D06 creates a package that inherits the declared package policy", async () => {
     const root = fixture({ defaults: true });
-    const configSource = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")
-      .replace('"package": {}', '"package": { "extensions": { "source-lint": false } }');
-    write(root, ".monoatlas/config.yaml", configSource);
+    const configFile = ".monoatlas/config.yaml";
+    const document = loadConfigurationFiles(root).files.get(configFile)!.document;
+    document.setIn(["defaults", "package", "extensions", "source-lint"], false);
+    write(root, configFile, document.toString());
     const proposed = plan(root, { consumers: [] });
     expect(proposed.blockers).toEqual([]);
     const query = { owner: { kind: "package" as const, id: "money" } };

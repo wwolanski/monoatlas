@@ -164,6 +164,10 @@ function runSync({ repositoryRoot, forwarded, format, reportPath, write }: Works
         : `MonoAtlas configuration is up to date in ${repositoryRoot}.`,
     );
     for (const change of sync.changes) {
+      if (change.action === "format") {
+        write(`  ${change.file} (configuration layout)`);
+        continue;
+      }
       write(
         `  ${change.file}${change.field ? `: ${change.field}` : " (create)"}\n    ${JSON.stringify("before" in change ? change.before : undefined) ?? "missing"} -> ${JSON.stringify(change.after) ?? "removed"}`,
       );

@@ -1,4 +1,4 @@
-import { authoredRepositoryConfigV4Schema, defaultChoiceSchemas } from "#src/features/architecture/domain/architecture-defaults-schema.js";
+import { authoredRepositoryConfigV4Schema, defaultChoiceSchemas, isProfileNullPlaceholder, ownerTemplateChoiceValue } from "#src/features/architecture/domain/architecture-defaults-schema.js";
 import type {
   ArchitectureChoiceDeclarations, ArchitectureChoiceOrigin, ArchitectureDefaultsOwner, ArchitectureDefaultsProfile,
   ArchitectureDefaultsResolution, AuthoredRepositoryConfigV4, ResolvedArchitectureChoice,
@@ -44,9 +44,12 @@ export function isArchitectureDefaultsConfig(value: unknown): value is AuthoredR
   return hasArchitectureVersion(value) && value.architectureVersion === 4;
 }
 
-function applyChoices(parent: Scope, input: ArchitectureChoiceDeclarations, origin: ArchitectureChoiceOrigin): Scope {
+function applyChoices(parent: Scope, input: ArchitectureChoiceDeclarations, origin: ArchitectureChoiceOrigin,
+  defaultsScope?: ArchitectureDefaultsProfile | (typeof defaultChoiceSchemas)[ArchitectureDefaultsProfile]["owner" | "template"]): Scope {
   const next = { extensions: new Map(parent.extensions), decisions: new Map(parent.decisions) };
-  for (const kind of kinds) for (const [id, value] of Object.entries(input[kind] ?? {})) {
+  for (const kind of kinds) for (const [id, declared] of Object.entries(input[kind] ?? {})) {
+    const value = typeof defaultsScope === "string" ? ownerTemplateChoiceValue(defaultsScope, kind, id, declared) : declared;
+    if (value === undefined || value === null && defaultsScope && typeof defaultsScope !== "string" && isProfileNullPlaceholder(defaultsScope, kind, id)) continue;
     next[kind].set(id, choice(value, { ...origin, keys: [...origin.keys, kind, id] }));
   }
   return next;
@@ -119,7 +122,7 @@ function expandOwner(profile: ArchitectureDefaultsProfile, defaults: AuthoredRep
   const profileOrigin = { level: "profile", keys: profileKeys } as const;
   const ownerOrigin = { level: "owner", keys } as const;
   const ownerTemplateOrigin = { level: "owner-template", keys: [...keys, specification.key] } as const;
-  const ownerScope = applyChoices(applyChoices(emptyScope(), defaults[profile], profileOrigin), input, ownerOrigin);
+  const ownerScope = applyChoices(applyChoices(emptyScope(), defaults[profile], profileOrigin, specification.owner), input, ownerOrigin);
   const localTemplate = featureDefaults ?? moduleDefaults;
   const units = features ?? modules;
   const templateAvailable = profile !== "package" || ownerScope.decisions.get("layout")?.value === "feature-layered";
@@ -164,11 +167,11 @@ function expandOwner(profile: ArchitectureDefaultsProfile, defaults: AuthoredRep
 
   const profileTemplateOrigin = { level: "profile", keys: [...profileKeys, specification.key] } as const;
   const templateDefaults = templateAvailable ? defaults[profile][specification.key] ?? {} : {};
-  const profileTemplate = applyChoices(emptyScope(), templateDefaults, profileTemplateOrigin);
+  const profileTemplate = applyChoices(emptyScope(), templateDefaults, profileTemplateOrigin, specification.template);
   // A disabled capability discards its parameters at the level where it is disabled.
   // Lower levels must explicitly reselect these parameters or use a compatible preset.
   prepareScope(profileTemplate, profileTemplateOrigin, false);
-  const template = applyChoices(profileTemplate, templateAvailable ? localTemplate ?? {} : {}, ownerTemplateOrigin);
+  const template = applyChoices(profileTemplate, templateAvailable ? localTemplate ?? {} : {}, ownerTemplateOrigin, profile);
   prepareScope(template, ownerTemplateOrigin, react);
 
   const unitRecords = Object.create(null) as Record<string, ResolvedArchitectureChoice[]>;

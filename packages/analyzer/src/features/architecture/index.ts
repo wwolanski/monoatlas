@@ -267,7 +267,7 @@ export type { UiPackagePolicy } from "#src/features/architecture/domain/ui-prese
 export { authoredRepositoryConfigSchema, ownerArchitectureSchemas } from "#src/features/architecture/domain/owner-architecture-schema.js";
 export { hasArchitectureVersion, isArchitectureDefaultsConfig, expandArchitectureDefaults } from "#src/features/architecture/domain/architecture-defaults.js";
 export type { ArchitectureAliasFact, ArchitectureChoiceEdit, ArchitectureChoiceEditResult, ArchitectureChoiceRecipient, ArchitectureChoiceTarget, ArchitectureDefaultsTransfer, AuthoredRepositoryConfigV4, ArchitectureDefaultsResolution, ArchitectureDefaultsOwner, ResolvedArchitectureChoice, ArchitectureChoiceOrigin } from "#src/features/architecture/domain/architecture-defaults.types.js";
-export { authoredRepositoryConfigV4Schema } from "#src/features/architecture/domain/architecture-defaults-schema.js";
+export { authoredRepositoryConfigV4Schema, legacyArchitectureOwnerTemplateEntries, missingArchitectureProfileDefaults, normalizeArchitectureDefaultsLayout } from "#src/features/architecture/domain/architecture-defaults-schema.js";
 export { evaluateArchitectureAliases, evaluateRepeatedArchitectureChoices } from "#src/features/architecture/domain/architecture-defaults-quality.js";
 
 export { editRepositoryArchitectureChoice, updateArchitectureDefaultsConfiguration } from "#src/features/architecture/domain/architecture-defaults-edit.js";
