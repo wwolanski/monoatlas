@@ -27,7 +27,10 @@ function sample<T>(value: unknown, project: (entry: Fields) => T, limit = 8): T[
 
 const ids = (entries: unknown, limit?: number) => sample(entries, ({ id }) => id, limit);
 const decision = ({ id, value, source }: Fields) => ({ id, value, source });
-const location = ({ name, qualifiedName, path, line }: Fields) => ({ name, qualifiedName, path, line });
+const location = ({ name, qualifiedName, path, line, overloads }: Fields) => ({
+  name, qualifiedName, path, line,
+  ...(Array.isArray(overloads) ? { overloadCount: overloads.length, overloads: overloads.slice(0, 8) } : {}),
+});
 export function displayValue(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value) ?? "undefined";
 }

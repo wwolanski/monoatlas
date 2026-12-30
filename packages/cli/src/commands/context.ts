@@ -34,7 +34,12 @@ interface ContextFileSelection {
   reason: string;
   rule?: { path: string; line: number; pattern: string };
 }
-interface ContextDeclaration extends ContextLocation { kind: string; name: string; qualifiedName: string }
+interface ContextDeclaration extends ContextLocation {
+  kind: string;
+  name: string;
+  qualifiedName: string;
+  overloads?: { line: number; column: number; signature: string }[];
+}
 interface ContextCandidateResult {
   status: string;
   query: { target: string | null; symbol: string | null };
@@ -77,6 +82,11 @@ function isContextResult(value: unknown): value is ContextResult {
     return value.candidates.every((item: unknown) => isRecord(item) && typeof item.qualifiedName === "string" &&
       (item.path === undefined || typeof item.path === "string") && (item.file === undefined || typeof item.file === "string") &&
       (item.line === undefined || typeof item.line === "number"));
+  }
+  if (isRecord(value.declaration) && value.declaration.overloads !== undefined) {
+    const overloads = value.declaration.overloads;
+    if (!Array.isArray(overloads) || !overloads.every((entry: unknown) => isRecord(entry) &&
+      typeof entry.signature === "string" && typeof entry.line === "number" && typeof entry.column === "number")) return false;
   }
   if (!Array.isArray(value.declarations) ||
       !Array.isArray(value.publicEntries) || !Array.isArray(value.consumers) ||
@@ -122,7 +132,11 @@ function contextText(report: ContextResult, full: boolean) {
     return lines.join("\n");
   }
   const selected = report.declaration;
-  lines.push(selected ? `${selected.kind} ${selected.name}  ${location(selected)}` : report.query.target ?? "");
+  lines.push(selected ? `${selected.kind} ${selected.name}  ${location(selected)}${selected.overloads ? " (implementation)" : ""}` : report.query.target ?? "");
+  if (selected?.overloads) {
+    section("Overload signatures", "/declaration/overloads", selected.overloads.map(({ line, column, signature }) =>
+      `${selected.path}:${line}:${column}  ${signature}`));
+  }
   appendFileSelection(lines, report.fileSelection);
   const owner = report.owner;
   lines.push(`Architecture owner (/owner): ${[owner?.applicationId ?? owner?.packageId ?? owner?.owner?.kind, owner?.unitId].filter(Boolean).join(" / ") || "unknown"}`);

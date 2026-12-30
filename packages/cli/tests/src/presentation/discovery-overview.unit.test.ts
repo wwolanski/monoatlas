@@ -41,6 +41,20 @@ describe("options overview", () => {
     expect(overview).toMatchObject({ fileSelection, selectionLimitations: ["selection unavailable"] });
   });
 
+  it("keeps the implementation and a bounded signature list in context overviews", () => {
+    const overloads = Array.from({ length: 10 }, (_, index) => ({
+      signature: `function parse(value: ${index}): number;`, line: index + 1, column: 10,
+    }));
+    const declaration = { name: "parse", qualifiedName: "parse", path: "parser.ts", line: 11, overloads };
+    const overview = discoveryOverview("context", {
+      apiVersion: "monoatlas.agent-context/v1", status: "resolved", declaration, declarations: [declaration], owner: {}, verification: {},
+    });
+    expect(overview).toMatchObject({
+      declaration: { line: 11, overloadCount: 10, overloads: overloads.slice(0, 8) },
+      declarations: [{ line: 11, overloadCount: 10, overloads: overloads.slice(0, 8) }],
+    });
+  });
+
   it("keeps typed switch options available for server and feature owners", () => {
     const server = optionsOverview({ owner: { kind: "application", applicationId: "api" }, scope: { kind: "application", applicationId: "api" },
       options: { apiVersion: "monoatlas.server-architecture-options/v1", decisions: [], extensions: [], presets: [] } });

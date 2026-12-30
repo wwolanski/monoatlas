@@ -198,6 +198,15 @@ aliases and star re-exports that carry a reachable name. A star re-export
 does not forward the default export. Path queries include direct file
 relationships regardless of the symbol selected in a separate query.
 
+For an overloaded TypeScript function, `context --symbol` reports the
+implementation location and lists its signatures in source order. Each
+entry in `/declaration/overloads` has the signature text, line and column
+in the same file. Use `--select /declaration/overloads` for the complete
+list. This syntax check groups consecutive declarations with the same
+name and export modifiers immediately before their implementation in one
+scope. It leaves ambient signatures and separate implementations distinct.
+Supply a file path or namespace-qualified name to narrow ambiguous matches.
+
 In `context --format json`, `/owner` describes architectural ownership.
 Read `/verification/testing/owner` and `/verification/testing/status` for the
 testing declaration. For repository and technical tests these can identify
