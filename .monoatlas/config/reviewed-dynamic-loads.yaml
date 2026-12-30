@@ -245,7 +245,7 @@
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-review.mjs
-  line: 167
+  line: 201
   column: 21
   code: "import(pathToFileURL(architecture).href)"
   reason: *installed-consumer
@@ -405,7 +405,7 @@
   code: "import(pathToFileURL(path.join(consumer, \"fixture.mjs\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-review.mjs
-  line: 407
+  line: 442
   column: 27
   code: "import(pathToFileURL(configuration).href)"
   reason: *installed-consumer

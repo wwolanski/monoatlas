@@ -130,6 +130,40 @@ function cliJson(cli, cwd, args, acceptedStatuses = [0, 1]) {
   catch (error) { throw new Error(`Installed CLI did not emit JSON for ${args.join(" ")}\n${result.stdout}\n${result.stderr}`, { cause: error }); }
 }
 
+function verifyOverloadedContext(cli, root, api) {
+  const config = configForFixture();
+  config.packages.contracts.contract = api.renderPackageBlueprint({
+    name: "@example/contracts", blueprint: "contracts", distribution: "publishable", examples: false,
+  }).contract;
+  jsonFile(root, ".monoatlas/config.yaml", config);
+  const file = "packages/contracts/src/index.ts";
+  const consumer = "apps/client/src/features/orders/domain/order.ts";
+  const signatures = ["export function parseOrder(value: string): string;", "export function parseOrder(value: number): number;"];
+  write(root, file, [...signatures, "export function parseOrder(value: string | number) { return value; }"].join("\n"));
+  write(root, consumer, 'import { parseOrder } from "@example/contracts";\nexport const orderId = parseOrder(1);\n');
+  const args = ["--symbol", "parseOrder"];
+  for (const target of [[], [file]]) {
+    const result = cliJson(cli, root, ["context", ...target, ...args], [0]).json;
+    assert.equal(result.status, "resolved");
+    assert.equal(result.declaration.path, file);
+    assert.equal(result.declaration.line, 3);
+    assert.deepEqual(result.declaration.overloads, signatures.map((signature, i) => ({ signature, line: i + 1, column: 17 })));
+    assert.equal(result.declarations.length, 1);
+    assert.equal(result.owner.packageId, "contracts");
+    assert.ok(result.publicEntries.some(({ key, source }) => key === "." && source === file));
+    assert.ok(result.consumers.includes(consumer));
+  }
+  const text = run(process.execPath, [cli, "context", file, ...args, "--format", "text"], root).stdout;
+  assert.ok(text.includes(`${file}:3 (implementation)`));
+  assert.ok(signatures.every((signature, i) => text.includes(`${file}:${i + 1}:17  ${signature}`)));
+  write(root, "services/api/src/index.ts", "export function parseOrder() {}\n");
+  const ambiguous = cliJson(cli, root, ["context", ...args], [1]).json;
+  assert.equal(ambiguous.status, "ambiguous");
+  assert.equal(ambiguous.candidates.length, 2);
+  assert.equal(cliJson(cli, root, ["context", file, ...args], [0]).json.declaration.line, 3);
+  record("installed context groups overloads and preserves distinct implementations");
+}
+
 function configForSeed(api) {
   const config = repositoryModelConfig({
     apps: [
@@ -367,6 +401,7 @@ try {
   assert.deepEqual(explicitUnknown.analysis.errors, report.errors);
   assert.deepEqual(explicitUnknown.analysis.unknown, report.unknown);
   record("report freshness requires independent input revision and detects config changes");
+  verifyOverloadedContext(cli, fixtureRoot, api);
 
   const seedRoot = path.join(scratch, "seed-workspace");
   fs.mkdirSync(seedRoot);
