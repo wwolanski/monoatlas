@@ -1,16 +1,13 @@
 import type { ArchitectureNodeInspection } from "#src/features/architecture/index.js";
-import type { ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
+import type { ContextDeclaration, ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import type { PathSelectionDecision } from "#src/features/repository/selection.js";
 
 function registryOrigin(origin: unknown): boolean {
   return typeof origin === "object" && origin !== null && "kind" in origin && origin.kind === "registry";
 }
 
-type AgentDeclaration = {
+type AgentDeclaration = Pick<ContextDeclaration, "name" | "qualifiedName" | "path" | "overloads"> & {
   readonly id?: string;
-  readonly name: string;
-  readonly qualifiedName: string;
-  readonly path: string;
   readonly line?: number;
   readonly kind?: string;
 };

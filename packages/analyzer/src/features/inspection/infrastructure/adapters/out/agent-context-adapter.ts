@@ -121,13 +121,45 @@ function sourceFile(filename: string, source: string): ts.SourceFile {
   return ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, scriptKind);
 }
 
+// An overload set must be contiguous in one statement list. A name alone
+// cannot distinguish separate blocks or ambient declarations.
+function indexOverloads(statements: readonly ts.Statement[], signatures: Set<ts.Node>,
+  implementations: Map<ts.Node, ts.FunctionDeclaration[]>): void {
+  let pending: ts.FunctionDeclaration[] = [];
+  for (const statement of statements) {
+    if (!ts.isFunctionDeclaration(statement) || !statement.name || hasModifier(statement, ts.SyntaxKind.DeclareKeyword)) {
+      pending.length = 0;
+      continue;
+    }
+    const first = pending[0];
+    if (first && (first.name?.text !== statement.name.text ||
+        hasModifier(first, ts.SyntaxKind.ExportKeyword) !== hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
+        hasModifier(first, ts.SyntaxKind.DefaultKeyword) !== hasModifier(statement, ts.SyntaxKind.DefaultKeyword))) {
+      pending.length = 0;
+    }
+    if (!statement.body) pending.push(statement);
+    else if (pending.length) {
+      implementations.set(statement, pending);
+      for (const signature of pending) signatures.add(signature);
+      pending = [];
+    }
+  }
+}
+
 function declarationsIn(root: string, filename: string, ast: ts.SourceFile): ContextDeclaration[] {
   const declarations: ContextDeclaration[] = [];
+  const signatures = new Set<ts.Node>();
+  const implementations = new Map<ts.Node, ts.FunctionDeclaration[]>();
+  const canOverload = !ast.isDeclarationFile && /\.[cm]?tsx?$/i.test(filename);
   const visit = (node: ts.Node, containers: string[] = [], exportedByNamespace = false): void => {
+    if (canOverload && (ts.isSourceFile(node) || ts.isModuleBlock(node) || ts.isBlock(node) || ts.isCaseOrDefaultClause(node))) {
+      indexOverloads(node.statements, signatures, implementations);
+    }
+    if (signatures.has(node)) return;
     const variableDeclaration = ts.isVariableDeclaration(node) && ts.isIdentifier(node.name);
     const kind: DeclarationKind | null = variableDeclaration ? "variable" :
       declarationKinds.find(({ predicate }) => predicate(node))?.kind ?? null;
-    const nameNode = (node as ts.NamedDeclaration).name;
+    const nameNode = ts.isDeclarationStatement(node) || ts.isVariableDeclaration(node) ? node.name : undefined;
     const name = nameNode && (ts.isIdentifier(nameNode) || ts.isStringLiteralLike(nameNode)) ? nameNode.text : null;
     const defaultExport = hasModifier(node, ts.SyntaxKind.DefaultKeyword);
     const nodeExported = hasModifier(node, ts.SyntaxKind.ExportKeyword) || defaultExport;
@@ -137,6 +169,10 @@ function declarationsIn(root: string, filename: string, ast: ts.SourceFile): Con
     const explicitExport = nodeExported || variableExported;
     if (kind && effectiveName) {
       const location = ast.getLineAndCharacterOfPosition(nameNode?.getStart(ast) ?? node.getStart(ast));
+      const overloads = implementations.get(node)?.map((signature) => {
+        const start = ast.getLineAndCharacterOfPosition((signature.name ?? signature).getStart(ast));
+        return { line: start.line + 1, column: start.character + 1, signature: signature.getText(ast) };
+      });
       declarations.push({
         name: effectiveName,
         qualifiedName: [...containers, effectiveName].join("."),
@@ -147,6 +183,7 @@ function declarationsIn(root: string, filename: string, ast: ts.SourceFile): Con
         kind,
         exported: containers.length ? exportedByNamespace && explicitExport : explicitExport,
         defaultExport,
+        ...(overloads ? { overloads } : {}),
       });
     }
     const nestedContainers = kind === "namespace" && name ? [...containers, name] : containers;
@@ -304,8 +341,8 @@ function namespaceUse(edge: ResolvedContextEdge,
     : exportedNames.has(member));
 }
 
-const CONTEXT_INDEX_SCHEMA = "agent-context-source-index/v2";
-const CONTEXT_FILE_SCHEMA = "agent-context-file-facts/v2";
+const CONTEXT_INDEX_SCHEMA = "agent-context-source-index/v3";
+const CONTEXT_FILE_SCHEMA = "agent-context-file-facts/v3";
 const digest = (value: string): string => createHash("sha256").update(value).digest("hex");
 
 function isRecord(value: unknown): value is Record<string, unknown> {

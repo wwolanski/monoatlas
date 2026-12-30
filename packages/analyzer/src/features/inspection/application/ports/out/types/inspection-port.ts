@@ -77,6 +77,11 @@ export interface ContextDeclaration {
   readonly kind: string;
   readonly exported: boolean;
   readonly defaultExport: boolean;
+  readonly overloads?: readonly {
+    readonly line: number;
+    readonly column: number;
+    readonly signature: string;
+  }[];
 }
 
 export interface ContextImporter {

@@ -95,6 +95,63 @@ function analysisCache(snapshot = "snapshot-1"): AnalysisCache {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("observeAgentContextSources", () => {
+  it("indexes a TypeScript implementation once with its signatures and tracks only its consumers", () => {
+    const file = "src/parser.ts";
+    const first = "export function parse<T>(item: T): T;";
+    const second = "export function parse<T>(item: T, strict: boolean): T;";
+    const root = repository({
+      [file]: [first, "/** Additional mode. */", second, "export function parse<T>(item: T, strict = false) { return item; }",
+        "export const unrelated = 1;"].join("\n"),
+      "src/index.ts": "export { parse as read } from './parser.js';",
+      "src/use.ts": "import { read } from './index.js';",
+      "src/other.ts": "import { unrelated } from './parser.js';",
+    });
+    const cache = analysisCache();
+    const result = observe(root, null, "parse", [], { cache });
+    expect(result.declarations).toMatchObject([{
+      name: "parse", path: file, line: 4, column: 17, kind: "function", exported: true,
+      overloads: [{ signature: first, line: 1, column: 17 }, { signature: second, line: 3, column: 17 }],
+    }]);
+    expect(result.importers.map(({ path }) => path).sort()).toEqual(["src/index.ts", "src/use.ts"]);
+    expect(observe(root, file, "parse", [], { cache })).toEqual(result);
+    expect(observe(root, file, null, [], { cache }).declarations.map(({ line }) => line)).toEqual([4, 5]);
+    expect(cache.stats.hits["context-index"]).toBe(2);
+  });
+
+  it("keeps overloads local to their file and statement list, including namespace members", () => {
+    const root = repository({
+      "a.mts": [
+        "export namespace First {",
+        "  export function read(x: number): number;",
+        "  export function read(x: number) { return x; }",
+        "}",
+        "export namespace Second { export function read() {} }",
+      ].join("\n"),
+      "b.ts": "export function read() {}",
+    });
+    const matches = observe(root, null, "read").declarations;
+    expect(matches.map(({ qualifiedName, line }) => [qualifiedName, line])).toEqual([
+      ["First.read", 3], ["Second.read", 5], ["read", 1],
+    ]);
+    expect(observe(root, "a.mts", "First.read").declarations).toMatchObject([
+      { line: 3, overloads: [{ line: 2 }] },
+    ]);
+    expect(observe(root, "b.ts", "read").declarations[0]).not.toHaveProperty("overloads");
+  });
+
+  it.each([
+    ["ambient.d.ts", "export function read(x: number): number;\nexport function read(x: string): string;"],
+    ["ambient.ts", "declare function read(): void;\nfunction read() {}"],
+    ["separate.ts", "function read(): void;\nconst other = 1;\nfunction read() {}"],
+    ["blocks.ts", "{ function read(): void; }\n{ function read() {} }"],
+    ["bodies.ts", "function read() {}\nfunction read() {}"],
+    ["exports.ts", "export function read(): void;\nfunction read() {}"],
+  ])("does not invent an overload implementation for %s", (file, source) => {
+    const result = observe(repository({ [file]: source }), null, "read");
+    expect(result.declarations).toHaveLength(2);
+    expect(result.declarations.every(({ overloads }) => overloads === undefined)).toBe(true);
+  });
+
   it("finds a package port declared by a module-level JSDoc typedef by its exact name", () => {
     const file = "packages/core/src/application/ports/out/storage-port.js";
     const root = repository({ [file]: "/** @typedef {{ save: () => void }} StoragePort */\nexport {};\n" });
