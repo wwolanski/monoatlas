@@ -670,7 +670,7 @@ export async function runWorkspaceClientAnalysis({
         const observedSet = new Set(observedFiles);
         const missingResults = expectedFiles.filter((file) => !observedSet.has(file));
         if (missingResults.length) allErrors.push(`ESLint returned no file results for: ${missingResults.map((file) => relative(repositoryRoot, file)).join(", ")}.`);
-        if (allErrors.length) errors.push({ stage: "eslint", message: allErrors.join("\n"), owner });
+        if (allErrors.length) errors.push({ stage: eslintArgs.includes("--fix") ? "eslint-fix" : "eslint", message: allErrors.join("\n"), owner });
         const unknownRules: boolean = execution.some((entry) => entry.owner && "applicationId" in entry.owner && entry.owner.applicationId === application.id &&
           entry.executor?.provider === "eslint" && (entry.status === "unknown" || entry.scope?.coverage === "unknown"));
         const status: ExecutionRecord["status"] = allErrors.length ? "failed" : scopeMessages.length || unknownRules ? "unknown" : "completed";

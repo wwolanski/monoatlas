@@ -632,6 +632,10 @@ fixes to the selected files and analyzes them again. The report describes
 partial coverage. Use the full owner check to verify architecture and
 other source rules.
 
+If an ESLint worker runs out of heap, check the stage, owner and memory
+limit in the analysis errors. A failed worker can leave the diagnostic
+count at zero. Its missing results leave coverage incomplete.
+
 ### Inspect UI policy execution
 
 Declare the desired UI decisions explicitly as described in the

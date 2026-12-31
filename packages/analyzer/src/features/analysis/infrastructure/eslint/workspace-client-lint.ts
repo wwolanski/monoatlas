@@ -52,6 +52,15 @@ function readPayload(body: string) {
 
 const failedResult = (message: string): ChildResult => ({ results: [], execution: [], errors: [message] });
 
+function workerFailure(message: string, request: LintRequest): string {
+  if (!/heap out of memory|allocation failed|ERR_WORKER_OUT_OF_MEMORY/i.test(message)) return message;
+  const stage = request.fix ? "eslint-fix" : "eslint";
+  const owner = request.applicationId ? `application:${request.applicationId}` : request.packageId ? `package:${request.packageId}` : "unknown owner";
+  const limits = [...(process.env.NODE_OPTIONS ?? "").matchAll(/(?:^|\s)--max-old-space-size(?:=|\s+)(\d+)(?=\s|$)/g)];
+  const limit = limits.at(-1)?.[1];
+  return `${stage} for ${owner}: ESLint worker ran out of JavaScript heap${limit ? ` (configured old-space limit: ${limit} MiB)` : " (heap limit unknown)"}. Coverage is incomplete.\n${message}`;
+}
+
 function runChild({ root, config, semanticPortTypes, uiPolicyApplications, sourceLint, syntaxOnly, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
   fix = false, eslintOnly = false }: LintRequest & SessionOptions): ChildResult {
   if (!files.length) return { results: [], execution: [], errors: [] };
@@ -69,7 +78,7 @@ function runChild({ root, config, semanticPortTypes, uiPolicyApplications, sourc
     return { results: [], execution: [], errors: [timedOut ? `ESLint exceeded ${timeoutMs} ms.` : result.error.message] };
   }
   if (result.status !== 0) {
-    return { results: [], execution: [], errors: [result.stderr?.trim() || `ESLint worker exited with status ${result.status}.`] };
+    return failedResult(workerFailure(result.stderr?.trim() || `ESLint worker exited with status ${result.status}.`, { files, applicationId, packageId, fix }));
   }
   return readPayload(result.stdout);
 }
@@ -184,7 +193,7 @@ export function createWorkspaceClientLintSession({ root, config, semanticPortTyp
   const runSingle = async (request: LintRequest) => {
     if (!request.files.length) return lintResult({ results: [], execution: [], errors: [] }, root);
     const { error, body } = await invoke(request, request.timeoutMs);
-    return lintResult(error ? failedResult(error) : readPayload(body ?? ""), root);
+    return lintResult(error ? failedResult(workerFailure(error, request)) : readPayload(body ?? ""), root);
   };
   const runBatch = async (requests: LintRequest[]) => {
     const results = [];

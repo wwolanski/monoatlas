@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: reuses one worker while preserving separate owner/project controls and standalone evidence
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,6 +37,7 @@ afterEach(async () => {
   await Promise.all(sessions.splice(0).map((session) => session.close()));
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
   children.length = 0;
+  vi.unstubAllEnvs();
 });
 
 function put(root: string, file: string, content: string) {
@@ -80,6 +82,41 @@ const hookViolation = [
 ].join("\n");
 
 describe("workspace ESLint session", () => {
+  it("identifies a child heap failure and retains the configured heap limit for both lint stages", async () => {
+    const { root, config } = fixture();
+    vi.stubEnv("NODE_OPTIONS", "--max-old-space-size=512");
+    put(root, ".monoatlas/index.js", `import fs from "node:fs";
+      import v8 from "node:v8";
+      export default { name: "heap-probe", extendConfig({ config }) {
+        return [...config, { files: ["**/*.jsx"], plugins: { probe: { rules: { crash: {
+          meta: { schema: [] }, create() { return { Program() {
+            fs.writeFileSync(new URL("../heap.json", import.meta.url), JSON.stringify({ limit: v8.getHeapStatistics().heap_size_limit, execArgv: process.execArgv, options: process.env.NODE_OPTIONS }));
+            fs.writeSync(2, "FATAL ERROR: JavaScript heap out of memory\\n"); process.exit(23);
+          } }; }
+        } } } }, rules: { "probe/crash": "error" } }];
+      } };`);
+    const file = put(root, "apps/storefront/src/probe.jsx", "export const value = 1;\n");
+    const session = sessionFor(root, config);
+    for (const fix of [false, true]) {
+      const result = await session.lint({ applicationId: "storefront", files: [file], typescriptProject: null, fix, eslintOnly: true });
+      expect(result.paths).toEqual([]);
+      expect(result.errors[0]).toContain(`${fix ? "eslint-fix" : "eslint"} for application:storefront`);
+      expect(result.errors[0]).toContain("configured old-space limit: 512 MiB");
+      expect(result.errors[0]).toContain("Coverage is incomplete");
+    }
+    const observed: unknown = JSON.parse(fs.readFileSync(path.join(root, "heap.json"), "utf8"));
+    if (typeof observed !== "object" || observed === null || !("options" in observed) ||
+        !("execArgv" in observed) || !("limit" in observed)) throw new Error("Heap probe returned invalid JSON.");
+    expect(observed.options).toBe("--max-old-space-size=512");
+    expect(observed.execArgv).toEqual([]);
+    const probe = spawnSync(process.execPath, ["-e", 'process.stdout.write(String(require("node:v8").getHeapStatistics().heap_size_limit))'],
+      { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=512" } });
+    expect(probe.status).toBe(0);
+    expect(observed.limit).toBe(Number(probe.stdout));
+    const batched = await session.lintBatch([{ applicationId: "storefront", files: [file], typescriptProject: null }]);
+    expect(batched[0].errors[0]).toContain("eslint for application:storefront");
+  });
+
   it("reuses one worker while preserving separate owner/project controls and standalone evidence", async () => {
     const { root, config } = fixture();
     const typed = hookViolation.replace("{ enabled })", "{ enabled }: { enabled: boolean })");

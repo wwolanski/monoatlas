@@ -470,7 +470,7 @@ export async function runWorkspacePackageAnalysis({
       const observedSet = new Set(observedFiles);
       const missingFiles = eligible.filter((file) => !observedSet.has(path.resolve(file)));
       if (missingFiles.length) lintMessages.push(`ESLint returned no file results for: ${missingFiles.map((file) => relative(repositoryRoot, file)).join(", ")}.`);
-      if (lintMessages.length) errors.push({ stage: "eslint", message: lintMessages.join("\n"), owner: structuredClone(owner) });
+      if (lintMessages.length) errors.push({ stage: fix ? "eslint-fix" : "eslint", message: lintMessages.join("\n"), owner: structuredClone(owner) });
 
       const status = lintMessages.length ? "failed" : membershipErrors.length || hasUnknownRules ? "unknown" : "completed";
       const observedPaths = [...observedSet].map((file) => relative(repositoryRoot, file));
