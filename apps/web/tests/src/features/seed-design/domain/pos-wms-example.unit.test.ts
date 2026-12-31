@@ -4,7 +4,17 @@ import { describe, expect, it } from "vitest";
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
 import { repositoryNavigation, updateRepositoryChoice, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 
-const seed = (config: ReturnType<typeof createPosWmsExample>) => createRepositorySeedProject(createRepositoryDesign(config));
+const seed = (config: ReturnType<typeof createPosWmsExample>) => {
+  const client = config.applications.client;
+  const selection = client.scaffolding?.selection && typeof client.scaffolding.selection === "object" && !Array.isArray(client.scaffolding.selection)
+    ? client.scaffolding.selection as { excluded?: unknown[]; examples?: unknown[] }
+    : {};
+  const seeded = { ...config, applications: { ...config.applications, client: { ...client,
+    scaffolding: { ...(client.scaffolding ?? {}), version: 1, runtime: "react-vite",
+      selection: { starters: true, excluded: selection.excluded ?? [], examples: selection.examples ?? [] } },
+  } } };
+  return createRepositorySeedProject(createRepositoryDesign(seeded));
+};
 
 describe("POS and WMS repository example", () => {
   it("declares explicit TypeScript projects for each owned workspace", () => {

@@ -13,7 +13,8 @@ import type { ChangePlan } from "#src/features/changes/domain/change-plan.types.
 
 type Design = ReturnType<typeof normalizeServerSeedDesign>;
 type ServerChange = { kind: "add-server"; name: string; design: Design };
-type ModuleChange = { kind: "add-module"; application: string; unit: string; starters: boolean };
+type ModuleChange = { kind: "add-module"; application: string; unit: string; starters?: boolean };
+type ValidatedModuleChange = ModuleChange & { starters: boolean };
 
 const configPath = ".monoatlas/config.yaml";
 const packageNamePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
@@ -21,7 +22,7 @@ const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
 const inside = (parent: string, target: string) => target === parent || target.startsWith(`${parent}/`);
 const defaultPackageName = (applicationId: string) => `@monoatlas/${applicationId}`;
 
-function closedRecord(value: unknown, label: string, keys: string[]) {
+function closedRecord(value: unknown, label: string, keys: string[], required: readonly string[] = keys) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
     throw new TypeError(`${label} must be a plain object.`);
@@ -32,10 +33,10 @@ function closedRecord(value: unknown, label: string, keys: string[]) {
       throw new TypeError(`Unknown or unsupported ${label} field "${String(key)}".`);
     }
   }
-  for (const key of keys) if (!Object.hasOwn(value, key)) throw new TypeError(`${label} requires "${key}".`);
+  for (const key of required) if (!Object.hasOwn(value, key)) throw new TypeError(`${label} requires "${key}".`);
 }
 
-function validateRequest(change: ServerChange | ModuleChange): ServerChange | ModuleChange {
+function validateRequest(change: ServerChange | ModuleChange): ServerChange | ValidatedModuleChange {
   if (!change || typeof change !== "object") throw new TypeError("A monorepo addition change is required.");
   if (change.kind === "add-server") {
     closedRecord(change, "add-server change", ["kind", "design", "name"]);
@@ -46,13 +47,13 @@ function validateRequest(change: ServerChange | ModuleChange): ServerChange | Mo
     return { kind: change.kind, design, name: change.name };
   }
   if (change.kind === "add-module") {
-    closedRecord(change, "add-module change", ["kind", "application", "unit", "starters"]);
+    closedRecord(change, "add-module change", ["kind", "application", "unit", "starters"], ["kind", "application", "unit"]);
     if (typeof change.application !== "string" || !applicationIdPattern.test(change.application)) {
       throw new TypeError("application must be a lowercase kebab-case application ID.");
     }
     if (typeof change.unit !== "string") throw new TypeError("unit must be a server module ID.");
-    if (typeof change.starters !== "boolean") throw new TypeError("starters must be a boolean.");
-    return { ...change };
+    if (change.starters !== undefined && typeof change.starters !== "boolean") throw new TypeError("starters must be a boolean.");
+    return { ...change, starters: change.starters ?? false };
   }
   throw new TypeError('Monorepo additions support only "add-server" and "add-module" changes.');
 }
@@ -281,7 +282,7 @@ function planServer(context: PlanContext, change: ServerChange, operations: Plan
   });
 }
 
-function planModule(context: PlanContext, change: ModuleChange, operations: PlanningServices) {
+function planModule(context: PlanContext, change: ValidatedModuleChange, operations: PlanningServices) {
   const application = context.target.applications?.[change.application];
   const workspace = context.parsed.workspaces?.[application?.workspaceId];
   if (!application || !workspace) {

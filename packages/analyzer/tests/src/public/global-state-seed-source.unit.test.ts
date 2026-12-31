@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 import { createSeedDesign, createSeedProject } from "#src/public/architecture.js";
 import { seedConfiguration } from "#tests/support/seed-json.js";
 
-function generated({ engine = "react", selectors = "colocated", binding = "hooks", access = "actions", root = "client", featureNames = ["orders"] }: {
+function generated({ engine = "react", selectors = "colocated", binding = "hooks", access = "actions", root = "client", featureNames = ["orders"], starters = true }: {
   engine?: "react" | "zustand" | "custom"; selectors?: "colocated" | "directory"; binding?: "hooks" | "direct";
-  access?: "actions" | "direct"; root?: string; featureNames?: string[];
+  access?: "actions" | "direct"; root?: string; featureNames?: string[]; starters?: boolean;
 } = {}) {
   return createSeedProject(createSeedDesign({
     applications: { client: { kind: "react-client", root } },
     featureNames,
+    selection: { starters },
     architecture: {
       extensions: { "global-state": true },
       decisions: {
@@ -38,6 +39,13 @@ function parseSources(output: Record<string, string>) {
 }
 
 describe("repository global-state seed runtime", () => {
+  it("keeps new designs minimal unless starters are selected", () => {
+    const output = files(generated({ starters: false }));
+    expect(output["client/src/app/main.ts"]).not.toContain("GlobalStateProvider");
+    expect(output["client/src/app/state/store/state.ts"]).toBeUndefined();
+    expect(output["client/src/app/providers/global-state/global-state-provider.tsx"]).toBeUndefined();
+  });
+
   it("mounts one native React provider above multiple feature views", () => {
     const output = files(generated({ featureNames: ["orders", "billing"] }));
     const main = output["client/src/app/main.ts"];

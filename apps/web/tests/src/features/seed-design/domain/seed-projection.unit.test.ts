@@ -9,6 +9,7 @@ describe("web seed projection", () => {
     const design = createSeedDesign({
       featureNames: ["orders", "billing"],
       selection: {
+        starters: true,
         excluded: [{ nodeId: "feature.storage-file", owner: "orders" }],
         examples: [{ id: "inventory-reservation", owner: "billing" }],
       },

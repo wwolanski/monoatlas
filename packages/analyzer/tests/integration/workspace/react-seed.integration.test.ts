@@ -48,6 +48,8 @@ describe("React runtime seed", () => {
       selection: { starters: false, examples: [] },
     }));
     const content = files(project);
+    expect(seedJson(content["client/package.json"]).devDependencies).not.toHaveProperty("@testing-library/user-event");
+    expect(seedJson(content["client/package.json"]).devDependencies).not.toHaveProperty("@playwright/test");
     expect(content["client/src/app/main.ts"]).toContain('createElement("main"');
     expect(content["client/src/app/main.ts"]).not.toMatch(/GreetingFeature|OrdersFeature|from "@\//);
     expect(project.entries.filter((entry) => entry.contentKind === "starter" || entry.contentKind === "example")).toEqual([]);
@@ -89,13 +91,7 @@ describe("React runtime seed", () => {
     expect(report.status).toBe("partial");
     expect(report.errors).toEqual([]);
     expect(records(report.diagnostics).filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
-    expect(records(report.diagnostics).filter((diagnostic) => diagnostic.ruleId === "DEPS-002")).toEqual([
-      expect.objectContaining({
-        ruleId: "DEPS-002",
-        severity: "warning",
-        evidence: expect.objectContaining({ item: expect.objectContaining({ name: "@testing-library/user-event" }) }),
-      }),
-    ]);
+    expect(records(report.diagnostics).filter((diagnostic) => diagnostic.ruleId === "DEPS-002")).toEqual([]);
     expect(report.unknown).toEqual([]);
     expect(records(seedObject(report, "execution").records).filter(({ status }) => status === "failed" || status === "unknown")).toEqual([]);
     const manifest = seedJson(content["client/package.json"]);
@@ -210,7 +206,10 @@ describe("React runtime seed", () => {
       .toHaveProperty("features.orders");
     const manifest = seedJson(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
     expect(manifest.dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
-    expect(manifest.devDependencies).toEqual({ ...seedRuntimeCatalog["react-vite"].devDependencies, ...clientTestingCatalog.devDependencies });
+    const expectedDevDependencies = { ...seedRuntimeCatalog["react-vite"].devDependencies, ...clientTestingCatalog.devDependencies };
+    delete expectedDevDependencies["@playwright/test"];
+    delete expectedDevDependencies["@testing-library/user-event"];
+    expect(manifest.devDependencies).toEqual(expectedDevDependencies);
     expect(loadConfig(root).applications.client.scaffolding?.runtime).toBe("react-vite");
     expect(seedClientWorkspace(root, options).files).toEqual([]);
     fs.writeFileSync(path.join(root, "client/src/app/main.ts"), "// My application\n");
@@ -232,10 +231,12 @@ describe("React runtime seed", () => {
     const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite", featureNames: ["orders", "billing"],
       applications: { client: { kind: "react-client" as const, root: "web/client" } },
+      selection: { starters: true, examples: [] },
       architecture: { layers: { domain: "business", application: "logic", ui: "ui" },
         decisions: { "use-case-organization": organization } },
     }));
     const content = files(project);
+    expect(seedJson(content["web/client/package.json"]).devDependencies).toHaveProperty("@testing-library/user-event");
     for (const name of ["billing", "orders"]) {
       expect(content[`web/client/src/features/${name}/business/greeting.ts`]).toContain("normalizeName");
       expect(content[`web/client/src/features/${name}/logic/${organization === "flat" ? "use-cases" : "write"}/greet.ts`])
@@ -274,7 +275,7 @@ describe("React runtime seed", () => {
 
   it("preserves selected domain examples and required public entrypoint identity", () => {
     const project = createSeedProject(createClientSeedDesign({ runtime: "react-vite", featureNames: ["orders"],
-      selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] },
+      selection: { starters: true, examples: [{ id: "inventory-reservation", owner: "orders" }] },
     }));
     const entry = project.entries.find((item) => item.path === "client/src/features/orders/index.ts");
     if (!entry) throw new Error("Missing orders module");
@@ -286,6 +287,7 @@ describe("React runtime seed", () => {
 
   it("allows a nested tmp layer while reserving the ignored repository tmp root", () => {
     const content = files(createSeedProject(createClientSeedDesign({ runtime: "react-vite",
+      selection: { starters: true, examples: [] },
       architecture: { layers: { domain: "tmp" } },
     })));
     expect(content["client/src/features/example/tmp/greeting.ts"]).toContain("normalizeName");
@@ -335,7 +337,8 @@ describe("TanStack Query runtime seed", () => {
   });
 
   it("adds selected Query integration to the default React application without enabling its example", () => {
-    const foundation = files(createSeedProject(createClientSeedDesign({ featureNames: ["orders"], architecture })));
+    const foundation = files(createSeedProject(createClientSeedDesign({ featureNames: ["orders"], architecture,
+      selection: { starters: true, examples: [] } })));
     const foundationManifest = seedJson(foundation["client/package.json"]);
     expect(foundationManifest.dependencies).toMatchObject({
       "@tanstack/query-core": expect.stringMatching(/^5\./),
@@ -352,6 +355,7 @@ describe("TanStack Query runtime seed", () => {
   it("generates only the integration provider unless its orders example is selected", () => {
     const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite", featureNames: ["orders"], architecture,
+      selection: { starters: true, examples: [] },
     }));
     const content = files(project);
     const providerEntry = project.entries.find((entry) => entry.path === "client/src/app/providers/query-client-provider.tsx");
@@ -399,7 +403,7 @@ describe("TanStack Query runtime seed", () => {
     const project = createSeedProject(createClientSeedDesign({
       runtime: "react-vite",
       featureNames: ["billing", "orders"],
-      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+      selection: { starters: true, examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
       applications: { client: { kind: "react-client" as const, root: "web/client" } },
       architecture: {
         decisions: { "http-client": "feature" },
@@ -457,7 +461,7 @@ describe("TanStack Query runtime seed", () => {
     const defaultProject = createSeedProject(createClientSeedDesign({
       runtime: "react-vite",
       featureNames: ["orders"],
-      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+      selection: { starters: true, examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
       architecture: {
         extensions: { "backend-integration": true },
         features: {

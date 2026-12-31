@@ -122,7 +122,7 @@ export function createSeedDesign(options: SeedDesignOptions = {}, operations: Pi
   if (!Array.isArray(featureNames)) throw new TypeError("featureNames must be an array of feature identifiers.");
   const names = featureNames.map((name) => featureName(name, "featureNames[]")).sort(lexical);
   if (new Set(names).size !== names.length) throw new TypeError("featureNames contains duplicate instances.");
-  const selection = normalizeSeedSelection(options.selection);
+  const selection = normalizeSeedSelection({ ...options.selection, starters: options.selection?.starters ?? false });
   for (const selected of [...selection.excluded, ...selection.examples, ...(selection.storage ?? [])]) {
     if (selected.owner !== "repository" && !names.includes(selected.owner)) {
       throw new TypeError(`Selection owner "${selected.owner}" is not a selected feature.`);
@@ -176,6 +176,10 @@ export function createSeedDesign(options: SeedDesignOptions = {}, operations: Pi
 }
 
 function seedOptions(input: SeedProjectInput, getSeedCatalogFingerprint: () => string): SeedDesignOptions {
+  const legacySelection = (selection: SeedSelection): SeedSelection => ({
+    ...selection,
+    starters: selection.starters ?? true,
+  });
   const required = ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "selection"];
   if (input.apiVersion === historicalSeedDesignVersion) required.push("featureNames", "runtime");
   mapping(input, "seed design", required);
@@ -188,7 +192,9 @@ function seedOptions(input: SeedProjectInput, getSeedCatalogFingerprint: () => s
       applications: input.applications,
       paths: { packages: input.paths?.packages },
       featureNames: input.featureNames,
-      selection: input.selection,
+      // v1 designs treated an omitted starter choice as enabled. Preserve that
+      // persisted choice while new designs write their minimal choice explicitly.
+      selection: legacySelection(input.selection),
       runtime: input.runtime,
     };
   }
@@ -203,7 +209,9 @@ function seedOptions(input: SeedProjectInput, getSeedCatalogFingerprint: () => s
     applications: input.applications,
     paths: { packages: input.paths?.packages },
     featureNames: Object.keys(input.architecture.features),
-    selection: input.selection,
+    // Older v2 documents also treated omission as the starter-inclusive choice.
+    // New v2 designs serialize false, so their minimal choice remains stable.
+    selection: legacySelection(input.selection),
     runtime: "react-vite",
   };
 }

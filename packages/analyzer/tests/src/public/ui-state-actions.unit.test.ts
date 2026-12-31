@@ -69,7 +69,7 @@ describe("UI state action organization", () => {
 
 describe("catalog-owned folder responsibilities", () => {
   it("preserves educational descriptions in references and seed projections", () => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: {
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], selection: { starters: true }, architecture: {
       extensions: { "ui-state": true }, decisions: { "ui-state-actions": "directory", "ui-state-selectors": "directory" },
     } }));
     const expected = {

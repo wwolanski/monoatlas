@@ -76,12 +76,21 @@ it.each([
     "use-case-organization": "flat",
   });
   expect(seedWorkspace(root, options).entries).toEqual([]);
+  const target = `client/src/features/orders/adapters/${boundary}`;
+  const operationDirectory = preset === "advanced" ? `${target}/read` : target;
+  fs.mkdirSync(path.join(root, operationDirectory), { recursive: true });
+  fs.writeFileSync(path.join(root, operationDirectory, "orders.ts"), 'export const fetchBackend = (): Promise<Response> => fetch("/orders");\n');
+  const operationImport = operationDirectory.replace(/^client\/src\//, "@/");
+  fs.writeFileSync(path.join(root, operationDirectory, "client.ts"), [
+    `import { fetchBackend } from "${operationImport}/orders.js";`,
+    "export const loadOrders = (): Promise<Response> => fetchBackend();",
+    "",
+  ].join("\n"));
   const result = await analyzeRepository({ root, command: "check" });
   expect(result.errors).toEqual([]);
   expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
   expect(result.ok).toBe(true);
   expect(result.unknown).toEqual([]);
-  const target = `client/src/features/orders/adapters/${boundary}`;
   expect(preview.directories).toContain(target);
   const inspected = inspectRepositoryPath({ root, target });
   const reference = createReferenceArchitecture({ architecture: config.applications.client.architecture,

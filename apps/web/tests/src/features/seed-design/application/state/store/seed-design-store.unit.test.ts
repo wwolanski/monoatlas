@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
+import { createSeedDocument } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
+
+function createStarterSeedDesignStore() {
+  const document = createSeedDocument();
+  return createSeedDesignStore({ ...document, selection: { ...document.selection, starters: true } });
+}
 
 describe("seed document session", () => {
+  it("keeps neutral starter files out of the default project until explicitly selected", () => {
+    const state = createSeedDesignStore().getState();
+    expect(state.document.selection.starters).toBe(false);
+    expect(state.projection.project.entries.some((entry) => entry.contentKind === "starter")).toBe(false);
+  });
+
   it("renames the application and derives source, feature and test paths while preserving selections", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().actions;
     expect(store.getState().document.applications.client.root).toBe("client");
     expect(store.getState().projection.design.paths.source).toBe("client/src");
@@ -86,7 +98,7 @@ describe("seed document session", () => {
   });
 
   it("removes only the deleted owner's selections and local choices", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().actions;
     actions.toggleExcluded("feature.storage-file", "orders", true);
     actions.addFeature("billing");
@@ -151,7 +163,7 @@ describe("seed document session", () => {
   });
 
   it("disables Vitest without removing browser journeys and restores the full catalog defaults", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().actions;
     actions.setClientTestingEnabled(false);
 
@@ -171,7 +183,7 @@ describe("seed document session", () => {
   });
 
   it("keeps an authored Vitest suite in the primary gate when disabling the React seed", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const { actions, repositoryActions } = store.getState();
     const result = repositoryActions.edit((config) => {
       const system = config.testingSystem!;
@@ -191,7 +203,7 @@ describe("seed document session", () => {
   });
 
   it("turns neutral starter content off and on without changing architecture or selected examples", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().actions;
     const initial = store.getState();
     const initialStarter = initial.projection.project.entries.find((entry) => entry.contentKind === "starter");

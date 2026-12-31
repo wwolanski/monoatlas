@@ -33,6 +33,12 @@ const RULE_IDS = [CLIENT_TEST_LAYOUT_RULE_ID, CLIENT_TEST_MIRROR_RULE_ID, CLIENT
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/i;
 
+function importsPackage(root: string, file: string, packageName: string) {
+  const escaped = packageName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const source = fs.readFileSync(path.resolve(root, file), "utf8");
+  return new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*(?:\\(\\s*)?|\\brequire\\s*\\(\\s*)[\"']${escaped}(?:/[^\"']*)?[\"']`).test(source);
+}
+
 function relativePath(root: string, absolute: string) {
   return path.relative(root, absolute).split(path.sep).join("/") || ".";
 }
@@ -225,6 +231,12 @@ export function inspectTestingPlan(config: Config, options: PlanOptions): Diagno
     sourceFiles = walkScope(absoluteRoot, plan.source, ignores, symlink("layout"), observed.layout, sourceDirectories);
     clientFiles = walkScope(absoluteRoot, plan.root, ignores, symlink("layout"), observed.layout);
   }
+  const toolingFiles = layoutScanEnabled ? clientFiles : toolingEnabled
+    ? walkScope(absoluteRoot, plan.root, ignores, symlink("tooling"), observed.tooling)
+    : [];
+  if (layoutScanEnabled && toolingEnabled) {
+    for (const file of toolingFiles) if (TEST_FILE.test(file)) observed.tooling.add(file);
+  }
 
   for (const file of sourceFiles) {
     if (!SOURCE_FILE.test(file)) continue;
@@ -284,8 +296,13 @@ export function inspectTestingPlan(config: Config, options: PlanOptions): Diagno
   if (toolingEnabled) {
     const manifestPath = path.resolve(absoluteRoot, plan.manifest);
     const manifestRelative = relativePath(absoluteRoot, manifestPath);
-    const dependencies: TestPlan["dependencies"] = Object.keys(plan.dependencies).length && !isIgnoredPath(manifestRelative, ignores) &&
-      inspectToolingPath(absoluteRoot, manifestRelative, symlink("tooling")) !== "symlink" ? plan.dependencies : {};
+    const dependencyPlan = { ...plan.dependencies };
+    if (dependencyPlan["@testing-library/user-event"] && !toolingFiles.some((candidate) => TEST_FILE.test(candidate) &&
+        importsPackage(absoluteRoot, candidate, "@testing-library/user-event"))) {
+      delete dependencyPlan["@testing-library/user-event"];
+    }
+    const dependencies: TestPlan["dependencies"] = Object.keys(dependencyPlan).length && !isIgnoredPath(manifestRelative, ignores) &&
+      inspectToolingPath(absoluteRoot, manifestRelative, symlink("tooling")) !== "symlink" ? dependencyPlan : {};
     let manifest: Record<string, unknown> = {};
     if (Object.keys(dependencies).length) {
       try {

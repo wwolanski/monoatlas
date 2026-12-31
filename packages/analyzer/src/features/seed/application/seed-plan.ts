@@ -210,30 +210,66 @@ export function getArchitectureSeedPlan(
 
   const selected = new Map<string, SeedPlanNode>();
   const ordered = [...nodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
+  const isIncludedRoot = (node: SeedPlanNode) =>
+    !["packages", "package", "tests"].includes(node.role) ||
+    includeRoots.includes(node.role === "package" ? "packages" : node.role as "packages" | "tests");
+  const isExcluded = (node: SeedPlanNode) => [...excludedKeys].some((key) => {
+    const ancestor = byIdentity.get(key);
+    return ancestor && ancestor.owner === node.owner &&
+      (node.path === ancestor.path || node.path.startsWith(`${ancestor.path}/`));
+  });
+  const starterSelected = (node: SeedPlanNode) => node.nodeId === "feature.storage-file"
+    ? (storageByOwner.get(node.owner ?? "") ?? selection.starters === true)
+    : selection.starters === true;
+
+  // Select actual files and explicit roots first. Optional directories are
+  // derived from those choices below instead of becoming choices themselves.
   for (const node of ordered) {
-    const parent = node.path.slice(0, node.path.lastIndexOf("/"));
-    if (parent && ordered.some((candidate) => candidate.path === parent) && !selected.has(parent)) continue;
-    if (excludedKeys.has(pairKey(node))) continue;
-    if (node.contentKind === "starter" && (node.nodeId === "feature.storage-file"
-      ? !(storageByOwner.get(node.owner ?? "") ?? (selection.starters !== false))
-      : selection.starters === false)) continue;
-    if (["packages", "tests"].includes(node.role) && !includeRoots.includes(node.role as "packages" | "tests")) continue;
-    if (node.role === "package" && !includeRoots.includes("packages")) continue;
-    if (node.contentKind === "example") continue;
-    selected.set(node.path, node);
+    if (!isIncludedRoot(node) || isExcluded(node) || node.contentKind === "example") continue;
+    if (node.kind === "directory") {
+      if (node.role === "source" || node.role === "feature" || node.role === "packages" || node.role === "tests") {
+        selected.set(node.path, node);
+      }
+      continue;
+    }
+    if (node.contentKind === "starter" && starterSelected(node)) selected.set(node.path, node);
   }
 
-  // Parents are required for every selected descendant; an exclusion removes its whole subtree.
-  for (const nodePath of [...selected.keys()]) {
-    const parent = nodePath.slice(0, nodePath.lastIndexOf("/"));
-    if (selected.has(parent)) continue;
-    if (ordered.some((candidate) => candidate.path === parent)) {
-      for (const childPath of [...selected.keys()]) if (childPath === nodePath || childPath.startsWith(`${nodePath}/`)) selected.delete(childPath);
+  const addParents = (node: SeedPlanNode) => {
+    let parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
+    while (parentPath) {
+      if (selected.has(parentPath)) {
+        parentPath = parentPath.slice(0, parentPath.lastIndexOf("/"));
+        continue;
+      }
+      const parent = ordered.find((candidate) => candidate.path === parentPath);
+      if (!parent || !isIncludedRoot(parent) || isExcluded(parent)) break;
+      selected.set(parent.path, parent);
+      parentPath = parent.path.slice(0, parent.path.lastIndexOf("/"));
+    }
+  };
+  for (const node of [...selected.values()]) addParents(node);
+
+  // Required children are generated only below a parent already selected by
+  // a file, an explicit root, or another required child. A child cannot make
+  // an otherwise optional parent appear on its own.
+  let addedRequiredChild = true;
+  while (addedRequiredChild) {
+    addedRequiredChild = false;
+    for (const node of ordered) {
+      if (!isIncludedRoot(node) || isExcluded(node) || selected.has(node.path) ||
+          !(node.required || node.presence === "required")) continue;
+      const parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
+      if (!selected.has(parentPath)) continue;
+      selected.set(node.path, node);
+      addParents(node);
+      addedRequiredChild = true;
     }
   }
 
   for (const { node, message } of getSeedGenerationRequirements(reference)) {
-    if (!selected.has(node.path)) throw new TypeError(message);
+    const parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
+    if (selected.has(parentPath) && !selected.has(node.path)) throw new TypeError(message);
   }
 
   // Add selected example sets only after validating their complete feature ownership.
@@ -245,20 +281,15 @@ export function getArchitectureSeedPlan(
       if (!node && requiredExtensions.some((extensionId) =>
         !reference.extensionRecord.some((extension) => extension.id === extensionId && extension.enabled))) continue;
       if (!node) throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
-      const parent = node.path.slice(0, node.path.lastIndexOf("/"));
-      const parentNode = allNodes.find((candidate) => candidate.path === parent && candidate.owner === item.owner);
-      if (excludedKeys.has(pairKey(node)) || (parentNode && excludedKeys.has(pairKey(parentNode)))) throw new TypeError(`Example "${item.id}" conflicts with an excluded example node`);
-      const ancestor = parentNode?.path.slice(0, parentNode.path.lastIndexOf("/"));
-      if (parentNode && !selected.has(ancestor!)) throw new TypeError(`Example "${item.id}" requires its selected parent directory "${ancestor}"`);
-      if (parentNode) selected.set(parent, parentNode);
+      if (isExcluded(node)) throw new TypeError(`Example "${item.id}" conflicts with an excluded example node`);
       selected.set(node.path, node);
+      addParents(node);
     }
   }
 
-  // Optional boundaries need content unless the catalog preserves an empty
-  // directory with a marker or exposes it as an independently selected area.
+  // Keep optional directories only when selected content gives them a purpose.
   for (const node of [...selected.values()].sort((a, b) => b.path.length - a.path.length)) {
-    if (node.kind !== "directory" || node.required || node.markerTemplateId || node.seedSelection === "area" ||
+    if (node.kind !== "directory" || node.required ||
         ["feature", "packages", "tests"].includes(node.role)) continue;
     if (![...selected.keys()].some((path) => path.startsWith(`${node.path}/`))) selected.delete(node.path);
   }
@@ -292,7 +323,7 @@ export function getArchitectureSeedPlan(
     }));
   }
   for (const node of selected.values()) {
-    if (node.kind !== "directory" || !node.markerTemplateId && !node.required) continue;
+    if (node.kind !== "directory" || !node.required) continue;
     const hasChildren = [...selected.keys()].some((candidate) => candidate.startsWith(`${node.path}/`));
     if (hasChildren) continue;
     const nodeWithoutSelection = { ...node };

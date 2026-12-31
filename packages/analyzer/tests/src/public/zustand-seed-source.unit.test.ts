@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "#src/public/architecture.js";
 
-function generated({ selector = "colocated", binding = "hooks", access = "actions", examples = true, nativeUi = false, root = "client" }: {
+function generated({ selector = "colocated", binding = "hooks", access = "actions", examples = true, nativeUi = false, root = "client", starters = true }: {
   selector?: "colocated" | "directory"; binding?: "hooks" | "direct"; access?: "actions" | "direct";
-  examples?: boolean; nativeUi?: boolean; root?: string;
+  examples?: boolean; nativeUi?: boolean; root?: string; starters?: boolean;
 } = {}) {
   return createSeedProject(createSeedDesign({
     applications: { client: { kind: "react-client", root } },
@@ -18,7 +18,7 @@ function generated({ selector = "colocated", binding = "hooks", access = "action
         "ui-state-access": nativeUi ? "actions" : access, "ui-state-selectors": selector,
       },
     },
-    selection: { examples: examples ? [
+    selection: { starters, examples: examples ? [
       { id: "cart-state", owner: "orders" },
       { id: nativeUi ? "product-filters" : "order-draft", owner: "orders" },
     ] : [] },
@@ -29,6 +29,12 @@ const files = (project: ReturnType<typeof createSeedProject>): Record<string, st
   .filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content!]));
 
 describe("Zustand seed runtime", () => {
+  it("omits optional state panels in a minimal new design", () => {
+    const output = files(generated({ starters: false }));
+    expect(output["client/src/features/orders/ui/components/application-state-panel.tsx"]).toBeUndefined();
+    expect(output["client/src/features/orders/ui/components/ui-state-panel.tsx"]).toBeUndefined();
+  });
+
   it("generates runnable instance factories, providers and consumer APIs without optional examples", () => {
     const project = generated({ examples: false });
     const output = files(project);

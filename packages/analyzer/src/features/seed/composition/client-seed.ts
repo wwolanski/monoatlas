@@ -12,7 +12,7 @@ import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragme
 import { composeRepositorySeed } from "#src/features/seed/infrastructure/generation/repository-seed.js";
 import { seedRuntimeAdapters } from "#src/features/seed/infrastructure/generation/seed-runtime-adapters.js";
 import { createSeedRuntime } from "#src/features/seed/infrastructure/generation/seed-runtime.js";
-import { renderSeedTemplate } from "#src/features/seed/infrastructure/generation/seed-template.js";
+import { renderSeedCommentTemplate, renderSeedTemplate } from "#src/features/seed/infrastructure/generation/seed-template.js";
 import templates from "#src/features/seed/infrastructure/generation/seed-templates.json" with { type: "json" };
 import { createSeedTooling } from "#src/features/seed/infrastructure/generation/seed-tooling.js";
 
@@ -38,6 +38,14 @@ const operations: SeedProjectOperations = {
 
 function composeGetArchitectureSeedPlan(reference: Parameters<typeof getArchitectureSeedPlan>[0], options?: Parameters<typeof getArchitectureSeedPlan>[1]): ArchitectureSeedPlan {
   return getArchitectureSeedPlan(reference, options, { renderTemplate: renderSeedTemplate });
+}
+
+/** Compare a file with the exact current version of a recognized comment-only starter template. */
+export function isUntouchedOptionalSeedCommentTemplate(input: {
+  templateId: string; templateVersion: number; role: string; description: string; content: string;
+}): boolean {
+  const expected = renderSeedCommentTemplate(input.templateId, input);
+  return expected !== null && input.content === expected;
 }
 
 function composeCreateSeedDesign(options: SeedDesignOptions = {}): SeedDesign {

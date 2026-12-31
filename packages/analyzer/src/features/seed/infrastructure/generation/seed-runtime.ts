@@ -209,8 +209,12 @@ test("renders the React application", async ({ page }) => {
   } : null;
   const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
   const hasUnitTests = testEntries.length > 0 || Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.[cm]?[jt]sx?$/.test(name));
-  knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
+  const hasComponentTests = testEntries.some(({ path }) => /\.unit\.test\.tsx$/.test(path)) ||
+    Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.tsx$/.test(name));
+  const testDependencies = { ...(testing?.plan.dependencies ?? {}) };
+  if (!hasComponentTests) delete testDependencies["@testing-library/user-event"];
   const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.e2e\.test\.[cm]?[jt]sx?$/.test(name));
+  knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
   const repositoryConfig: unknown = JSON.parse(tooling[".monoatlas/config.yaml"]);
   if (!isRuntimeConfig(repositoryConfig)) {
     throw new TypeError("The generated repository configuration is missing its workspace or testing declarations.");
@@ -236,8 +240,18 @@ test("renders the React application", async ({ page }) => {
       files: [`${applicationTestRoot}/**/*.e2e.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`] });
     generatedSuites.push(browserSuite);
   }
-  Object.assign(repositoryConfig, { testingSystem: generatedTestingSystem(repositoryConfig, generatedSuites,
-    undefined, undefined, primaryGateSuiteIds) });
+  const generatedTesting = generatedTestingSystem(repositoryConfig, generatedSuites,
+    undefined, undefined, primaryGateSuiteIds);
+  const primaryOwners = new Set(generatedTesting.gates.find(({ id }) => id === "generated-primary")?.scopeOwners ?? []);
+  const applicationTestOwner = `application:${clientApplication.id}`;
+  const testingSystem = {
+    ...generatedTesting,
+    owners: generatedTesting.owners.map((owner) => owner.owner === applicationTestOwner && !primaryOwners.has(owner.owner)
+      ? { ...owner, management: "unmanaged" as const,
+        reason: "The generated seed does not include a primary test suite; declare one before treating testing as managed." }
+      : owner),
+  };
+  Object.assign(repositoryConfig, { testingSystem });
   tooling[".monoatlas/AGENTS.md"] = renderGeneratedTestingGuide(repositoryConfig.testingSystem);
   const testScripts = testing && hasUnitTests ? {
     test: testing.plan.commands.test, "test:watch": testing.plan.commands.watch,
@@ -255,7 +269,7 @@ test("renders the React application", async ({ page }) => {
       ...(hasBrowserTests ? { "test:e2e": clientTestingCatalog.commands.e2e } : {}),
       check: "matlas check", verify: `npm run check && ${primaryGate ? "npm run tests:run && npm run tests:verify && " : ""}${hasUnitTests ? "npm test && " : ""}npm run build${hasBrowserTests ? " && npm run test:e2e" : ""}` },
     dependencies: { ...adapter.dependencies, ...dependencies },
-    devDependencies: { ...adapter.devDependencies, ...(testing?.plan.dependencies ?? {}) },
+    devDependencies: { ...adapter.devDependencies, ...testDependencies },
   };
   if (!hasBrowserTests) delete (manifest.devDependencies as Record<string, string>)["@playwright/test"];
   tooling[".github/workflows/verify.yml"] = [
@@ -337,11 +351,11 @@ from npm pack instead of resolving @monoatlas/cli from the registry.
 
 ## Develop
 
-Required application files establish the selected architecture contract. Optional neutral
-starter files include an editable greeting form and browser smoke test. Explicitly selected
-example packs add their own business scenarios and namespaced source files. Application
-composition consumes feature public entrypoints; integrations own their bindings, providers,
-and effect lifetimes. Starter and example files may be replaced or removed as the project grows.
+New designs generate the required application files. Set \`selection.starters\` to \`true\`
+in the seed design to include optional files such as the greeting form and browser smoke test.
+Select example packs to add their business scenarios and namespaced source files. Application
+composition consumes feature public entrypoints. Implement each enabled integration in its
+owning feature and connect a production caller. Run \`matlas check\` to verify the connection.
 
 From the repository root, run \`npm exec --no -- matlas --help\` for the command menu.
 To add a feature to this application, save this request as \`request.json\` in the repository root.

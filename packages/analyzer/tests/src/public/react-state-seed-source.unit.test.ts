@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "#src/public/architecture.js";
 
-function generated({ selector = "colocated", examples = false, engine = "react", excluded = [] }: {
+function generated({ selector = "colocated", examples = false, engine = "react", excluded = [], starters = true }: {
   selector?: "colocated" | "directory"; examples?: boolean; engine?: "react" | "zustand" | "custom";
-  excluded?: { nodeId: string; owner: string }[];
+  excluded?: { nodeId: string; owner: string }[]; starters?: boolean;
 } = {}) {
   const featureNames = ["orders"];
   return createSeedProject(createSeedDesign({
@@ -20,6 +20,7 @@ function generated({ selector = "colocated", examples = false, engine = "react",
       },
     },
     selection: {
+      starters,
       excluded,
       ...(examples ? { examples: [{ id: "product-filters", owner: "orders" }] } : {}),
     },
@@ -32,6 +33,13 @@ function files(project: ReturnType<typeof createSeedProject>) {
 }
 
 describe("native React UI-state seed runtime", () => {
+  it("omits optional state and UI placeholders for a minimal new design", () => {
+    const output = files(generated({ starters: false }));
+    expect(output["client/src/features/orders/ui/state/store/state.ts"]).toBeUndefined();
+    expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
+    expect(output["client/src/features/orders/ui/components/greeting-form.tsx"]).toBeUndefined();
+  });
+
   it("generates a pure model and separate provider, context, binding and feature scope without requiring a demo", () => {
     const project = generated();
     const output = files(project);
@@ -90,7 +98,8 @@ describe("native React UI-state seed runtime", () => {
 
   it("does not generate a native runtime for contract-only state engines or a disabled extension", () => {
     const contractOnly = files(generated({ engine: "zustand" }));
-    const disabled = files(createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"] })));
+    const disabled = files(createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"],
+      selection: { starters: true } })));
 
     expect(disabled["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('const [name, setName] = useState("");');

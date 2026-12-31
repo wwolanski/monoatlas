@@ -92,7 +92,10 @@ export function compareArchitectureChange<C extends DomainArchitectureContractCo
   }
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
-  const selection = normalizeScaffolding(proposal.contract.scaffolding ?? contract.scaffolding).selection;
+  const scaffolding = proposal.contract.scaffolding ?? contract.scaffolding;
+  const selection = normalizeScaffolding(scaffolding ?? (change.kind === "add-feature"
+    ? { version: 1, selection: { starters: false } }
+    : undefined)).selection;
   const portTransition: ArchitecturePortTransitionPreview | null = capability?.id === "ports-and-adapters" ? (() => {
     const enabled = (reference: ReferenceArchitecture) => reference.extensionRecord.some((entry) =>
       entry.id === "ports-and-adapters" && entry.owner === change.feature && entry.enabled);

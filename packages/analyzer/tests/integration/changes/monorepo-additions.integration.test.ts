@@ -191,15 +191,19 @@ describe("add-module monorepo planning", () => {
     const root = fixture({ server: { units: ["orders"] } });
     const assemblyPath = path.join(root, "services/api/src/app/assembly/index.ts");
     const assemblyBefore = fs.readFileSync(assemblyPath, "utf8");
-    const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: false });
+    const result = plan(root, { kind: "add-module", application: "api", unit: "billing" });
 
     expect(result.status).toBe("requires-work");
+    expect(result.change).toMatchObject({ starters: false });
     expect(result.scope).toMatchObject({ kind: "application", application: "api", module: "billing", path: "services/api/src/modules/billing" });
     expect(result.targetContract.applications.api.units).toEqual(["billing", "orders"]);
     expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, portsAndAdaptersLayout: "flat" });
     expect(result.targetContract.applications.api.architecture.fastify!.modules.billing).toBe("src/modules/billing/register-http.ts");
     expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/build-app.ts" }));
     expect(result.operations.some((entry) => entry.path.startsWith("services/api/src/modules/billing/") && entry.kind === "create-file")).toBe(true);
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/application/ports")).toBe(false);
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/infrastructure/adapters")).toBe(false);
+    expect(result.operations.some((entry) => entry.path.endsWith("/.gitkeep"))).toBe(false);
     expect(result.operations.some((entry) => entry.path.includes("/billing/") && entry.path.endsWith("README.md"))).toBe(false);
     expect(result.operations.some((entry) => entry.path === "services/api/src/app/assembly/index.ts")).toBe(false);
     expect(fs.readFileSync(assemblyPath, "utf8")).toBe(assemblyBefore);

@@ -35,7 +35,7 @@ export function createSeedDocument(): SeedDocument {
       },
       featureConfigurations: {},
     },
-    selection: { excluded: [], examples: [], starters: true }, selectionNotice: null,
+    selection: { excluded: [], examples: [], starters: design.selection.starters ?? false }, selectionNotice: null,
     applications: structuredClone(design.applications), paths: { packages: design.paths.packages },
   };
 }

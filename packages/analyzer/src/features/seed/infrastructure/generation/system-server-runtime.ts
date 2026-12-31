@@ -271,7 +271,7 @@ function notesComposition(postgres: boolean, adapters: string) {
     "import type { NotesModuleOptions } from \"../notes-module.types.ts\";",
     "import { registerNotesRoutes } from \"../presentation/http/notes-routes.ts\";",
     "",
-    "const registerNotesModule: FastifyPluginAsync<NotesModuleOptions> = async (app, options) => {",
+    "const registerNotesModule: FastifyPluginAsync<NotesModuleOptions> = async (app, options: NotesModuleOptions) => {",
     ...repositorySetup,
     '  app.addHook("onClose", async () => repository.close());',
     "  options.registerReadinessCheck(() => repository.ready());",

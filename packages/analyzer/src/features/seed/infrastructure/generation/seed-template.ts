@@ -23,6 +23,15 @@ export function renderSeedTemplate(
   throw new TypeError(`Unknown seed template kind "${String(template.kind)}"`);
 }
 
+/** Render only versioned comment templates; executable example templates are not audit candidates. */
+export function renderSeedCommentTemplate(
+  id: string, node: Partial<Pick<ArchitectureReferenceNode, "templateVersion" | "role" | "description">>,
+): string | null {
+  const template = (templates.templates as Record<string, Template>)[id];
+  if (!template || (template.kind !== "typescript-comment" && template.kind !== "css-comment") || node.templateVersion !== template.version) return null;
+  return renderSeedTemplate(id, node);
+}
+
 type Template = { version: number } & (
   | { kind: "typescript-comment" | "css-comment"; sentences: string[] }
   | { kind: "gitkeep" | "typescript-example" | "typescript-example-template"; content: string; defaults?: Record<string, string> }

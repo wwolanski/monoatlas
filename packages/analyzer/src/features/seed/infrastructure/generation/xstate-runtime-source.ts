@@ -164,7 +164,7 @@ export function WorkflowActorProvider({ children, actor }: WorkflowProviderProps
 export function xstateCompositionProviderSource(owner: string, contextProviderPath: string, machinePath: string, effectPath: string, typesPath: string): string {
   return `${renderSeedImportBlock([
     imported("@xstate/react", "useActorRef"), imported(contextProviderPath, "WorkflowActorProvider"),
-    imported(machinePath, "workflowMachine"), imported(effectPath, "executeWorkflow as defaultExecuteWorkflow"),
+    imported(machinePath, "workflowMachine"), imported(effectPath, "executeWorkflow"),
   ], [
     imported("react", "ReactElement, ReactNode", true), imported(typesPath, "WorkflowInput", true),
   ])}
@@ -174,10 +174,10 @@ interface WorkflowProviderProps {
   executeWorkflow?: WorkflowInput["executeWorkflow"];
 }
 
-export function WorkflowProvider({ children, executeWorkflow = defaultExecuteWorkflow }: WorkflowProviderProps): ReactElement {
+export function WorkflowProvider({ children, executeWorkflow: injectedEffect }: WorkflowProviderProps): ReactElement {
   // ${owner} composition owns one actor and its injected infrastructure effect per feature instance.
   // Unmount stops the actor and aborts its current invocation; remount to start a fresh workflow lifetime.
-  const actor = useActorRef(workflowMachine, { input: { executeWorkflow } });
+  const actor = useActorRef(workflowMachine, { input: { executeWorkflow: injectedEffect ?? executeWorkflow } });
   return <WorkflowActorProvider actor={actor}>{children}</WorkflowActorProvider>;
 }
 `;

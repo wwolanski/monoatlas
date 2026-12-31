@@ -32,7 +32,7 @@ describe("seed application composition", () => {
   });
 
   it("keeps the custom-rule scaffold at the repository root without nested metadata manifests", () => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], selection: { starters: true } }));
     const entries = project.entries.filter((entry) => entry.kind === "file");
     const extension = entries.filter((entry) => entry.path === ".monoatlas/index.js");
     const gitignore = entries.find((entry) => entry.path === ".gitignore")!.content;
@@ -213,7 +213,7 @@ describe("seed application composition", () => {
     expect(noStarters[bootstrapPath]).toContain('@/shared/ui/styles/globals.css');
     expect(noStarters[globalsPath]).not.toMatch(/@import/);
 
-    const split = files(create({ architecture: { decisions: { "global-style-organization": "split" } } }));
+    const split = files(create({ architecture: { decisions: { "global-style-organization": "split" } }, selection: { starters: true } }));
     expect(split[globalsPath]).toContain('@import "./reset.css";');
     expect(split[globalsPath]).toContain('@import "./tokens.css";');
     expect(split["client/src/shared/ui/styles/reset.css"]).toBeDefined();
@@ -224,14 +224,16 @@ describe("seed application composition", () => {
     expect(disabled[bootstrapPath]).not.toMatch(/globals\.css/);
   });
 
-  it("selects storage starters per feature while preserving the global starter default", () => {
+  it("keeps new seeds minimal and selects storage starters only by explicit choice", () => {
     const render = (selection?: NonNullable<Parameters<typeof createSeedDesign>[0]>["selection"]) => createSeedProject(createSeedDesign({
       featureNames: ["orders", "billing"], selection,
     }));
     const paths = (project: ReturnType<typeof render>) => new Set(project.entries.map((entry) => entry.path));
     const defaultPaths = paths(render());
-    expect(defaultPaths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(true);
-    expect(defaultPaths.has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(true);
+    expect(defaultPaths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(false);
+    expect(defaultPaths.has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(false);
+    expect(defaultPaths.has("client/src/features/orders/index.ts")).toBe(true);
+    expect(defaultPaths.has("client/src/features/orders/domain/model.ts")).toBe(false);
 
     const selected = render({ starters: false, storage: [
       { owner: "orders", enabled: true }, { owner: "billing", enabled: false },
@@ -245,11 +247,44 @@ describe("seed application composition", () => {
       { owner: "billing", enabled: false }, { owner: "orders", enabled: true },
     ]);
     expect(render({ starters: true }).design.selection).not.toHaveProperty("storage");
+    expect(paths(render({ starters: true })).has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(true);
     const suppressed = paths(render({ starters: true, storage: [{ owner: "orders", enabled: false }] }));
     expect(suppressed.has("client/src/features/orders/infrastructure/storage")).toBe(false);
     expect(suppressed.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(false);
     expect(suppressed.has("client/src/features/orders/ui/components/greeting-form.tsx")).toBe(true);
     expect(suppressed.has("client/src/features/billing/infrastructure/storage/storage.ts")).toBe(true);
+  });
+
+  it("preserves historical v1 and v2 omissions while new v2 designs save the minimal choice", () => {
+    const current = createSeedDesign({ featureNames: ["orders"] });
+    expect(current.selection.starters).toBe(false);
+    const currentPaths = new Set(createSeedProject(current).entries.map((entry) => entry.path));
+    expect(currentPaths.has("client/src/features/orders/domain/model.ts")).toBe(false);
+
+    const legacyV2 = {
+      ...current,
+      selection: { excluded: [], examples: [] },
+    } satisfies Parameters<typeof createSeedProject>[0];
+    const legacyV2Paths = new Set(createSeedProject(legacyV2).entries.map((entry) => entry.path));
+    expect(legacyV2Paths.has("client/src/features/orders/domain/model.ts")).toBe(true);
+    expect(legacyV2Paths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(true);
+
+    const legacy = {
+      ...current,
+      apiVersion: "monoatlas.seed-design/v1" as const,
+      featureNames: ["orders"],
+      runtime: "react-vite" as const,
+      selection: { excluded: [], examples: [] },
+    };
+    const renderSaved = (design: unknown) => createSeedProject(design as Parameters<typeof createSeedProject>[0]);
+    const legacyPaths = new Set(renderSaved(legacy).entries.map((entry) => entry.path));
+    expect(legacyPaths.has("client/src/features/orders/domain/model.ts")).toBe(true);
+    expect(legacyPaths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(true);
+
+    const optedOut = { ...legacy, selection: { starters: false, excluded: [], examples: [] } };
+    const optedOutPaths = new Set(renderSaved(optedOut).entries.map((entry) => entry.path));
+    expect(optedOutPaths.has("client/src/features/orders/domain/model.ts")).toBe(false);
+    expect(optedOutPaths.has("client/src/features/orders/infrastructure/storage/storage.ts")).toBe(false);
   });
 
   it("declares a primary browser suite for selected browser examples without Vitest or starters", () => {

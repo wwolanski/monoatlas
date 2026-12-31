@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-config.js";
+import { getDisabledHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { normalizeServerSeedDesign } from "#src/features/architecture/domain/server-seed.js";
 import { objectAt, parseFixtureJson } from "#tests/support/fixture-json.js";
 import { effectiveSeedConfiguration } from "#tests/support/seed-json.js";
 import { createServerSeedDesign, createServerSeedProject, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
@@ -152,9 +154,50 @@ describe("server seed project renderer", () => {
     expect(fileAt(project, "server/README.md")).toBeDefined();
   });
 
+  it("defaults new server designs to minimal boundaries and retains saved starter choices", () => {
+    const design = createServerSeedDesign({ units: ["orders"] });
+    const minimal = createServerSeedProject(design);
+    const moduleRoot = "server/src/modules/orders";
+    expect(design.starters).toBe(false);
+    expect(createServerSeedDesign({ architecture: design.architecture }).starters).toBe(false);
+    expect(fileAt(minimal, `${moduleRoot}/index.ts`)).toBeDefined();
+    expect(fileAt(minimal, `${moduleRoot}/register-http.ts`)).toBeDefined();
+    expect(minimal.entries.some((entry) => entry.path === `${moduleRoot}/application/ports`)).toBe(false);
+    expect(minimal.entries.some((entry) => entry.path === `${moduleRoot}/infrastructure/adapters`)).toBe(false);
+
+    const explicit = createServerSeedProject(createServerSeedDesign({ units: ["orders"], starters: true }));
+    expect(explicit.design.starters).toBe(true);
+    expect(explicit.entries.some((entry) => entry.path === `${moduleRoot}/application/ports`)).toBe(true);
+    expect(explicit.entries.some((entry) => entry.path === `${moduleRoot}/infrastructure/adapters`)).toBe(true);
+
+    const historical = normalizeServerSeedDesign({
+      apiVersion: "monoatlas.server-seed-design/v1",
+      applicationId: "api",
+      root: "server",
+      units: ["orders"],
+      starters: true,
+      example: false,
+      exposeHeadRoutes: true,
+      registration: "explicit",
+      http: true,
+      schedule: false,
+      workers: false,
+      httpOptions: { ...getDisabledHttpRuntimeOptions(), openapiExport: { artifact: "dist/openapi.json" } },
+    });
+    expect(historical.starters).toBe(true);
+    expect(createServerSeedProject(historical).entries.some((entry) => entry.path === `${moduleRoot}/application/ports`)).toBe(true);
+    const incompleteLegacy = {
+      apiVersion: "monoatlas.server-seed-design/v1", applicationId: "api", root: "server", units: ["orders"],
+      example: false, exposeHeadRoutes: true, registration: "explicit", http: true, schedule: false, workers: false,
+      httpOptions: { ...getDisabledHttpRuntimeOptions(), openapiExport: { artifact: "dist/openapi.json" } },
+    };
+    expect(() => normalizeServerSeedDesign(incompleteLegacy)).toThrow(/requires "starters"/);
+  });
+
   it("generates both directional boundaries together and persists their module choice", () => {
     const project = createServerSeedProject(createServerSeedDesign({
       units: ["orders"],
+      starters: true,
       example: true,
       modules: { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } },
     }));

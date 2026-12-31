@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "#src/public/architecture.js";
 
-function generated({ examples = false, root = "client", features = ["orders"], state = false, query = false }: {
-  examples?: boolean; root?: string; features?: string[]; state?: boolean; query?: boolean;
+function generated({ examples = false, root = "client", features = ["orders"], state = false, query = false, starters = true }: {
+  examples?: boolean; root?: string; features?: string[]; state?: boolean; query?: boolean; starters?: boolean;
 } = {}) {
   return createSeedProject(createSeedDesign({
     applications: { client: { kind: "react-client", root } },
@@ -16,7 +16,7 @@ function generated({ examples = false, root = "client", features = ["orders"], s
         ...(state ? { "state-engine": "zustand" } : {}),
         ...(query ? { "server-cache-library": "tanstack-query" } : {}) },
     },
-    selection: { examples: examples ? features.map((owner) => ({ id: "order-fulfillment", owner })) : [] },
+    selection: { starters, examples: examples ? features.map((owner) => ({ id: "order-fulfillment", owner })) : [] },
   }));
 }
 
@@ -24,6 +24,12 @@ const files = (project: ReturnType<typeof createSeedProject>) => Object.fromEntr
   .map((entry) => [entry.path, entry.content]));
 
 describe("XState seed runtime", () => {
+  it("omits optional workflow placeholders in a minimal new design", () => {
+    const output = files(generated({ starters: false }));
+    expect(output["client/src/features/orders/ui/components/workflow-panel.tsx"]).toBeUndefined();
+    expect(output["client/src/features/orders/composition/workflow-scope.tsx"]).toBeUndefined();
+  });
+
   it("generates actor logic, injected effects and neutral starter consumer with optional metadata", () => {
     const output = files(generated({ examples: false }));
     const base = "client/src/features/orders";
@@ -40,7 +46,7 @@ describe("XState seed runtime", () => {
       .toContain("WorkflowActorProvider({ children, actor }");
     expect(output[`${base}/ui/providers/workflow-state/workflow-provider.tsx`]).toContain("it does not create workflow lifecycle or effects");
     expect(output[`${base}/composition/workflow-scope.tsx`])
-      .toContain("useActorRef(workflowMachine, { input: { executeWorkflow } })");
+      .toContain("useActorRef(workflowMachine, { input: { executeWorkflow: injectedEffect ?? executeWorkflow } })");
     expect(output[`${base}/composition/workflow-scope.tsx`]).toContain("composition owns one actor and its injected infrastructure effect");
     expect(output[`${base}/infrastructure/workflow-effects/execute-workflow.ts`])
       .toContain('signal.removeEventListener("abort", abort)');
@@ -67,6 +73,17 @@ describe("XState seed runtime", () => {
     expect(panel?.content).toContain("Fulfill order 1042");
     expect(panel?.content).toContain('request: "retry-order-1007"');
     expect(effect?.content).toContain("Inventory confirmation timed out.");
+    const composition = project.entries.find((entry) => entry.path ===
+      "client/src/features/orders/composition/_order-fulfillment-runtime.example.tsx");
+    expect(composition?.content).toContain('import { executeWorkflow } from "@/features/orders/infrastructure/workflow-effects/_submit-order.example.js";');
+    expect(composition?.content).not.toContain("executeWorkflow as defaultExecuteWorkflow");
+    expect(composition?.content).toContain("executeWorkflow: injectedEffect");
+    expect(composition?.content).toContain("executeWorkflow: injectedEffect ?? executeWorkflow");
+    const { diagnostics = [] } = ts.transpileModule(composition?.content ?? "", {
+      fileName: composition?.path ?? "workflow.tsx", reportDiagnostics: true,
+      compilerOptions: { jsx: ts.JsxEmit.Preserve },
+    });
+    expect(diagnostics).toEqual([]);
     expect(panel).toMatchObject({ contentKind: "example", required: false, exampleSet: "order-fulfillment" });
     expect(panel?.reason).toMatchObject({ code: "selected-example" });
     expect(Array.isArray(panel?.provenance)).toBe(true);

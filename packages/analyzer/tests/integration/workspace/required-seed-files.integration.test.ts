@@ -46,12 +46,15 @@ it("generates exact required files only within selected parents and the checker 
   roots.push(root);
   const applications = { client: { kind: "react-client" as const, root: "client" } };
   const options = { applications, featureNames: ["example"] };
-  const preview = seedWorkspace(root, { ...options, dryRun: true });
+  const minimal = seedWorkspace(root, { ...options, dryRun: true });
+  expect(minimal.files).not.toContain("client/src/features/example/domain/contract.ts");
+  const selected = { ...options, selection: { starters: true } };
+  const preview = seedWorkspace(root, { ...selected, dryRun: true });
   expect(preview.entries).toContainEqual(expect.objectContaining({ path: "client/src/app/contract.ts", reason: expect.objectContaining({ code: "required-file" }) }));
   expect(preview.files).toContain("client/src/app/main.ts");
   expect(preview.files).toContain("client/src/features/example/domain/contract.ts");
   expect(fs.readdirSync(root)).toEqual([]);
-  seedWorkspace(root, options);
+  seedWorkspace(root, selected);
   expect(fs.readFileSync(path.join(root, "client/src/app/contract.ts"), "utf8")).toContain("Start the application");
   expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toContain("createRoot");
   expect(fs.readFileSync(path.join(root, "client/src/features/example/domain/contract.ts"), "utf8")).toContain("Define this feature's values");

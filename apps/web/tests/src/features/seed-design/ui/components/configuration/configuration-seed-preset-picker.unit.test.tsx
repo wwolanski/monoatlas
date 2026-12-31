@@ -2,11 +2,17 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
+import { createSeedDocument } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { ConfigurationSeedPresetPicker } from "@web/features/seed-design/ui/components/configuration/configuration-seed-preset-picker.js";
+
+function createStarterSeedDesignStore() {
+  const document = createSeedDocument();
+  return createSeedDesignStore({ ...document, selection: { ...document.selection, starters: true } });
+}
 
 describe("repository seed preset picker", () => {
   it("applies an expanded recipe as editable feature choices while preserving application setup", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().actions;
     actions.updateDecision("ui-hooks", "directory");
     actions.setApplicationIdentity("admin");

@@ -1,5 +1,5 @@
 export {
-  createSeedDesignFromPreset, getArchitectureSeedPlan, getSeedCatalogFingerprint,
+  createSeedDesignFromPreset, getArchitectureSeedPlan, getSeedCatalogFingerprint, isUntouchedOptionalSeedCommentTemplate,
 } from "#src/features/seed/composition/client-seed.js";
 export { createServerSeedProject, createServerModuleSeed } from "#src/features/seed/composition/server-seed.js";
 export {

@@ -20,7 +20,11 @@ describe("architecture seed projection", () => {
       expect(plan.entries.some((entry) => entry.path === boundary!.path)).toBe(false);
     }
     expect(reference).toEqual(before);
-    const withStarters = getArchitectureSeedPlan(reference);
+    const minimal = getArchitectureSeedPlan(reference);
+    expect(minimal.entries.some((entry) => entry.contentKind === "starter")).toBe(false);
+    expect(minimal.entries.map((entry) => entry.path)).toContain("src/features/orders/index.ts");
+    expect(minimal.entries.map((entry) => entry.path)).not.toContain("src/features/orders/domain/model.ts");
+    const withStarters = getArchitectureSeedPlan(reference, { selection: { starters: true } });
     expect(withStarters.entries.some((entry) => entry.path.endsWith("ui/model/view-model.ts"))).toBe(true);
   });
 
@@ -38,7 +42,7 @@ describe("architecture seed projection", () => {
   it("projects every selected directory and versioned source file, independent of node order", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const before = structuredClone(reference);
-    const plan = getArchitectureSeedPlan(reference);
+    const plan = getArchitectureSeedPlan(reference, { selection: { starters: true } });
     expect(plan.apiVersion).toBe("monoatlas.architecture-seed/v2");
     expect(plan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([
       "src/app/main.ts", "src/app/routes/routes.ts", "src/app/providers/dependencies.ts",
@@ -46,13 +50,12 @@ describe("architecture seed projection", () => {
       "src/features/orders/index.ts", "src/features/orders/domain/model.ts",
       "src/features/orders/application/use-cases/use-cases.ts",
       "src/features/orders/infrastructure/storage/storage.ts", "src/features/orders/composition/create-feature.ts",
-      "src/assets/.gitkeep", "src/shared/lib/.gitkeep",
     ]));
     expect(plan.entries.map((entry) => entry.path)).not.toContain("src/features/orders/application/ports/operations-port.ts");
     const portsReference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "ports-and-adapters": true },
     } });
-    const portsPlan = getArchitectureSeedPlan(portsReference);
+    const portsPlan = getArchitectureSeedPlan(portsReference, { selection: { starters: true } });
     expect(portsPlan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([
       "src/features/orders/application/ports", "src/features/orders/application/ports/operations-port.ts",
     ]));
@@ -60,7 +63,7 @@ describe("architecture seed projection", () => {
       .toMatchObject({ contentKind: "starter", required: false });
     expect(plan.entries.some((entry) => entry.path.endsWith("/ui/components/view-model.ts"))).toBe(true);
     expect(plan.entries.some((entry) => entry.path.includes("/ui/model/"))).toBe(false);
-    expect(getArchitectureSeedPlan({ ...reference, nodes: [...reference.nodes].reverse() })).toEqual(plan);
+    expect(getArchitectureSeedPlan({ ...reference, nodes: [...reference.nodes].reverse() }, { selection: { starters: true } })).toEqual(plan);
     expect(reference).toEqual(before);
     expect(plan.entries.every((entry) => entry.nodeId && entry.owner && entry.contentKind && entry.reason.message && entry.provenance.length)).toBe(true);
     expect(plan.entries.filter((entry) => entry.kind === "file").every((entry) => typeof entry.content === "string" && entry.templateId && entry.templateVersion === 1)).toBe(true);
@@ -73,12 +76,12 @@ describe("architecture seed projection", () => {
     expect(plan.entries.find((entry) => entry.nodeId === "feature.public-entry")!.reason.code).toBe("feature-entrypoint");
   });
 
-  it("includes the repository and feature options only when active and keeps starters optional", () => {
+  it("includes the repository and feature options only when active and explicitly selected", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "backend-integration": true, "client-state": true },
       decisions: { "state-selectors": "directory", "http-client": "feature", "use-case-organization": "read-write" },
     } });
-    const plan = getArchitectureSeedPlan(reference);
+    const plan = getArchitectureSeedPlan(reference, { selection: { starters: true } });
     const paths = plan.entries.map((entry) => entry.path);
     expect(paths).toContain("src/features/orders/application/read/queries.ts");
     expect(paths).toContain("src/features/orders/application/write/commands.ts");
@@ -134,16 +137,52 @@ describe("architecture seed projection", () => {
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow(TypeError);
   });
 
-  it("omits packages and tests unless selected and emits markers for selected empty roots", () => {
+  it("omits packages and tests unless selected and leaves selected empty roots marker-free", () => {
     const reference = createReferenceArchitecture();
     expect(getArchitectureSeedPlan(reference).entries.some((entry) => entry.path === "packages")).toBe(false);
     const selected = getArchitectureSeedPlan(reference, { includeRoots: ["packages", "tests"] });
-    expect(selected.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining(["packages", "packages/.gitkeep", "tests", "tests/.gitkeep"]));
-    expect(selected.entries.filter((entry) => entry.path.endsWith(".gitkeep")).every((entry) => entry.templateId === "seed.directory-marker")).toBe(true);
-    expect(selected.entries.filter((entry) => entry.path.endsWith(".gitkeep")).every((entry) => !Object.hasOwn(entry, "seedSelection"))).toBe(true);
+    expect(selected.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining(["packages", "tests"]));
+    expect(selected.entries.some((entry) => entry.path.endsWith(".gitkeep"))).toBe(false);
     const invalid = { includeRoots: ["packages"] as const };
     Reflect.set(invalid, "includeRoots", ["domain"]);
     expect(() => getArchitectureSeedPlan(reference, invalid)).toThrow(/only accepts packages and tests/);
+  });
+
+  it("keeps required empty directories with one marker and omits optional empty branches", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "client-state": true }, decisions: { "state-selectors": "directory", "ui-model": "directory" },
+    } });
+    const composition = reference.nodes.find((node) => node.nodeId === "feature.composition")!;
+    const requiredReference = { ...reference, nodes: reference.nodes.map((node) => node === composition
+      ? { ...node, required: true, presence: "required" as const }
+      : node) };
+    const plan = getArchitectureSeedPlan(requiredReference);
+    expect(plan.entries.some((entry) => entry.path === "src/features/orders/composition")).toBe(true);
+    expect(plan.entries.some((entry) => entry.path === "src/features/orders/composition/.gitkeep")).toBe(true);
+    expect(plan.entries.some((entry) => entry.path === "src/features/orders/ui/hooks")).toBe(false);
+    expect(plan.entries.some((entry) => entry.path === "src/features/orders/ui/components")).toBe(false);
+  });
+
+  it("adds required children only after their optional parent is selected", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      decisions: { "ui-model": "directory" },
+    } });
+    const modelDirectory = reference.nodes.find((node) => node.nodeId === "feature.ui-model")!;
+    const publicEntry = reference.nodes.find((node) => node.nodeId === "feature.public-entry")!;
+    const requiredChild = {
+      ...publicEntry,
+      nodeId: "test.required-model-child",
+      path: `${modelDirectory.path}/normalize.ts`,
+      module: "ui-model",
+    };
+    const withRequiredChild = { ...reference, nodes: [...reference.nodes, requiredChild] };
+    const minimalPaths = getArchitectureSeedPlan(withRequiredChild).entries.map((entry) => entry.path);
+    expect(minimalPaths).not.toContain(modelDirectory.path);
+    expect(minimalPaths).not.toContain(requiredChild.path);
+
+    const starterPaths = getArchitectureSeedPlan(withRequiredChild, { selection: { starters: true } }).entries.map((entry) => entry.path);
+    expect(starterPaths).toContain(modelDirectory.path);
+    expect(starterPaths).toContain(requiredChild.path);
   });
 
   it("requires shared HTTP when an active backend selects the shared transport", () => {

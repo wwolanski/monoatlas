@@ -13,7 +13,7 @@ describe("seed application plan", () => {
         return `rendered:${templateId}@${node.templateVersion}:${node.path}`;
       },
     });
-    const entry = plan.entries.find((candidate) => candidate.path === "src/features/orders/domain/model.ts")!;
+      const entry = plan.entries.find((candidate) => candidate.path === "src/features/orders/index.ts")!;
 
     expect(entry).toMatchObject({ kind: "file", templateId: expect.any(String), templateVersion: expect.any(Number) });
     expect(entry.content).toBe(`rendered:${entry.templateId}@${entry.templateVersion}:${entry.path}`);

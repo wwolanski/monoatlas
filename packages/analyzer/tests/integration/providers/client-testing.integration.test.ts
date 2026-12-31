@@ -114,11 +114,21 @@ describe("atomic native client testing checks", () => {
 
     const diagnostics = checkClientTesting(config(root));
     expect(diagnostics.filter(({ ruleId }) => ruleId === "TEST-007")).toHaveLength(2);
-    expect(diagnostics.filter(({ ruleId }) => ruleId === "DEPS-008")).toHaveLength(Object.keys(clientTestingCatalog.devDependencies).length);
-    expect(diagnostics.filter(({ ruleId }) => ruleId === "DEPS-012")).toHaveLength(Object.keys(clientTestingCatalog.devDependencies).length);
+    const packageNames = (entries: typeof diagnostics, code: string) => entries.filter(({ ruleId }) => ruleId === code)
+      .map(({ evidence }) => isRecord(evidence) ? evidence.package : undefined).sort();
+    const requiredPackages = Object.keys(clientTestingCatalog.devDependencies).sort();
+    const optionalPackage = "@testing-library/user-event";
+    const basePackages = requiredPackages.filter((name) => name !== optionalPackage);
+    expect(packageNames(diagnostics, "DEPS-008")).toEqual(basePackages);
+    expect(packageNames(diagnostics, "DEPS-012")).toEqual(basePackages);
     expect(diagnostics.some(({ location, evidence }) => location?.file === "vitest.config.js" && isRecord(evidence) && evidence.kind === "missing-required-file")).toBe(true);
     expect(diagnostics.some(({ location, evidence }) => location?.file === "client/tests/setup.ts" && isRecord(evidence) && evidence.kind === "missing-required-file")).toBe(true);
     expect(diagnostics.some(({ message }) => message.includes("does not declare vitest"))).toBe(true);
+
+    touch(root, "client/tests/src/features/orders/can-cancel.unit.test.tsx", `import userEvent from "${optionalPackage}";\nexport const user = userEvent.setup();\n`);
+    const withUserEvent = checkClientTesting(config(root));
+    expect(packageNames(withUserEvent, "DEPS-008")).toEqual(requiredPackages);
+    expect(packageNames(withUserEvent, "DEPS-012")).toEqual(requiredPackages);
   });
 
   it("requires the installed Vitest and coverage provider to use the same exact version", () => {

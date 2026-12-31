@@ -131,7 +131,7 @@ function normalizeOptions(value: unknown, label: string, { requireAll = false } 
     applicationId: "api",
     root: "server",
     units: [],
-    starters: true,
+    starters: false,
     example: false,
     registration: "explicit",
     http: true,
@@ -218,7 +218,7 @@ export function createServerSeedDesign(options: object = {}): SeedDesign {
     closedRecord(options, "server seed options", ["applicationId", "root", "starters", "example", "exposeHeadRoutes", "architecture"]);
     const input: Record<string, unknown> = options;
     return normalizeServerSeedDesign({ apiVersion: DESIGN_API_VERSION, applicationId: input.applicationId ?? "api",
-      root: input.root ?? "server", starters: input.starters ?? true, example: input.example ?? false,
+      root: input.root ?? "server", starters: input.starters ?? false, example: input.example ?? false,
       exposeHeadRoutes: input.exposeHeadRoutes ?? true, architecture: input.architecture });
   }
   const design = normalizeOptions(options, "server seed options");

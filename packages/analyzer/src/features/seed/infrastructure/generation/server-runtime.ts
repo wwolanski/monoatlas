@@ -805,6 +805,7 @@ function readme(design: ServerDesign, packageName: string, architecture: ServerA
     `${architecture.fastify?.options?.openapiExport ? `- OpenAPI export: \`npm run openapi:export\` (writes \`${architecture.fastify.options.openapiExport.artifact}\`)\n\n` : ""}` +
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
     `\`matlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
+    `New designs write the required runtime files. Set \`selection.starters\` to \`true\` in the seed design to generate optional starters. Implement enabled module responsibilities and connect their production callers.\n\n` +
     `${registration}\n\n` +
     `${architecture.fastify ? "The technical health route is `GET /health`. " : ""}Set \`HOST\` and \`PORT\` in the environment; defaults are \`127.0.0.1\` and \`3000\`. Copy \`.env.example\` to \`.env\` for local development.\n`;
 }

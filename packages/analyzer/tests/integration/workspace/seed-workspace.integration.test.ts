@@ -69,7 +69,7 @@ function interceptSeedWrites(onWrite: (operation: SeedWrite) => number) {
 }
 
 describe("seedWorkspace", () => {
-  it("previews the complete deterministic projection and its source file contents without writing", () => {
+  it("previews a minimal deterministic projection and its source file contents without writing", () => {
     const root = createRoot();
 
     const first = seedWorkspace(root, { dryRun: true });
@@ -77,6 +77,8 @@ describe("seedWorkspace", () => {
 
     expect(first).toEqual(second);
     expect(first.design.apiVersion).toBe("monoatlas.seed-design/v2");
+    if (first.design.apiVersion !== "monoatlas.seed-design/v2") throw new Error("Expected a v2 seed design.");
+    expect(first.design.selection.starters).toBe(false);
     expect(first.design).toHaveProperty("architecture.features.example");
     expect(first.design).not.toHaveProperty("architecture.units");
     expect(first.files).toContain(".monoatlas/config.yaml");
@@ -87,9 +89,10 @@ describe("seedWorkspace", () => {
     expect(first.files).toContain("package.json");
     expect(first.files).toContain("client/src/app/main.ts");
     expect(first.files).toContain("client/src/features/example/index.ts");
-    expect(first.files).toContain("client/src/assets/.gitkeep");
-    expect(first.files).toContain("client/src/shared/lib/.gitkeep");
-    expect(first.files).toContain("client/src/features/example/ui/components/view-model.ts");
+    expect(first.files).toContain("client/src/shared/ui/styles/globals.css");
+    expect(first.files).not.toContain("client/src/assets/.gitkeep");
+    expect(first.files).not.toContain("client/src/shared/lib/.gitkeep");
+    expect(first.files).not.toContain("client/src/features/example/ui/components/view-model.ts");
     expect([...first.directories].sort()).toEqual(first.projection.filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort());
     expect([...first.files].sort()).toEqual(first.projection.filter((entry) => entry.kind === "file").map((entry) => entry.path).sort());
     expect(first.directories).not.toContain("packages/example-package");
@@ -104,7 +107,7 @@ describe("seedWorkspace", () => {
     expect(seedObject(rawConfig, "applications", "client", "architecture").version).toBe(2);
     expect(seedObject(rawConfig, "applications", "client", "architecture").features).toHaveProperty("example");
     expect(readRepositoryConfiguration(rawConfig)).toHaveProperty("applications.client.architecture.features.example");
-    expect(sourceFiles.length).toBeGreaterThan(10);
+    expect(sourceFiles.length).toBeGreaterThan(2);
     const metadataByPath = new Map(first.entries.map((entry) => [entry.path, entry]));
     expect(sourceFiles.map(({ path }) => [path, metadataByPath.get(path)?.content]))
       .toEqual(sourceFiles.map(({ path, content }) => [path, content]));
@@ -121,8 +124,9 @@ describe("seedWorkspace", () => {
   it("creates the full base projection and treats an unchanged repeat as a no-op", () => {
     const root = createRoot();
 
-    const created = seedWorkspace(root);
-    const repeated = seedWorkspace(root);
+    const options = { selection: { starters: true } };
+    const created = seedWorkspace(root, options);
+    const repeated = seedWorkspace(root, options);
     const packageJson = seedJson(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
     const rawConfig = seedConfigurationOnDisk(root);
     expect(seedObject(rawConfig, "applications", "client", "architecture").version).toBe(2);
@@ -144,8 +148,8 @@ describe("seedWorkspace", () => {
     expect(ensureCustomRulesScaffold(root).created).toContain("AGENTS.md");
     expect(fs.readFileSync(guidePath, "utf8")).toBe(guide);
     expect(guide).toContain("npm exec --no -- matlas check");
-    expect(created.files).toContain("client/src/assets/.gitkeep");
-    expect(created.files).toContain("client/src/shared/lib/.gitkeep");
+    expect(created.files).not.toContain("client/src/assets/.gitkeep");
+    expect(created.files).not.toContain("client/src/shared/lib/.gitkeep");
     expect(repeated.files).toEqual([]);
     expect(repeated.directories).toEqual([]);
     expect(seedObject(packageJson, "scripts").check).toBe("matlas check");
@@ -167,6 +171,7 @@ describe("seedWorkspace", () => {
       applications: { storefront: { kind: "react-client", root: "web/client" } },
       paths: { packages: null },
       featureName: "billing",
+      selection: { starters: true },
       architecture: {
         version: 2,
         extensions: { "backend-integration": true },
@@ -188,7 +193,9 @@ describe("seedWorkspace", () => {
     const change = seedJson(readme.match(/```json\n([\s\S]*?)```/)?.[1]);
     expect(change.scope).toEqual({ kind: "application", applicationId: "storefront" });
     if (typeof change.kind !== "string") throw new Error("Missing README change kind.");
-    expect(planRepositoryChange({ root, change: { ...change, kind: change.kind } })).toMatchObject({ status: "reviewable", blockers: [] });
+    const changePlan = planRepositoryChange({ root, change: { ...change, kind: change.kind } });
+    expect(changePlan).toMatchObject({ status: "requires-work", blockers: [] });
+    expect(changePlan.tasks).toContainEqual(expect.objectContaining({ code: "realize-extension", automatic: false }));
   });
 
   it.each([

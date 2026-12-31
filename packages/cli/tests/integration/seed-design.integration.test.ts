@@ -77,7 +77,8 @@ describe("seed design API and CLI transport", () => {
       "app/src/features/orders",
     ]);
     expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/src/features/orders/infrastructure/api");
-    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/src/features/billing/infrastructure/api/dto");
+    expect(project.entries.map(({ path: entryPath }) => entryPath)).not.toContain("app/src/features/billing/infrastructure/api/dto");
+    expect(project.references.flatMap(({ nodes }) => nodes.map(({ path: nodePath }) => nodePath))).toContain("app/src/features/billing/infrastructure/api/dto");
     expect(project.entries.map(({ path: entryPath }) => entryPath)).not.toContain("app/src/assets");
     expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("modules");
     expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/tests");

@@ -74,6 +74,28 @@ describe("application and package testing contracts", () => {
     expect(parseJsonObject(manifestEntry.content).devDependencies).not.toHaveProperty("parse5");
   });
 
+  it("requires user-event only when an owned test imports it", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-testing-user-event-"));
+    roots.push(root);
+    const clientPaths = { source: "client/src", features: "client/src/features", tests: "client/tests", packages: "packages" };
+    const plan = resolveClientTesting(clientPaths);
+    const dependencies = { ...plan.dependencies };
+    delete dependencies["@testing-library/user-event"];
+    fs.mkdirSync(path.join(root, "client/tests/src/features/orders/ui/components"), { recursive: true });
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ devDependencies: dependencies }));
+    fs.writeFileSync(path.join(root, plan.configFile), "export {};\n");
+    fs.mkdirSync(path.dirname(path.join(root, plan.setupFile)), { recursive: true });
+    fs.writeFileSync(path.join(root, plan.setupFile), "export {};\n");
+
+    const userEventFindings = () => checkClientTesting({ root, paths: clientPaths, testing: { client: {} } })
+      .filter(({ ruleId, message }) => ruleId === "DEPS-008" && message.includes("@testing-library/user-event"));
+    expect(userEventFindings()).toEqual([]);
+
+    fs.writeFileSync(path.join(root, "client/tests/src/features/orders/ui/components/orders.unit.test.tsx"),
+      'import userEvent from "@testing-library/user-event";\nvoid userEvent;\n');
+    expect(userEventFindings()).toHaveLength(1);
+  });
+
   it("leaves testless React adoption unmanaged until explicit test intent exists", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-discovered-testing-"));
     roots.push(root);
@@ -144,6 +166,7 @@ describe("application and package testing contracts", () => {
 
   it("generates runnable examples for custom paths, layers and composed state", () => {
     const project = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "web" } },
+      selection: { starters: true, examples: [] },
       featureNames: ["billing"], architecture: { layers: { domain: "business", ui: "ui" }, extensions: { "ui-state": true } } }));
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
     expect(files["web/tests/src/features/billing/business/greeting.unit.test.ts"]).toContain("@/features/billing/business/greeting.js");

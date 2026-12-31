@@ -219,7 +219,7 @@ function validateServer(owner: ApplicationOwner, operations: RepositorySeedOpera
     apiVersion: "monoatlas.server-seed-design/v2",
     applicationId: id,
     root,
-    starters: true,
+    starters: false,
     example: systemOperations ? false : fastify?.routes.some((route) => route.kind === "business") ?? false,
     exposeHeadRoutes: fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
     architecture: authorOwnerArchitecture("node-server", serverArchitecture),

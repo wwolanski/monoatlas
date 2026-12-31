@@ -1,9 +1,12 @@
 import { createServerArchitecture, createServerSeedDesign, serverModuleBoundaryPaths } from "#src/features/architecture/index.js";
 import type { AuthoredRepositoryConfig, AuthoredRepositoryConfigV4, ServerArchitectureConfig } from "#src/features/architecture/index.js";
+import type { ServerSeedOperations } from "#src/features/seed/application/ports/out/types/runtime-operations-port.js";
 import { createServerSeedProject } from "#src/features/seed/application/server-seed-project.js";
 import { fragmentSeedConfiguration } from "#src/features/seed/composition/fragment-config.js";
 import { serverModuleFiles } from "#src/features/seed/infrastructure/generation/server-module-files.js";
 import { createServerRuntime } from "#src/features/seed/infrastructure/generation/server-runtime.js";
+
+const operations: ServerSeedOperations = { createServerArchitecture, createServerRuntime };
 
 function renderServerSeedDesign(options?: Parameters<typeof createServerSeedDesign>[0]): ReturnType<typeof createServerSeedDesign> {
   return createServerSeedDesign(options);
@@ -16,7 +19,7 @@ function renderServerSeedProject(input: ReturnType<typeof createServerSeedDesign
 
 
 export function renderRepositoryServer(input: ReturnType<typeof createServerSeedDesign>, declaredRuntime?: Parameters<typeof createServerSeedProject>[2]): ReturnType<typeof createServerSeedProject> {
-  return createServerSeedProject(input, { createServerArchitecture, createServerRuntime }, declaredRuntime);
+  return createServerSeedProject(input, operations, declaredRuntime);
 }
 
 /** Project just the default module contract and files into an existing server layout. */

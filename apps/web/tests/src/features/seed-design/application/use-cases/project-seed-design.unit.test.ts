@@ -9,7 +9,16 @@ describe("seed preset architecture editing", () => {
   it("starts with the same files and contents as the seed generator for the displayed feature", () => {
     const initial = createSeedDocument();
     const cliProject = createSeedProject(createSeedDesign({ featureNames: initial.featureNames }));
+    expect(initial.selection.starters).toBe(false);
     expect(projectSeedDesign(initial).project.fingerprint).toBe(cliProject.fingerprint);
+  });
+
+  it("preserves an explicit starter choice when a saved document is projected again", () => {
+    const saved = createSeedDocument();
+    const selection = { ...saved.selection, starters: true };
+    const restored = projectSeedDesign({ ...saved, selection });
+    expect(restored.design.selection.starters).toBe(true);
+    expect(restored.project.fingerprint).toBe(createSeedProject(createSeedDesign({ featureNames: saved.featureNames, selection })).fingerprint);
   });
 
   it("lets a repository capability switch disable preset feature overrides and dependants", () => {

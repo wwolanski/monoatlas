@@ -186,7 +186,7 @@ describe("repository design seed project", () => {
     });
     expect(seedObject(source, "applications", "client")).not.toHaveProperty("units");
     expect(seedObject(source, "applications", "client").scaffolding).toEqual({ version: 1,
-      selection: { starters: true, excluded: [], examples: [] }, runtime: "react-vite" });
+      selection: { starters: false, excluded: [], examples: [] }, runtime: "react-vite" });
 
     const seed = createRepositorySeedProject(createRepositoryDesign(source));
     const byPath = new Map(seed.entries.map((entry) => [entry.path, entry]));
@@ -223,7 +223,7 @@ describe("repository design seed project", () => {
     delete config.applications.api.architecture.modules.billing.portsAndAdaptersLayout;
     const project = createRepositorySeedProject(createRepositoryDesign(config));
     const files = new Map(project.entries.map((entry) => [entry.path, entry]));
-    expect(files.has("server/src/modules/jobs/application/ports")).toBe(true);
+    expect(files.has("server/src/modules/jobs/application/ports")).toBe(false);
     expect(files.has("server/src/modules/billing/application/ports")).toBe(false);
     expect(files.get("server/src/modules/billing/infrastructure/in-memory-example-repository-adapter.ts")!.content).toContain('from "../application/example-repository-port.ts"');
     expect(files.get("server/src/modules/billing/composition/fastify-plugin.ts")!.content).toContain('from "../infrastructure/in-memory-example-repository-adapter.ts"');

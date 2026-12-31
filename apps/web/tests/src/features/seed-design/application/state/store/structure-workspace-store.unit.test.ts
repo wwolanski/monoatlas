@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
+import { createSeedDocument } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import {
   addRepositoryApplication,
   addRepositoryPackage,
@@ -16,6 +17,11 @@ import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
   "declare its suite before treating testing as managed.";
+
+function createStarterSeedDesignStore() {
+  const document = createSeedDocument();
+  return createSeedDesignStore({ ...document, selection: { ...document.selection, starters: true } });
+}
 
 function addReactApplication(config: RepositoryModelConfig, id: string): RepositoryModelConfig {
   return updateRepositoryUnits(addRepositoryApplication(config, id, "react-client"), id, ["orders"]);
@@ -42,7 +48,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("preserves imported role directories through detailed edits and seed recipes", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const config = store.getState().repository.config;
     const architecture = config.applications.client.architecture;
     if (architecture?.profile !== "feature-layered") throw new Error("Expected a React architecture.");
@@ -103,7 +109,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("commits React identity, root, and decision edits into canonical JSON and the full seed", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const { actions } = store.getState();
     const baseline = store.getState().repository.baseline;
 
@@ -131,7 +137,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("rehydrates the active owner from edited and imported canonical JSON", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().repositoryActions;
     const originalClientArchitecture = structuredClone(store.getState().repository.config.applications.client.architecture);
     actions.edit((config) => addReactApplication(config, "admin"));
@@ -177,7 +183,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("keeps repeated unit IDs isolated and retains each owner’s changes across selection", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().repositoryActions;
     actions.edit((config) => addReactApplication(config, "admin"));
     const clientArchitecture = structuredClone(store.getState().repository.config.applications.client.architecture);
@@ -214,7 +220,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("preserves server and package declarations when rich React controls commit", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     store.getState().repositoryActions.edit(addServerAndPackage);
     const before = store.getState().repository.config;
     expect(before.testingSystem?.owners.find(({ owner }) => owner === "application:api")).toMatchObject({
@@ -242,7 +248,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("keeps a requested target path when the edit callback preserves the current config", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     store.getState().repositoryActions.edit(addServerAndPackage);
     const server = store.getState().repository.reference.applications.find(({ profile }) => profile.id === "node-server");
     if (!server?.units[0]) throw new Error("Expected the fixture server to contain a module.");
@@ -254,7 +260,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("keeps the last valid config and blocks rich edits while canonical JSON is invalid", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().repositoryActions;
     const valid = store.getState();
     const config = valid.repository.config;
@@ -289,7 +295,7 @@ describe("Structure workspace seed design store", () => {
   });
 
   it("rejects an invalid repository-design fingerprint without replacing the active document", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const actions = store.getState().repositoryActions;
     const before = store.getState();
     const design = createRepositoryDesign(before.repository.config);
@@ -409,7 +415,7 @@ describe("workspace location edits", () => {
 
 describe("Structure project edits", () => {
   it("enables prerequisites in one edit and returns to a surviving parent on undo", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const { actions, repositoryActions } = store.getState();
     const start = store.getState().repository.config;
     actions.updateExtension("server-cache", true);

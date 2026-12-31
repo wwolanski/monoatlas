@@ -6,6 +6,7 @@ import { useStore } from "zustand";
 import { describe, expect, it, vi } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
+import { createSeedDocument } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { addRepositoryApplication, addRepositoryPackage, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import { RepositorySeed } from "@web/features/seed-design/ui/components/configuration/repository-seed.js";
 import { repositoryModelConfig } from "../../../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -18,6 +19,11 @@ function RepositorySeedPanel({ store, onLoadSystem = () => {} }: { store: SeedDe
     seedProject={state.repository.seedProject} seedError={state.repository.seedError}
     activeApplicationId={state.repository.activeApplicationId} activeFeatureName={state.document.activeFeatureName}
     onEdit={state.repositoryActions.editClientSeed} onLoadSystem={onLoadSystem} /></Theme>;
+}
+
+function createStarterSeedDesignStore() {
+  const document = createSeedDocument();
+  return createSeedDesignStore({ ...document, selection: { ...document.selection, starters: true } });
 }
 
 describe("repository seed view", () => {
@@ -34,7 +40,7 @@ describe("repository seed view", () => {
   });
 
   it("keeps feature storage selectable when global starter files are disabled", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     render(<RepositorySeedPanel store={store} />);
 
     const storage = screen.getByRole("checkbox", { name: "Include storage starter for orders" });
@@ -50,7 +56,7 @@ describe("repository seed view", () => {
   });
 
   it("keeps starter selections in the Seed view and restores saved choices when toggled", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const reference = store.getState().projection.project.references[0];
     const starterFiles = reference.nodes.filter((node) => node.seedSelection === "file" && node.contentKind === "starter");
     const excludedStarter = starterFiles[0];
@@ -110,7 +116,7 @@ describe("repository seed view", () => {
   });
 
   it("targets the selected client application and preserves other owners and the tree selection", () => {
-    const store = createSeedDesignStore();
+    const store = createStarterSeedDesignStore();
     const original = store.getState().repository.config;
     const withAdmin = updateRepositoryUnits(addRepositoryApplication(original, "admin", "react-client"), "admin", ["billing"]);
     const withServer = updateRepositoryUnits(addRepositoryApplication(withAdmin, "api", "node-server"), "api", ["jobs"]);
