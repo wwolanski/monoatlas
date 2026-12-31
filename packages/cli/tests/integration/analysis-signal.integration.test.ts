@@ -58,6 +58,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("CLI analysis input freshness", () => {
+  it.each([
+    ["toolchain", "before", "after", true],
+    ["toolchain", "before", "before", false],
+    ["toolchain", "before", null, false],
+    ["source", "before", "after", false],
+  ] as const)("identifies a measured %s change from %s to %s", async (kind, before, after, visible) => {
+    const freshness = {
+      status: "stale" as const, fingerprint: null, causes: [{ kind, path: null }],
+      toolchainFingerprint: before, observedToolchainFingerprint: after,
+    };
+    analyze.mockResolvedValueOnce({ ...analysisResult(), status: "error", ok: false, freshness });
+    const lines: string[] = [];
+    await runMonoAtlas({ root, argv: ["check"], write: (line) => lines.push(line) });
+    expect(lines.some((line) => line.includes("Input freshness: stale"))).toBe(true);
+    expect(lines.filter((line) => line.startsWith("Toolchain fingerprint"))).toEqual(
+      visible ? ["Toolchain fingerprint changed from before to after."] : [],
+    );
+  });
+});
+
 describe("CLI analysis signal handling", () => {
   it.each([
     ["SIGINT", ["check"]],

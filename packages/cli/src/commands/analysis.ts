@@ -213,6 +213,14 @@ export async function runAnalysisCommand({
   write(`Analysis errors: ${result.errors.length}.`);
   if (result.freshness?.causes?.length) {
     write(`Input freshness: ${result.freshness.status} (${result.freshness.causes.map(({ kind }) => kind).join(", ")}). Paths unavailable. Retry with stable inputs.`);
+    const freshness = result.freshness;
+    if (freshness.causes?.some(({ kind }) => kind === "toolchain") &&
+        "toolchainFingerprint" in freshness && "observedToolchainFingerprint" in freshness) {
+      const { toolchainFingerprint: before, observedToolchainFingerprint: after } = freshness;
+      if (typeof before === "string" && typeof after === "string" && before && after && before !== after) {
+        write(`Toolchain fingerprint changed from ${before} to ${after}.`);
+      }
+    }
   }
   if (result.workspace?.selection) {
     const selection = result.workspace.selection;

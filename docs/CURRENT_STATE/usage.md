@@ -357,6 +357,13 @@ selection (`selection`), and verification failures (`verification` or
 cannot identify an individual file. They expose no file contents or
 environment values.
 
+If the toolchain changed and both measurements are available, the text
+report prints the original and observed fingerprints. In JSON, compare
+`freshness.toolchainFingerprint` with `freshness.observedToolchainFingerprint`.
+When using linked packages, let any build of the analyzer and CLI finish
+before repeating the check. A fingerprint identifies the measured set of
+tools. It cannot identify which file changed.
+
 Provider cache checks also compare the checkout snapshot (`cache-input`),
 installed dependencies (`installation`) and declared dynamic inputs
 (`dynamic-input`). An ignored file such as `tmp/run.log` can still be read
