@@ -272,6 +272,22 @@ export async function verifyRealizedIntegrations({ installer, cli, install }) {
     sourceFiles(root, "orders", { consumers: true });
     indirectTransport(root, "orders");
 
+    write(root, `${featureRoot("orders")}/application/state/workflows/orders-workflow.ts`, `
+      import { createMachine } from "xstate";
+      export function createOrdersWorkflow(port: { load(): void }) {
+        return createMachine({ initial: "idle", states: { idle: { on: { START: "running" } }, running: {} } });
+      }
+    `);
+    write(root, `${featureRoot("orders")}/composition/orders-workflow.ts`, `
+      import { createActor } from "xstate";
+      import { createOrdersWorkflow } from "../application/state/workflows/orders-workflow.js";
+      const port = { load() {} };
+      createActor(createOrdersWorkflow(port), { input: {} }).start();
+    `);
+    const factoryWorkflow = check(cli, root);
+    assert.equal(findingsFor(factoryWorkflow, "orders").some(({ ruleId }) => ["STATE-020", "STATE-021"].includes(ruleId)), false,
+      "a started actor using a named machine factory and input realizes the workflow");
+
     // Both query recipes retain their API relationship when their callers are removed.
     sourceFiles(root, "payments", { consumers: true });
     for (const owner of owners) {

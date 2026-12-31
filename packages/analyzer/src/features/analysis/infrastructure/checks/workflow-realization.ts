@@ -67,6 +67,22 @@ function hasIndeterminateTransitionShape(node: ts.Node): boolean {
     (ts.isPropertyAssignment(item) && ts.isComputedPropertyName(item.name)));
 }
 
+function returnedWorkflowFactoryName(node: ts.Node): string | null {
+  let current: ts.Node = node;
+  while (current.parent && !ts.isFunctionLike(current.parent)) {
+    if (ts.isReturnStatement(current.parent) && current.parent.expression) {
+      let owner = current.parent.parent;
+      while (owner && !ts.isFunctionLike(owner)) owner = owner.parent;
+      if (!owner) return null;
+      if (ts.isFunctionDeclaration(owner) && owner.name) return owner.name.text;
+      const declaration = owner.parent;
+      return ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) ? declaration.name.text : null;
+    }
+    current = current.parent;
+  }
+  return null;
+}
+
 function unresolvedCustomCandidates(source: ts.SourceFile): string[] {
   const candidates = new Set<string>();
   const visit = (node: ts.Node) => {
@@ -106,7 +122,8 @@ function definitionNodes(source: ts.SourceFile, engine: Engine): { node: ts.Node
     const machineFactoryCall = ts.isCallExpression(node) && (callee && ts.isIdentifier(callee) && machineFactories.has(callee.text) ||
       callee && ts.isPropertyAccessExpression(callee) && callee.name.text === "createMachine" && setupCallee && ts.isIdentifier(setupCallee) && setupFactories.has(setupCallee.text));
     if (machineFactoryCall && ts.isCallExpression(node)) {
-      const name = ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name) ? node.parent.name.text : callee?.getText(source) ?? "machine";
+      const name = ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name) ? node.parent.name.text :
+        returnedWorkflowFactoryName(node) ?? callee?.getText(source) ?? "machine";
       result.push({ node, name });
     } else if (engine === "custom" && hasTransitionShape(node) && !hasWorkflowFactoryAncestor(node)) {
       const parent = node.parent;
@@ -246,6 +263,18 @@ function definitionForExpression(expression: ts.Expression, bindings: ReadonlyMa
   return imported ? definitions.get(`${imported.file}:${imported.imported}`) : localDefinitions.get(name);
 }
 
+function definitionForActorArgument(expression: ts.Expression, source: ts.SourceFile, bindings: ReadonlyMap<string, ImportBinding>,
+  definitions: ReadonlyMap<string, Definition>, localDefinitions: ReadonlyMap<string, Definition>): Definition | undefined {
+  expression = unwrap(expression);
+  const direct = definitionForExpression(expression, bindings, definitions, localDefinitions);
+  if (direct || !ts.isCallExpression(expression)) return direct;
+  const callee = unwrap(expression.expression);
+  if (!ts.isIdentifier(callee)) return undefined;
+  const imported = bindings.get(callee.text);
+  if (imported?.typeOnly || (imported && shadowedRuntimeBinding(source, expression, callee.text))) return undefined;
+  return definitionForExpression(callee, bindings, definitions, localDefinitions);
+}
+
 function bindingName(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
   return name.elements.flatMap((element) => ts.isOmittedExpression(element) ? [] : bindingName(element.name));
@@ -322,24 +351,30 @@ function xstateActorUses(source: ts.SourceFile, file: string, runtime: ReadonlyM
     actorFactories.set(local, binding);
   }
   const directHooks = new Set(["useMachine", "useActor", "useActorRef"]);
+  const recordCreation = (node: ts.CallExpression, definition: Definition) => {
+    created.push(definition);
+    if (ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) {
+      bind(node.parent.name, actorDeclarationScope(node.parent), definition);
+    } else {
+      const access = ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node ? node.parent : null;
+      const use = access && ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : null;
+      if (access && use && actorMethods.has(access.name.text)) {
+        consumers.push({ definition, site: nodePosition(source, use, file, access.name.text) });
+        if (ts.isVariableDeclaration(use.parent) && ts.isIdentifier(use.parent.name)) {
+          bind(use.parent.name, actorDeclarationScope(use.parent), definition);
+        }
+      } else unresolved.push(`Actor for workflow ${definition.site.symbol} is created without a traceable local binding in ${file}.`);
+    }
+  };
   const visitCreation = (node: ts.Node) => {
     const callee = ts.isCallExpression(node) ? unwrap(node.expression) : null;
     if (ts.isCallExpression(node) && callee && ts.isIdentifier(callee)) {
       const local = callee.text;
       const factory = actorFactories.get(local);
       if (factory && !shadowedRuntimeBinding(source, node, local)) {
-        const definition = node.arguments.map((argument) => definitionForExpression(argument, bindings, definitions, localDefinitions)).find(Boolean);
+        const definition = node.arguments.map((argument) => definitionForActorArgument(argument, source, bindings, definitions, localDefinitions)).find(Boolean);
         if (definition) {
-          created.push(definition);
-          if (ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) {
-            bind(node.parent.name, actorDeclarationScope(node.parent), definition);
-          } else {
-            const access = ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node ? node.parent : null;
-            const use = access && ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : null;
-            if (access && use && actorMethods.has(access.name.text)) {
-              consumers.push({ definition, site: nodePosition(source, use, file, access.name.text) });
-            } else unresolved.push(`Actor for workflow ${definition.site.symbol} is created without a traceable local binding in ${file}.`);
-          }
+          recordCreation(node, definition);
         }
       }
     }

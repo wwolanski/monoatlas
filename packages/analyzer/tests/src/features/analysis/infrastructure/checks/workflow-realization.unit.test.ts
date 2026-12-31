@@ -116,6 +116,56 @@ describe("workflow realization facts", () => {
     ]);
   });
 
+  it("recognizes a started actor created from an imported workflow factory result", () => {
+    const root = fixture();
+    write(root, "src/cloud-restore.actor.ts", `
+      import { setup } from "xstate";
+      export function createCloudRestoreMachine(port: unknown) {
+        return setup({}).createMachine({ initial: "checking", states: { checking: {} } });
+      }
+    `);
+    write(root, "src/cloud-actors.ts", `
+      import { createActor } from "xstate";
+      import { createCloudRestoreMachine } from "./cloud-restore.actor.js";
+      const actor = createActor(createCloudRestoreMachine(port), { input }).start();
+      actor.send({ type: "CANCEL" });
+    `);
+    const evidence = collectWorkflowRealization({ root, definitionFiles: ["src/cloud-restore.actor.ts"],
+      productionFiles: ["src/cloud-actors.ts"], engine: "xstate" });
+    expect(evidence.complete).toBe(true);
+    expect(evidence.definitions[0]?.site.symbol).toBe("createCloudRestoreMachine");
+    expect(evidence.definitions[0]?.consumers).toMatchObject([
+      { path: "src/cloud-actors.ts", symbol: "start" }, { path: "src/cloud-actors.ts", symbol: "send" },
+    ]);
+  });
+
+  it("does not treat a disconnected or shadowed workflow factory result as actor use", () => {
+    const root = fixture();
+    write(root, "src/workflow.ts", `
+      import { setup } from "xstate";
+      export function createWorkflow() {
+        return setup({}).createMachine({ initial: "idle", states: { idle: {} } });
+      }
+    `);
+    write(root, "src/disconnected.ts", `
+      import { createActor } from "xstate";
+      import { createWorkflow } from "./workflow.js";
+      const actor = createActor(createWorkflow());
+    `);
+    write(root, "src/shadowed.ts", `
+      import { createActor } from "xstate";
+      import { createWorkflow } from "./workflow.js";
+      function run(createWorkflow: () => unknown) {
+        createActor(createWorkflow()).start();
+      }
+    `);
+    const evidence = collectWorkflowRealization({ root, definitionFiles: ["src/workflow.ts"],
+      productionFiles: ["src/disconnected.ts", "src/shadowed.ts"], engine: "xstate" });
+    expect(evidence.definitions[0]?.consumers).toEqual([]);
+    expect(evidence.unresolvedUses.some((reason) => reason.includes("created in src/disconnected.ts"))).toBe(true);
+    expect(evidence.unresolvedUses.some((reason) => reason.includes("src/shadowed.ts"))).toBe(false);
+  });
+
   it("rejects type-only and shadowed createActor spellings and leaves unused actor creation unresolved", () => {
     const root = fixture();
     write(root, "src/workflow.ts", `import { createMachine } from "xstate"; export const checkoutFlow = createMachine({ initial: "idle", states: { idle: {} } });`);
