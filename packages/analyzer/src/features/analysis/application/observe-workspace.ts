@@ -3,7 +3,7 @@ import type {
   WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceOperations, WorkspaceScope,
 } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { analysisStages } from "#src/features/analysis/application/stages.js";
-import { workspaceEslintArgumentError } from "#src/features/analysis/application/workspace-arguments.js";
+import { workspaceEslintArgumentError, workspaceLintFiles } from "#src/features/analysis/application/workspace-arguments.js";
 import type { Measure, ObservationData, WorkspaceObservation, WorkspaceReadObservation } from "#src/features/analysis/application/workspace-observation.types.js";
 import { resolveWorkspaceAnalysisScope } from "#src/features/analysis/domain/analysis-scope.js";
 import { repositorySystemInputPaths, resolveRepositoryOwner } from "#src/features/architecture/index.js";
@@ -39,7 +39,7 @@ function selectedForCodeGraph(command: WorkspaceContext["command"], selected: bo
 
 export function observeWorkspace(
   operations: Pick<WorkspaceOperations,
-    "fingerprint" | "discover" | "discoverProjects" | "observe" | "validateExtensionRegistry" | "describeToolchain" | "affectedPolicyContext">,
+    "fingerprint" | "discover" | "resolveLintFile" | "discoverProjects" | "observe" | "validateExtensionRegistry" | "describeToolchain" | "affectedPolicyContext">,
   context: WorkspaceContext,
   measure: Measure,
 ): WorkspaceObservationResult {
@@ -123,6 +123,33 @@ export function observeWorkspace(
     return stopped(data);
   }
 
+  const requestedFiles = workspaceLintFiles(eslintArgs);
+  const lintFiles = new Set<string>();
+  if (requestedFiles.length) {
+    try {
+      if (context.scope?.mode !== "selected" || context.scope.owners.length !== 1) {
+        throw new Error("--file requires exactly one --owner.");
+      }
+      const selector = context.scope.owners[0];
+      const target = workspace.nodes.find((node) => node.id === selector ||
+        node.owner?.kind === "application" && selector === `application:${node.owner.applicationId}` ||
+        node.owner?.kind === "package" && selector === `package:${node.owner.packageId}`);
+      if (!target) throw new Error(`Unknown selected owner: ${selector}`);
+      const owned = new Set(workspace.files.filter((file) => file.workspaceId === (target.owner?.workspaceId ?? target.id))
+        .map((file) => file.path));
+      for (const requested of requestedFiles) {
+        const relative = operations.resolveLintFile?.(root, requested, config.tooling.ignores);
+        if (!relative || !owned.has(relative)) {
+          throw new Error(`--file is not an eligible source file in the selected owner: ${requested}`);
+        }
+        lintFiles.add(relative);
+      }
+    } catch (error) {
+      data.errors.push({ stage: "analysis-scope", code: "invalid-file-selection", message: errorMessage(error) });
+      return stopped(data);
+    }
+  }
+
   const executionToolchain = data.toolchain && {
     ...data.toolchain,
     providers: data.toolchain.providers.map(({ runtimeDependencies, ...provider }) => {
@@ -140,6 +167,7 @@ export function observeWorkspace(
     selected,
     codeGraphSelected,
     deferredSymlinkIssues,
+    ...(lintFiles.size ? { lintFiles } : {}),
     ...(executionToolchain ? { executionToolchain } : {}),
     testingErrorIndex: data.errors.length,
   };

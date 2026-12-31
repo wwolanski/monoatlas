@@ -347,9 +347,14 @@ export type OperationCollectorFactory = (
   input: Omit<OperationInput, "selected" | "scope"> & { entries: OperationEntry[] }
 ) => (check: OperationCheck) => Observation;
 
+export interface LintFileObservationPort {
+  resolveLintFile(root: string, file: string, ignores?: readonly string[]): string | null;
+}
+
 export interface WorkspaceOperations {
   fingerprint(root: string, paths?: string[]): string;
   discover(context: WorkspaceContext): WorkspaceInventory;
+  resolveLintFile?: LintFileObservationPort["resolveLintFile"];
   observeSemanticPortTypes?(root: string, projects: WorkspaceProject[]): { types: object; fingerprint: string; paths: string[]; current(): boolean };
   discoverProjects(context: Discovered): { projects: WorkspaceProject[]; errors: WorkspaceError[]; observedPaths?: string[] };
   observe(context: ProjectContext & { projectErrors: WorkspaceError[] }): WorkspaceGraph;

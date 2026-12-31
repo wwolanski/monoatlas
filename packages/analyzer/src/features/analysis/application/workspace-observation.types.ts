@@ -24,6 +24,7 @@ export interface WorkspaceObservation extends ObservationData {
   discovered: ReturnType<WorkspaceOperations["discoverProjects"]>;
   selected: boolean;
   codeGraphSelected: boolean;
+  lintFiles?: ReadonlySet<string>;
   deferredSymlinkIssues: WorkspaceInventory["issues"];
   executionToolchain?: Toolchain;
   testingErrorIndex: number;

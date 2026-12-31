@@ -615,6 +615,23 @@ For a standalone command, set `MONOATLAS_RUN_TRACE=1` for that invocation. Eligi
 
 Programmatic callers can supply `onRunEvent` to `analyzeRepository`. Return promptly because callbacks share the event loop. The browser-safe `@monoatlas/analyzer/run-events` entry exposes parsers and filters for recorded events. Event delivery is optional and bounded, and the v2 report remains the source of the command result.
 
+### Lint or fix specific files
+
+Use one `--owner`, `--eslint-only` and a literal `--file` for each source
+path. Run the command from the repository root.
+
+```bash
+matlas lint --owner application:client --eslint-only --file client/src/app/main.ts
+matlas lint --owner application:client --eslint-only --file client/src/app/main.ts --file client/src/app/routes.ts --fix
+```
+
+The files must belong to the selected workspace. Globs, ignored paths,
+symlinks and paths outside the repository are rejected. Before writing,
+MonoAtlas checks that ESLint covers every requested file. It then applies
+fixes to the selected files and analyzes them again. The report describes
+partial coverage. Use the full owner check to verify architecture and
+other source rules.
+
 ### Inspect UI policy execution
 
 Declare the desired UI decisions explicitly as described in the

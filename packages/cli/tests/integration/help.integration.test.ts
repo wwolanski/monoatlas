@@ -243,6 +243,8 @@ describe("CLI help", () => {
     expect(lint).toMatch(/--cache and additional file patterns are rejected before execution/);
     expect(lint).toContain("matlas lint --eslint-only --fix");
     expect(lint).toContain("Write native ESLint autofixes");
+    expect(lint).toContain("--file PATH");
+    expect(lint).toContain("Requires exactly one --owner and --eslint-only");
     expect(lint).toContain("matlas lint --eslint-only");
 
     const check = await helpText(["check", "--help"]);

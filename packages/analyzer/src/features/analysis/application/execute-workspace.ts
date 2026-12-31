@@ -75,21 +75,45 @@ export async function executeFixPlan(operations: Pick<WorkspaceOperations, "runT
   plan: WorkspaceFixPlan): Promise<FixOutcome> {
   const context = plan.context;
   const errors: FixOutcome["errors"] = [];
-  for (const id of plan.groups) {
-    const run = id === "tools" ? operations.runTools : operations.runClients;
-    try {
-      if (context.signal?.aborted) throw context.signal.reason ?? new Error("Lint autofix was aborted.");
-      if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
-        const [response] = await operations.runProviders({ execution: context.execution, signal: context.signal,
-          tasks: [{ id, context: { ...context } }] });
-        if (response.error) { errors.push(response.error); continue; }
-        if (testingReply(response)) throw new TypeError("Unexpected testing reply during lint autofix.");
-        errors.push(...response.output.errors);
-      } else {
-        if (!run) throw new TypeError("run is not a function");
-        errors.push(...(await run({ ...context })).errors);
-      }
-    } catch (error) { errors.push({ code: "provider-error", message: errorMessage(error) }); }
+  const { lintFiles } = plan.observation;
+  const runGroups = async (input: WorkspaceFixPlan["context"], observed?: Set<string>) => {
+    for (const id of plan.groups) {
+      if (context.signal?.aborted) break;
+      try {
+        let output: ProviderOutput;
+        if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
+          const [response] = await operations.runProviders({ execution: context.execution, signal: context.signal,
+            tasks: [{ id, context: { ...input } }] });
+          if (response.error) { errors.push(response.error); continue; }
+          if (testingReply(response)) throw new TypeError("Unexpected testing reply during lint autofix.");
+          output = response.output;
+        } else {
+          const run = id === "tools" ? operations.runTools : operations.runClients;
+          if (!run) throw new TypeError("Lint provider unavailable.");
+          output = await run({ ...input });
+        }
+        errors.push(...output.errors);
+        if (!observed) continue;
+        for (const { executor, status, scope } of output.execution) {
+          if (executor.provider !== "eslint" || executor.rule !== "eslint" || status !== "completed" || scope.coverage !== "observed") continue;
+          for (const file of scope.paths) observed.add(file);
+        }
+      } catch (error) { errors.push({ code: "provider-error", message: errorMessage(error) }); }
+    }
+  };
+
+  if (lintFiles) {
+    // The inventory cannot certify a file's ESLint ignores or project membership.
+    // Qualify the entire selection before admitting the first write.
+    const observed = new Set<string>();
+    await runGroups({ ...context, eslintArgs: context.eslintArgs?.filter((argument) => argument !== "--fix") }, observed);
+    const missing = [...lintFiles].filter((file) => !observed.has(file));
+    if (missing.length && !context.signal?.aborted) errors.push({ code: "invalid-file-selection", message: `ESLint preflight did not cover selected files: ${missing.join(", ")}.` });
+  }
+  if (!errors.length && !context.signal?.aborted) await runGroups(context);
+  if (context.signal?.aborted) {
+    const message = errorMessage(context.signal.reason ?? new Error("Lint autofix was aborted."));
+    if (!errors.some((error) => error.message === message)) errors.push({ code: "provider-error", message });
   }
   return { errors, interrupted: Boolean(context.signal?.aborted) };
 }

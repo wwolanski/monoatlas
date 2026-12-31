@@ -8,6 +8,7 @@ import {
   workspaceCommandFlags,
 } from "#src/features/analysis/application/command-selection.js";
 import type { ProviderOutput, WorkspaceProject, WorkspaceRecord } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { workspaceLintFlags } from "#src/features/analysis/application/workspace-arguments.js";
 import { consumerProjectFiles } from "#src/features/analysis/composition/consumer-project-files.js";
 import { isTypeLocalitySource, TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
@@ -132,7 +133,7 @@ function record({ owner, executor = ESLINT_EXECUTOR, ruleId, status, paths = [],
 
 function unsupportedArguments(eslintArgs: readonly string[]) {
   const internal = new Set(["--checks-only", "--eslint-only", "--fix"]);
-  return eslintArgs.filter((argument) => !internal.has(argument));
+  return workspaceLintFlags(eslintArgs).filter((argument) => !internal.has(argument));
 }
 
 function packageTooling(config: PackageConfig): Tooling {

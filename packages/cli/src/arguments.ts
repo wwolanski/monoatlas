@@ -126,7 +126,8 @@ export function parseArguments(argv: readonly string[], { root = process.cwd() }
         if (cacheDirectory !== undefined) throw argumentError(command, `${flag} may only be specified once`);
         cacheDirectory = path.resolve(root, value);
       }
-    } else if (inline === undefined) forwarded.push(argument, value);
+    } else if (flag === "--file" && command === "lint") forwarded.push(flag, value);
+    else if (inline === undefined) forwarded.push(argument, value);
     else forwarded.push(argument);
   }
   if (format !== undefined && format !== "text" && format !== "json") {

@@ -23,24 +23,26 @@ export function prepareWorkspacePlan(operations: PlanningOperations, context: Wo
   if (observed.kind === "stopped") return { ...observed, performance };
   const observation = observed.observation;
   const { workspace, graph, scope, discovered, executionToolchain } = observation;
+  const { lintFiles } = observation;
+  const providerInventory = lintFiles ? { ...workspace, files: workspace.files.filter((file) => lintFiles.has(file.path)) } : workspace;
   if (context.eslintArgs?.includes("--fix")) {
     if (observation.errors.length) return { kind: "stopped", data: observation, performance };
-    return { kind: "ready", plan: { kind: "fix", observation, performance, groups: ["tools", "clients"], context: { ...context, inventory: workspace,
+    return { kind: "ready", plan: { kind: "fix", observation, performance, groups: ["tools", "clients"], context: { ...context, inventory: providerInventory,
       graph, projects: discovered.projects, toolchain: executionToolchain, timeoutMs: context.execution?.timeoutMs, analysisScope: scope } } };
   }
   performance.counts = { files: workspace.files.length, workspaces: workspace.nodes.length,
     edges: graph.edges.length, projects: discovered.projects.length };
   performance.inputFingerprint = observation.before;
-  return prepareReadPlan(operations, context, observeReadInputs(operations, context, observation, measure), performance);
+  return prepareReadPlan(operations, context, observeReadInputs(operations, context, observation, measure), performance, providerInventory);
 }
 
 function prepareReadPlan(operations: PlanningOperations, context: WorkspaceContext, observation: WorkspaceReadObservation,
-  performance: Performance): WorkspacePreparation {
+  performance: Performance, providerInventory: typeof observation.workspace): WorkspacePreparation {
   const { workspace, graph, scope, discovered, selected, before, observedBefore, observedPaths, semanticObservation, executionToolchain, toolchain } = observation;
   const { extension, ...providerContext } = context;
   const semanticFingerprint = semanticObservation?.fingerprint;
   const baseContext: ProviderContext = { ...providerContext, extensionRegistry: extension?.registry ?? context.extensionRegistry ?? {},
-    inventory: workspace, graph, projects: discovered.projects, semanticPortTypes: semanticObservation?.types,
+    inventory: providerInventory, graph, projects: discovered.projects, semanticPortTypes: semanticObservation?.types,
     timeoutMs: context.execution?.timeoutMs, toolchain: executionToolchain, analysisScope: scope };
   const testingContext: WorkspaceReadPlan["testingContext"] = selected && operations.runTesting && (context.config.testingSystem ?? context.config.model?.testingSystem)
     ? { root: context.root, config: context.config, inventory: workspace, graph, scope, cacheDirectory: context.cacheDirectory } : null;

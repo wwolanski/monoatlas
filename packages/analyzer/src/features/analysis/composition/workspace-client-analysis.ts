@@ -10,6 +10,7 @@ import {
 } from "#src/features/analysis/application/command-selection.js";
 import type { ProviderContext, ProviderOutput, WorkspaceConfig, WorkspaceInventory, WorkspaceProject, WorkspaceRecord, WorkspaceScope } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { analysisStages } from "#src/features/analysis/application/stages.js";
+import { workspaceLintFlags } from "#src/features/analysis/application/workspace-arguments.js";
 import { lintChangedFiles } from "#src/features/analysis/composition/incremental-lint.js";
 import type { LintGroups, PreviousLint } from "#src/features/analysis/composition/incremental-lint.types.js";
 import { checkLibraryDependencies } from "#src/features/analysis/composition/operations/library-dependencies.js";
@@ -403,7 +404,7 @@ function rebaseDiagnostic(diagnostic: Diagnostic, ownerRoot: string, ownerRootRe
 
 function unsupportedEslintArgs(eslintArgs: string[]) {
   const internal = new Set(["--checks-only", "--eslint-only", "--fix"]);
-  return eslintArgs.filter((argument) => !internal.has(argument));
+  return workspaceLintFlags(eslintArgs).filter((argument) => !internal.has(argument));
 }
 
 /** Execute client-owned native architecture checks and MonoAtlas ESLint rules.

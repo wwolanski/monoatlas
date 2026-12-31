@@ -1,6 +1,7 @@
 import { testingReply } from "#src/features/analysis/application/execute-workspace.js";
 import { errorMessage } from "#src/features/analysis/application/observe-workspace.js";
 import type { ProviderOutput, Rules, TestingResponse, WorkspaceContext, WorkspaceInventory, WorkspaceOperations, WorkspaceRecord, WorkspaceReport, WorkspaceScope } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
+import { workspaceLintFiles } from "#src/features/analysis/application/workspace-arguments.js";
 import type { FixOutcome, WorkspaceExecutionResult, WorkspaceReadResult } from "#src/features/analysis/application/workspace-execution.types.js";
 import type { ObservationData } from "#src/features/analysis/application/workspace-observation.types.js";
 import { workspaceMeasure } from "#src/features/analysis/application/workspace-plan.js";
@@ -82,7 +83,8 @@ function observedReport(context: WorkspaceContext, observation: ObservationData,
     summary: diagnosticsSummary([]), providerSummary: diagnosticsSummary([]),
     execution: { apiVersion: "monoatlas.execution/v2", records: [...observation.records] }, coverage: null,
     configuration: observation.configuration, repository: config.model,
-    limitations: [...(workspace?.selection?.limitations ?? [])], unknown: [], freshness: { status: "unknown", fingerprint: null }, performance,
+    limitations: [...(workspace?.selection?.limitations ?? []), ...(workspaceLintFiles(context.eslintArgs ?? []).length
+      ? ["ESLint was restricted to explicit files; this run does not establish full-owner coverage."] : [])], unknown: [], freshness: { status: "unknown", fingerprint: null }, performance,
     ...(workspace ? { workspace } : {}), ...(graph ? { graph } : {}), ...(scope ? { scope } : {}), ...(toolchain ? { toolchain } : {}) };
 }
 

@@ -130,6 +130,22 @@ describe("native ESLint autofix through CLI", () => {
     expect(result.evidenceFingerprint).toBe(after.evidenceFingerprint);
   });
 
+  it("preflights the whole file selection and fixes only requested paths within one owner", async () => {
+    const { root, files } = fixture();
+    const sibling = put(root, "apps/client/src/features/orders/domain/sibling.js", source);
+    const args = ["--fix", "--eslint-only", "--owner", "application:client", "--file", files[0]];
+    const invalid = await lintReport(root, ...args, "--file", files[1]);
+    expect(invalid.ok).toBe(false);
+    expect(fs.readFileSync(path.join(root, files[0]), "utf8")).toBe(source);
+
+    const result = await lintReport(root, ...args);
+    expect(result.errors).toEqual([]);
+    expect(result.freshness.status).toBe("current");
+    expect(fs.readFileSync(path.join(root, files[0]), "utf8")).toBe(fixed);
+    expect(fs.readFileSync(sibling, "utf8")).toBe(source);
+    for (const file of files.slice(1)) expect(fs.readFileSync(path.join(root, file), "utf8")).toBe(source);
+  });
+
   it("uses the resolved owner scope and global repository coverage through isolated providers", async () => {
     const { root, files } = fixture();
     const result = await lintReport(root, "--fix", "--eslint-only", "--owner", "client", "--workers", "1");

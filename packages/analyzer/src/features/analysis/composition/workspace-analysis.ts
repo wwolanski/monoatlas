@@ -33,6 +33,7 @@ import { admittedWorkerCount, executionSettings } from "#src/features/analysis/d
 import { isProviderOutput } from "#src/features/analysis/domain/provider-protocol.js";
 import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 import { identifyWork } from "#src/features/analysis/domain/work-plan.js";
+import { lintFileObservationAdapter } from "#src/features/analysis/infrastructure/adapters/out/eslint/lint-file-observation-adapter.js";
 import { startWorker } from "#src/features/analysis/infrastructure/adapters/out/repository/provider-pool-adapter.js";
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
 import { createOperationCollector } from "#src/features/analysis/infrastructure/operation-contracts/collect.js";
@@ -226,7 +227,7 @@ export function prepareRepositoryWorkspace(context: WorkspaceContext, onCheckRes
   if (context.command === "check" && (!context.scope || String(context.scope.mode) === "full") && context.cacheDirectory === undefined) {
     context = { ...context, cacheDirectory: defaultImportFactsCacheDirectory(context.root) };
   }
-  const operations: WorkspaceOperations = { discover, createResolverContext, finish, providerIdentity, cleanupFailures: runtime.cleanupFailures,
+  const operations: WorkspaceOperations = { discover, ...lintFileObservationAdapter, createResolverContext, finish, providerIdentity, cleanupFailures: runtime.cleanupFailures,
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config,
       { fileDigests: cache?.fileDigests, ignoredPaths: new Map<string, boolean>() }),
     discoverProjects: discoverWorkspaceProjects, observeSemanticPortTypes: (root, projects) => observeSemanticPortTypes(root, projects, cache),

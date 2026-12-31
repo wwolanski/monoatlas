@@ -29,7 +29,7 @@ function normalizeOptions(source: Record<string, CommandOption>, commandName: st
     return [flag, {
       ...(option.value ? { value: option.value } : {}),
       description: option.description,
-      repeatable: analysisCommands.has(commandName) && ["--owner", "--affected"].includes(flag)
+      repeatable: analysisCommands.has(commandName) && ["--owner", "--affected", "--file"].includes(flag)
         || ["seed", "reference"].includes(commandName) && repeatableArchitectureOptions.has(flag)
         || commandName === "routes" && repeatableRouteOptions.has(flag),
       kind,

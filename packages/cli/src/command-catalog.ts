@@ -41,7 +41,7 @@ const analysisNotes = [
   "Analysis does not create or update MonoAtlas configuration files.",
 ];
 const eslintNotes = [
-  "--cache and additional file patterns are rejected before execution; file selection and rule controls come from .monoatlas.",
+  "--cache and additional file patterns are rejected before execution. Rule controls come from .monoatlas.",
   "--checks-only and --eslint-only are mutually exclusive. Both omit native Oxlint source rules. Use the full lint or check command to verify a repair.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
@@ -79,8 +79,10 @@ export const commandCatalog: Record<string, CommandDefinition> = {
     passthrough: true,
     mutation: { effect: "conditional", writeWhen: [{ flag: "--fix", present: true }] },
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,
-      "--fix": { description: "Write native ESLint autofixes, then analyze the updated files." } },
-    examples: ["matlas lint", "matlas lint --fix", "matlas lint --eslint-only --fix"],
+      "--fix": { description: "Write native ESLint autofixes, then analyze the updated files." },
+      "--file": { value: "PATH", description: "Lint one literal path. Repeat for more files. Requires exactly one --owner and --eslint-only." } },
+    examples: ["matlas lint", "matlas lint --fix", "matlas lint --eslint-only --fix",
+      "matlas lint --owner application:client --eslint-only --file client/src/app/main.ts --fix"],
     notes: [...analysisNotes, ...eslintNotes,
       "--fix uses the configured ESLint rules, ignores and owner scope; remaining findings still determine the exit code.",
       "--fix cannot be combined with --checks-only."],
