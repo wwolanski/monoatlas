@@ -47,6 +47,7 @@ export function applyStateContracts(catalog: ArchitectureDecisionCatalog, nodes:
     const checks = ["STATE-006", "BOUNDARY-032", "STATE-007", "STATE-008"];
     if (relevant.some((target) => target.statePolicy!.writes === "actions")) checks.push("STATE-009");
     if (relevant.some((target) => target.statePolicy!.engine === "zustand" && target.statePolicy!.selectors === "directory")) checks.push("STATE-010");
+    if (relevant.some((target) => target.statePolicy!.engine === "zustand" && target.statePolicy!.binding === "direct" && target.statePolicy!.selectors === "directory")) checks.push("STATE-022");
     node.rules = [...new Set([...node.rules, ...checks])];
   }
 }

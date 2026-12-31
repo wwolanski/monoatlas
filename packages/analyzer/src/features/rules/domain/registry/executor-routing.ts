@@ -16,6 +16,20 @@ const nativeStyleRuleIds = new Set([
 const oxlintClientRuleIds = new Set(["STYLE-009", "BOUNDARY-074", "BOUNDARY-075"]);
 const oxlintTypedRuleIds = new Set(["TYPESCRIPT-008"]);
 
+function clientCheckElement(code: string, rule: string): ArchitectureElement {
+  switch (rule) {
+    case "file-lines": return "sourceFile";
+    case "test-only-public-export": return "moduleEntry";
+    case "client-test-layout": case "client-test-required-files": return "testPlan";
+    case "client-test-tooling": case "library-dependencies": return "dependencyPlan";
+    case "react-platform": return "browserModule";
+    case "repository-symlink": case "source-directory": return "declaredPath";
+    case "reference-structure": return code === "STRUCTURE-005" ? "application" : "declaredPath";
+    case "style-policy": return nativeStyleRuleIds.has(code) || ["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004"].includes(code) ? "browserModule" : "clientModule";
+    default: return "clientModule";
+  }
+}
+
 /** Resolve the element inspected by the registration before considering any worker. */
 export function inspectedElement(code: string, executor: Executor): ArchitectureElement | undefined {
   const { provider, integration, rule } = executor;
@@ -33,23 +47,12 @@ export function inspectedElement(code: string, executor: Executor): Architecture
   if (integration === "repository-check") return rule === "type-locality" ? "workspace" : "source";
   if (provider === "oxlint" && integration === "native" && rule.startsWith("vitest/")) return "testSuite";
   if (provider !== "monoatlas" || integration !== "native") return;
-  if (clientChecks.has(rule)) {
-    switch (rule) {
-      case "file-lines": return "sourceFile";
-      case "test-only-public-export": return "moduleEntry";
-      case "client-test-layout": case "client-test-required-files": return "testPlan";
-      case "client-test-tooling": case "library-dependencies": return "dependencyPlan";
-      case "react-platform": return "browserModule";
-      case "repository-symlink": case "source-directory": return "declaredPath";
-      case "reference-structure": return code === "STRUCTURE-005" ? "application" : "declaredPath";
-      case "style-policy": return nativeStyleRuleIds.has(code) || ["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004"].includes(code) ? "browserModule" : "clientModule";
-      default: return "clientModule";
-    }
-  }
+  if (clientChecks.has(rule)) return clientCheckElement(code, rule);
   switch (rule) {
     case "configuration-anchors": case "codegraph-source-index": return "repositoryConfiguration";
     case "workspace-graph": return graphRuleElement(code);
     case "operation-contracts": return "source";
+    case "extension-realization": case "port-realization": return "moduleSource";
     case "package-ports-and-adapters": return "packageFeature";
     case "system-contract": return systemRuleElement(code);
     case "server-architecture": return "serverModule";
@@ -85,6 +88,9 @@ export function executorProducer(code: string, executor: Executor, profile: stri
   if (lintToolForRuleExecutor(executor)) return profile === workspaceProfiles.client ? "clients" : "tools";
   if (integration === "repository-check" && rule !== "type-locality") return "extensions";
   if (rule === "system-contract") return "system";
+  if (rule === "port-realization") {
+    return profile === workspaceProfiles.client ? "clients" : profile === workspaceProfiles.server ? "servers" : "repository";
+  }
   if (rule === "file-lines" || rule === "test-only-public-export" || clientStageExecutors["client-testing"].some((item) => item.rule === rule)) return "repository";
   if (clientChecks.has(rule)) return profile === workspaceProfiles.client ? "clients" : "repository";
   if (element === "testSuite") return testing ? "testing-static" : undefined;

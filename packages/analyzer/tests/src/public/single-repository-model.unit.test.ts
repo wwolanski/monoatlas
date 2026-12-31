@@ -13,8 +13,8 @@ import { resolveRepositoryConfig } from "#src/public/config.js";
 import { mutableFixture, type MutableFixture } from "#tests/support/mutable-fixture.js";
 import { effectiveSeedConfiguration, seedConfiguration } from "#tests/support/seed-json.js";
 
-const seedConfig = (): MutableFixture<AuthoredRepositoryConfig> => {
-  const config = effectiveSeedConfiguration(createSeedProject(createSeedDesign()).entries);
+const seedConfig = (starters = false): MutableFixture<AuthoredRepositoryConfig> => {
+  const config = effectiveSeedConfiguration(createSeedProject(createSeedDesign({ selection: { starters } })).entries);
   expect(validateAuthoredArchitecture(config)).toEqual([]);
   return config as MutableFixture<AuthoredRepositoryConfig>;
 };
@@ -62,7 +62,7 @@ describe("one explicit repository configuration", () => {
   });
 
   it("exports the v3 execution rule inventories and suite resolver from the public architecture API", () => {
-    const config = seedConfig();
+    const config = seedConfig(true);
     config.testingSystem!.apiVersion = "monoatlas.testing-system/v3";
     config.testingSystem!.vitestPolicy = createVitestPolicy(1);
     const suite = config.testingSystem!.suites.find(({ runner }) => runner === "vitest");

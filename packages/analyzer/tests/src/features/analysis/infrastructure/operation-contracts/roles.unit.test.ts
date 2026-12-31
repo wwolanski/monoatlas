@@ -70,6 +70,23 @@ export function UpdateSettings({ api }: Props) {
     expect(facts.unknown).toEqual([]);
   });
 
+  it("recognizes optional and static-key calls but not unrelated or dynamic calls", () => {
+    const context = compilerContext({
+      "contracts/host.ts": "export interface HostApi { installUpdate(): void; other(): void } export interface Other { installUpdate(): void }",
+      "ui/settings.tsx": `import type { HostApi, Other } from "../contracts/host";
+export function View({ api, other, key, onSave }: { api: Pick<HostApi, "installUpdate" | "other">; other: Other; key: string; onSave(): void }) {
+  const method = "installUpdate"; const alias = api.installUpdate; const { installUpdate } = api;
+  alias(); installUpdate(); api.installUpdate?.(); api[method](); api["installUpdate"]();
+  other.installUpdate(); api.other(); onSave(); api[key]; return <button onClick={() => api.installUpdate()} />;
+}`,
+    }, { role: "ui" });
+    const entry = { file: "ui/settings.tsx", hostOperations: [{ file: "contracts/host.ts", type: "HostApi", methods: ["installUpdate"] }] };
+    const facts = collectRoleFacts("BOUNDARY-064", entry, context);
+    expect(facts.calls).toHaveLength(6);
+    expect(facts.calls?.every((call) => "operation" in call && call.operation === "installUpdate")).toBe(true);
+    expect(facts.unknown).toEqual([]);
+  });
+
   it("follows a transport error export through re-exports and import aliases", () => {
     const context = compilerContext({
       "shared/errors.ts": "export class HttpError extends Error {}",

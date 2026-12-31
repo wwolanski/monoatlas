@@ -3,6 +3,7 @@ import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiTransformPlacementRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-transform-placement.js";
 import type { PortableScope } from "#src/features/architecture/index.js";
 
 import type { Linter } from "eslint";
@@ -39,6 +40,9 @@ export function createPortableUiConfigs(
       rules: {
         ...(portable.extensions.react ? { "local/ui-hook-placement": "error" } : {}),
         "local/ui-model-placement": "error",
+        "local/state-023": "warn",
+        "local/state-024": "warn",
+        ...Object.fromEntries(Object.keys(uiTransformPlacementRules).map((name) => [`local/${name}`, "warn"])),
         ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
       },
     });

@@ -1,11 +1,15 @@
+import path from "node:path";
+
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
-import { bindingName, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import { bindingName, isCallable, propertyName, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import type { Input, State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
 import type { ImportCheck, Imports, Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
 import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
-import { createImportOrigins, staticModuleSpecifier } from "#src/features/repository/typescript.js";
+import { createImportOrigins, observeContextHook, observeContextProvider, observeReactContext, observeStateContextWiring, observeZustandFactory, staticModuleSpecifier } from "#src/features/repository/typescript.js";
+
+import type { TSESTree } from "@typescript-eslint/utils";
 
 function bindingPath(pattern: Node, name: string, path: string[] = []): string[] | null {
   if (pattern.type === AST_NODE_TYPES.Identifier) return pattern.name === name ? path : null;
@@ -23,9 +27,72 @@ function bindingPath(pattern: Node, name: string, path: string[] = []): string[]
 
 export function stateImports(context: Context, state: State, { contextStores = false } = {}): Imports {
   const resolve = createImportOrigins(state.settings, state.cwd);
+  const confirmedContexts = new Map<string, boolean>();
+  function confirmedContext(origin: Origin): boolean {
+    if (!origin.file || origin.transparentReexport) return false;
+    const key = JSON.stringify([origin.file, origin.name, origin.trail]);
+    if (confirmedContexts.has(key)) return confirmedContexts.get(key)!;
+    const result = observeContext(origin);
+    confirmedContexts.set(key, result);
+    return result;
+  }
+  function observeContext(origin: Origin): boolean {
+    if (!origin.file) return false;
+    const policy = state.nodeFor(origin.file)?.statePolicy;
+    if (policy?.engine !== "zustand" || policy.responsibility !== "runtime") return false;
+    const name = origin.name === "*" ? origin.trail?.[0] : origin.name;
+    if (typeof name !== "string") return false;
+    const provider = observeContextProvider(origin.file, name);
+    if (provider) {
+      const factories = resolve(origin.file, provider.specifier, provider.name).filter((item) => item.file && !item.transparentReexport);
+      return factories.length === 1 && !!factories[0].file && state.nodeFor(factories[0].file)?.statePolicy?.responsibility === "store" &&
+        observeZustandFactory(factories[0].file, factories[0].name);
+    }
+    if (!observeReactContext(origin.file, name)) return false;
+    const owner = state.nodeFor(origin.file)?.owner;
+    const root = path.resolve(state.cwd, state.settings.root ?? ".");
+    const feature = state.reference.nodes.find((node) => node.role === "feature" && node.owner === owner && !node.template);
+    if (!feature) return false;
+    const directories = state.reference.nodes.filter((node) => node.kind === "directory" && node.owner === owner &&
+      (node.role === "composition" || node.statePolicy?.responsibility === "runtime" && node.statePolicy.module === policy.module))
+      .map((node) => path.resolve(root, node.path));
+    const wired = observeStateContextWiring({ settings: state.settings, cwd: state.cwd, scopeRoot: path.resolve(root, feature.path), directories, contextFile: origin.file, contextName: name });
+    if (!wired) return false;
+    const target = state.nodeFor(wired.file);
+    return !!target && target.owner === owner && target.statePolicy?.responsibility === "store" && target.statePolicy.module === policy.module &&
+      observeZustandFactory(wired.file, wired.name);
+  }
+  function returnedValues(statements: readonly TSESTree.Statement[]): { values: Input[]; fallsThrough: boolean } | null {
+    const values: Input[] = [];
+    let fallsThrough = true;
+    for (const statement of statements) {
+      if (!fallsThrough) break;
+      if (statement.type === AST_NODE_TYPES.VariableDeclaration) continue;
+      if (statement.type === AST_NODE_TYPES.ThrowStatement) { fallsThrough = false; continue; }
+      if (statement.type === AST_NODE_TYPES.ReturnStatement) { values.push(statement.argument); fallsThrough = false; continue; }
+      if (statement.type !== AST_NODE_TYPES.IfStatement) return null;
+      const branch = (node: TSESTree.Statement) => returnedValues(node.type === AST_NODE_TYPES.BlockStatement ? node.body : [node]);
+      const yes = branch(statement.consequent);
+      const no = statement.alternate ? branch(statement.alternate) : { values: [], fallsThrough: true };
+      if (!yes || !no) return null;
+      values.push(...yes.values, ...no.values);
+      fallsThrough = yes.fallsThrough || no.fallsThrough;
+    }
+    return { values, fallsThrough };
+  }
+  function project(input: Input, trail: string[]): Input {
+    let node = unwrap(input);
+    for (const key of trail) {
+      if (node?.type !== AST_NODE_TYPES.ObjectExpression || node.properties.some((property) => property.type !== AST_NODE_TYPES.Property || property.computed)) return null;
+      const property = node.properties.find((item) => item.type === AST_NODE_TYPES.Property && bindingName(item) === key);
+      if (!property || property.type !== AST_NODE_TYPES.Property || property.kind !== "init") return null;
+      node = unwrap(property.value);
+    }
+    return node;
+  }
   function origins(node: Input, seen = new Set<Node>()): Origin[] {
     node = unwrap(node);
-    if (!node || seen.has(node)) return [];
+    if (!node || seen.has(node) || seen.size >= 64) return [];
     const next = new Set([...seen, node]);
     if (node.type === AST_NODE_TYPES.Identifier) {
       const variable = variableFor(node, context);
@@ -39,20 +106,46 @@ export function stateImports(context: Context, state: State, { contextStores = f
       if (definition?.type === TSESLint.Scope.DefinitionType.Variable) {
         if (variable?.references.some((reference) => reference.isWrite() && !reference.init)) return [];
         const trail = bindingPath(definition.node.id, node.name);
-        if (trail) return origins(definition.node.init, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), ...trail] }));
+        if (trail) {
+          const projected = trail.length ? project(definition.node.init, trail) : null;
+          if (projected) return origins(projected, next);
+          return origins(definition.node.init, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), ...trail] }));
+        }
       }
       return [];
     }
     if (node.type === AST_NODE_TYPES.MemberExpression) return origins(node.object, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), propertyName(node)] }));
     if (node.type === AST_NODE_TYPES.CallExpression) {
+      if (node.callee.type === AST_NODE_TYPES.Identifier) {
+        const variable = variableFor(node.callee, context);
+        const definition = variable?.defs[0];
+        const reassigned = variable?.references.some((reference) => reference.isWrite() && !reference.init);
+        const callable = definition?.type === TSESLint.Scope.DefinitionType.FunctionName && !reassigned ? definition.node
+          : definition?.type === TSESLint.Scope.DefinitionType.Variable && !reassigned ? definition.node.init : null;
+        if (isCallable(callable) && !callable.params.length) {
+          const body = callable.body;
+          if (body.type !== AST_NODE_TYPES.BlockStatement) return origins(body, next);
+          const returns = returnedValues(body.body);
+          if (!returns || returns.fallsThrough || !returns.values.length) return [];
+          const candidates = returns.values.map((value) => origins(value, next));
+          const key = (items: Origin[]) => JSON.stringify(items.map((item) => JSON.stringify(item)).sort());
+          return candidates[0].length && candidates.every((items) => key(items) === key(candidates[0])) ? candidates[0] : [];
+        }
+      }
       const callees = origins(node.callee, next);
+      if (contextStores) {
+        const summaries = callees.filter((origin) => origin.file && !origin.transparentReexport && !origin.trail?.length)
+          .map((origin) => observeContextHook(origin.file!, origin.name)).filter((summary) => summary !== null);
+        if (summaries.length === 1) {
+          const summary = summaries[0];
+          if (confirmedContext(summary)) return [{ ...summary, contextStore: true, trail: [] }];
+        }
+      }
       const readsContext = contextStores && callees.some((origin) => origin.package === "react" &&
         (origin.name === "useContext" && !origin.trail?.length || ["*", "default"].includes(origin.name) && origin.trail?.length === 1 && origin.trail[0] === "useContext"));
       if (readsContext) {
-        return origins(node.arguments[0], next).filter((origin) => {
-          const policy = origin.file ? state.nodeFor(origin.file)?.statePolicy : null;
-          return policy?.engine === "zustand" && policy.responsibility === "runtime";
-        }).map((origin) => ({ ...origin, contextStore: true, name: "context-store", trail: [] }));
+        return origins(node.arguments[0], next).filter(confirmedContext)
+          .map((origin) => ({ ...origin, contextStore: true, contextIdentity: JSON.stringify([origin.name, origin.trail ?? []]), trail: [] }));
       }
       return callees.map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), "()"] }));
     }
@@ -64,6 +157,9 @@ export function stateImports(context: Context, state: State, { contextStores = f
       if (!origin.file) continue;
       const target = state.nodeFor(origin.file);
       if (!target?.statePolicy) continue;
+      // A function's location in a runtime module does not prove that its
+      // return value is a store. Only a recognized context hook establishes it.
+      if (target.statePolicy.responsibility === "runtime" && !origin.contextStore && origin.trail?.includes("()")) continue;
       contracts.set(JSON.stringify([target.owner, target.statePolicy.module]), target);
     }
     return contracts.size === 1 ? contracts.values().next().value ?? null : null;
@@ -87,5 +183,5 @@ export function stateImports(context: Context, state: State, { contextStores = f
       } else check(resolve(state.filename, specifier, "*"), source);
     }, context);
   }
-  return { origins, visitors, uniqueStateTarget };
+  return { origins, confirmedContext, visitors, uniqueStateTarget };
 }

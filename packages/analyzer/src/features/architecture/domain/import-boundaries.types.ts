@@ -31,6 +31,32 @@ export interface PortAdapterRelation {
   readonly recognition: "recognized" | "declared";
 }
 
+/** A declaration in an owned port directory, including non-port types. */
+export interface PortAdapterContract {
+  readonly id: string;
+  readonly owner: string;
+  readonly file: string;
+  readonly name: string;
+  readonly direction?: "in" | "out";
+  readonly location: PortAdapterLocation;
+  readonly status: "operational" | "type-only" | "unknown";
+  readonly operations: readonly string[];
+  readonly reason?: string;
+}
+
+/** Source evidence for a port reference, import, invocation, or forwarded value. */
+export interface PortAdapterUse {
+  readonly owner: string;
+  readonly port: string;
+  readonly sourceSymbol?: string;
+  readonly candidateSymbol?: string;
+  readonly site: PortAdapterLocation;
+  readonly kind: "type" | "import" | "invocation" | "forwarding";
+  readonly context: "production" | "test" | "unknown";
+  readonly status: "observed" | "unknown";
+  readonly reason?: string;
+}
+
 export interface PortAdapterBinding {
   readonly owner: string;
   readonly composition: string;
@@ -64,6 +90,8 @@ export interface PortAdapterGraph {
     readonly provenance: readonly ArchitectureOrigin[] }[];
   readonly symbols: readonly PortAdapterSymbol[];
   readonly relations: readonly PortAdapterRelation[];
+  readonly portContracts?: readonly PortAdapterContract[];
+  readonly uses?: readonly PortAdapterUse[];
   readonly bindings?: readonly PortAdapterBinding[];
   readonly adapterPoints: readonly { readonly symbolId: string; readonly file: string; readonly name: string;
     readonly location: PortAdapterLocation; readonly status: "declared" | "missing" | "invalid" | "unknown";

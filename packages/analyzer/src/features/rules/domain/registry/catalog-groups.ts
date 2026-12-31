@@ -6,6 +6,7 @@ const architectureGroups = [
   { id: "ports-and-adapters", label: "Ports and adapters", rules: [
     "API-006", "API-010", "API-011", "API-012", "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-063",
     "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
+    "API-027", "API-028", "BOUNDARY-077",
   ] },
   { id: "workspaces-and-packages", label: "Workspaces and packages", rules: [
     "API-007", "API-015", "BOUNDARY-069", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046",
@@ -16,7 +17,7 @@ const architectureGroups = [
     "BOUNDARY-030", "BOUNDARY-031", "BOUNDARY-032",
   ] },
   { id: "presentation-and-styles", label: "Presentation and styles", families: ["PLACEMENT", "STYLE"], rules: [
-    "BOUNDARY-033", "BOUNDARY-034",
+    "BOUNDARY-033", "BOUNDARY-034", "STRUCTURE-015", "REACT-043",
   ] },
   { id: "http-and-server-startup", label: "HTTP and server startup", families: ["HTTP", "SERVER"], rules: [
     "BOUNDARY-051", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "TOOLING-010",

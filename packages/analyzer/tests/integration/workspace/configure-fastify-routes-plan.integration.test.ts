@@ -98,6 +98,7 @@ function fixture() {
     ...routePlanningOperations(),
     observePlanSelection: () => ({ digest: inspectionFingerprint, currentDigest: inspectionFingerprint, currentStatus: "test", status: "test", ruleFiles: [], indexPaths: [], limitations: [], targets: [] }),
     catalogFingerprint: () => inspectionFingerprint,
+    resolveConfigurationChoices: () => ({ obligations: [] }),
     inspectFastifyRoutes: (): FastifyRouteInspection => ({
       apiVersion: "monoatlas.fastify-route-inspection/v1",
       applicationId: "api",
@@ -321,6 +322,7 @@ describe("configure-fastify-routes plan", () => {
       ...routePlanningOperations(),
       observePlanSelection: () => ({ digest: inspectionFingerprint, currentDigest: inspectionFingerprint, currentStatus: "test", status: "test", ruleFiles: [], indexPaths: [], limitations: [], targets: [] }),
       catalogFingerprint: () => inspectionFingerprint,
+      resolveConfigurationChoices: () => ({ obligations: [] }),
       inspectFastifyRoutes: (): FastifyRouteInspection => ({
         apiVersion: "monoatlas.fastify-route-inspection/v1",
         applicationId: "api",

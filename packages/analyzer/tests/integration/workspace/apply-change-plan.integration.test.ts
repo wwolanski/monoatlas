@@ -26,10 +26,11 @@ import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from
 
 const roots: string[] = [];
 const appScope = { kind: "application", applicationId: "client" };
-function fixture(options = {}) {
+function fixture(options: Parameters<typeof seedWorkspace>[1] = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-apply-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options,
+    selection: { starters: true, ...options.selection } });
   writeVersion3ChangeFixture(root);
   linkWorkspaceNodeModules(root);
   return root;
@@ -92,6 +93,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const config = readChangePlanConfig<ClientConfig>(root);
     const plan = planFor(root);
+    expect(plan.status).toBe("reviewable");
     const baseline = await analyzeRepository({ root, command: "check" });
     expect(baseline.errors).toEqual([]);
     fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("dry-run must not execute extensions");\n');
@@ -128,7 +130,7 @@ describe("applying a reviewed repository change plan", () => {
   });
 
   it("creates the exact projected feature with local overrides and custom paths without editing app, manifests or sibling", async () => {
-    const options = { applications: { client: { kind: "react-client" as const, root: "web/source" } }, architecture: { version: 2, layers: { infrastructure: "adapters" } } };
+    const options = { applications: { client: { kind: "react-client" as const, root: "web/source" } }, architecture: { version: 2 as const, layers: { infrastructure: "adapters" } } };
     const root = fixture(options);
     const target = path.join(root, ".monoatlas/config.yaml");
     fs.appendFileSync(target, "\n# Preserve this repository note\n");
@@ -136,12 +138,15 @@ describe("applying a reviewed repository change plan", () => {
     const change = { extensions: { "backend-integration": true, "client-state": true }, presets: { "backend-integration": { preset: "advanced", version: 1 } } };
     const plan = planFor(root, change);
     const projection = createSeedProject(createSeedDesign({ applications: options.applications,
-      architecture: (plan.targetContract.applications.client.architecture as ExplicitArchitecture), featureNames: ["billing"] }));
+      architecture: (plan.targetContract.applications.client.architecture as ExplicitArchitecture), featureNames: ["billing"], selection: { starters: true } }));
     const entries = projection.entries.filter((entry) => (entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`)) && entry.templateId !== "seed.runtime.react-vite");
-    expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual([
-      ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
+    const actualPaths = plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort();
+    const expectedPaths = [
+      ...entries.map((entry) => entry.path),
+      `${plan.scope.path}/index.ts`,
       "web/source/src/shared/http", "web/source/src/shared/http/client.ts",
-    ].sort());
+    ].sort();
+    expect(actualPaths, JSON.stringify({ actualPaths, expectedPaths }, null, 2)).toEqual(expectedPaths);
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-file", path: "web/source/src/shared/http/client.ts",
       reason: expect.objectContaining({ code: "activated-repository-requirement" }) }));
     expect(plan.operations.find((op) => op.path === `${plan.scope.path}/index.ts`)?.contents).toContain("Export named symbols needed by consumers");
@@ -160,7 +165,11 @@ describe("applying a reviewed repository change plan", () => {
     expect(readChangePlanConfig<ClientConfig>(root)).toEqual(plan.targetContract);
     expect(fs.readFileSync(target, "utf8")).toContain("# Preserve this repository note");
     for (const name of ["package.json", "web/source/src/app", "web/source/src/shared/lib", "web/source/src/features/orders"]) {
-      const get = (tree: Snapshot | string, parts: string[]): Snapshot | string => parts.length ? get((tree as Snapshot).find(([key]) => key === parts[0])![1], parts.slice(1)) : tree;
+      const get = (tree: Snapshot | string | undefined, parts: string[]): Snapshot | string | undefined => {
+        if (!parts.length || tree === undefined) return tree;
+        const entry = (tree as Snapshot).find(([key]) => key === parts[0]);
+        return entry ? get(entry[1], parts.slice(1)) : undefined;
+      };
       expect(get(snapshot(root), name.split("/"))).toEqual(get(before, name.split("/")));
     }
   });
@@ -242,6 +251,9 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture({ architecture: { extensions: { "backend-integration": true } } });
     const policies = planFor(root, { policy: { rules: { "BOUNDARY-007": false } } });
     expect(await applyRepositoryChangePlan({ root, plan: policies })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "policy-review-required" })] });
+    const apiFile = path.join(root, "client/src/features/orders/infrastructure/api/orders.ts");
+    fs.mkdirSync(path.dirname(apiFile), { recursive: true });
+    fs.writeFileSync(apiFile, "export const loadOrders = () => [];\n");
     const api = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } });
     expect(api.status).toBe("manual");
     expect(api.tasks.map(({ code }) => code)).toContain("classify-api-file");
@@ -263,10 +275,11 @@ describe("applying a reviewed repository change plan", () => {
 
   it("rolls back its writes on a write error and leaves user files intact", async () => {
     const root = fixture();
-    const plan = planFor(root, { extensions: { "backend-integration": true } });
+    const plan = planFor(root);
+    expect(plan.status).toBe("reviewable");
     const original = fs.linkSync;
     const spy = vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
-      if (String(to).endsWith("gateway.ts")) throw new Error("injected write failure");
+      if (String(to).endsWith("billing/index.ts")) throw new Error("injected write failure");
       return original(from, to);
     });
     const result = await applyRepositoryChangePlan({ root, plan });
@@ -282,7 +295,8 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const baseline = readChangePlanConfig<ClientConfig>(root);
     fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification extension failed");\n');
-    const plan = planFor(root, { extensions: { "backend-integration": true } });
+    const plan = planFor(root);
+    expect(plan.status).toBe("reviewable");
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "verification-failed", verification: { status: "failed" } });
     const before = snapshot(root);
     expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
@@ -311,7 +325,7 @@ describe("applying a reviewed repository change plan", () => {
     const baseline = fs.readFileSync(configFile, "utf8");
     fs.chmodSync(configFile, 0o640);
     fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification failed");\n');
-    const plan = planFor(root, { extensions: { "backend-integration": true } });
+    const plan = planFor(root);
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
     expect(fs.statSync(configFile).mode & 0o777).toBe(0o640);
     await interruptedProcess(root, plan, "recover", `const original = fs.renameSync; fs.renameSync = (from, to) => { original(from, to); if (from.endsWith('.restore') && to.endsWith('/applications.yaml')) process.exit(71); }`);

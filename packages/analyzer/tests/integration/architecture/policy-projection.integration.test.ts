@@ -213,8 +213,9 @@ describe("M3 public policy projections and explanations", () => {
     ref.nodes.push({ ...modelDirectory, path: modelPath, kind: "file", nodeId: "test.ui-model-file" });
     const full = resolveArchitecturePolicyModel({ references: [ref] });
     const seedReference = mutableCopy(ref);
-    seedReference.nodes = seedReference.nodes.filter(({ path }) => path !== modelPath);
-    const plan = getArchitectureSeedPlan(seedReference, { selection: { starters: false } });
+    seedReference.nodes = seedReference.nodes.filter(({ path }) => path !== modelPath).map((node) =>
+      node.nodeId === "feature.ui-components" ? { ...node, required: true, presence: "required" } : node);
+    const plan = getArchitectureSeedPlan(seedReference, { selection: { starters: true } });
     const filtered = resolveArchitecturePolicyModel({ references: [ref], nodes: plan.entries });
     const components = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components")!;
     const collapsed = resolveArchitecturePolicyModel({ references: [ref], nodes: [components] });

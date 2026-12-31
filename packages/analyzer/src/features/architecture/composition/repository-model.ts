@@ -1,3 +1,4 @@
+import { extensionRealizationRuleIds, extensionRuleApplications } from "#src/features/architecture/composition/extension-rule-applications.js";
 import type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/composition/inspection-public-contract.types.js";
 import { projectHttpRuntimeOptionValues, projectHttpRuntimeOptionsDefinition, projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
 import { packagePortApplications, packagePortOptions } from "#src/features/architecture/composition/package-port-applications.js";
@@ -78,13 +79,13 @@ function isRegistryOrigin(origin: unknown) {
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap((category) => Object.values(category));
 
-function serverReference(model: RepositoryModel, app: ServerApp, sources: ReturnType<typeof sourceLintApplications>) {
+function serverReference(model: RepositoryModel, app: ServerApp) {
   const requirements = composeServerRuleApplications(model, app);
   const activations = serverRuleApplications(app);
   const ruleApplications = [...requirements, ...moduleApplications(model, app), ...portableRuleApplications(model, { application: app })];
   return { ...app, references: [], policy: null, ruleApplications,
     server: { profile: app.architecture.profile, version: app.architecture.version, architecture: app.architecture,
-      roles: app.roles, activations, requirements: [...ruleApplications, ...sources],
+      roles: app.roles, activations,
       effects: requirements.map((requirement) => ({
         id: JSON.stringify(["server-effect", requirement.id]),
         definitionId: `server:${requirement.ruleId}`,
@@ -408,7 +409,7 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
   const executionPolicyRuleIds = new Set<string>([...testingExecutionPolicyRuleIds, ...vitestExecutionPolicyRuleIds]);
   const systemRuleApplications = composeSystemRuleApplications(model)
     .filter(({ ruleId }) => !executionPolicyRuleIds.has(ruleId));
-  const operationApplications = operationTargets(model).map((target) => {
+  const operationApplications = operationTargets(model, targetPath ? [targetPath] : [], !targetPath).map((target) => {
     const { entry, location, ruleId, controls } = target;
     const source = operationSource(target) as Source;
     const [application] = composeRuleApplications({
@@ -417,9 +418,11 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
     return { ...application, repositoryOwner: target.owner, repositoryScope: location.scope, entry };
   });
   const sourceApplications = Map.groupBy(sourceLintApplications(model), application => application.workspaceId);
+  const realizationApplications = Map.groupBy(extensionRuleApplications(model, choices), application => application.repositoryOwner.workspaceId);
   const withSystemApplications = <T extends { workspaceId: string; ruleApplications?: readonly Pick<RepositoryRuleApplication, "id" | "ruleId">[] }>(entry: T, ownerId: string) => ({ ...entry,
     ruleApplications: [...(entry.ruleApplications ?? []),
       ...(sourceApplications.get(entry.workspaceId) ?? []),
+      ...(realizationApplications.get(entry.workspaceId) ?? []),
       ...operationApplications.filter(({ repositoryOwner }) => "workspaceId" in repositoryOwner && repositoryOwner.workspaceId === entry.workspaceId),
       ...uiApplications.filter((application) =>
       application.repositoryScope.kind === "application" || application.repositoryScope.kind === "business-unit" ? application.repositoryScope.applicationId === ownerId
@@ -440,8 +443,9 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
     if (!selected && (!target.packageId || app.profile.id !== "react-client" || app.support === "contract-only")) return app;
     if (app.support === "contract-only") return withSystemApplications({ ...app, ownerChoices: choicesByApplication.get(app.id), references: [], policy: null, ruleApplications: [] }, app.id);
     if (app.profile.id === "node-server") {
-      const server = serverReference(model, app as ServerApp, sourceApplications.get(app.workspaceId) ?? []);
-      return withSystemApplications({ ...server, ownerChoices: choicesByApplication.get(app.id) }, app.id);
+      const server = serverReference(model, app as ServerApp);
+      const projected = withSystemApplications({ ...server, ownerChoices: choicesByApplication.get(app.id) }, app.id);
+      return { ...projected, server: { ...projected.server, requirements: projected.ruleApplications } };
     }
     const paths = { source: app.paths.source, features: app.paths.units, tests: app.paths.tests, packages: null, tsconfig: null };
     const references = (app.units.length ? app.units.map(({ id }) => id) : [null]).map((unitId) =>
@@ -461,7 +465,6 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
       id: `${app.id}:${application.id}`, repositoryOwner: qualify(application.owner),
       target: { ...application.target, paths: application.target.paths.map((path) => path === "." ? app.root : path) },
       repositoryScope: qualifyScope(application.owner) }));
-    // A reference's example feature is only an illustration when the owner declares no units.
     if (!app.units.length) {
       removeIllustrativeUnits(references);
       policy.boundaries = policy.boundaries.filter(({ owner }) => owner === "repository");
@@ -469,6 +472,9 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
       const declaredPaths = new Set(policy.boundaries.map(({ path }) => path));
       policy.nodes = policy.nodes.filter(({ path }) => declaredPaths.has(path));
       policy.effects = policy.effects.map((effect) => ({ ...effect, locations: effect.locations.filter(({ path }) => declaredPaths.has(path)) }));
+      for (const application of ruleApplications) {
+        application.target.paths = application.target.paths.filter((path) => path === app.root || declaredPaths.has(path));
+      }
     }
     return withSystemApplications({ ...app, ownerChoices: choicesByApplication.get(app.id), references, policy,
       ruleApplications: [...moduleApplications(model, app, ruleApplications), ...ruleApplications.filter(({ owner, ruleId }) =>
@@ -610,7 +616,8 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
   const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? []), ...(reference.operationApplications ?? []), ...inputs].filter((application) =>
     (application.target.module !== "source-lint" || sourceFile && matchesSourceLintFile(application.ruleId, path)) &&
     (!pkg && ["API-001", "API-025"].includes(application.ruleId) && application.owner === location.unitId ||
-      application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`))) &&
+      application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`) ||
+        extensionRealizationRuleIds.has(application.ruleId) && (path === "." || target.startsWith(`${path}/`)))) &&
     !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
     // Registry fallbacks describe unresolved catalogue activation. They are
     // relevant here only when this boundary names the requirement; they must

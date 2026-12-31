@@ -45,11 +45,13 @@ function file(name: string, code: string) {
 }
 beforeAll(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contracts-"));
-  file("src/features/orders/ui/state/store/model.ts", "export const store = {}; export function makeStore() { return store; }");
+  file("src/features/orders/ui/state/store/model.ts", 'import { createStore } from "zustand/vanilla"; export const store = {}; export const makeStore = () => createStore(() => ({}));');
+  file("src/features/orders/ui/state/store/phase.ts", 'import { createStore } from "zustand/vanilla"; export const makeStore = () => createStore(() => ({}));');
   file("src/features/orders/ui/state/store/types.ts", "export type Snapshot = { count: number };");
   file("src/features/orders/ui/state/selectors/count.ts", "export const selectCount = (state) => state.count;");
   file("src/features/orders/ui/hooks/ui-state/use-model.ts", "export const useModel = () => null;");
-  file("src/features/orders/ui/providers/ui-state/provider.ts", "export const StateContext = {}; export const Provider = () => null;");
+  file("src/features/orders/ui/providers/ui-state/provider.ts", 'import { createContext, createElement, useState } from "react"; import { makeStore } from "../../state/store/phase.js"; export const StateContext = createContext(null); export function Provider() { const [store] = useState(makeStore); return createElement(StateContext.Provider, { value: store }); }');
+  file("src/features/orders/ui/providers/ui-state/wired.ts", 'import { createContext, createElement, useState } from "react"; import { makeStore } from "../../state/store/phase.js"; export const StateContext = createContext(null); export function Provider() { const [store] = useState(makeStore); return createElement(StateContext.Provider, { value: store }); }');
   file("src/features/invoices/ui/providers/ui-state/provider.ts", "export const InvoiceContext = {}; export const InvoiceProvider = () => null;");
   file("src/features/invoices/ui/state/store/model.ts", "export const invoiceStore = {}; export const invoiceReducer = () => null;");
   file("src/shared/react-api.ts", 'export { useState as local } from "react";');
@@ -365,11 +367,11 @@ describe("state contract enforcement", () => {
   });
 
   it("checks action-only raw writes through recognized Zustand contexts and local aliases", () => {
-    const prefix = 'import { useContext as readContext } from "react"; import { StateContext } from "../providers/ui-state/provider.js";';
+    const prefix = 'import { useContext as readContext } from "react"; import { StateContext } from "../providers/ui-state/wired.js";';
     const code = `${prefix} const store = readContext(StateContext); const alias = store; alias.setState({ count: 1 });`;
     expect(codes(code, "ui/components/view.tsx")).toContain("state/access:write");
     expect(codes(`${prefix} const { setState } = readContext(StateContext);`, "ui/components/view.tsx")).toContain("state/access:write");
-    expect(codes('import * as React from "react"; import { StateContext } from "../providers/ui-state/provider.js"; React.useContext(StateContext).setState({});', "ui/components/view.tsx")).toContain("state/access:write");
+    expect(codes('import * as React from "react"; import { StateContext } from "../providers/ui-state/wired.js"; React.useContext(StateContext).setState({});', "ui/components/view.tsx")).toContain("state/access:write");
     expect(codes(code, "ui/components/view.tsx", { decisions: { "ui-state-access": "direct" } })).not.toContain("state/access:write");
     expect(codes(`${prefix} readContext(StateContext).getState().setState();`, "ui/components/view.tsx")).not.toContain("state/access:write");
     expect(codes(`${prefix} function view(readContext) { readContext(StateContext).setState({}); }`, "ui/components/view.tsx")).not.toContain("state/access:write");

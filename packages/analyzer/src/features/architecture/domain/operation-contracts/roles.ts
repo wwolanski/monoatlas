@@ -43,9 +43,12 @@ const nonEmptyResources = { type: "array", minItems: 1, items: resourceReference
 export const rolesEntrySchemas = Object.freeze({
   "BOUNDARY-064": {
     type: "object", additionalProperties: false,
-    properties: { file: sourceFile,
+    properties: { file: sourceFile, uiOwner: { type: "object", additionalProperties: false,
+      properties: { applicationId: string, feature: string }, required: ["applicationId", "feature"] },
       hostOperations: { type: "array", minItems: 1, items: typeReference } },
-    required: ["file", "hostOperations"],
+    required: ["hostOperations"],
+    oneOf: [{ properties: { file: sourceFile }, required: ["file"] },
+      { properties: { uiOwner: { type: "object" } }, required: ["uiOwner"] }],
   },
   "BOUNDARY-065": {
     type: "object", additionalProperties: false,

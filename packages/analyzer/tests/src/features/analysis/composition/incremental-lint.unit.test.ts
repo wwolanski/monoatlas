@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { expect, it, vi } from "vitest";
 
-import { lintChangedFiles } from "#src/features/analysis/composition/incremental-lint.js";
+import { includeContextPeers, includeDependentFiles, lintChangedFiles } from "#src/features/analysis/composition/incremental-lint.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 
 type Lint = Awaited<ReturnType<typeof lintChangedFiles>>;
@@ -37,4 +37,37 @@ it("repeats the complete lint group when evidence changes", async () => {
   const run = vi.fn((paths: string[]) => Promise.resolve(result(paths, "fallback")));
   expect(await lintChangedFiles(root, files, "client", previous, run)).toEqual(result(files, "fallback"));
   expect(run.mock.calls).toEqual([[files.slice(0, 2)], [files]]);
+});
+
+it("invalidates transitive consumers of a changed wrapper or re-export in either graph order", () => {
+  const edges: [string, string[]][] = [
+    ["view.ts", ["barrel.ts"]], ["barrel.ts", ["wrapper.ts"]], ["wrapper.ts", ["selector.ts"]],
+    ["cycle.ts", ["view.ts"]], ["view.ts", ["barrel.ts", "cycle.ts"]], ["other.ts", []],
+  ];
+  for (const order of [edges, [...edges].reverse()]) {
+    for (const changedFile of ["selector.ts", "wrapper.ts", "barrel.ts"]) {
+      const changed = new Set([changedFile]);
+      includeDependentFiles(changed, new Map(order));
+      expect(changed.has("view.ts")).toBe(true);
+      expect(changed.has("other.ts")).toBe(false);
+    }
+  }
+});
+
+it("invalidates context consumers when their sibling provider or its workspace hook changes", () => {
+  const graph = new Map<string, string[]>([
+    ["provider.tsx", ["context.ts", "workspace.ts", "utility.ts"]],
+    ["binding.ts", ["context.ts"]], ["view.tsx", ["binding.ts"]],
+    ["unrelated.ts", ["utility.ts"]], ["other.ts", []],
+  ]);
+  for (const edited of ["workspace.ts", "provider.tsx", "context.ts"]) {
+    const changed = new Set([edited]);
+    includeContextPeers(changed, graph, (file) => file === "context.ts");
+    expect(changed).toEqual(new Set([edited, ...["provider.tsx", "binding.ts", "view.tsx"].filter((file) => file !== edited)]));
+    expect(changed.has("unrelated.ts")).toBe(false);
+    expect(changed.has("other.ts")).toBe(false);
+  }
+  const unrelated = new Set(["other.ts"]);
+  includeContextPeers(unrelated, graph, (file) => file === "context.ts");
+  expect(unrelated).toEqual(new Set(["other.ts"]));
 });

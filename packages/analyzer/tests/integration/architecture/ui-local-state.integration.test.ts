@@ -107,7 +107,7 @@ describe("generated React UI under local state policy", () => {
           decisions: { "state-engine": "zustand", "state-binding": "hooks", "ui-hooks": "directory", "ui-model": model, "ui-local-state": policy,
             ...(typeof stateEngine === "string" ? { "ui-state-engine": stateEngine } : {}) },
         },
-        selection: { examples: stateEngine === "react" ? [{ id: "product-filters", owner: "orders" }]
+        selection: { starters: true, examples: stateEngine === "react" ? [{ id: "product-filters", owner: "orders" }]
           : stateEngine === "zustand" ? [{ id: "order-draft", owner: "orders" }] : [] },
       });
       const project = createSeedProject(design);

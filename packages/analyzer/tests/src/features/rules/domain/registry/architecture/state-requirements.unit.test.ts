@@ -6,7 +6,7 @@ import { lintMessageRegistry } from "#src/features/rules/domain/registry/message
 const successors = [
   "BOUNDARY-026", "STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005",
   "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "STATE-006",
-  "BOUNDARY-032", "STATE-007", "STATE-008", "STATE-009", "STATE-010", "STATE-011", "STATE-012", "STATE-013",
+  "BOUNDARY-032", "STATE-007", "STATE-008", "STATE-009", "STATE-010", "STATE-011", "STATE-012", "STATE-013", "STATE-022",
 ];
 
 describe("atomic state requirement registry", () => {
@@ -28,7 +28,7 @@ describe("atomic state requirement registry", () => {
   it("keeps access checks individually addressable by their public requirement IDs", () => {
     expect(Object.fromEntries(Object.entries(stateAccessRules).map(([key, rule]) => [key, rule.code]))).toEqual({
       owner: "STATE-006", reverse: "BOUNDARY-032", binding: "STATE-007",
-      runtime: "STATE-008", write: "STATE-009", selector: "STATE-010",
+      runtime: "STATE-008", write: "STATE-009", selector: "STATE-010", directSelector: "STATE-022",
     });
   });
 

@@ -3,6 +3,7 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import { childNodes, isCallable, stateContext, variableFor, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import type { Callable, Input, State } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
 import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
+import { stateWrappers } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-wrappers.js";
 import type { Context, Node } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
 import { evaluateStateSubscription } from "#src/features/architecture/index.js";
 
@@ -90,10 +91,11 @@ export function zustandContext(context: Context): ZustandContext | null {
     }
   }
 
-  // Both local hook bindings and direct subscriptions need one of these value imports.
-  if (!namespaces.size && !imported.size) return null;
+  if (!namespaces.size && !imported.size && !sourceCode.ast.body.some((statement) =>
+    statement.type === AST_NODE_TYPES.ImportDeclaration && statement.importKind !== "type" && statement.specifiers.length > 0)) return null;
 
   const imports = stateImports(context, state, { contextStores: true });
+  const wrappers = stateWrappers(context, state, imports);
   const importedApi = (expression: Input, api: string) => {
     expression = unwrap(expression);
     if (expression?.type === AST_NODE_TYPES.Identifier) return imported.get(variableFor(expression, context)) === api;
@@ -139,6 +141,7 @@ export function zustandContext(context: Context): ZustandContext | null {
     if (callee?.type === AST_NODE_TYPES.Identifier) {
       const variable = variableFor(callee, context);
       if (createdHooks.has(variable)) return "bound";
+      if (wrappers.wrapper(callee)) return "wrapper";
       if (selectorWrappers.has(variable)) return "wrapper";
     }
     return null;
@@ -146,7 +149,8 @@ export function zustandContext(context: Context): ZustandContext | null {
 
   function selectorArgument(call: Call, kind: Kind = apiCallKind(call)) {
     if (kind === "vanilla") return call.arguments[1] ?? null;
-    if (kind === "bound" || kind === "wrapper" || kind === "managed") return call.arguments[0] ?? null;
+    if (kind === "wrapper") return call.arguments[wrappers.wrapper(call.callee)?.parameter ?? 0] ?? null;
+    if (kind === "bound" || kind === "managed") return call.arguments[0] ?? null;
     return null;
   }
 
@@ -162,6 +166,8 @@ export function zustandContext(context: Context): ZustandContext | null {
     if (!kind) return null;
     if (kind === "bound") return state.policy?.engine === "zustand" ? state.node : null;
     if (kind === "wrapper") {
+      const wrapped = wrappers.wrapper(call.callee);
+      if (wrapped) return wrapped.target;
       const returned = selectorWrappers.get(variableFor(unwrap(call.callee), context));
       return returned ? targetNode(returned, "vanilla") : null;
     }

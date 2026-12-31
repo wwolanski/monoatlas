@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { editChangePlanConfig, readChangePlanConfig, writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
+import { editChangePlanConfig, writeVersion3ChangeFixture } from "#tests/support/change-plan-config.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
@@ -23,10 +23,11 @@ import type { Writable } from "node:stream";
 
 const roots: string[] = [];
 const appScope = { kind: "application", applicationId: "client" };
-function fixture(options = {}) {
+function fixture(options: Parameters<typeof seedWorkspace>[1] = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-apply-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options,
+    selection: { starters: true, ...options.selection } });
   writeVersion3ChangeFixture(root);
   linkWorkspaceNodeModules(root);
   return root;
@@ -80,6 +81,7 @@ describe("applying a reviewed repository change plan", () => {
   it("serializes apply and recovery across processes through asynchronous verification", async () => {
     const root = fixture();
     const plan = planFor(root);
+    expect(plan.status).toBe("reviewable");
     const marker = path.join(os.tmpdir(), `monoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
     const entry = fileURLToPath(new URL("../../../dist/features/changes/composition/change-execution.js", import.meta.url));
     const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], unknown: [{ code: 'fixture-unknown', message: 'Unresolved fixture fact' }], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
@@ -127,6 +129,7 @@ describe("applying a reviewed repository change plan", () => {
   it("keeps apply and recovery previews free of lock artifacts", async () => {
     const root = fixture();
     const plan = planFor(root);
+    expect(plan.status).toBe("reviewable");
     const before = snapshot(root);
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
     expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "no-pending-change" });
@@ -137,27 +140,31 @@ describe("applying a reviewed repository change plan", () => {
   it("preserves later source and configuration edits during recovery", async () => {
     const root = fixture();
     fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification failed");\n');
-    const plan = planFor(root, { extensions: { "backend-integration": true } });
-    await applyRepositoryChangePlan({ root, plan });
+    const plan = planFor(root);
+    expect(plan.status).toBe("reviewable");
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "verification-failed" });
     const userFile = path.join(root, plan.scope.path, "index.ts");
     fs.writeFileSync(userFile, "// later user work\n");
     fs.writeFileSync(path.join(root, plan.scope.path, "notes.txt"), "later notes\n");
-    editConfig(root, (config) => { config.tooling.alias = "@later"; });
+    const configPath = path.join(root, ".monoatlas/config/applications.yaml");
+    fs.appendFileSync(configPath, "\n# later configuration work\n");
     const before = snapshot(root);
     const recoveryPreview = recoverRepositoryChangePlan({ root, plan, dryRun: true });
-    expect(recoveryPreview).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({
-      code: "recovery-failed", message: expect.stringContaining(".monoatlas/config/tooling.yaml"),
-    })] });
+    expect(recoveryPreview).toMatchObject({ ok: false, status: "recovery-required", issues: expect.arrayContaining([
+      expect.objectContaining({ code: "recovery-conflict", path: ".monoatlas/config/applications.yaml" }),
+      expect.objectContaining({ code: "recovery-conflict", path: `${plan.scope.path}/index.ts` }),
+    ]) });
     expect(snapshot(root)).toEqual(before);
     const recovered = recoverRepositoryChangePlan({ root, plan });
-    expect(recovered).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({
-      code: "recovery-failed", message: expect.stringContaining(".monoatlas/config/tooling.yaml"),
-    })] });
+    expect(recovered).toMatchObject({ ok: false, status: "recovery-required", issues: expect.arrayContaining([
+      expect.objectContaining({ code: "recovery-conflict", path: ".monoatlas/config/applications.yaml" }),
+      expect.objectContaining({ code: "recovery-conflict", path: `${plan.scope.path}/index.ts` }),
+    ]) });
     const expectedTree = plan.scope.path.split("/").reduce((entries, name: string) => entries.find(([entry]) => entry === name)![1] as Snapshot, before);
     expect(snapshot(path.join(root, plan.scope.path))).toEqual(expectedTree);
     expect(fs.readFileSync(userFile, "utf8")).toBe("// later user work\n");
     expect(fs.readFileSync(path.join(root, plan.scope.path, "notes.txt"), "utf8")).toBe("later notes\n");
-    expect(readChangePlanConfig<ClientConfig>(root).tooling.alias).toBe("@later");
+    expect(fs.readFileSync(configPath, "utf8")).toContain("# later configuration work");
   });
 
   it("recovers a real process interrupted after publishing a file", async () => {

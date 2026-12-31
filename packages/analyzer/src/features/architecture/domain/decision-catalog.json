@@ -570,6 +570,16 @@
             "rule": "PLACEMENT-002",
             "evidence": "recognized-presentation-file-location",
             "limitations": "Filename and directory classification is a static convention; it does not establish that every operation is a presentation concern."
+          },
+          {
+            "rule": "PLACEMENT-006",
+            "evidence": "recognized-keyed-view-transformation",
+            "limitations": "Uses local call and keyed collection syntax; a transformation without an observed presentation consumer supplies no evidence."
+          },
+          {
+            "rule": "PLACEMENT-007",
+            "evidence": "recognized-view-text-formatter",
+            "limitations": "Uses local Intl formatter calls with an observed presentation consumer; protocol strings and arbitrary helpers are outside this check."
           }
         ],
         "combination": "all-constraints",
@@ -1366,6 +1376,16 @@
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           },
           {
+            "rule": "STATE-023",
+            "evidence": "recognized-local-state-copy",
+            "limitations": "Requires a resolved subscription, a direct copy effect and a view reader. Separate edits or retained values prevent the inference."
+          },
+          {
+            "rule": "STATE-024",
+            "evidence": "recognized-duplicate-resource-read",
+            "limitations": "Requires a rendered subscribed snapshot and a rendered repeating read of the same immutable client, method, literal key and literal revision or scope."
+          },
+          {
             "rule": "STATE-007",
             "evidence": "Resolved UI consumer dependency on a state definition and its selected binding.",
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
@@ -1969,6 +1989,16 @@
             "rule": "BOUNDARY-032",
             "evidence": "Resolved dependency from a definition, action or workflow to a UI binding.",
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-023",
+            "evidence": "recognized-local-state-copy",
+            "limitations": "Requires a resolved subscription, a direct copy effect and a view reader. Separate edits or retained values prevent the inference."
+          },
+          {
+            "rule": "STATE-024",
+            "evidence": "recognized-duplicate-resource-read",
+            "limitations": "Requires a rendered subscribed snapshot and a rendered repeating read of the same immutable client, method, literal key and literal revision or scope."
           },
           {
             "rule": "STATE-007",
@@ -2681,6 +2711,16 @@
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           },
           {
+            "rule": "STATE-023",
+            "evidence": "recognized-local-state-copy",
+            "limitations": "Requires a resolved subscription, a direct copy effect and a view reader. Separate edits or retained values prevent the inference."
+          },
+          {
+            "rule": "STATE-024",
+            "evidence": "recognized-duplicate-resource-read",
+            "limitations": "Requires a rendered subscribed snapshot and a rendered repeating read of the same immutable client, method, literal key and literal revision or scope."
+          },
+          {
             "rule": "STATE-007",
             "evidence": "Resolved UI consumer dependency on a state definition and its selected binding.",
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
@@ -3274,6 +3314,318 @@
             ]
           }
         }
+      },
+      {
+        "id": "client-state-selector-direct",
+        "label": "Owned selector for direct Zustand consumers",
+        "description": "A direct Zustand consumer uses a named selector from the actual store owner.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "state-direct-selector",
+        "area": {
+          "role": [
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui",
+            "composition"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "binding": {
+            "source": "decision",
+            "id": "state-binding",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "The resolved direct Zustand store determines which separated selector directory applies."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-022",
+            "evidence": "Recognized direct Zustand subscription target and selector provenance.",
+            "limitations": "Requires a resolved direct Zustand store and selector boundary. Unknown wrappers and unresolved selector origins remain unknown."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "state-selectors",
+            "values": [
+              "directory"
+            ]
+          },
+          {
+            "decision": "state-engine",
+            "values": [
+              "zustand"
+            ]
+          },
+          {
+            "decision": "state-binding",
+            "values": [
+              "direct"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ui-state-selector-direct",
+        "label": "Owned selector for direct Zustand consumers",
+        "description": "A direct Zustand consumer uses a named selector from the actual store owner.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "state-direct-selector",
+        "area": {
+          "role": [
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui",
+            "composition"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "ui-state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "binding": {
+            "source": "decision",
+            "id": "ui-state-binding",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "The resolved direct Zustand store determines which separated selector directory applies."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-022",
+            "evidence": "Recognized direct Zustand subscription target and selector provenance.",
+            "limitations": "Requires a resolved direct Zustand store and selector boundary. Unknown wrappers and unresolved selector origins remain unknown."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-state-selectors",
+            "values": [
+              "directory"
+            ]
+          },
+          {
+            "decision": "ui-state-engine",
+            "values": [
+              "zustand"
+            ]
+          },
+          {
+            "decision": "ui-state-binding",
+            "values": [
+              "direct"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "global-state-selector-direct",
+        "label": "Owned selector for direct Zustand consumers",
+        "description": "A direct Zustand consumer uses a named selector from the actual store owner.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "state-direct-selector",
+        "area": {
+          "role": [
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui",
+            "composition"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "global-state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "binding": {
+            "source": "decision",
+            "id": "global-state-binding",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "The resolved direct Zustand store determines which separated selector directory applies."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-022",
+            "evidence": "Recognized direct Zustand subscription target and selector provenance.",
+            "limitations": "Requires a resolved direct Zustand store and selector boundary. Unknown wrappers and unresolved selector origins remain unknown."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "global-state-selectors",
+            "values": [
+              "directory"
+            ]
+          },
+          {
+            "decision": "global-state-engine",
+            "values": [
+              "zustand"
+            ]
+          },
+          {
+            "decision": "global-state-binding",
+            "values": [
+              "direct"
+            ]
+          }
+        ]
       },
       {
         "id": "client-state-selector-binding",
@@ -5404,7 +5756,7 @@
     },
     "ports-and-adapters": {
       "label": "Ports and adapters",
-      "description": "Separate application-owned operation contracts, private adapter implementations, and technical integration boundaries. Pure features may use no port or adapter.",
+      "description": "Require an application-owned operational port and a production path that uses it. Bind its required dependencies to compatible implementations through the declared boundaries.",
       "scope": "feature",
       "module": "ports-and-adapters",
       "default": false,
@@ -8214,7 +8566,8 @@
             "STATE-007",
             "STATE-008",
             "STATE-009",
-            "STATE-010"
+            "STATE-010",
+            "STATE-022"
           ],
           "description": "Check recognized engine APIs, selector imports and input writes, binding boundaries and recognized raw store writes. Static re-exports and local aliases are followed; arbitrary wrappers and runtime dispatch require review."
         },
@@ -8257,7 +8610,8 @@
             "STATE-007",
             "STATE-008",
             "STATE-009",
-            "STATE-010"
+            "STATE-010",
+            "STATE-022"
           ],
           "description": "Keep vanilla definitions, React subscriptions and runtime in their resolved responsibilities."
         },
@@ -8333,7 +8687,8 @@
             "STATE-007",
             "STATE-008",
             "STATE-009",
-            "STATE-010"
+            "STATE-010",
+            "STATE-022"
           ],
           "description": "Keep workflow logic independent of React and adapters; composition owns lifecycle and bindings expose subscriptions."
         },

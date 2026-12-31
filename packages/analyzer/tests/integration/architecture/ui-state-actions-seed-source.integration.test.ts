@@ -82,10 +82,7 @@ function materializeAndCheck(project: ReturnType<typeof generated>) {
     expect(report.status).toBe("partial");
     expect(report.errors).toEqual([]);
     expect(diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
-    expect(diagnostics.filter((diagnostic) => diagnostic.ruleId === "DEPS-002").map(({ evidence }) => {
-      assert.ok(isRecord(evidence) && isRecord(evidence.item));
-      return evidence.item.name;
-    })).toEqual(project.design.selection.starters === false ? ["@testing-library/user-event"] : []);
+    expect(diagnostics.filter((diagnostic) => diagnostic.ruleId === "DEPS-002")).toEqual([]);
     expect(report.unknown).toEqual([]);
     expect(records(report.execution.records).filter(({ status }) => status === "failed" || status === "unknown")).toEqual([]);
   } finally {

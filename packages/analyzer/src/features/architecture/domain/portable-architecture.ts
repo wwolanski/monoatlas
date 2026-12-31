@@ -1,3 +1,4 @@
+import { portableExtensions } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { packageFeaturePolicy, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
@@ -7,14 +8,12 @@ import type { RepositoryModel, ServerArchitectureConfig } from "#src/features/ar
 import { uiPresentationDecisionIssue, uiPresentationDecisionSchemas } from "#src/features/architecture/domain/ui-presentation-policy.js";
 import type { UiDecisionSelections, UiDecisionValue, UiPortableArchitecture } from "#src/features/architecture/domain/ui-presentation-policy.types.js";
 
-const extensions = ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"] as const;
-export { extensions as portableExtensions };
-const choices = Object.entries(catalog.decisions).filter(([, choice]) => extensions.some((id) => id === choice.module));
+const choices = Object.entries(catalog.decisions).filter(([, choice]) => portableExtensions.some((id) => id === choice.module));
 export const portableArchitectureSchema = {
   type: "object", additionalProperties: false, required: ["extensions", "decisions", "sourceRoots"],
   properties: {
-    extensions: { type: "object", required: extensions, additionalProperties: false,
-      properties: Object.fromEntries(extensions.map((id) => [id, { type: "boolean" }])) },
+    extensions: { type: "object", required: portableExtensions, additionalProperties: false,
+      properties: Object.fromEntries(portableExtensions.map((id) => [id, { type: "boolean" }])) },
     decisions: { type: "object", additionalProperties: false,
       properties: { ...Object.fromEntries<{ enum: string[] }>(choices.map(([id, choice]) => [id, { enum: Object.keys(choice.options) }])),
         "ui-style-integrity": uiPresentationDecisionSchemas["ui-style-integrity"], "ui-dom-contracts": uiPresentationDecisionSchemas["ui-dom-contracts"],
@@ -38,7 +37,7 @@ export function createPortableArchitecture(
 export function createPortableArchitecture(
   enabled: Partial<PortableArchitecture["extensions"]>, decisions: Readonly<Record<string, UiDecisionValue>> = {}, sourceRoots: readonly string[] = [],
 ): PortableArchitecture | UiPortableArchitecture {
-  const values = Object.fromEntries(extensions.map((id) => [id, enabled[id] ?? false])) as PortableArchitecture["extensions"];
+  const values = Object.fromEntries(portableExtensions.map((id) => [id, enabled[id] ?? false])) as PortableArchitecture["extensions"];
   const active = choices.filter(([id, choice]) => activeDecision(id, choice.module, values));
   const proposal: Record<string, string> = { ...catalog.blueprints["feature-layered"].decisions,
     ...(!values.react ? { "ui-state-engine": "custom", "ui-state-binding": "direct" } : {}),
@@ -71,7 +70,7 @@ export function portableArchitectureIssue(portable: PortableArchitecture, profil
   if (flat !== Boolean(sourceRoots.length)) return flat
     ? "Declare the package-relative sourceRoots of the selected library." : "Layered modules already own their sources. Set sourceRoots to [].";
   if (sourceRoots.some((left) => sourceRoots.some((right) => right.startsWith(left + "/")))) return "Use disjoint sourceRoots.";
-  for (const id of extensions.filter((key) => enabled[key])) {
+  for (const id of portableExtensions.filter((key) => enabled[key])) {
     if (profile === "node-server" && id !== "workflow-state" && id !== "backend-integration") return id + " is unavailable in server modules.";
     if (flat && id !== "workflow-state" && id !== "react") return id + " requires declared layers.";
   }

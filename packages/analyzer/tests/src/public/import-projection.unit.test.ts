@@ -5,11 +5,14 @@ import {
   getArchitectureImportProjection, resolveArchitectureImportModel,
 } from "#src/public/architecture.js";
 
-function projectModel(options = {}) {
+type ImportNodes = NonNullable<NonNullable<Parameters<typeof resolveArchitectureImportModel>[0]>["nodes"]>;
+
+function projectModel(options: Parameters<typeof createSeedDesign>[0] = {}, existingNodes: ImportNodes = []) {
   const project = createSeedProject(createSeedDesign({
     applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders", "cart"], ...options,
+    selection: { starters: true, ...options.selection },
   }));
-  return { project, model: resolveArchitectureImportModel({ references: project.references, nodes: project.entries }) };
+  return { project, model: resolveArchitectureImportModel({ references: project.references, nodes: [...project.entries, ...existingNodes] }) };
 }
 
 function target(model: ReturnType<typeof projectModel>["model"], source: string, destination: string) {
@@ -25,7 +28,9 @@ describe("architecture import projection", () => {
   });
 
   it("projects actual role boundaries, public entrypoints and mixed target folders", () => {
-    const { model } = projectModel();
+    const { model } = projectModel({}, [
+      { path: "client/src/shared/domain/units.ts", kind: "file", owner: "repository", role: "domain" },
+    ]);
     const source = "client/src/features/orders/ui";
     expect(target(model, source, "client/src/features/orders/application")).toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-033"] });
     expect(target(model, source, "client/src/features/orders/infrastructure")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-006"] });
@@ -34,7 +39,7 @@ describe("architecture import projection", () => {
     expect(target(model, source, "client/src/features/cart/index.ts")!.status).toBe("allowed");
     expect(target(model, source, "client/src/features/cart/application")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-007"] });
     expect(target(model, source, "client/src/features/cart")!.status).toBe("partial");
-    expect(target(model, source, "client/src/shared")).toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-033"] });
+    expect(target(model, source, "client/src/shared")).toMatchObject({ status: "allowed", ruleIds: [] });
     expect(target(model, source, "client/src/shared/domain")!.status).toBe("allowed");
     expect(target(model, source, "client/src/shared/http")).toBeUndefined();
     expect(target(model, source, "client/tests")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-010"] });
@@ -66,7 +71,10 @@ describe("architecture import projection", () => {
   });
 
   it("distinguishes shared ownership from feature public accessibility", () => {
-    const { model } = projectModel();
+    const { model } = projectModel({}, [
+      { path: "client/src/shared/lib", kind: "directory", owner: "repository", role: "shared" },
+      { path: "client/src/shared/lib/text.ts", kind: "file", owner: "repository", role: "shared" },
+    ]);
     expect(target(model, "client/src/app", "client/src/features/cart/index.ts")!.status).toBe("allowed");
     expect(target(model, "client/src/shared/lib", "client/src/features/cart/index.ts")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-019"] });
     expect(target(model, "client/src/shared/lib", "client/src/app")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-020"] });

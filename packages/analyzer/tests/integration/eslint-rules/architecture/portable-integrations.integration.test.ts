@@ -243,6 +243,20 @@ describe("portable library scopes", () => {
     expect(lint({ pkg }, "packages/domain/src/features/users/composition/use.ts", 'import { setup } from "xstate";')).toEqual(["BOUNDARY-024"]);
   });
 
+  it("D08 checks a reserved path by its current owner's selection and keeps the selected sibling legal", () => {
+    const config = fixture();
+    const definition = 'import { createMachine } from "xstate"; export const flow = createMachine({ initial: "idle", states: { idle: {} } });';
+    const root = "packages/domain/src/features";
+    const workflowFile = `${root}/orders/application/state/workflows/orders.ts`;
+    const sibling = `${root}/users/application/state/workflows/users.ts`;
+    const module = () => resolveRepositoryModel(config).packages.find((entry) => entry.id === "domain")!;
+    expect(lint({ pkg: module() }, sibling, definition)).toEqual(["BOUNDARY-024"]);
+    expect(lint({ pkg: module() }, workflowFile, definition)).toEqual([]);
+    expect(lint({ pkg: module() }, `${root}/orders/infrastructure/flow.ts`, definition)).toEqual(["BOUNDARY-025"]);
+    Object.assign(config.packages.domain.policy.features!.orders, { portable: null });
+    expect(lint({ pkg: module() }, workflowFile, definition)).toEqual(["BOUNDARY-024"]);
+  });
+
   it("projects effective rules with package controls and independent server exceptions", () => {
     const config = fixture();
     config.tooling.rules["XSTATE-001"] = { enabled: false, options: {}, severity: "error", exceptions: [] };

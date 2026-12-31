@@ -2,12 +2,13 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 
 import { beginRuleObservation } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
-import { bindingName, propertyName, stateContext, unwrap } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
+import { bindingName, childNodes, propertyName, stateContext, unwrap, variableFor } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.js";
 import type { State, Input } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-context.types.js";
 import { stateImports } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.js";
 import type { Origin } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-imports.types.js";
+import { stateWrappers } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-wrappers.js";
 import type { Context, Listeners, Node, Rule } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.types.js";
-import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse, workflowBindingConflict } from "#src/features/architecture/index.js";
+import { evaluateDirectStateSelectorUse, evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse, workflowBindingConflict } from "#src/features/architecture/index.js";
 import { stateAccessRules } from "#src/features/rules/index.js";
 
 const messages: Record<string, string> = {
@@ -17,6 +18,7 @@ const messages: Record<string, string> = {
   runtime: 'This UI module imports the "{{module}}" state runtime outside its selected access boundary. Read state through its owning UI binding when hooks are selected; composition owns instance wiring.',
   owner: 'This "{{module}}" binding imports state owned by "{{target}}" in scope "{{feature}}". Keep each state binding connected to its own scope and state owner. Combine independently owned state in composition or a general UI hook using their public bindings.',
   selector: 'This "{{module}}" binding has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore instead of defining the projection here or importing it from the store. Context, store types and named actions keep their own roles; action-only hooks do not need a dummy selector import.',
+  directSelector: 'This direct "{{module}}" subscription has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore.',
 };
 
 function accessRule(requirement: string, definition: (typeof stateAccessRules)[keyof typeof stateAccessRules]): Rule {
@@ -33,6 +35,7 @@ function accessRule(requirement: string, definition: (typeof stateAccessRules)[k
       const listeners = sharedRulePass(context, "state-access", (dispatch) => accessPass(context, state, dispatch),
         (kind: string, node: Node, data: Record<string, string>) => {
           if (kind === requirement) context.report({ node, messageId: kind, data });
+          if (kind === `?${requirement}`) observation.uncertain(data.reason);
         });
       return { ...listeners, "Program:exit": () => observation.complete() };
     },
@@ -49,15 +52,33 @@ function accessPass(context: Context, state: State, report: (kind: string, node:
       (origin.name === exportName && !origin.trail?.length ||
         ["*", "default"].includes(origin.name) && origin.trail?.length === 1 && origin.trail[0] === exportName));
   }
-  function selectedSnapshot(input: Input): boolean {
+  const { wrapper, forwardingCalls } = stateWrappers(context, state, imports, state.reference.nodes.some((node) => node.stateRole === "selector"));
+  function selectedSnapshot(input: Input, target: NonNullable<State["node"]>): boolean | undefined {
     const node = unwrap(input);
     if (node?.type === AST_NODE_TYPES.CallExpression && ["zustand/react/shallow", "zustand/shallow"].some((source) => packageCall(node.callee, source, "useShallow"))) {
-      return selectedSnapshot(node.arguments[0]);
+      return selectedSnapshot(node.arguments[0], target);
+    }
+    if ((node?.type === AST_NODE_TYPES.ArrowFunctionExpression || node?.type === AST_NODE_TYPES.FunctionExpression) &&
+      node.params.length === 1 && node.params[0].type === AST_NODE_TYPES.Identifier) {
+      const body = node.body.type === AST_NODE_TYPES.BlockStatement && node.body.body.length === 1 && node.body.body[0].type === AST_NODE_TYPES.ReturnStatement
+        ? unwrap(node.body.body[0].argument) : unwrap(node.body);
+      const snapshot = variableFor(node.params[0], context);
+      if (snapshot && body?.type === AST_NODE_TYPES.CallExpression && body.arguments[0]?.type === AST_NODE_TYPES.Identifier &&
+        variableFor(body.arguments[0], context) === snapshot) {
+        function readsSnapshot(candidate: Node): boolean {
+          return candidate.type === AST_NODE_TYPES.Identifier && variableFor(candidate, context) === snapshot ||
+            [...childNodes(candidate)].some(readsSnapshot);
+        }
+        if (!body.arguments.slice(1).some(readsSnapshot)) return selectedSnapshot(body.callee, target);
+      }
     }
     const targets = imports.origins(node).flatMap((origin) => origin.file ? [state.nodeFor(origin.file)] : []);
-    const ownsSelector = (target: ReturnType<State["nodeFor"]>) => target?.owner === state.node?.owner &&
-      target?.statePolicy?.responsibility === "selector" && target.statePolicy.module === policy?.module;
-    return targets.some(ownsSelector) && !targets.some((target) => target?.statePolicy && !ownsSelector(target));
+    const ownsSelector = (candidate: ReturnType<State["nodeFor"]>) => candidate?.owner === target.owner &&
+      candidate?.statePolicy?.responsibility === "selector" && candidate.statePolicy.module === target.statePolicy?.module;
+    if (!targets.some((candidate) => candidate?.statePolicy)) {
+      return node?.type === AST_NODE_TYPES.Identifier || node?.type === AST_NODE_TYPES.MemberExpression || node?.type === AST_NODE_TYPES.CallExpression ? undefined : false;
+    }
+    return targets.some(ownsSelector) && !targets.some((candidate) => candidate?.statePolicy && !ownsSelector(candidate));
   }
   function rawWrite(node: Node, name: string | null, origins: Origin[]) {
     for (const origin of origins) {
@@ -65,7 +86,7 @@ function accessPass(context: Context, state: State, report: (kind: string, node:
       const trail = [...(origin.trail ?? [])];
       // Namespace.store and factory() identify the store, but getState()
       // returns a snapshot: a nested action named setState is not the raw API.
-      if (origin.name === "*") {
+      if (origin.name === "*" && !origin.contextStore) {
         if (!trail.length || !trail.shift()) continue;
       }
       if (trail.length && !(trail.length === 1 && trail[0] === "()")) continue;
@@ -108,12 +129,32 @@ function accessPass(context: Context, state: State, report: (kind: string, node:
     ...dependencies,
     CallExpression(node) {
       dependencies.CallExpression?.(node);
-      if (!policy || !selectorBoundary || !["zustand", "zustand/react"].some((source) => packageCall(node.callee, source, "useStore"))) return;
-      const target = imports.uniqueStateTarget(node.arguments[0]);
-      if (!target) return;
-      if (evaluateStateSelectorUse(state.node, target, { separated: true,
-        ownSelector: selectedSnapshot(node.arguments[1]) }).permission !== "forbidden") return;
-      report("selector", node, { module: policy.module, path: selectorBoundary.path });
+      if (forwardingCalls.has(node)) return;
+      const direct = ["zustand", "zustand/react"].some((source) => packageCall(node.callee, source, "useStore"));
+      const wrapped = direct ? null : wrapper(node.callee);
+      const target = direct ? imports.uniqueStateTarget(node.arguments[0]) : wrapped?.target;
+      if (!target) {
+        if (direct && policy?.responsibility === "binding" && selectorBoundary) report("?selector", node, { reason: "The subscribed state origin is unresolved or ambiguous." });
+        if (direct && state.node && ["ui", "composition"].includes(state.node.role) && state.reference.nodes.some((entry) => entry.statePolicy?.engine === "zustand" && entry.statePolicy.binding === "direct" && entry.statePolicy.selectors === "directory")) {
+          report("?directSelector", node, { reason: "The subscribed state origin is unresolved or ambiguous." });
+        }
+        return;
+      }
+      const selector = node.arguments[direct ? 1 : wrapped?.parameter ?? -1];
+      const selected = selectedSnapshot(selector, target);
+      if (selected === undefined && policy && selectorBoundary && evaluateStateSelectorUse(state.node, target, { separated: true }).permission === "conditional") {
+        report("?selector", selector ?? node, { reason: "The selector's state owner could not be resolved." });
+      }
+      if (policy && selectorBoundary && evaluateStateSelectorUse(state.node, target, { separated: true, ownSelector: selected }).permission === "forbidden") {
+        report("selector", selector ?? node, { module: policy.module, path: selectorBoundary.path });
+      }
+      const actualBoundary = state.reference.nodes.find((entry) => entry.owner === target.owner && entry.module === target.statePolicy?.module && entry.stateRole === "selector");
+      if (selected === undefined && actualBoundary && evaluateDirectStateSelectorUse(state.node, target).permission === "conditional") {
+        report("?directSelector", selector ?? node, { reason: "The selector's state owner could not be resolved." });
+      }
+      if (actualBoundary && target.statePolicy && evaluateDirectStateSelectorUse(state.node, target, selected).permission === "forbidden") {
+        report("directSelector", selector ?? node, { module: target.statePolicy.module, path: actualBoundary.path });
+      }
     },
     MemberExpression(node) {
       const name = propertyName(node);

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { ReferenceSettings } from "#src/features/analysis/application/ports/out/types/structure-checks-port.js";
+import { auditTrackedArchitectureMarkers, auditUntouchedOptionalSeedTemplates } from "#src/features/analysis/infrastructure/checks/tracked-seed-artifacts.js";
 import { seedRuntimeCatalog } from "#src/features/architecture/catalogs.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS, architectureDecisionCatalog, createReferenceArchitecture, portableScopeNodes,
@@ -12,8 +13,7 @@ import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
-import { observeRepositorySelection } from "#src/features/repository/selection.js";
-import type { RepositorySelection } from "#src/features/repository/selection.js";
+import { observeRepositorySelection, type RepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 type ModelNode = Pick<ArchitectureReferenceNode, "path" | "kind" | "role" | "open"> & Partial<ArchitectureReferenceNode>;
@@ -43,10 +43,12 @@ interface PortableScopeInput {
 /** Evaluate portable server/package structure nodes against their declared owner paths. */
 export function checkPortableStructure({
   root = process.cwd(), scope, rules = {}, ignores = [], files = [], featureRoot, onEvidence, respectGitignore, selection: providedSelection,
+  isUntouchedTemplate,
 }: { root?: string; scope: PortableScopeInput; rules?: object; ignores?: readonly string[];
   files?: readonly { path: string; testOnly?: boolean }[]; featureRoot?: string;
   respectGitignore?: boolean;
   selection?: RepositorySelection;
+  isUntouchedTemplate?: Parameters<typeof auditUntouchedOptionalSeedTemplates>[0]["isUntouchedTemplate"];
   onEvidence?: (evidence: { paths: string[]; coverage: "observed" | "unknown" }) => void }): ReturnType<typeof createDiagnostic>[] {
   const absoluteRoot = path.resolve(root);
   const diagnostics: ReturnType<typeof createDiagnostic>[] = [];
@@ -61,7 +63,7 @@ export function checkPortableStructure({
       ruleId,
       capability: ruleId === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
       provider: { id: "monoatlas", rule: "reference-structure", version: "2" },
-      severity: control.severity ?? "error",
+      severity: control.severity ?? (["STRUCTURE-014", "DEAD-006"].includes(ruleId) ? "warning" : "error"),
       certainty: "deterministic",
       location: { file: relative },
       message,
@@ -84,6 +86,37 @@ export function checkPortableStructure({
   const symlinks = new Set([...visited].filter(([, current]) => current.kind === "symlink").map(([relative]) => relative));
   const observedPaths = new Set(visited.keys());
   const portableNodes = portableScopeNodes(scope);
+
+  if (selection?.status === "git") {
+    const trackedPaths = new Set(selection.trackedPaths.map((tracked) => relativePath(absoluteRoot, path.resolve(absoluteRoot, tracked))));
+    const closedDirectories = portableNodes.filter((node) => node.kind === "directory" && node.open === false).map(({ path }) => path);
+    const declarations = portableNodes.filter((node) => node.kind === "directory" && node.open !== false &&
+      (node.required || node.presence === "required" || node.presence === "optional"))
+      .map(({ path, role, presence, required }) => ({ path, role, kind: "directory" as const, presence, required }));
+    const findings = auditTrackedArchitectureMarkers({
+      targetRoots: [scope.root], declaredPaths: declarations,
+      entries: [...visited].map(([entryPath, entry]) => ({ path: entryPath, kind: entry.kind })), trackedPaths,
+    });
+    for (const finding of findings) {
+      if (closedDirectories.some((closed) => finding.directory === closed || finding.directory.startsWith(`${closed}/`))) continue;
+      report({ ruleId: "STRUCTURE-014", relative: finding.path,
+        message: `Tracked architecture marker "${finding.path}" is redundant for declared ${finding.role ?? "directory"} path "${finding.directory}". Remove the marker after confirming the directory is preserved by its tracked contents or is optional.`,
+        evidence: { path: finding.path, directory: finding.directory, role: finding.role, reason: finding.reason, tracked: true } });
+    }
+    const templateNodes = portableNodes.filter((node) => node.kind === "file" && node.contentKind === "starter" &&
+      node.presence === "optional" && node.open !== false && (scope.root === "." || node.path === scope.root || node.path.startsWith(`${scope.root}/`)));
+    const templateEntries = templateNodes.flatMap(({ path: file }) => {
+      const current = visited.get(file);
+      if (current?.kind !== "file" || !trackedPaths.has(file)) return [];
+      try { return [{ path: file, kind: "file" as const, content: fs.readFileSync(current.absolute, "utf8") }]; }
+      catch { return []; }
+    });
+    for (const finding of isUntouchedTemplate ? auditUntouchedOptionalSeedTemplates({ declaredPaths: templateNodes, entries: templateEntries, trackedPaths, isUntouchedTemplate }) : []) {
+      report({ ruleId: "DEAD-006", relative: finding.path,
+        message: `Optional ${finding.role} starter "${finding.path}" still matches versioned template "${finding.templateId}" exactly. Replace it with intended work or remove it after review; MonoAtlas does not delete files.`,
+        evidence: { path: finding.path, role: finding.role, templateId: finding.templateId, templateVersion: finding.templateVersion, tracked: true, exactContent: true } });
+    }
+  }
 
   for (const node of portableNodes) {
     if (!requiredNode(node) || ignored(node.path, ignores) || !(scope.root === "." || node.path === scope.root || node.path.startsWith(scope.root + "/"))) continue;
@@ -472,9 +505,10 @@ function structureMessage(node: ModelNode, child: Entry & { relative: string }, 
 }
 
 export function inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
-  observe, report, reportSymlink, isEnabled, selection }: Required<Omit<ReferenceSettings, "architecture">> & {
+  observe, report, reportSymlink, isEnabled, selection, isUntouchedTemplate }: Required<Omit<ReferenceSettings, "architecture">> & {
     architecture: NonNullable<ReferenceSettings["architecture"]>;
     selection?: RepositorySelection;
+    isUntouchedTemplate: Parameters<typeof auditUntouchedOptionalSeedTemplates>[0]["isUntouchedTemplate"];
   } & Pick<Context, "observe" | "report" | "reportSymlink" | "isEnabled">): void {
   const reference = createReferenceArchitecture({ architecture, paths, featureName: "reference" });
   const modelNodes = reference.nodes.filter((node) => !node.template && enforceableNode(node));
@@ -490,6 +524,37 @@ export function inspectReferenceStructure({ architecture, paths, testing, ignore
     const snapshot = scanScope({ root: absoluteRoot, scope: optionalScope, ignores, reportSymlink, selection });
     for (const [relative, entry] of snapshot.entries) entries.set(relative, entry);
   }
+
+  const auditMarkers = (nodes: readonly ModelNode[], targetRoots: readonly string[]) => {
+    if (selection?.status !== "git") return;
+    const trackedPaths = new Set(selection.trackedPaths.map((tracked) => relativePath(absoluteRoot, path.resolve(absoluteRoot, tracked))));
+    const declarations = nodes.filter((node) => !node.template && node.kind === "directory" && node.open !== false &&
+      (node.required || node.presence === "required" || node.presence === "optional"))
+      .map(({ path, role, presence, required }) => ({ path, role, kind: "directory" as const, presence, required }));
+    for (const finding of auditTrackedArchitectureMarkers({
+      targetRoots, declaredPaths: declarations,
+      entries: [...entries].map(([entryPath, entry]) => ({ path: entryPath, kind: entry.kind })), trackedPaths,
+    })) {
+      report({ ruleId: "STRUCTURE-014", relative: finding.path,
+        message: `Tracked architecture marker "${finding.path}" is redundant for declared ${finding.role ?? "directory"} path "${finding.directory}". Remove the marker after confirming the directory is preserved by its tracked contents or is optional.`,
+        evidence: { path: finding.path, directory: finding.directory, role: finding.role, reason: finding.reason, tracked: true } });
+    }
+    const templateNodes = nodes.filter((node) => !node.template && node.kind === "file" && node.contentKind === "starter" &&
+      node.presence === "optional" && targetRoots.some((target) => target === "." || node.path === target || node.path.startsWith(`${target}/`)));
+    const templateEntries = templateNodes.flatMap(({ path: file }) => {
+      const current = entries.get(file);
+      if (current?.kind !== "file" || !trackedPaths.has(file)) return [];
+      try { return [{ path: file, kind: "file" as const, content: fs.readFileSync(current.absolute, "utf8") }]; }
+      catch { return []; }
+    });
+    for (const finding of auditUntouchedOptionalSeedTemplates({ declaredPaths: templateNodes, entries: templateEntries, trackedPaths, isUntouchedTemplate })) {
+      report({ ruleId: "DEAD-006", relative: finding.path,
+        message: `Optional ${finding.role} starter "${finding.path}" still matches versioned template "${finding.templateId}" exactly. Replace it with intended work or remove it after review; MonoAtlas does not delete files.`,
+        evidence: { path: finding.path, role: finding.role, templateId: finding.templateId, templateVersion: finding.templateVersion, tracked: true, exactContent: true } });
+    }
+  };
+
+  auditMarkers(baseNodes, [source]);
 
   checkRequiredNodes(baseNodes, {
     entries, ignores, root: absoluteRoot, source, observe, report, reportSymlink, isEnabled,
@@ -547,6 +612,7 @@ export function inspectReferenceStructure({ architecture, paths, testing, ignore
       });
       continue;
     }
+    auditMarkers(featureReference.nodes, [featureRoot.relative]);
     const featureNodes = featureReference.nodes.filter((node) =>
       enforceableNode(node) &&
       (node.path === featureRoot.relative || node.path.startsWith(featureRoot.relative + "/")),

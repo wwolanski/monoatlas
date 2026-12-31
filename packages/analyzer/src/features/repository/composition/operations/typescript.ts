@@ -6,6 +6,7 @@ import ts from "typescript";
 import { testingSystemCatalog } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import type { ModuleExportObservation } from "#src/features/repository/application/ports/in/types/module-export-observation-port.js";
+import type { StateContextWiringInput } from "#src/features/repository/application/ports/in/types/state-context-wiring-port.js";
 import type { BoundOperation } from "#src/features/repository/composition/operations/operation.types.js";
 import { resolveEslintModuleWith } from "#src/features/repository/infrastructure/observation/eslint-module-resolver.js";
 import { exportBindings } from "#src/features/repository/infrastructure/observation/export-bindings.js";
@@ -23,6 +24,8 @@ import { declaredScaffoldNodeWith } from "#src/features/repository/infrastructur
 import { observeSemanticPortTypesWith } from "#src/features/repository/infrastructure/observation/semantic-port-types.js";
 import { collectServerRuntimeFactsWith } from "#src/features/repository/infrastructure/observation/server-runtime-facts.js";
 import { collectServerStorageFactsWith, notesRepositoryFact } from "#src/features/repository/infrastructure/observation/server-storage-facts.js";
+import { observeStateContextWiringWith } from "#src/features/repository/infrastructure/observation/state-context-wiring.js";
+import { observeContextHookWith, observeContextProviderWith, observeReactContextNamesWith, observeReactContextWith, observeSelectorWrapperWith, observeZustandFactoryWith } from "#src/features/repository/infrastructure/observation/state-origin-summaries.js";
 import { collectRepositorySystemFactsWith, consumerFacts } from "#src/features/repository/infrastructure/observation/system-facts.js";
 import { collectTestingInventoryWith, resolveLocalRunnerBindingsWith, resolveLocalScript, testingSuiteRunnerWith } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
 import { analyzeTypeLocalityWith, isIsolatedLintModuleWith, observeProjectConsumersWith, readLocalityProject } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
@@ -72,3 +75,12 @@ export const isIsolatedLintModule: BoundOperation<typeof isIsolatedLintModuleWit
 export const observeProjectConsumers: BoundOperation<typeof observeProjectConsumersWith> = observeProjectConsumersWith.bind(undefined, readLocalityProject);
 
 export const observeSemanticPortTypes: BoundOperation<typeof observeSemanticPortTypesWith> = observeSemanticPortTypesWith.bind(undefined, typeScriptProjectMembership);
+
+export const observeContextHook: BoundOperation<typeof observeContextHookWith> = observeContextHookWith.bind(undefined, fs.readFileSync);
+export const observeReactContext: BoundOperation<typeof observeReactContextWith> = observeReactContextWith.bind(undefined, fs.readFileSync);
+export const observeReactContextNames: BoundOperation<typeof observeReactContextNamesWith> = observeReactContextNamesWith.bind(undefined, fs.readFileSync);
+export const observeContextProvider: BoundOperation<typeof observeContextProviderWith> = observeContextProviderWith.bind(undefined, fs.readFileSync);
+export const observeSelectorWrapper: BoundOperation<typeof observeSelectorWrapperWith> = observeSelectorWrapperWith.bind(undefined, fs.readFileSync);
+export const observeZustandFactory: BoundOperation<typeof observeZustandFactoryWith> = observeZustandFactoryWith.bind(undefined, fs.readFileSync);
+
+export const observeStateContextWiring: (input: StateContextWiringInput) => { file: string; name: string } | null = observeStateContextWiringWith.bind(undefined, fs, resolveModuleSpecifier);

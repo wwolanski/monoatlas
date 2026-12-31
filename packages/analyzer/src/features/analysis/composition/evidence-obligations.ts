@@ -66,6 +66,11 @@ function slices(application: RuleApplication, input: PlanningInput, owners: Work
   const targets = owners.filter(({ id }) => ownerId === null ? !overrides.has(id) : ownerId === id);
   return targets.map((node) => {
     let declared = files.get(node.id) ?? [];
+    if (candidates.some(({ rule }) => rule === "extension-realization" || rule === "port-realization")) {
+      const observed = declared.filter((file) => !nonProduction.has(file) && !/\.d\.[cm]?ts$/.test(file) &&
+        roots.some((root) => contains(root, file)) && fileMatchesElement(application.ruleId, file));
+      return { node, kind: "paths", keys: [...new Set([...roots, ...observed])].sort() };
+    }
     if (application.target.module === "source-lint") {
       declared = declared.filter(file => !nonProduction.has(file) && matchesSourceLintFile(application.ruleId, file));
     }

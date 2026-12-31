@@ -24,6 +24,7 @@ import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from
 const roots: string[] = [];
 const api = "client/src/features/orders/infrastructure/api";
 const appScope = { kind: "application", applicationId: "client" };
+const operationSource = 'export const fetchBackend = (): Promise<Response> => fetch("/orders");\n';
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-migration-executor-"));
@@ -36,9 +37,9 @@ function fixture() {
 function planFor(root: string, importer = `${api}/client.ts`) {
   const source = `${api}/fetch.ts`;
   fs.mkdirSync(path.dirname(path.join(root, source)), { recursive: true });
-  fs.writeFileSync(path.join(root, source), "export const fetchData = (): number => 42;\n");
+  fs.writeFileSync(path.join(root, source), operationSource);
   fs.writeFileSync(path.join(root, importer),
-    'import { fetchData } from "@/features/orders/infrastructure/api/fetch.js";\nexport const invoke = (): number => fetchData();\n');
+    'import { fetchBackend } from "@/features/orders/infrastructure/api/fetch.js";\nexport const invoke = (): Promise<Response> => fetchBackend();\n');
   fs.chmodSync(path.join(root, source), 0o640);
   fs.chmodSync(path.join(root, importer), 0o604);
   return planRepositoryChange({ root, change: {
@@ -138,7 +139,7 @@ describe("applying reviewed API moves", () => {
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed" } });
     expect(fs.existsSync(path.join(root, source))).toBe(false);
-    expect(fs.readFileSync(path.join(root, destination), "utf8")).toBe("export const fetchData = (): number => 42;\n");
+    expect(fs.readFileSync(path.join(root, destination), "utf8")).toBe(operationSource);
     expect(fs.statSync(path.join(root, destination)).mode & 0o777).toBe(0o640);
     expect(fs.readFileSync(path.join(root, `${api}/client.ts`), "utf8")).toContain("@/features/orders/infrastructure/api/read/fetch.js");
     expect(fs.statSync(path.join(root, `${api}/client.ts`)).mode & 0o777).toBe(0o604);
@@ -168,7 +169,7 @@ describe("applying reviewed API moves", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     const restored = fs.statSync(sourcePath);
     expect({ dev: restored.dev, ino: restored.ino }).toEqual({ dev: original.dev, ino: original.ino });
-    expect(fs.readFileSync(sourcePath, "utf8")).toBe("export const fetchData = (): number => 42;\n");
+    expect(fs.readFileSync(sourcePath, "utf8")).toBe(operationSource);
     expect(fs.existsSync(path.join(root, `${api}/read/fetch.ts`))).toBe(false);
   });
 
@@ -206,7 +207,7 @@ describe("applying reviewed API moves", () => {
 
     const restored = fs.statSync(sourcePath);
     expect({ dev: restored.dev, ino: restored.ino }).toEqual({ dev: original.dev, ino: original.ino });
-    expect(fs.readFileSync(sourcePath, "utf8")).toBe("export const fetchData = (): number => 42;\n");
+    expect(fs.readFileSync(sourcePath, "utf8")).toBe(operationSource);
     expect(fs.existsSync(path.join(root, `${api}/read/fetch.ts`))).toBe(false);
     expect(fs.readFileSync(path.join(root, `${api}/client.ts`), "utf8")).toContain("/api/fetch.js");
     expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);

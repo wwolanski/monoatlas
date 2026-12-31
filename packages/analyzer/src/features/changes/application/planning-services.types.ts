@@ -60,6 +60,22 @@ interface PathApi {
 }
 type ComparisonServices = Parameters<typeof compareArchitectureChange>[1];
 export interface PlanningServices extends ComparisonServices {
+  resolveConfigurationChoices(config: unknown, query: {
+    readonly owner: { readonly kind: "application"; readonly id: string };
+    readonly unit: { readonly kind: "feature" | "module"; readonly id: string };
+  }): { readonly obligations: readonly {
+    readonly extension: string;
+    readonly active: boolean;
+    readonly blockedBy: readonly string[];
+    readonly obligation: {
+      readonly kind: string;
+      readonly evidence: string;
+      readonly limits: string;
+      readonly definitionRule?: string;
+      readonly useRule?: string;
+      readonly bindingRule?: string;
+    };
+  }[] };
   path: PathApi;
   resolveRepositoryRoot(root?: string): string;
   readText(root: string, file: string): string;

@@ -1,13 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { seedConfiguration } from "#tests/support/seed-json.js";
+import { seedConfiguration, seedObject } from "#tests/support/seed-json.js";
 import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
 
 describe("explicitly disabled application Vitest testing", () => {
   it("preserves null and omits managed Vitest files, dependencies, scripts, and examples", () => {
-    const design = createSeedDesign({ featureNames: ["orders"], applications: {
+    const minimalDesign = createSeedDesign({ featureNames: ["orders"], applications: {
       client: { kind: "react-client", root: "client", testing: null },
     } });
+    const minimalProject = createSeedProject(minimalDesign);
+    const minimalConfig = seedConfiguration(minimalProject.entries);
+    const minimalTesting = seedObject(minimalConfig, "testingSystem");
+    expect(minimalTesting.owners).toContainEqual(expect.objectContaining({
+      owner: "application:client", management: "unmanaged",
+      reason: expect.stringContaining("does not include a primary test suite"),
+    }));
+    expect(minimalTesting.gates).not.toContainEqual(expect.objectContaining({ id: "generated-primary" }));
+
+    const design = createSeedDesign({ featureNames: ["orders"], applications: {
+      client: { kind: "react-client", root: "client", testing: null },
+    }, selection: { starters: true, examples: [] } });
     expect(design.applications.client.testing).toBeNull();
 
     const project = createSeedProject(design);

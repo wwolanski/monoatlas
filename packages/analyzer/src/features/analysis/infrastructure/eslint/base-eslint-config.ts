@@ -31,6 +31,7 @@ import { accessRules } from "#src/features/analysis/infrastructure/eslint/rules/
 import { engineRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/state-engine.js";
 import { localStateRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import { uiModelPurityRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiTransformPlacementRules } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-transform-placement.js";
 import noRelativeInternalImportsRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
 import relativeImportExtensionRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { adaptTypeScriptRuleConfig } from "#src/features/analysis/infrastructure/eslint/typescript-rule-adapter.js";
@@ -436,6 +437,9 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         "local/explicit-port-dependencies": "error",
         ...Object.fromEntries(Object.keys(portAdapterBoundaryRules).map((name) => [`local/${name}`, "error"])),
         "local/ui-model-placement": "error",
+        "local/state-023": "warn",
+        "local/state-024": "warn",
+        ...Object.fromEntries(Object.keys(uiTransformPlacementRules).map((name) => [`local/${name}`, "warn"])),
       } : {}),
 
       "local/no-self-public-entrypoint-import": [

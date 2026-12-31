@@ -30,6 +30,9 @@ beforeAll(() => {
   const storeFile = path.join(root, "src/features/orders/application/state/store/model.ts");
   fs.mkdirSync(path.dirname(storeFile), { recursive: true });
   fs.writeFileSync(storeFile, "export const store = {};");
+  fs.writeFileSync(path.join(path.dirname(boundHookFile), "base.ts"), 'import { useStore } from "zustand"; import { store } from "../../../application/state/store/model.js"; export function useBase(selector) { return useStore(store, selector); }');
+  fs.writeFileSync(path.join(path.dirname(boundHookFile), "forward.ts"), 'import { useBase } from "./base.js"; export function useForward(selector) { return useBase(selector); }');
+  fs.writeFileSync(path.join(path.dirname(boundHookFile), "barrel.ts"), 'export { useForward } from "./forward.js";');
 });
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 const architecture = {
@@ -83,6 +86,18 @@ describe("Zustand subscription architecture rules", () => {
     expect(ids('import { create } from "zustand"; interface State { count: number }; const useCurried = create<State>()(() => ({ count: 0 })); useCurried();')).toContain("local/zustand-selected:missing");
     expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; function useLocal(selector) { return subscribe(store, selector); } useLocal();')).toContain("local/zustand-selected:missing");
     expect(ids('import { useOrdersStore as useStore, createApplicationState, selectOrdersCount, useOrdersActions } from "@/features/orders/ui/hooks/application-state/store-hooks.js"; useStore(); createApplicationState(); selectOrdersCount(snapshot); useOrdersActions();', { location: "ui/components/view.tsx" })).toEqual([]);
+  });
+
+  it("C10 preserves subscription checks through two imported wrappers", () => {
+    const source = 'import { useForward } from "@/features/orders/ui/hooks/application-state/barrel.js"; ';
+    expect(ids(`${source} useForward();`)).toContain("local/zustand-selected:missing");
+    expect(ids(`${source} useForward(state => state);`)).toContain("local/zustand-selected:identity");
+    expect(ids(`${source} useForward(state => ({ count: state.count }));`)).toContain("local/zustand-stable-selector:unstable");
+    expect(ids(`${source} import { useShallow } from "zustand/react/shallow"; useForward(useShallow(state => ({ count: state.count })));`)).toEqual([]);
+    expect(ids(`${source} const { count } = useForward(state => state);`, { atomicPolicy: true })).toContain("local/zustand-atomic-selector:undefined");
+    const local = 'import { useStore } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; function useBase(selector) { return useStore(store, selector); } function useForward(selector) { return useBase(selector); } ';
+    expect(ids(`${local} useForward(state => state);`)).toContain("local/zustand-selected:identity");
+    expect(ids(`${local} useForward(state => ({ count: state.count }));`)).toContain("local/zustand-stable-selector:unstable");
   });
 
   it("rejects unstable literal results and accepts imported Zustand useShallow", () => {

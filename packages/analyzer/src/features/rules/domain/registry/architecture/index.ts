@@ -22,6 +22,7 @@ import { domainToInfrastructure } from "#src/features/rules/domain/registry/arch
 import { domainToUiFramework } from "#src/features/rules/domain/registry/architecture/domain-to-ui-framework.js";
 import { domainToUi } from "#src/features/rules/domain/registry/architecture/domain-to-ui.js";
 import { explicitPortDependencies } from "#src/features/rules/domain/registry/architecture/explicit-port-dependencies.js";
+import { extensionRealizationMessages } from "#src/features/rules/domain/registry/architecture/extension-realization.js";
 import { fastifyMessages } from "#src/features/rules/domain/registry/architecture/fastify.js";
 import { forbiddenPackageDependency } from "#src/features/rules/domain/registry/architecture/forbidden-package-dependency.js";
 import { indirectReExport } from "#src/features/rules/domain/registry/architecture/indirect-re-export.js";
@@ -63,6 +64,8 @@ import { serverRuntimeMessages } from "#src/features/rules/domain/registry/archi
 import { serverStorageMessages } from "#src/features/rules/domain/registry/architecture/server-storage.js";
 import { sharedToApp } from "#src/features/rules/domain/registry/architecture/shared-to-app.js";
 import { sharedToFeature } from "#src/features/rules/domain/registry/architecture/shared-to-feature.js";
+import { stateDuplicateRead } from "#src/features/rules/domain/registry/architecture/state-duplicate-read.js";
+import { stateMirror } from "#src/features/rules/domain/registry/architecture/state-mirror.js";
 import { stateRequirementMessages } from "#src/features/rules/domain/registry/architecture/state-requirements.js";
 import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/features/rules/domain/registry/architecture/state-selectors.js";
 import { stylePolicyMessages } from "#src/features/rules/domain/registry/architecture/style-policy.js";
@@ -71,6 +74,7 @@ import { uiHookPlacement } from "#src/features/rules/domain/registry/architectur
 import { uiModelPlacement } from "#src/features/rules/domain/registry/architecture/ui-model-placement.js";
 import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/features/rules/domain/registry/architecture/ui-model-purity.js";
 import { uiToInfrastructure } from "#src/features/rules/domain/registry/architecture/ui-to-infrastructure.js";
+import { uiViewFormatterResponsibility, uiViewMapperResponsibility } from "#src/features/rules/domain/registry/architecture/ui-transform-placement.js";
 import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/features/rules/domain/registry/architecture/workspace-graph-boundaries.js";
 import { workflowIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
@@ -288,6 +292,11 @@ export const architectureMessages: Record<string, RuleDefinition> = {
   ...fastifyMessages,
   ...serverRuntimeMessages,
   ...serverStorageMessages,
+  ...extensionRealizationMessages,
+  stateMirror: configured(stateMirror),
+  stateDuplicateRead: configured(stateDuplicateRead),
+  uiViewMapperResponsibility: configured(uiViewMapperResponsibility),
+  uiViewFormatterResponsibility: configured(uiViewFormatterResponsibility),
   selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
   selectorExternalEffects: configured(selectorExternalEffects),
   selectorInputMutation: configured(selectorInputMutation),

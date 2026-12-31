@@ -108,9 +108,7 @@ export function planApplicationFeature(input: ChangeInput, operations: PlanningS
     architecture: application.architecture,
     paths,
     respectGitignore: tooling.respectGitignore,
-    // Null means no explicit seed preferences. The pure architecture comparator
-    // accepts the normalized empty-selection shape.
-    scaffolding: application.scaffolding ?? { version: 1 },
+    scaffolding: application.scaffolding,
     rules: application.rules,
     ignores: tooling.ignores,
     tools: tooling.tools,
@@ -162,6 +160,23 @@ export function planApplicationFeature(input: ChangeInput, operations: PlanningS
   targetApplication.architecture = proposed.architecture as typeof targetApplication.architecture;
   targetApplication.units = Object.keys(proposed.architecture.features ?? {}).sort();
   targetApplication.rules = proposed.rules!;
+
+  const afterConfig = context.target;
+  const obligations = operations.resolveConfigurationChoices(afterConfig, {
+    owner: { kind: "application", id: applicationId },
+    unit: { kind: "feature", id: input.change.feature },
+  }).obligations;
+  for (const entry of obligations) {
+    if (!entry.active || entry.blockedBy.length || entry.obligation.kind !== "implementation") continue;
+    const rules = [entry.obligation.definitionRule, entry.obligation.useRule, entry.obligation.bindingRule]
+      .filter((rule): rule is string => rule !== undefined);
+    work.tasks.push({
+      code: "realize-extension",
+      path: `${application.paths.units}/${input.change.feature}`,
+      automatic: false,
+      message: `Implement the active ${entry.extension} responsibility for this feature. ${entry.obligation.evidence} MonoAtlas checks ${rules.join(", ")}. ${entry.obligation.limits}`,
+    });
+  }
 
   context.operations.push(...work.operations);
   context.tasks.push(...work.tasks);

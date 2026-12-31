@@ -65,17 +65,26 @@ function typeContainsSymbol(checker: ts.TypeChecker, type: ts.Type, target: ts.S
   return false;
 }
 
-function accessMember(node: ts.Node) {
+function accessMember(node: ts.Node, checker: ts.TypeChecker) {
   if (ts.isPropertyAccessExpression(node)) return { receiver: node.expression, name: node.name.text };
   if (ts.isElementAccessExpression(node) && node.argumentExpression &&
       (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))) {
     return { receiver: node.expression, name: node.argumentExpression.text };
   }
+  if (ts.isElementAccessExpression(node) && node.argumentExpression && ts.isIdentifier(node.argumentExpression)) {
+    const symbol = checker.getSymbolAtLocation(node.argumentExpression);
+    const declaration = symbol?.valueDeclaration;
+    if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer &&
+        ts.isVariableDeclarationList(declaration.parent) && (declaration.parent.flags & ts.NodeFlags.Const) &&
+        (ts.isStringLiteral(declaration.initializer) || ts.isNoSubstitutionTemplateLiteral(declaration.initializer))) {
+      return { receiver: node.expression, name: declaration.initializer.text };
+    }
+  }
   return null;
 }
 
 function matchingTypedMember(context: SourceContext, node: ts.Node, references: TypedResource[]) {
-  const member = accessMember(node);
+  const member = accessMember(node, context.checker);
   if (!member) return null;
   const receiverType = context.checker.getTypeAtLocation(member.receiver);
   const match = references.find((reference) => reference.methods.includes(member.name) &&

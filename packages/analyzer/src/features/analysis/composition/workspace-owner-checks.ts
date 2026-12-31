@@ -4,6 +4,7 @@ import { isOwnerNativeCheckSelected } from "#src/features/analysis/application/c
 import type { ProviderContext, ProviderOutput } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { checkFileLines } from "#src/features/analysis/composition/operations/file-lines.js";
 import { checkWorkspaceDependencies } from "#src/features/analysis/composition/workspace-dependencies.js";
+import { checkWorkspaceExtensionRealization } from "#src/features/analysis/composition/workspace-extension-realization.js";
 import { checkWorkspaceStyles } from "#src/features/analysis/composition/workspace-owner-styles.js";
 import { checkWorkspaceUiStyles } from "#src/features/analysis/composition/workspace-owner-ui-styles.js";
 import { checkWorkspaceStructure } from "#src/features/analysis/composition/workspace-structure.js";
@@ -49,8 +50,9 @@ function checkWorkspaceFileLines({ root, config, inventory, analysisScope }: Pro
 export function runWorkspaceOwnerChecks(input: ProviderContext): ProviderOutput {
   const output: ProviderOutput = { diagnostics: [], errors: [], execution: [], unknown: [] };
   const checks = isOwnerNativeCheckSelected(input.command, input.eslintArgs)
-    ? [checkWorkspaceFileLines, checkWorkspaceTests, checkWorkspaceStructure, checkWorkspaceDependencies, checkWorkspaceStyles, checkWorkspaceUiStyles]
-    : [checkWorkspaceUiStyles];
+    ? [checkWorkspaceFileLines, checkWorkspaceTests, checkWorkspaceStructure, checkWorkspaceDependencies, checkWorkspaceStyles,
+      checkWorkspaceUiStyles, checkWorkspaceExtensionRealization]
+    : [checkWorkspaceUiStyles, checkWorkspaceExtensionRealization];
   for (const check of checks) {
     try {
       const result: ProviderOutput = check(input);

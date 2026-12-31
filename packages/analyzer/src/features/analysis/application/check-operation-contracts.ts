@@ -32,7 +32,7 @@ const definitions: Record<string, typeof yamlAnchorNames> = {
   [repeatedArchitectureChoice.code]: repeatedArchitectureChoice, [sharedArchitectureAlias.code]: sharedArchitectureAlias,
 };
 
-const targetsFor: (model: WorkspaceConfig["model"]) => OperationTarget[] = operationTargets;
+const targetsFor: (model: WorkspaceConfig["model"], files: readonly string[], includeEmpty?: boolean) => OperationTarget[] = operationTargets;
 
 function diagnostic({ ruleId, control, entry }: OperationCheck, { line, column, values, evidence }: Finding): Diagnostic {
   const definition = definitions[ruleId];
@@ -86,7 +86,7 @@ export function checkOperationContracts(
   createCollector: OperationCollectorFactory,
   { root, config, projects, inventory, selected, scope }: OperationInput,
 ): OperationResult {
-  const checks = targetsFor(config.model).map((target) => selectCheck(target, selected, scope));
+  const checks = targetsFor(config.model, (inventory?.files ?? []).filter((file) => !file.testOnly).map((file) => file.path), !inventory).map((target) => selectCheck(target, selected, scope));
   const yamlRules = config.configurationAuthored
     ? [yamlAnchorNames.code, repeatedArchitectureChoice.code, sharedArchitectureAlias.code] : [yamlAnchorNames.code];
   for (const file of config.configurationSources?.keys() ?? []) for (const ruleId of yamlRules) {
@@ -96,14 +96,18 @@ export function checkOperationContracts(
   const errors: WorkspaceError[] = [];
   const unknown: WorkspaceUnknown[] = [];
   const records = new Map<string, WorkspaceRecord>();
-  const entries = checks.filter(({ status, group }) => status === "completed" && group !== "yaml").map(({ entry }) => entry);
+  const entries = checks.filter(({ status, group, empty }) => status === "completed" && group !== "yaml" && !empty).map(({ entry }) => entry);
   const collect = createCollector({ root, config, projects, inventory, entries });
   for (const check of checks) {
     const { entry, ruleId, owner, workspaceId } = check;
     const { provider, integration, rule } = definitions[ruleId].executors[0];
     const reasons: string[] = [];
     let error: { kind: "provider"; message: string } | undefined;
-    if (check.status === "completed") {
+    if (check.status === "completed" && check.empty) {
+      const reason = "UI source inventory is unavailable.";
+      reasons.push(reason);
+      unknown.push({ rule: ruleId, workspaceId, path: entry.file, reason });
+    } else if (check.status === "completed") {
       try {
         for (const issue of evaluate(check, collect(check), config)) {
           if (issue.unknown === undefined) diagnostics.push(diagnostic(check, issue));
@@ -129,8 +133,9 @@ export function checkOperationContracts(
     if (prior?.scope.coverage === "unknown") reasons.unshift(prior.scope.description);
     records.set(key, { ruleId, owner, executor: { provider, integration, rule },
       status: error ? "failed" : check.status, ...(error ? { error } : {}),
-      scope: { kind: "paths", paths: ran ? [entry.file] : [], coverage: ran && !error && !reasons.length ? "observed" : "unknown",
+      scope: { kind: "paths", paths: ran && !check.empty ? [entry.file] : [], coverage: ran && !error && !reasons.length ? "observed" : "unknown",
         description: reasons.length ? [...new Set(reasons)].join(" ") : definitions[ruleId].details[0] } });
   }
-  return { diagnostics, errors, unknown, execution: [...records.values()] };
+  const uniqueDiagnostics = [...new Map(diagnostics.map((item) => [JSON.stringify([item.ruleId, item.location, item.evidence]), item])).values()];
+  return { diagnostics: uniqueDiagnostics, errors, unknown, execution: [...records.values()] };
 }

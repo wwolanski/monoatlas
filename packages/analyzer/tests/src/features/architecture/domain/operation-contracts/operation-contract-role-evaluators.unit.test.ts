@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import { rolesEntrySchemas, evaluateRoles } from "#src/features/architecture/domain/operation-contracts/roles.js";
 
 describe("operation-contract role evaluators", () => {
-  it("publishes closed entry schemas with the scanned file required", () => {
-    for (const schema of Object.values(rolesEntrySchemas)) {
+  it("publishes closed schemas with a file for each non-owner entry", () => {
+    for (const [id, schema] of Object.entries(rolesEntrySchemas)) {
       expect(schema.type).toBe("object");
       expect(schema.additionalProperties).toBe(false);
-      expect(schema.required).toContain("file");
+      expect(schema.required).toContain(id === "BOUNDARY-064" ? "hostOperations" : "file");
     }
+    const host = rolesEntrySchemas["BOUNDARY-064"];
+    expect(host.required).toContain("hostOperations");
+    expect(host.oneOf.map(({ required }) => required)).toEqual([["file"], ["uiOwner"]]);
+    expect(host.properties.uiOwner.required).toEqual(["applicationId", "feature"]);
   });
 
   it("reports direct host operations only for UI roles", () => {

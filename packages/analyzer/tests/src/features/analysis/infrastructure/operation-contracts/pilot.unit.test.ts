@@ -39,6 +39,12 @@ describe("operation-contract pilot rules", () => {
     const dependent = analyze("PLACEMENT-005", file,
       'async function save() { const created = await createTeam(input); if (created.id) await addMember(created.id); setOpen(false); }', entry);
     expect(dependent).toHaveLength(1);
+    expect(analyze("PLACEMENT-005", file,
+      'async function save() { const result = await createTeam(input); await addMember(result.version); }', entry)).toHaveLength(1);
+    expect(analyze("PLACEMENT-005", file,
+      'async function save() { const result = await createTeam(input); if (result.ok) await addMember(input); }', entry)).toHaveLength(1);
+    expect(analyze("PLACEMENT-005", file,
+      'async function save() { await createTeam(input); await addMember(input); }', entry)).toEqual([]);
     expect(dependent[0]).toMatchObject({ values: { view: file, mutation: "createTeam", nextOperation: "addMember" }, line: 1 });
     expect(analyze("PLACEMENT-005", file,
       'async function save() { await createTeam(input); setOpen(false); navigate("/teams"); }', entry)).toEqual([]);

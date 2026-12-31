@@ -22,6 +22,8 @@ function scriptKind(filename: string) {
   return ts.ScriptKind.TS;
 }
 
+const supportedSourceFile = (filename: string) => /\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/i.test(filename);
+
 export function createSourceLoader({ root, sources = new Map<string, string>() }: { root: string; sources?: ReadonlyMap<string, string> }): { load: (filename: string) => SourceModule | null; parsed: Map<string, SourceModule | null>; } {
   const absoluteRoot = path.resolve(root);
   const parsed = new Map<string, SourceModule | null>();
@@ -35,6 +37,10 @@ export function createSourceLoader({ root, sources = new Map<string, string>() }
   function load(filename: string) {
     const absolute = path.normalize(normalizeRepositoryTarget(absoluteRoot, path.isAbsolute(filename) ? filename : path.resolve(absoluteRoot, filename)));
     if (parsed.has(absolute)) return parsed.get(absolute) ?? null;
+    if (!supportedSourceFile(absolute)) {
+      parsed.set(absolute, null);
+      return null;
+    }
     let contents = supplied.get(absolute);
     const observation = observeRepositoryPath(absoluteRoot, absolute);
     if (observation.exists && observation.kind !== "file") {

@@ -11,9 +11,11 @@ import { publishedTypesDependency } from "#src/features/rules/domain/registry/pr
 import { reactPlatformRules } from "#src/features/rules/domain/registry/project/react-platform.js";
 import { referenceStructureRules } from "#src/features/rules/domain/registry/project/reference-structure.js";
 import { sourceDirectory } from "#src/features/rules/domain/registry/project/source-directory.js";
+import { trackedArchitectureMarkerRule } from "#src/features/rules/domain/registry/project/tracked-architecture-marker.js";
 import { typeCheck } from "#src/features/rules/domain/registry/project/typecheck.js";
 import { unlistedDependencies } from "#src/features/rules/domain/registry/project/unlisted-dependencies.js";
 import { unresolvedImports } from "#src/features/rules/domain/registry/project/unresolved-imports.js";
+import { untouchedSeedTemplateRule } from "#src/features/rules/domain/registry/project/untouched-seed-template.js";
 import { unusedDependencies } from "#src/features/rules/domain/registry/project/unused-dependencies.js";
 import { unusedDevDependencies } from "#src/features/rules/domain/registry/project/unused-dev-dependencies.js";
 import { unusedEnumMembers } from "#src/features/rules/domain/registry/project/unused-enum-members.js";
@@ -113,6 +115,8 @@ const attachInputs = (definitions: Record<string, RuleDefinition>, inputs: reado
 ]));
 
 export const projectMessages = {
+  trackedArchitectureMarker: trackedArchitectureMarkerRule,
+  untouchedSeedTemplate: untouchedSeedTemplateRule,
   "TOOLING-013": yamlAnchorNames,
   "TOOLING-014": repeatedArchitectureChoice,
   "TOOLING-015": sharedArchitectureAlias,

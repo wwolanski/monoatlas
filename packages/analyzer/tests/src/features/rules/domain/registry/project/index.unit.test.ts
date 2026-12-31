@@ -18,6 +18,8 @@ describe("projectMessages", () => {
       "featureEntrypoint",
       "closedChildren",
       "representableFeatureName",
+      "trackedArchitectureMarker",
+      "untouchedSeedTemplate",
       "executableOutsideAssets",
       "requiredDeclaration",
       "supportedInstalledVersion",

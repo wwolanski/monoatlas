@@ -1,3 +1,4 @@
+export { extensionRuleApplications } from "#src/features/architecture/composition/extension-rule-applications.js";
 export { sourceLintApplications } from "#src/features/architecture/composition/source-lint-applications.js";
 export { matchesSourceLintFile } from "#src/features/architecture/domain/source-lint.js";
 export { projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";

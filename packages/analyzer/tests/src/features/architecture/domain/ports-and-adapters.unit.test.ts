@@ -83,16 +83,13 @@ describe("ports and adapters capability", () => {
       features: { orders: { decisions: { "ports-and-adapters-layout": "directional" } } } };
     const directional = reference(architecture);
     const plan = getArchitectureSeedPlan(directional, { selection: { starters: true, examples: [], excluded: [] } });
-    for (const [nodeId, path] of [
-      ["feature.ports-dir", "src/features/orders/application/ports"],
-      ["feature.adapters-dir", "src/features/orders/infrastructure/adapters"],
-      ["feature.ports-in-dir", "src/features/orders/application/ports/in"],
-      ["feature.ports-out-dir", "src/features/orders/application/ports/out"],
-      ["feature.adapters-in-dir", "src/features/orders/infrastructure/adapters/in"],
-      ["feature.adapters-out-dir", "src/features/orders/infrastructure/adapters/out"],
-    ]) {
-      expect(plan.entries.find((entry) => entry.nodeId === nodeId && entry.kind === "directory")?.path).toBe(path);
-    }
+    expect(plan.entries.find((entry) => entry.nodeId === "feature.ports-dir" && entry.kind === "directory")?.path)
+      .toBe("src/features/orders/application/ports");
+    expect(plan.entries.find((entry) => entry.nodeId === "feature.ports-out-dir" && entry.kind === "directory")?.path)
+      .toBe("src/features/orders/application/ports/out");
+    expect(plan.entries.some(({ nodeId }) => ["feature.ports-in-dir", "feature.adapters-dir",
+      "feature.adapters-in-dir", "feature.adapters-out-dir"].includes(nodeId)),
+    "unselected optional boundaries must not be materialized as marker entries").toBe(false);
     expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/out/operations-port.ts")).toBe(true);
     expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/operations-port.ts")).toBe(false);
 
@@ -206,14 +203,11 @@ describe("ports and adapters capability", () => {
     } };
     const selection = { starters, examples: [], excluded: [] };
     const plan = getArchitectureSeedPlan(reference(architecture), { selection });
-    for (const nodeId of ["feature.ports-dir", "feature.adapters-dir"]) {
-      expect(plan.entries.find((entry) => entry.nodeId === nodeId)).toMatchObject({
-        owner: "orders", kind: "directory", presence: "optional", required: false,
-      });
-    }
-    expect(plan.entries.find(({ path }) => path === "src/features/orders/infrastructure/adapters/.gitkeep"))
-      .toMatchObject({ kind: "file", contentKind: "structural", required: false });
-    expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/.gitkeep")).toBe(!starters);
+    expect(plan.entries.some(({ path }) => path.startsWith("src/features/orders/infrastructure/adapters/")),
+      "an empty optional adapter boundary must not be represented by a marker file").toBe(false);
+    expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/operations-port.ts")).toBe(starters);
+    expect(plan.entries.some(({ path }) => path.endsWith("/.gitkeep")),
+      "optional port and adapter directories do not need structural marker files").toBe(false);
     expect(plan.entries.some(({ contentKind }) => contentKind === "example")).toBe(false);
     const other = getArchitectureSeedPlan(reference(architecture, "preview"), { selection });
     expect(other.entries.some(({ path }) => /\/(ports|adapters)(\/|$)/.test(path))).toBe(false);
@@ -241,9 +235,9 @@ describe("ports and adapters capability", () => {
     expect(ports(model)).toMatchObject({ nodeId: "feature.ports-dir", owner: "renamed", path: "client/modules/renamed/logic/ports" });
     expect(adapters(model)).toMatchObject({ nodeId: "feature.adapters-dir", owner: "renamed", path: "client/modules/renamed/integrations/adapters" });
     const plan = getArchitectureSeedPlan(model, { selection: { starters: false, examples: [], excluded: [] } });
-    expect(plan.entries.map(({ path }) => path)).toEqual(expect.arrayContaining([
-      "client/modules/renamed/logic/ports/.gitkeep", "client/modules/renamed/integrations/adapters/.gitkeep",
-    ]));
+    expect(plan.entries.some(({ path }) => path.startsWith("client/modules/renamed/logic/ports/") ||
+      path.startsWith("client/modules/renamed/integrations/adapters/")),
+    "renamed optional boundaries remain absent when starters are not selected").toBe(false);
     expect(resolveArchitecturePath(model, "client/modules/renamed/logic/ports/load-order.ts", "file").kind).toBe("within-boundary");
     const off = reference();
     expect(resolveArchitecturePath(off, "src/features/orders/application/ports/load-order.ts", "file").kind).toBe("unrecognized");

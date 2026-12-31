@@ -39,7 +39,7 @@ describe("presentation model layout decisions", () => {
       true,
     ]));
 
-    const seed = getArchitectureSeedPlan(reference);
+    const seed = getArchitectureSeedPlan(reference, { selection: { starters: true } });
     const root = "client/features/orders/ui/model";
     expect(seed.entries.find(({ path }) => path === `${root}/view-model.ts`)).toMatchObject({ contentKind: "starter", required: false, uiRole: "model" });
     const starters = [["mapper", mappers], ["formatter", formatters]].map(([role, placement]) => ({
@@ -59,7 +59,8 @@ describe("presentation model layout decisions", () => {
     const starter = reference.nodes.find(({ nodeId }) => nodeId === `feature.view-model-${placement}`)!;
     const location = placement === "directory" ? "model" : "components";
     expect(starter).toMatchObject({ path: `src/features/orders/ui/${location}/view-model.ts`, presence: "optional", seedSelection: "file" });
-    expect(getArchitectureSeedPlan(reference).entries.find(({ path }) => path === starter.path)).toMatchObject({ contentKind: "starter", required: false });
+    expect(getArchitectureSeedPlan(reference, { selection: { starters: true } }).entries.find(({ path }) => path === starter.path))
+      .toMatchObject({ contentKind: "starter", required: false });
     const excluded = getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: starter.nodeId, owner: "orders" }] } });
     expect(excluded.entries.some(({ path }) => path === starter.path)).toBe(false);
     expect(placement !== "directory" || !excluded.entries.some(({ path }) => path.endsWith("/ui/model"))).toBe(true);

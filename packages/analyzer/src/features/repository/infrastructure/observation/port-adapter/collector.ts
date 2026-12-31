@@ -2,14 +2,14 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { PortAdapterLocation, PortAdapterRelation, PortAdapterBinding } from "#src/features/architecture/index.js";
+import type { PortAdapterLocation, PortAdapterRelation, PortAdapterBinding, PortAdapterUse } from "#src/features/architecture/index.js";
 import type { SemanticTypeFact } from "#src/features/repository/application/ports/in/types/semantic-port-observation-port.js";
 import { isConfiguredAliasSpecifier } from "#src/features/repository/domain/module-specifier-contract.js";
 import { normalizeRepositoryTarget } from "#src/features/repository/infrastructure/observation/inspect-path.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 import { createSourceLoader, sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
 import type { SourceModule } from "#src/features/repository/infrastructure/observation/port-adapter/ast.types.js";
-import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, Reference, References, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
+import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, PortContract, Reference, References, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { moduleRecords, resolveExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
 import type { ExportResolution, ImportedName, ModuleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 import { isZodTypeComputation } from "#src/features/repository/infrastructure/observation/port-adapter/zod-type-computation.js";
@@ -31,10 +31,12 @@ const BUILTIN_TYPES = new Set([
   "Array", "AsyncIterable", "Date", "Error", "Function", "Iterable", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Set",
   "Uint8Array",
   "Partial", "Pick", "Omit", "Required", "Readonly", "Exclude", "Extract", "NonNullable", "Parameters", "ReturnType",
+  "Awaited",
 ]);
 
 const slash = (value: string) => value.replaceAll(path.sep, "/");
 const within = (file: string, boundary: string) => file === boundary || file.startsWith(`${boundary}/`);
+const sourceFile = (file: string) => /\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/i.test(file);
 
 function lexicalTypeParameter(node: ts.Node, name: string) {
   for (let current = node.parent, child = node; current; child = current, current = current.parent) {
@@ -49,6 +51,16 @@ function lexicalTypeParameter(node: ts.Node, name: string) {
     const parameter = (current as ts.Node & { typeParameters?: readonly ts.TypeParameterDeclaration[] }).typeParameters?.find((candidate) =>
       ts.isIdentifier(candidate.name) && candidate.name.text === name);
     if (parameter) return parameter;
+  }
+  return null;
+}
+
+function lexicalTypeAlias(node: ts.Node, name: string): ts.TypeAliasDeclaration | null {
+  for (let scope = node.parent; scope; scope = scope.parent) {
+    const statements = ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope) ? scope.statements : undefined;
+    const alias = statements?.find((statement): statement is ts.TypeAliasDeclaration =>
+      ts.isTypeAliasDeclaration(statement) && statement.name.text === name);
+    if (alias) return alias;
   }
   return null;
 }
@@ -224,8 +236,11 @@ export class PortAdapterFactCollector {
   readonly bindings: PortAdapterBinding[] = [];
   readonly compositionEntries: CompositionEntry[] = [];
   readonly adapterPoints: AdapterPoint[] = [];
+  readonly portContracts: PortContract[] = [];
+  readonly uses: PortAdapterUse[] = [];
   readonly unknown: UnknownFact[] = [];
   readonly relationKeys = new Set<string>();
+  readonly useKeys = new Set<string>();
   readonly unknownKeys = new Set<string>();
   readonly root;
   readonly settings;
@@ -241,7 +256,7 @@ export class PortAdapterFactCollector {
     this.semanticPortTypes = semanticPortTypes;
     this.references = references;
     this.resolveTypeSpecifier = resolveTypeSpecifier;
-    this.files = [...new Set((files ?? []).map((file) => absolutePath(this.root, file)))];
+    this.files = [...new Set((files ?? []).map((file) => absolutePath(this.root, file)).filter(sourceFile))];
     this.loader = createSourceLoader({ root: this.root, sources });
   }
 
@@ -258,6 +273,14 @@ export class PortAdapterFactCollector {
     if (this.unknownKeys.has(key)) return;
     this.unknownKeys.add(key);
     this.unknown.push({ ...location, reason, ...extra });
+  }
+
+  addUse(use: PortAdapterUse): void {
+    const key = JSON.stringify([use.owner, use.port, use.sourceSymbol, use.candidateSymbol, use.site.file,
+      use.site.line, use.site.column, use.kind, use.context, use.status, use.reason]);
+    if (this.useKeys.has(key)) return;
+    this.useKeys.add(key);
+    this.uses.push(use);
   }
 
   addSymbol(owner: string, file: string, name: string, responsibility: string, declaration: ts.Node, direction: Direction | null = null): CollectedSymbol {
@@ -674,7 +697,125 @@ export class PortAdapterFactCollector {
       };
       visitFact(fact);
     };
-    const visit = (node: ts.Node, currentModule = module) => {
+    const visitAdapterNode = (node: ts.Node, currentModule: SourceModule): boolean => {
+      if (!adapterMode) return false;
+      if (ts.isIntersectionTypeNode(node)) {
+        for (const part of node.types) visit(part, currentModule);
+        return true;
+      }
+      if (ts.isFunctionTypeNode(node) || ts.isParenthesizedTypeNode(node)) {
+        visit(ts.isFunctionTypeNode(node) ? node.type : node.type, currentModule);
+        return true;
+      }
+      if (ts.isTypeLiteralNode(node) || node.kind === ts.SyntaxKind.BooleanKeyword || node.kind === ts.SyntaxKind.VoidKeyword ||
+        node.kind === ts.SyntaxKind.StringKeyword || node.kind === ts.SyntaxKind.NumberKeyword || node.kind === ts.SyntaxKind.BigIntKeyword ||
+        node.kind === ts.SyntaxKind.SymbolKeyword || node.kind === ts.SyntaxKind.UndefinedKeyword) return true;
+      if (ts.isTypeNode(node) && !ts.isImportTypeNode(node) && !ts.isTypeReferenceNode(node) &&
+        !ts.isExpressionWithTypeArguments(node)) {
+        markUnknown("unsupported-adapter-type-wrapper");
+        return true;
+      }
+      return false;
+    };
+    const visitImportType = (node: ts.ImportTypeNode, currentModule: SourceModule) => {
+      const argument = node.argument;
+      const parts = node.qualifier && typeNameParts(node.qualifier);
+      if (!ts.isLiteralTypeNode(argument) || !ts.isStringLiteral(argument.literal) || !parts || parts.length !== 1) {
+        markUnknown("unsupported-import-type");
+        return;
+      }
+      const resolution = this.resolveSpecifier(currentModule.file, argument.literal.text);
+      if (resolution.file === null) {
+        visitOrigin({ status: "unknown", reason: resolution.reason }, node.typeArguments);
+        return;
+      }
+      const origin = this.resolveExport(this.loader.load(resolution.file), parts[0]);
+      visitOrigin(origin, node.typeArguments);
+    };
+    const visitTypeReference = (node: ts.TypeReferenceNode | ts.ExpressionWithTypeArguments, currentModule: SourceModule) => {
+      // A directly declared generic port owns the binding. Its arguments describe
+      // the data it accepts or returns, not additional adapter implementations.
+      if (adapterMode && ts.isTypeReferenceNode(node) && node.typeArguments?.length &&
+          !(ts.isIdentifier(node.typeName) && lexicalTypeParameter(node, node.typeName.text))) {
+        const origin = this.resolveTypeOrigin(currentModule, node, { allowTypeArguments: true });
+        if (origin.status === "resolved" && this.isPortTarget(origin.file, origin.declaration, expectedOwner).isPort) {
+          visitOrigin(origin);
+          return;
+        }
+      }
+      for (const argument of node.typeArguments ?? []) visit(argument, currentModule);
+      const parts = typeNameParts(ts.isTypeReferenceNode(node) ? node.typeName : node.expression);
+      const supportedPromise = parts?.length === 1 && parts[0] === "Promise" &&
+        !moduleRecords(currentModule).imports.has("Promise") && !moduleRecords(currentModule).declarations.has("Promise");
+      if (adapterMode && node.typeArguments?.length && !supportedPromise) {
+        markUnknown("unsupported-adapter-type-wrapper");
+        return;
+      }
+      if (!parts || parts.length > 2) {
+        markUnknown("unsupported-type-reference");
+        return;
+      }
+      const records = moduleRecords(currentModule);
+      if (parts.length === 2) {
+        const imported = records.imports.get(parts[0]);
+        if (!imported?.namespace) {
+          markUnknown("unresolved-qualified-type");
+          return;
+        }
+        const origin = this.resolveExportFrom(currentModule, parts[1], imported);
+        visitOrigin(origin, node.typeArguments);
+        return;
+      }
+      const name = parts[0];
+      const typeParameter = lexicalTypeParameter(node, name);
+      if (typeParameter) {
+        if (typeParameter.constraint) {
+          if (activeTypeParameters.has(typeParameter)) {
+            markUnknown("recursive-type-parameter-constraint");
+            return;
+          }
+          activeTypeParameters.add(typeParameter);
+          try {
+            visit(typeParameter.constraint, currentModule);
+          } finally {
+            activeTypeParameters.delete(typeParameter);
+          }
+        }
+        return;
+      }
+      const imported = records.imports.get(name);
+      if (imported) {
+        const origin = this.resolveExportFrom(currentModule, imported.name, imported);
+        visitOrigin(origin, node.typeArguments);
+        return;
+      }
+      const local = records.declarations.get(name);
+      if (local) {
+        const origin: ExportResolution = { status: "resolved", file: currentModule.file, name, declaration: local.declaration, kind: local.kind };
+        visitOrigin(origin);
+        return;
+      }
+      const lexical = lexicalTypeAlias(node, name);
+      if (lexical) {
+        const marker = `${currentModule.file}#lexical-type:${lexical.getStart(currentModule.sourceFile)}:${name}`;
+        if (!seen.has(marker)) {
+          seen.add(marker);
+          visit(lexical.type, currentModule);
+        }
+        return;
+      }
+      const typedef = records.typedefs.get(name);
+      if (typedef) {
+        const marker = `${currentModule.file}#typedef:${name}`;
+        if (!seen.has(marker)) {
+          seen.add(marker);
+          visit(typedef, currentModule);
+        }
+        return;
+      }
+      if (!BUILTIN_TYPES.has(name)) markUnknown(`unresolved-type:${name}`);
+    };
+    const visit = (node: ts.Node, currentModule: SourceModule = module) => {
       if (isZodTypeComputation(currentModule, node) || ts.isIndexedAccessTypeNode(node)) {
         const computed = this.computedType(currentModule, node);
         if (computed) {
@@ -682,119 +823,13 @@ export class PortAdapterFactCollector {
           return;
         }
       }
-      if (adapterMode) {
-        if (ts.isIntersectionTypeNode(node)) {
-          for (const part of node.types) visit(part, currentModule);
-          return;
-        }
-        if (ts.isFunctionTypeNode(node)) {
-          visit(node.type, currentModule);
-          return;
-        }
-        if (ts.isParenthesizedTypeNode(node)) {
-          visit(node.type, currentModule);
-          return;
-        }
-        // These explicit types cannot name a port, including inside Promise<T>.
-        // Keep unknown, any and unsupported type computations unresolved.
-        if (ts.isTypeLiteralNode(node) || node.kind === ts.SyntaxKind.BooleanKeyword || node.kind === ts.SyntaxKind.VoidKeyword ||
-          node.kind === ts.SyntaxKind.StringKeyword || node.kind === ts.SyntaxKind.NumberKeyword || node.kind === ts.SyntaxKind.BigIntKeyword ||
-          node.kind === ts.SyntaxKind.SymbolKeyword || node.kind === ts.SyntaxKind.UndefinedKeyword) return;
-        if (ts.isTypeNode(node) && !ts.isImportTypeNode(node) && !ts.isTypeReferenceNode(node) &&
-          !ts.isExpressionWithTypeArguments(node)) {
-          markUnknown("unsupported-adapter-type-wrapper");
-          return;
-        }
-      }
+      if (visitAdapterNode(node, currentModule)) return;
       if (ts.isImportTypeNode(node)) {
-        const argument = node.argument;
-        const parts = node.qualifier && typeNameParts(node.qualifier);
-        if (!ts.isLiteralTypeNode(argument) || !ts.isStringLiteral(argument.literal) || !parts || parts.length !== 1) {
-          markUnknown("unsupported-import-type");
-          return;
-        }
-        const resolution = this.resolveSpecifier(currentModule.file, argument.literal.text);
-        if (resolution.file === null) {
-          visitOrigin({ status: "unknown", reason: resolution.reason }, node.typeArguments);
-          return;
-        }
-        const origin = this.resolveExport(this.loader.load(resolution.file), parts[0]);
-        visitOrigin(origin, node.typeArguments);
+        visitImportType(node, currentModule);
         return;
       }
       if (ts.isTypeReferenceNode(node) || ts.isExpressionWithTypeArguments(node)) {
-        // A directly declared generic port owns the binding. Its arguments describe
-        // the data it accepts or returns, not additional adapter implementations.
-        if (adapterMode && ts.isTypeReferenceNode(node) && node.typeArguments?.length &&
-            !(ts.isIdentifier(node.typeName) && lexicalTypeParameter(node, node.typeName.text))) {
-          const origin = this.resolveTypeOrigin(currentModule, node, { allowTypeArguments: true });
-          if (origin.status === "resolved" && this.isPortTarget(origin.file, origin.declaration, expectedOwner).isPort) {
-            visitOrigin(origin);
-            return;
-          }
-        }
-        for (const argument of node.typeArguments ?? []) visit(argument, currentModule);
-        const parts = typeNameParts(ts.isTypeReferenceNode(node) ? node.typeName : node.expression);
-        const supportedPromise = parts?.length === 1 && parts[0] === "Promise" &&
-          !moduleRecords(currentModule).imports.has("Promise") && !moduleRecords(currentModule).declarations.has("Promise");
-        if (adapterMode && node.typeArguments?.length && !supportedPromise) {
-          markUnknown("unsupported-adapter-type-wrapper");
-          return;
-        }
-        if (!parts || parts.length > 2) {
-          markUnknown("unsupported-type-reference");
-          return;
-        }
-        const records = moduleRecords(currentModule);
-        if (parts.length === 2) {
-          const imported = records.imports.get(parts[0]);
-          if (!imported?.namespace) {
-            markUnknown("unresolved-qualified-type");
-            return;
-          }
-          const origin = this.resolveExportFrom(currentModule, parts[1], imported);
-          visitOrigin(origin, node.typeArguments);
-          return;
-        }
-        const name = parts[0];
-        const typeParameter = lexicalTypeParameter(node, name);
-        if (typeParameter) {
-          if (typeParameter.constraint) {
-            if (activeTypeParameters.has(typeParameter)) {
-              markUnknown("recursive-type-parameter-constraint");
-              return;
-            }
-            activeTypeParameters.add(typeParameter);
-            try {
-              visit(typeParameter.constraint, currentModule);
-            } finally {
-              activeTypeParameters.delete(typeParameter);
-            }
-          }
-          return;
-        }
-        const imported = records.imports.get(name);
-        if (imported) {
-          const origin = this.resolveExportFrom(currentModule, imported.name, imported);
-          visitOrigin(origin, node.typeArguments);
-          return;
-        }
-        const local = records.declarations.get(name);
-        if (local) {
-          const origin: ExportResolution = { status: "resolved", file: currentModule.file, name, declaration: local.declaration, kind: local.kind };
-          visitOrigin(origin);
-          return;
-        }
-        const typedef = records.typedefs.get(name);
-        if (typedef) {
-          const marker = `${currentModule.file}#typedef:${name}`;
-          if (!seen.has(marker)) {
-            seen.add(marker);
-            visit(typedef, currentModule);
-          }
-          return;
-        }
-        if (!BUILTIN_TYPES.has(name)) markUnknown(`unresolved-type:${name}`);
+        visitTypeReference(node, currentModule);
         return;
       }
       if (adapterMode && ts.isTypeNode(node)) {

@@ -1,12 +1,14 @@
 import type { WorkspaceError, WorkspaceOperations, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { evaluateCompositionEntries, mergePortGraphs, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { resolverOptions } from "#src/features/analysis/composition/workspace-cache.js";
+import { checkWorkspacePortRealizationApplications } from "#src/features/analysis/composition/workspace-port-realization.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import {
   compositionEntriesAt, declaredPackagePorts, evaluatePackagePortFacts,
   evaluatePortAdapterOperationContracts, packagePortReferences, type PortAdapterGraph,
 } from "#src/features/architecture/index.js";
+import { extensionRuleApplications, projectOwnerArchitectureChoices } from "#src/features/architecture/inspection.js";
 import { packagePortApplications } from "#src/features/architecture/policies.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { collectPackagePortFacts, packagePortFiles, type SemanticPortTypes } from "#src/features/repository/typescript.js";
@@ -107,6 +109,9 @@ export function runWorkspacePackagePorts({ root, config, projects, graph, select
   const output: Output = { diagnostics: [], errors: [], unknown: [], execution: [] };
   const graphs: PortAdapterGraph[] = [];
   const tooling = config.tooling ?? config.model.tooling;
+  const realizationApplications = extensionRuleApplications(config.model,
+    projectOwnerArchitectureChoices({ applications: config.model.applications, packages: config.model.packages, config }))
+    .filter(({ extension }) => extension === "ports-and-adapters");
   const rules = normalizeRuleControls(tooling.rules);
   const options = resolverOptions({ root, config, projects, inventory, resolverContext });
   let resolver: ReturnType<typeof createWorkspaceResolver> | undefined;
@@ -126,6 +131,21 @@ export function runWorkspacePackagePorts({ root, config, projects, graph, select
           if (!files.length) output.unknown.push(...ports.unknown);
         }
         evaluateOwner({ reference, files, graph, ports, applications, rules, selected, output });
+        const ownerRealizationApplications = realizationApplications.filter((application) => application.repositoryOwner.kind === "package" &&
+          application.repositoryOwner.packageId === pkg.id && application.repositoryOwner.feature === reference.repositoryScope.feature);
+        if (ownerRealizationApplications.length) {
+          const legacyEntries = applications.filter(({ ruleId }) => ruleId === portBindingRuleId).flatMap(({ controls }) => {
+            const entries = controls.options.entries;
+            return Array.isArray(entries) ? entries.filter((entry): entry is { file: string; export: string } =>
+              Boolean(entry) && typeof entry === "object" && typeof (entry as { file?: unknown }).file === "string" &&
+              typeof (entry as { export?: unknown }).export === "string") : [];
+          });
+          const realization = checkWorkspacePortRealizationApplications({ graph: ports, applications: ownerRealizationApplications,
+            boundary063Entries: legacyEntries, selected, fullCheck: selected && scope.full });
+          output.diagnostics.push(...realization.diagnostics);
+          output.execution.push(...realization.execution as Output["execution"]);
+          output.unknown.push(...(realization.unknown ?? []) as UnknownFact[]);
+        }
         graphs.push(ports);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

@@ -73,10 +73,15 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     const selectorRule = ["BOUNDARY-031", "PURITY-001", "PURITY-002"].includes(rule);
     const selectorModule = ["client-state", "ui-state", "global-state"].includes(effect.module);
     const selectorEffect = selectorRule && selectorModule;
-    const targetSelector: Partial<Record<"role" | "stateRole" | "uiRole", readonly string[]>> = selectorEffect ? { ...effect.targets, stateRole: ["selector"] } : effect.targets;
-    const spatial = getPolicyEffectProjection(effect.definitionId).support === "spatial";
+    const transform = rule === "PLACEMENT-006" ? "mappers" : rule === "PLACEMENT-007" ? "formatters" : null;
+    const stateViewRule = rule === "STATE-023" || rule === "STATE-024";
+    const viewRule = stateViewRule || Boolean(transform);
+    const targetSelector: Partial<Record<"role" | "stateRole" | "uiRole", readonly string[]>> = viewRule
+      ? { role: ["ui"] } : selectorEffect ? { ...effect.targets, stateRole: ["selector"] } : effect.targets;
+    const spatial = !viewRule && getPolicyEffectProjection(effect.definitionId).support === "spatial";
     const nodes = model.boundaries.filter((node) => {
-      if (node.owner !== effect.owner || selectorEffect && (node.stateRole !== "selector" || node.statePolicy?.module !== effect.module)) return false;
+      if (node.owner !== effect.owner && !(stateViewRule && effect.module === "global-state") ||
+          selectorEffect && (node.stateRole !== "selector" || node.statePolicy?.module !== effect.module)) return false;
       if (targetSelector.role && !targetSelector.role.includes(node.role) &&
         !(targetSelector.role.includes("entrypoint") && (node.role === "public-api" || node.nodeId === "feature.public-entry"))) return false;
       // UI roles and state responsibilities are alternative refinements of a layer.
@@ -109,7 +114,9 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
         ? effect.conditions.filter(({ id }) => !["behavior-review", "cache-behavior-review"].includes(id))
         : effect.conditions,
       origins: [{ effectId: effect.definitionId, owner: effect.owner, inputs: effect.origins }],
-      applicability: effect.applicability, unresolvedInputs: effect.unresolvedInputs,
+      applicability: transform && effect.applicability === "applicable" && effect.parameters[transform] !== "directory"
+        ? "out-of-scope" : effect.applicability,
+      unresolvedInputs: effect.unresolvedInputs,
     };
   }));
   // An owner-scoped application is already mapped even when its condition is
@@ -145,7 +152,7 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     // Concrete operation declarations, package manifests and YAML documents have
     // file-specific targets. The registry alone never applies them to a client.
     if (packageFeatureRuleIds.includes(definition.code) || ["API-015", "TEST-037", "BOUNDARY-073"].includes(definition.code) || definition.executors.some(({ rule }) =>
-      rule === "operation-contracts" || rule === "configuration-anchors")) continue;
+      ["operation-contracts", "configuration-anchors", "extension-realization", "port-realization"].includes(rule))) continue;
     if (definition.executors.length && definition.executors.every((executor) => executor.rule === "server-architecture")) continue;
     const inputs = definition.configuration.inputs.filter(({ path }) => path === "architecture" || path.startsWith("architecture."));
     if (definition.configuration.architecture.status === "declared") inputs.push({ path: "architecture.profile", role: "activation", description: "A resolved architecture reference is required." });

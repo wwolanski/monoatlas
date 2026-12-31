@@ -1,5 +1,6 @@
+import { portableExtensions } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { catalog } from "#src/features/architecture/domain/catalog-data.js";
-import { createPortableArchitecture, portableArchitectureIssue, portableExtensions } from "#src/features/architecture/domain/portable-architecture.js";
+import { createPortableArchitecture, portableArchitectureIssue } from "#src/features/architecture/domain/portable-architecture.js";
 import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.types.js";
 import type { PortableArchitectureOptions, PortableExtension, PortableProfile } from "#src/features/architecture/domain/portable-options.types.js";
 

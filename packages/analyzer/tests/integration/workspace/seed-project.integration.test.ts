@@ -35,7 +35,7 @@ const seedClientWorkspace = (root: string, options = {}) => seedWorkspace(root, 
 describe("portable seed projection", () => {
   it("checks TypeScript module extensions added to a generated feature", async () => {
     const root = repository();
-    seedClientWorkspace(root, { featureName: "orders" });
+    seedClientWorkspace(root, { featureName: "orders", selection: { starters: true } });
     linkWorkspaceNodeModules(root);
     const files = ["mts", "cts"].map((extension) => `client/src/features/orders/domain/value.${extension}`);
     for (const file of files) {
@@ -77,7 +77,7 @@ describe("portable seed projection", () => {
         }
         const project = createSeedProject(createClientSeedDesign({ featureNames: ["orders"], architecture: {
           extensions, decisions, features: { orders: { decisions: featureDecisions } },
-        } }));
+        }, selection: { starters: true } }));
         expect(new Set(project.entries.map((entry) => entry.path)).size).toBe(project.entries.length);
         const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
         const missingParents = project.entries.map((entry) => path.posix.dirname(entry.path))
@@ -125,12 +125,12 @@ describe("portable seed projection", () => {
 
   it("keeps add-feature plans structural and leaves the runnable runtime untouched", () => {
     const root = repository();
-    seedClientWorkspace(root, { featureName: "orders" });
+    seedClientWorkspace(root, { featureName: "orders", selection: { starters: true } });
     const runtimeFiles = ["domain/greeting.ts", "application/use-cases/greet.ts", "ui/components/greeting-form.tsx"]
       .map((relative) => `client/src/features/orders/${relative}`);
     const runtimeContents = runtimeFiles.map((file) => fs.readFileSync(path.join(root, file), "utf8"));
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "billing" } });
-    const projection = createSeedProject(createClientSeedDesign({ featureNames: ["billing"] })).entries
+    const projection = createSeedProject(createClientSeedDesign({ featureNames: ["billing"], selection: { starters: true } })).entries
       .filter((entry) => entry.path.startsWith("client/src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.status).toBe("reviewable");
     expect(plan.operations.map((entry) => entry.path).sort()).toEqual([
@@ -146,19 +146,20 @@ describe("portable seed projection", () => {
 
   it("preserves removed and edited source files on a repeated seed", () => {
     const root = repository();
-    seedClientWorkspace(root, { featureName: "orders" });
+    seedClientWorkspace(root, { featureName: "orders", selection: { starters: true } });
     const file = path.join(root, "client/src/app/routes/routes.ts");
     fs.unlinkSync(file);
-    expect(() => seedClientWorkspace(root, { featureName: "orders" })).toThrow("explicit change plan");
+    expect(() => seedClientWorkspace(root, { featureName: "orders", selection: { starters: true } })).toThrow("explicit change plan");
     expect(fs.existsSync(file)).toBe(false);
     fs.writeFileSync(file, "// User-owned routing\n");
-    expect(() => seedClientWorkspace(root, { featureName: "orders" })).toThrow("different content");
+    expect(() => seedClientWorkspace(root, { featureName: "orders", selection: { starters: true } })).toThrow("different content");
     expect(fs.readFileSync(file, "utf8")).toBe("// User-owned routing\n");
   });
 
   it("keeps API organization within its module when another responsibility needs repair", () => {
     const root = repository();
-    seedClientWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true, "client-state": true } } });
+    seedClientWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true, "client-state": true } },
+      selection: { starters: true } });
     fs.rmSync(path.join(root, "client/src/features/orders/application/state"), { recursive: true });
     const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: { kind: "application", applicationId: "client" }, feature: "orders", decisions: { "api-operations": "read-write" } } });
     const creates = plan.operations.filter((entry) => ["create-file", "create-directory"].includes(entry.kind));
@@ -219,7 +220,7 @@ describe("portable seed projection", () => {
   });
 
   it("keeps repository areas shared and optional base files local to their feature owner", () => {
-    const design = createClientSeedDesign({ featureNames: ["billing", "orders"], selection: { excluded: [
+    const design = createClientSeedDesign({ featureNames: ["billing", "orders"], selection: { starters: true, excluded: [
       { nodeId: "repository.shared-domain-dir", owner: "repository" },
       { nodeId: "feature.domain-model", owner: "orders" },
     ] } });
@@ -272,7 +273,7 @@ describe("portable seed projection", () => {
     expect(createSeedProject(readWriteAgain).entries.some((entry) => entry.path.endsWith("/application/write/commands.ts"))).toBe(false);
 
     const backend = createClientSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "backend-integration": true } },
-      selection: { excluded: [{ nodeId: "feature.api-gateway", owner: "orders" }] } });
+      selection: { starters: true, excluded: [{ nodeId: "feature.api-gateway", owner: "orders" }] } });
     const noBackend = createClientSeedDesign({ featureNames: ["orders"], selection: backend.selection });
     expect(noBackend.selection.excluded).toEqual(backend.selection.excluded);
     expect(createSeedProject(noBackend).entries.some((entry) => entry.path.endsWith("/infrastructure/api/gateway.ts"))).toBe(false);
@@ -305,12 +306,13 @@ describe("portable seed projection", () => {
     ] };
     seedClientWorkspace(root, { featureNames: ["orders", "billing"], architecture: {
       extensions: { "backend-integration": true },
-    }, selection });
+    }, selection: { starters: true, ...selection } });
     linkWorkspaceNodeModules(root);
     const result = await analyzeRepository({ root });
     expect(result.errors).toEqual([]);
-    expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
-    expect(result.ok).toBe(true);
+    expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map(({ ruleId, location }) => ({ ruleId, file: location?.file })))
+      .toEqual(["billing", "orders"].map((owner) => ({ ruleId: "API-029", file: `client/src/features/${owner}/infrastructure/api` })));
+    expect(result.ok).toBe(false);
     const gatewayPath = "client/src/features/orders/infrastructure/api/gateway.ts";
     const gateway = inspectRepositoryPath({ root, target: gatewayPath });
     expect(gateway).toMatchObject({

@@ -1,4 +1,4 @@
-import type { PortAdapterGraph, PortAdapterLocation, PortAdapterSymbol } from "#src/features/architecture/index.js";
+import type { PortAdapterContract, PortAdapterGraph, PortAdapterLocation, PortAdapterSymbol } from "#src/features/architecture/index.js";
 import type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
 import type { SemanticPortTypes } from "#src/features/repository/application/ports/in/types/semantic-port-observation-port.js";
 import type { sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
@@ -31,6 +31,8 @@ export interface CollectorOptions {
 export type CollectedSymbol = PortAdapterSymbol & { responsibilities: string[]; direction?: Direction };
 
 export type AdapterPoint = PortAdapterGraph["adapterPoints"][number] & { provenance?: string };
+
+export type PortContract = PortAdapterContract;
 
 export interface CompositionEntry { hasApplicationCall?: boolean; owner: string; name: string; location: PortAdapterLocation }
 

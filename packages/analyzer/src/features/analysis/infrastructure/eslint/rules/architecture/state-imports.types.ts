@@ -8,10 +8,12 @@ export interface Origin {
   transparentReexport?: boolean;
   trail?: (string | null)[];
   contextStore?: boolean;
+  contextIdentity?: string;
 }
 
 export interface Imports {
   origins(node: Input, seen?: Set<Node>): Origin[];
+  confirmedContext(origin: Origin): boolean;
   visitors(check: ImportCheck): Listeners;
   uniqueStateTarget(input: Input): State["node"];
 }

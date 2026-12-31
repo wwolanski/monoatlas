@@ -1,5 +1,5 @@
+import type { portableExtensions } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import type { ReferenceArchitecture } from "#src/features/architecture/domain/model.types.js";
-import type { portableExtensions } from "#src/features/architecture/domain/portable-architecture.js";
 
 export type Extension = typeof portableExtensions[number];
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +9,8 @@ import { checkReferenceStructure } from "#src/features/analysis/composition/oper
 import { checkSourceDirectory } from "#src/features/analysis/composition/operations/source-directory.js";
 import { checkPortableStructure } from "#src/features/analysis/infrastructure/checks/reference-structure.js";
 import { createPortableArchitecture, portableScopes, type RepositoryModel } from "#src/features/architecture/index.js";
+import { observeRepositorySelection } from "#src/features/repository/selection.js";
+import { isUntouchedOptionalSeedCommentTemplate } from "#src/features/seed/index.js";
 
 const roots: string[] = [];
 function fixture() {
@@ -21,6 +24,62 @@ afterEach(() => {
 });
 
 describe("portable module structure", () => {
+  it("reports only tracked markers in declared open architecture directories using the shared Git selection", () => {
+    const root = fixture();
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: root });
+    execFileSync("git", ["config", "user.name", "MonoAtlas tests"], { cwd: root });
+    const feature = "src/features/orders";
+    const empty = `${feature}/application/ports`;
+    const required = `${feature}/domain`;
+    const marker = `${empty}/.gitkeep`;
+    const starter = `${feature}/application/routes.ts`;
+    const declaration = `${feature}/application/routes.d.ts`;
+    const edited = `${feature}/application/changed-routes.ts`;
+    const comment = "/**\n * Assemble application routes from feature public APIs here.\n * Add router-specific code only when the routing integration is selected.\n */\n";
+    fs.mkdirSync(path.join(root, empty), { recursive: true });
+    fs.mkdirSync(path.join(root, required), { recursive: true });
+    fs.writeFileSync(path.join(root, marker), "");
+    fs.writeFileSync(path.join(root, required, ".gitkeep"), "");
+    fs.mkdirSync(path.join(root, feature, "application"), { recursive: true });
+    fs.writeFileSync(path.join(root, starter), comment);
+    fs.writeFileSync(path.join(root, declaration), comment);
+    fs.writeFileSync(path.join(root, edited), comment + "// author note\n");
+    execFileSync("git", ["add", marker, `${required}/.gitkeep`, starter, declaration, edited], { cwd: root });
+    execFileSync("git", ["commit", "-qm", "markers"], { cwd: root });
+    const scope = { name: "orders", root: feature, layers: {}, portable: { extensions: { feature: true, "ports-and-adapters": true } }, reference: { nodes: [
+      { path: feature, kind: "directory" as const, role: "feature", module: "feature", open: true, presence: "optional" as const },
+      { path: empty, kind: "directory" as const, role: "ports", module: "ports-and-adapters", open: true, presence: "optional" as const },
+      { path: required, kind: "directory" as const, role: "domain", module: "feature", open: true, required: true, presence: "required" as const },
+      ...[starter, declaration, edited].map((file) => ({ path: file, kind: "file" as const, role: "application", module: "feature",
+        open: true, presence: "optional" as const, contentKind: "starter" as const, templateId: "seed.starter.app-routes", templateVersion: 1,
+        description: "Assemble application routes from feature public APIs here." })),
+    ] } };
+    const rules = { ...Object.fromEntries(["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"].map((id) => [id, false])), "STRUCTURE-014": true, "DEAD-006": true };
+    const run = () => checkPortableStructure({ root, scope, rules, selection: observeRepositorySelection(root),
+      isUntouchedTemplate: isUntouchedOptionalSeedCommentTemplate });
+
+    expect(run().filter(({ ruleId }) => ruleId === "STRUCTURE-014").map(({ location }) => location?.file)).toEqual([marker]);
+    expect(run().filter(({ ruleId }) => ruleId === "DEAD-006").map(({ location }) => location?.file)).toEqual([starter]);
+    expect(checkPortableStructure({ root, scope, rules: { ...rules, "STRUCTURE-014": { enabled: true, exceptions: [marker] } },
+      selection: observeRepositorySelection(root), isUntouchedTemplate: isUntouchedOptionalSeedCommentTemplate })
+      .filter(({ ruleId }) => ruleId === "STRUCTURE-014")).toEqual([]);
+
+    const source = `${empty}/orders.ts`;
+    fs.writeFileSync(path.join(root, source), "export {}\n");
+    execFileSync("git", ["add", source], { cwd: root });
+    expect(run().filter(({ ruleId }) => ruleId === "STRUCTURE-014").map(({ location }) => location?.file)).toEqual([marker]);
+
+    fs.writeFileSync(path.join(root, `${feature}/.gitkeep`), "");
+    execFileSync("git", ["add", `${feature}/.gitkeep`], { cwd: root });
+    expect(run().filter(({ ruleId }) => ruleId === "STRUCTURE-014").map(({ location }) => location?.file)).toEqual([`${feature}/.gitkeep`, marker]);
+
+    fs.writeFileSync(path.join(root, `${empty}/local-only.ts`), "export {}\n");
+    fs.mkdirSync(path.join(root, feature, "local-only"), { recursive: true });
+    fs.writeFileSync(path.join(root, `${feature}/local-only/.gitkeep`), "");
+    expect(run().filter(({ ruleId }) => ruleId === "STRUCTURE-014").map(({ location }) => location?.file)).toEqual([`${feature}/.gitkeep`, marker]);
+  });
+
   it("skips ignored automatic findings while retaining declared required entries", () => {
     const root = fixture();
     const moduleRoot = "src/modules/orders";

@@ -11,6 +11,14 @@ export function planArchitectureChoiceEdit({ root, change }: { root?: string; ch
   const edit = change.edit!;
   const { config, ...architectureChoice } = editRepositoryArchitectureChoice(authored, edit);
   context.target = readRepositoryConfiguration(config) as RepositoryDraft;
+  const weakens = (before: unknown, after: unknown) => edit.choice === "extensions" && before === true && after === false ||
+    edit.choice === "decisions" && (edit.id === "ui-local-state" && before === "components" && after === "components-and-hooks" ||
+      ["state-writes", "ui-state-writes", "global-state-writes"].includes(edit.id) && before === "actions" && after === "direct" ||
+      edit.id === "ui-model" && before === "directory" && after === "colocated");
+  if (architectureChoice.changed.some(({ before, after }) => weakens(before?.value, after?.value))) {
+    context.task("review-architecture-policy-change", architectureChoice.editKeys.join("."),
+      "Review the affected requirements and recipients. Record the reason for any weakening in the change description; this plan does not establish a code repair.");
+  }
   const target = edit.target;
   const scope = "profile" in target ? { kind: "repository", path: "." } : {
     kind: target.owner.kind,

@@ -154,6 +154,7 @@ export interface WorkspaceRecord {
   status: string;
   scope: { kind: string; paths: string[]; coverage: string; description: string; projects?: string[]; exceptions?: string[] };
   error?: { message: string; kind?: string } | string;
+  evidence?: unknown;
 }
 
 interface Toolchain {
@@ -291,6 +292,7 @@ interface OperationEntry {
 }
 
 export interface OperationTarget {
+  empty?: boolean;
   entry: OperationEntry;
   ruleId: string;
   owner: Owner;

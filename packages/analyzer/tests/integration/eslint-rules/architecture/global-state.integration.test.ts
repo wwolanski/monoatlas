@@ -109,6 +109,15 @@ describe("global state contracts in repository code", () => {
       export const useValue = () => useStore(store, state => state.value);`, undefined,
       { "global-state-selectors": "colocated" })).toEqual([]);
   });
+  it("STATE-022 applies global selector placement to direct UI consumers", () => {
+    const source = `import { useStore } from "zustand"; import { store } from "@/app/state/store/model";
+      import { selectValue } from "@/app/state/selectors/value"; export const view = () => useStore(store, SELECTOR);`;
+    const decisions = { "global-state-binding": "direct" };
+    expect(lint(source.replace("SELECTOR", "selectValue"), "client/app/routes/panel.ts", decisions)).toEqual([]);
+    expect(lint(source.replace("SELECTOR", "state => state.value"), "client/app/routes/panel.ts", decisions)).toContain("state/state-022:directSelector");
+    expect(lint(source.replace("SELECTOR", "state => state.value"), "client/features/orders/ui/panel.ts", decisions)).toContain("state/state-022:directSelector");
+  });
+
   it("checks global selector purity and store value imports", () => {
     expect(lint('export const selectValue = (state) => { state.value++; return state.value; };',
       "client/app/state/selectors/value.ts")).toContain("state/selectorInputMutation:mutation");

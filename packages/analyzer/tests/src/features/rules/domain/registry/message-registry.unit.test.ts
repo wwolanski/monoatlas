@@ -100,7 +100,7 @@ describe("lint message registry", () => {
       selectorExternalEffects: "PURITY-001",
       selectorInputMutation: "PURITY-002",
     };
-    const publicFamilies = new Set(["API", "ARTIFACT", "AUTH", "BOUNDARY", "ENV", "HTTP", "PLACEMENT", "PURITY", "SCHEDULE", "SERVER", "STATE", "STRUCTURE", "STYLE", "TOOLING", "WORKER"]);
+    const publicFamilies = new Set(["API", "ARTIFACT", "AUTH", "BOUNDARY", "ENV", "HTTP", "PLACEMENT", "PURITY", "REACT", "SCHEDULE", "SERVER", "STATE", "STRUCTURE", "STYLE", "TOOLING", "WORKER"]);
     for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
       const selectorCode = selectorCodes[name];
       const family = definition.code.split("-")[0];
@@ -196,6 +196,7 @@ describe("lint message registry", () => {
       "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072", "BOUNDARY-073",
       "BOUNDARY-074", "BOUNDARY-075",
       "PLACEMENT-002", "PLACEMENT-004", "PLACEMENT-005",
+      "PLACEMENT-006", "PLACEMENT-007", "API-027", "API-028", "API-029", "API-030", "API-031", "API-032", "BOUNDARY-077", "STRUCTURE-015",
       "QUALITY-001",
       "TYPESCRIPT-001",
       "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007",
@@ -206,7 +207,9 @@ describe("lint message registry", () => {
       "REACT-003", "REACT-005", "REACT-006", "REACT-007", "REACT-008",
       "REACT-010", "REACT-011", "REACT-012", "REACT-013", "REACT-014",
       "REACT-032", "REACT-033", "REACT-034", "REACT-035", "REACT-036", "REACT-037", "REACT-038",
-      "STATE-011", "STATE-012", "STATE-013",
+      "REACT-043",
+      "STATE-011", "STATE-012", "STATE-013", "STATE-014", "STATE-015", "STATE-016", "STATE-017", "STATE-018", "STATE-019",
+      "STATE-020", "STATE-021", "STATE-023", "STATE-024",
       "STYLE-009", "STYLE-016", "STYLE-017", "TYPESCRIPT-008",
       "VITEST-001", "VITEST-002", "VITEST-003", "VITEST-005", "VITEST-006", "VITEST-007",
       "VITEST-008", "VITEST-009", "VITEST-010", "VITEST-011", "VITEST-012", "VITEST-013",

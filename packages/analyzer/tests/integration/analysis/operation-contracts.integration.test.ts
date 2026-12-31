@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 import { checkOperationContracts } from "#src/features/analysis/application/check-operation-contracts.js";
 import { createOperationCollector } from "#src/features/analysis/infrastructure/operation-contracts/collect.js";
-import { inspectRepositoryModelPath } from "#src/features/architecture/composition/repository-model.js";
+import { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/features/architecture/composition/repository-model.js";
 import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 import { getControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
@@ -83,6 +83,60 @@ describe("explicit operation applications", () => {
     const disabled = resolveRepositoryConfig(fixture(controls({ enabled: false })), "/repo");
     expect(execute(disabled, failIfCalled).execution.every(({ status }) => status === "disabled")).toBe(true);
     expect(execute(resolveRepositoryConfig(fixture({}), "/repo"), failIfCalled).execution).toEqual([]);
+  });
+
+  it("expands UI owners for execution and single-file inspection without duplicating overlaps", () => {
+    const ui = "client/src/features/orders/ui/order.tsx";
+    const hook = "client/src/features/orders/ui/hooks/use-order.ts";
+    const other = "client/src/features/orders/application/read.ts";
+    const host = { file: ui, type: "Updater", methods: ["install"] };
+    const entry = { uiOwner: { applicationId: "client", feature: "orders" }, hostOperations: [host] };
+    const rules = { "BOUNDARY-064": { enabled: true, severity: "error", exceptions: [hook], options: { entries: [entry, { file: ui, hostOperations: [host] }] } } };
+    validateRuleConfiguration(lintMessageRegistry, rules);
+    const authored = fixture(rules);
+    const config = resolveRepositoryConfig(authored, "/repo");
+    const projected = getRepositoryModelReference(authored).applications.find(({ id }) => id === "client")!;
+    expect(projected.ruleApplications?.some(({ ruleId, target }) => ruleId === "BOUNDARY-064" && target.paths.length === 0)).toBe(true);
+    const withoutInventory = execute(config, () => () => ({ facts: { role: "ui", calls: [] } }));
+    expect(withoutInventory.unknown).toMatchObject([{ rule: "BOUNDARY-064", reason: "UI source inventory is unavailable." }]);
+    expect(withoutInventory.execution.some(({ scope }) => scope.paths.length === 0 && scope.coverage === "unknown")).toBe(true);
+    const inventory = { nodes: [], files: [ui, hook, other].map((path) => ({ path, workspaceId: "client" })), issues: [], excluded: [] };
+    const output = checkOperationContracts(() => () => ({ facts: { role: "ui", calls: [{ line: 1, column: 1, view: "Order", operation: "install" }] } }),
+      { root: config.root, config, selected: true, scope: full, projects: [], inventory });
+    expect(output.diagnostics).toHaveLength(1);
+    expect(output.diagnostics[0].location?.file).toBe(ui);
+    expect(output.execution).toMatchObject([{ status: "completed", scope: { paths: [ui] } }, { status: "excepted" }]);
+    expect(inspectRepositoryModelPath(authored, ui).ruleApplications.filter(({ ruleId }) => ruleId === "BOUNDARY-064")).toHaveLength(2);
+    expect(inspectRepositoryModelPath(authored, hook).ruleApplications.filter(({ ruleId }) => ruleId === "BOUNDARY-064")).toHaveLength(1);
+    expect(inspectRepositoryModelPath(authored, other).ruleApplications.filter(({ ruleId }) => ruleId === "BOUNDARY-064")).toHaveLength(0);
+    const foreign = fixture({ "BOUNDARY-064": { ...rules["BOUNDARY-064"], options: { entries: [{ ...entry, uiOwner: { applicationId: "client", feature: "missing" } }] } } });
+    expect(() => inspectRepositoryModelPath(foreign, ui)).toThrow(/unknown or out-of-scope UI owner/);
+    for (const invalid of [{ ...entry, file: ui }, { hostOperations: [host] }]) {
+      expect(() => validateRuleConfiguration(lintMessageRegistry, { "BOUNDARY-064": { ...rules["BOUNDARY-064"], options: { entries: [invalid] } } })).toThrow(/BOUNDARY-064/);
+    }
+  });
+
+  it("checks new owner UI sources with the real typed collector", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "operation-owner-"));
+    const ui = "client/src/features/orders/ui/hooks/use-orders.ts";
+    const host = "client/src/features/orders/application/host.ts";
+    try {
+      for (const file of [ui, host]) fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, host), "export interface Host { confirm(): void }\n");
+      fs.writeFileSync(path.join(root, ui), 'import type { Host } from "../../application/host"; export function useOrders(host: Pick<Host, "confirm">) { host.confirm(); }');
+      const rules = { "BOUNDARY-064": { enabled: true, severity: "error", exceptions: [], options: { entries: [{
+        uiOwner: { applicationId: "client", feature: "orders" }, hostOperations: [{ file: host, type: "Host", methods: ["confirm"] }],
+      }] } } };
+      const authored = fixture(rules);
+      const config = resolveRepositoryConfig(authored, root);
+      const inventory = { nodes: [], files: [ui, host].map((path) => ({ path, workspaceId: "client" })), issues: [], excluded: [] };
+      const output = checkOperationContracts(createOperationCollector, { root, config, selected: true, scope: full, projects: [], inventory });
+      expect(output.errors).toEqual([]);
+      expect(output.unknown).toEqual([]);
+      expect(output.diagnostics).toMatchObject([{ ruleId: "BOUNDARY-064", location: { file: ui }, evidence: { operation: "confirm" } }]);
+      expect(output.execution).toMatchObject([{ status: "completed", scope: { paths: [ui], coverage: "observed" } }]);
+      expect(inspectRepositoryModelPath(authored, ui).ruleApplications.some(({ ruleId }) => ruleId === "BOUNDARY-064")).toBe(true);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
   it("retains incomplete coverage when another operation in the same source passes", () => {

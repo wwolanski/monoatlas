@@ -70,6 +70,33 @@ function hasInboundParameterForm(declaration: ts.Node) {
   return Boolean(initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)));
 }
 
+function operationNames(declaration: ts.Node): string[] {
+  const names: string[] = [];
+  const visitType = (type: ts.TypeNode) => {
+    if (ts.isFunctionTypeNode(type)) { names.push("<call>"); return; }
+    if (ts.isIntersectionTypeNode(type)) { type.types.forEach(visitType); return; }
+    if (!ts.isTypeLiteralNode(type)) return;
+    for (const member of type.members) {
+      if (ts.isCallSignatureDeclaration(member)) { names.push("<call>"); continue; }
+      if (ts.isConstructSignatureDeclaration(member)) { names.push("<construct>"); continue; }
+      if (ts.isMethodSignature(member) && member.name) { names.push(member.name.getText()); continue; }
+      if (ts.isPropertySignature(member) && member.name && member.type) {
+        const memberName = member.name.getText();
+        const before = names.length;
+        visitType(member.type);
+        if (names.length > before) {
+          const nested = names.splice(before);
+          names.push(...nested.map((name) => `${memberName}.${name}`));
+        }
+      }
+    }
+  };
+  if (ts.isInterfaceDeclaration(declaration)) visitType(ts.factory.createTypeLiteralNode(declaration.members));
+  else if (ts.isTypeAliasDeclaration(declaration)) visitType(declaration.type);
+  else if (ts.isTypeLiteralNode(declaration) || ts.isFunctionTypeNode(declaration)) visitType(declaration);
+  return [...new Set(names)].sort();
+}
+
 export function collectPortDeclarations(collector: PortAdapterFactCollector): void {
   for (const file of collector.files) {
     const boundary = collector.boundary(file, PORT_NODE);
@@ -79,6 +106,18 @@ export function collectPortDeclarations(collector: PortAdapterFactCollector): vo
     for (const exportName of module.exportEntries.keys()) {
       const origin = collector.resolveExport(module, exportName);
       if (origin.status !== "resolved") continue;
+      const originBoundary = collector.boundary(origin.file, PORT_NODE);
+      if (originBoundary?.owner === boundary.owner &&
+          (ts.isInterfaceDeclaration(origin.declaration) || ts.isTypeAliasDeclaration(origin.declaration))) {
+        const checked = collector.isPortTarget(origin.file, origin.declaration, boundary.owner);
+        const status = checked.unresolved ? "unknown" : checked.isPort && checked.expected ? "operational" : "type-only";
+        const symbolId = collector.symbolId(boundary.owner, origin.file, origin.name);
+        collector.portContracts.push({ id: symbolId, owner: boundary.owner, file: origin.file,
+          name: origin.name, ...(checked.direction ? { direction: checked.direction } : {}),
+          location: collector.locationForDeclaration(origin.file, origin.declaration), status,
+          operations: operationNames(origin.declaration),
+          ...(status === "unknown" ? { reason: "The declared type could not be resolved as an operational port." } : {}) });
+      }
       const checked = collector.isPortTarget(origin.file, origin.declaration, boundary.owner);
       if (!checked.isPort || !checked.expected) continue;
       const name = origin.name;
@@ -88,9 +127,18 @@ export function collectPortDeclarations(collector: PortAdapterFactCollector): vo
       collector.addRelation("declaration", symbol.id, symbol.id, symbol.location, "named-export-in-ports");
     }
     for (const [name, declaration] of module.moduleTypedefs) {
-      if (!collector.isPortTarget(file, declaration, boundary.owner).isPort) continue;
+      const checked = collector.isPortTarget(file, declaration, boundary.owner);
+      const contractId = collector.symbolId(boundary.owner, file, name);
+      if (!collector.portContracts.some((contract) => contract.id === contractId)) {
+        const status = checked.unresolved ? "unknown" : checked.isPort && checked.expected ? "operational" : "type-only";
+        collector.portContracts.push({ id: contractId, owner: boundary.owner, file, name,
+          ...(checked.direction ? { direction: checked.direction } : {}), location: collector.locationForDeclaration(file, declaration),
+          status, operations: operationNames(declaration),
+          ...(status === "unknown" ? { reason: "The declared JSDoc type could not be resolved as an operational port." } : {}) });
+      }
+      if (!checked.isPort) continue;
       if (collector.symbols.has(collector.symbolId(boundary.owner, file, name))) continue;
-      const direction = collector.isPortTarget(file, declaration, boundary.owner).direction;
+      const direction = checked.direction;
       const symbol = collector.addSymbol(boundary.owner, file, name,
         direction === "in" ? "inbound-port" : "outbound-port", declaration, direction);
       collector.addRelation("declaration", symbol.id, symbol.id, symbol.location, "named-jsdoc-typedef-in-ports");

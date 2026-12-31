@@ -101,7 +101,7 @@ export const featureEntries = {
   "architecture/inspection": {
     environment: "browser",
     consumers: [
-      "composition/analysis", "composition/inspection", "public/architecture",
+      "composition/analysis", "composition/changes", "composition/inspection", "public/architecture",
     ],
   },
   "architecture/policies": {
@@ -342,7 +342,7 @@ export const featureEntries = {
   "seed/index": {
     environment: "browser",
     consumers: [
-      "composition/changes", "public/architecture",
+      "composition/analysis", "composition/changes", "public/architecture",
     ],
   },
   "seed/node": {

@@ -10,13 +10,13 @@ const architecture = {
 
 describe("predictable state containers", () => {
   const bindings = [
-    { module: "client-state", prefix: "state", path: "features/orders/ui/hooks/application-state", owner: "orders" },
-    { module: "ui-state", prefix: "ui-state", path: "features/orders/ui/hooks/ui-state", owner: "orders" },
-    { module: "global-state", prefix: "global-state", path: "app/hooks/global-state", owner: "repository" },
+    { module: "client-state", prefix: "state", path: "features/orders/ui/hooks/application-state" },
+    { module: "ui-state", prefix: "ui-state", path: "features/orders/ui/hooks/ui-state" },
+    { module: "global-state", prefix: "global-state", path: "app/hooks/global-state" },
   ];
   const bindingCases = bindings.flatMap((bindingInfo) => [true, false].flatMap((starters) => ["direct", "hooks"].map((binding) => ({ ...bindingInfo, starters, binding }))));
 
-  it.each(bindingCases)("materializes the selected $module $binding binding with starters=$starters", ({ module, prefix, path, owner, starters, binding }) => {
+  it.each(bindingCases)("preserves the selected $module $binding boundary with starters=$starters", ({ module, prefix, path, starters, binding }) => {
       const project = createSeedProject(createSeedDesign({ featureNames: ["orders", "billing"],
         applications: { shop: { kind: "react-client", root: "apps/shop" } }, selection: { starters }, architecture: {
           layers: { ui: "ui" },
@@ -25,28 +25,23 @@ describe("predictable state containers", () => {
         } }));
       const directory = `apps/shop/src/${path}`;
       const entries = project.entries.filter((entry) => entry.path === directory || entry.path.startsWith(`${directory}/`));
-      const actualEntries = entries.map((entry) => entry.kind === "directory" ? {
-        path: entry.path, kind: entry.kind, owner: entry.owner, required: entry.required, presence: entry.presence,
-        statePolicy: {
-          module: entry.statePolicy?.module, responsibility: entry.statePolicy?.responsibility,
-          engine: entry.statePolicy?.engine, binding: entry.statePolicy?.binding,
-        },
-      } : {
-        path: entry.path, kind: entry.kind, contentKind: entry.contentKind, required: entry.required,
-        templateId: entry.templateId, templateVersion: entry.templateVersion,
-      });
-      const expectedEntries = binding === "direct" ? [] : [
-        { path: directory, kind: "directory", owner, required: false, presence: "optional",
-          statePolicy: { module, responsibility: "binding", engine: "custom", binding: "hooks" } },
-        { path: `${directory}/.gitkeep`, kind: "file", contentKind: "structural", required: false,
-          templateId: "seed.directory-marker", templateVersion: 1 },
-      ];
-      expect(actualEntries).toEqual(expectedEntries);
-      expect(project.entries.some((entry) => entry.path === directory.slice(0, directory.lastIndexOf("/")))).toBe(binding === "hooks");
+      const boundary = project.references.flatMap((reference) => reference.nodes).find((node) => node.path === directory);
+      const statePolicy = boundary?.statePolicy;
+      const hookBoundary = statePolicy && {
+        kind: boundary.kind, presence: boundary.presence,
+        module: statePolicy.module, responsibility: statePolicy.responsibility, engine: statePolicy.engine, binding: statePolicy.binding,
+      };
+      expect(hookBoundary).toEqual(binding === "hooks" ? {
+        kind: "directory", presence: "optional", module, responsibility: "binding", engine: "custom", binding: "hooks",
+      } : undefined);
+      expect(boundary !== undefined).toBe(binding === "hooks");
+      expect(entries).toEqual([]);
+      expect(project.entries.some((entry) => entry.path === directory.slice(0, directory.lastIndexOf("/"))))
+        .toBe(false);
   });
 
   it.each(bindings)("replaces the $module binding marker with generated Zustand source", ({ module, prefix, path }) => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: {
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], selection: { starters: true }, architecture: {
       layers: { ui: "ui" }, extensions: { [module]: true },
       decisions: { [`${prefix}-engine`]: "zustand", [`${prefix}-binding`]: "hooks" },
     } }));
@@ -84,7 +79,8 @@ describe("predictable state containers", () => {
   });
 
   it.each(["custom", "react", "zustand"])("explains the selected %s UI implementation in seed source", (engine) => {
-    const project = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"], architecture: {
+    const project = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"],
+      selection: { starters: true }, architecture: {
       extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine },
     } }));
     const model = project.entries.find((entry) => entry.path === "client/src/features/orders/ui/state/store/state.ts")!;

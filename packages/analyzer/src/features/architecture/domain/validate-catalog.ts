@@ -1,5 +1,6 @@
 import { isArray } from "#src/features/architecture/domain/array-validation.js";
 import { skeleton } from "#src/features/architecture/domain/catalog-data.js";
+import { validateExtensionObligations } from "#src/features/architecture/domain/extension-obligations.js";
 import { libraryIntegrationCatalog, validateLibraryIntegrationCatalog } from "#src/features/architecture/domain/library-integrations.js";
 import type {
   ArchitectureDecisionCatalog, ArchitectureDecisionOption, ArchitectureNodeContribution,
@@ -218,6 +219,7 @@ export function validateArchitectureCatalog(
     identity(extension.identity, `extensions.${id}.identity`);
     contribution(extension, `extensions.${id}`, extension.module);
   }
+  validateExtensionObligations(extensions, undefined, registeredRules);
   for (const [id, decision] of Object.entries(catalog.decisions)) {
     identity(decision.identity, `decisions.${id}.identity`);
     refs([decision.module], modules, `decisions.${id}.module`);

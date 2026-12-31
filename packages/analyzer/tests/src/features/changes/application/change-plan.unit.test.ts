@@ -35,13 +35,14 @@ const roots: string[] = [];
 const appScope = { kind: "application", applicationId: "client" };
 const simple = { presets: { "backend-integration": { preset: "simple", version: 1 } } };
 
-function rootWithOrders() {
+function rootWithOrders(starters = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-change-plan-"));
   roots.push(root);
   seedWorkspace(root, {
     featureName: "orders",
     featureNames: ["orders", "billing"],
     applications: { client: { kind: "react-client", root: "client" } },
+    selection: { starters },
     architecture: {
       version: 2,
       extensions: { "backend-integration": true },
@@ -167,7 +168,7 @@ describe("repository change planning public API", () => {
   });
 
   it("plans without writes or extension execution and is independent of request key order", () => {
-    const root = rootWithOrders();
+    const root = rootWithOrders(true);
     write(root, ".monoatlas/index.js", 'throw new Error("Planning must never execute this extension");\n');
     const before = new Map<string, Buffer>();
     function snapshot(dir = root) {

@@ -26,6 +26,7 @@ const decisionPaths: Record<string, string[]> = {
   "STATE-008": ["architecture.features.<feature>.decisions.state-binding", "architecture.features.<feature>.decisions.ui-state-binding", "architecture.decisions.global-state-binding"],
   "STATE-009": ["architecture.features.<feature>.decisions.state-access", "architecture.features.<feature>.decisions.ui-state-access", "architecture.decisions.global-state-access"],
   "STATE-010": ["architecture.features.<feature>.decisions.state-selectors", "architecture.features.<feature>.decisions.ui-state-selectors", "architecture.decisions.global-state-selectors"],
+  "STATE-022": ["architecture.features.<feature>.decisions.state-selectors", "architecture.features.<feature>.decisions.ui-state-selectors", "architecture.decisions.global-state-selectors", "architecture.features.<feature>.decisions.state-binding", "architecture.features.<feature>.decisions.ui-state-binding", "architecture.decisions.global-state-binding"],
   "STATE-011": ["architecture.features.<feature>.decisions.ui-local-state"],
   "STATE-012": ["architecture.features.<feature>.decisions.ui-local-state"],
   "STATE-013": ["architecture.features.<feature>.decisions.ui-state-engine"],
@@ -52,6 +53,7 @@ const requirements: Requirement[] = [
   ["STATE-008", "dependency-edge", "Consumers must access a state runtime through its permitted boundary.", "Runtime internals own instance and lifecycle details that consumers must not bypass.", "Use the owner’s declared runtime access boundary, or move lifecycle work to composition.", "state-008", ["client-state-binding", "ui-state-binding", "global-state-binding"], ["engine", "mode"]],
   ["STATE-009", "api-call", "Consumers must not call raw store write APIs.", "Direct writes couple consumers to store internals and bypass the owning state operations.", "Invoke a named action from the actual store owner.", "state-009", ["client-state-writes", "ui-state-writes", "global-state-writes"], ["engine", "mode", "binding"]],
   ["STATE-010", "api-call", "A separated Zustand binding must pass its own owner's selector to useStore.", "A selector from another owner or a missing selector does not establish the selected store's read boundary.", "Pass a named selector from the actual store owner's selector directory to useStore. Action-only and type-only bindings do not need a selector import.", "state-010", ["client-state-selector-binding", "ui-state-selector-binding", "global-state-selector-binding"], ["engine", "placement"]],
+  ["STATE-022", "api-call", "A direct Zustand consumer must use its store owner's separated selector.", "A direct subscription must follow the actual store owner's declared selector boundary.", "Pass a named selector from the actual store owner's selector directory to the subscription.", "state-022", ["client-state-selector-direct", "ui-state-selector-direct", "global-state-selector-direct"], ["engine", "placement", "binding"]],
   ["STATE-011", "state-operation", "React local state must belong to a recognized component or hook in its assigned UI boundary.", "Local state has a UI lifecycle and must live in the role and feature boundary assigned to own it.", "Move the recognized state call into a component or hook in its assigned UI boundary.", "state-011", ["ui-local-state"], ["hooks", "model"]],
   ["STATE-012", "state-operation", "Presentation hooks must not own local React state.", "Presentation hooks keep reusable view logic separate from component interaction state.", "Move the local state into its owning component.", "state-012", ["ui-hook-local-state"], ["hooks", "model", "mode"]],
   ["STATE-013", "state-operation", "A Zustand runtime may use useState only to lazily retain its own store and must not use a React setter.", "The runtime needs one stable store instance; React state updates are not part of Zustand store retention.", "Initialize the runtime's own store lazily with useState and do not use its setter for state transitions.", "state-013", ["ui-zustand-runtime-state"], ["engine"]],
@@ -62,7 +64,7 @@ const executorFile = (code: string) => code.startsWith("BOUNDARY-") || ["STATE-0
   : ["STATE-011", "STATE-012", "STATE-013"].includes(code) ? "ui-local-state.js" : "state-access.js";
 const messageIds: Partial<Record<string, string>> = {
   "STATE-006": "owner", "BOUNDARY-032": "reverse", "STATE-007": "binding",
-  "STATE-008": "runtime", "STATE-009": "write", "STATE-010": "selector",
+  "STATE-008": "runtime", "STATE-009": "write", "STATE-010": "selector", "STATE-022": "directSelector",
 };
 
 const definitions = Object.fromEntries<RuleDefinition>(requirements.map(([code, subject, summary, reason, fix, executor, effects, parameterNames]) => [code,
@@ -100,4 +102,5 @@ export const stateAccessRules = Object.freeze({
   runtime: stateRequirementMessages["STATE-008"],
   write: stateRequirementMessages["STATE-009"],
   selector: stateRequirementMessages["STATE-010"],
+  directSelector: stateRequirementMessages["STATE-022"],
 });

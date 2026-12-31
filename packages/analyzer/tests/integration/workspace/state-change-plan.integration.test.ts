@@ -187,7 +187,7 @@ describe("controlled state configuration lifecycle", () => {
   it("retains shared Zustand dependencies and code when one state owner changes engine", async () => {
     const root = fixture({ architecture: { extensions: { "client-state": true, "ui-state": true },
       decisions: { "state-engine": "zustand", "ui-state-engine": "zustand" } },
-    selection: { examples: [{ id: "cart-state", owner: "orders" }, { id: "order-draft", owner: "orders" }] } });
+    selection: { starters: true, examples: [{ id: "cart-state", owner: "orders" }, { id: "order-draft", owner: "orders" }] } });
     const source = "client/src/features/orders/application/state/store/store.ts";
     const before = read(root, source);
     const plan = planRepositoryChange({ root, change: { kind: "configure-library", scope: appScope, feature: "orders", decisions: { "state-engine": "custom" } } });
@@ -222,7 +222,7 @@ describe("controlled state configuration lifecycle", () => {
   });
 
   it("applies only mechanical work, preserves source, and retains semantic tasks on retry and replan", async () => {
-    const root = fixture();
+    const root = fixture({ selection: { starters: true, examples: [] } });
     const source = "client/src/features/orders/ui/components/local.tsx";
     fs.writeFileSync(path.join(root, source), "export const local = 'preserve';\n");
     const plan = planRepositoryChange({ root, change: enableState });
@@ -245,7 +245,7 @@ describe("controlled state configuration lifecycle", () => {
     const root = fixture({ architecture: { features: { orders: {
       extensions: { "ui-state": true }, decisions: { "ui-state-engine": "react", "ui-hooks": "directory" },
       presets: { "ui-state": { preset: "compact", version: 2 } },
-    } } }, selection: { examples: [{ id: "product-filters", owner: "orders" }] } });
+    } } }, selection: { starters: true, examples: [{ id: "product-filters", owner: "orders" }] } });
     const source = "client/src/features/orders/ui/state/store/state.ts";
     const before = read(root, source);
     const plan = planRepositoryChange({ root, change: { ...enableState, extensions: { "ui-state": false } } });
@@ -269,7 +269,7 @@ describe("controlled state configuration lifecycle", () => {
 
   it("connects manual tasks to resolved boundaries and actual consumer files with renamed layers", () => {
     const root = fixture({ architecture: { layers: { ui: "ui", composition: "assembly" },
-      extensions: { "ui-state": true } } });
+      extensions: { "ui-state": true } }, selection: { starters: true, examples: [] } });
     const feature = "client/src/features/orders";
     const binding = `${feature}/ui/hooks/ui-state/use-ui-state.ts`;
     const consumer = `${feature}/ui/components/customer-draft.tsx`;
@@ -290,7 +290,7 @@ describe("controlled state configuration lifecycle", () => {
   });
 
   it("keeps retired runtime navigation without inventing replacement files", () => {
-    const root = fixture({ architecture: { extensions: { "ui-state": true } } });
+    const root = fixture({ architecture: { extensions: { "ui-state": true } }, selection: { starters: true, examples: [] } });
     const plan = planRepositoryChange({ root, change: { ...enableState, extensions: { "ui-state": false } } });
     const lifecycle = plan.tasks.find((task) => task.code === "state-lifecycle");
     expect(lifecycle!.locations).toContainEqual(expect.objectContaining({ phase: "before", responsibility: "runtime", path: "client/src/features/orders/ui/providers/ui-state" }));
@@ -329,7 +329,7 @@ describe("controlled state configuration lifecycle", () => {
   });
 
   it("rejects stale source observations and blocks absent features or path collisions", async () => {
-    const root = fixture();
+    const root = fixture({ selection: { starters: true, examples: [] } });
     const plan = planRepositoryChange({ root, change: enableState });
     fs.writeFileSync(path.join(root, "client/src/features/orders/ui/components/changed.tsx"), "export const changed = true;\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(false);

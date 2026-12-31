@@ -28,7 +28,7 @@ it("generates shortest paths to every state in the bounded retry model", () => {
 });
 
 const stagesByProducer = {
-  repository: ["workspace-graph", "operation-contracts", "package-ports-and-adapters", "codegraph-source-index"],
+  repository: ["workspace-graph", "operation-contracts", "extension-realization", "port-realization", "package-ports-and-adapters", "codegraph-source-index"],
   tools: ["lint", "dead-code", "type-locality", "configuration-anchors", "library-dependencies"],
   clients: ["client-testing", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api"],
   servers: ["server-architecture", "port-adapter-bindings"],

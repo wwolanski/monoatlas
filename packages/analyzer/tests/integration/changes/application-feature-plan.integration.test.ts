@@ -18,6 +18,7 @@ import { stringify } from "yaml";
 import { generatedBrowserPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
 import { makeSteps } from "#src/features/changes/infrastructure/workspace/change-execution.js";
 import { createChangePlanningOperations } from "#src/features/changes/infrastructure/workspace/change-planning-operations.js";
+import { syncWorkspace } from "#src/features/seed/composition/operations/sync-workspace.js";
 import { readChangePlanConfig } from "#tests/support/change-plan-config.js";
 import { readFixtureYaml } from "#tests/support/changes-documents.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
@@ -38,10 +39,12 @@ function write(root: string, relative: string, contents: string) {
   fs.writeFileSync(filename, contents);
 }
 
-function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }], packages = [] }: Pick<NonNullable<Parameters<typeof repositoryModelConfig>[0]>, "apps" | "packages"> = {}) {
+function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }], packages = [], scaffolding }:
+  Pick<NonNullable<Parameters<typeof repositoryModelConfig>[0]>, "apps" | "packages"> & { scaffolding?: Record<string, unknown> | null } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-application-feature-"));
   roots.push(root);
   const config = repositoryModelConfig({ apps, servers: [], packages, unmanaged: [] });
+  if (scaffolding !== undefined) config.applications[apps[0].id].scaffolding = scaffolding as typeof config.applications[typeof apps[number]["id"]]["scaffolding"];
   Object.assign(config, { externalPackages: generatedBrowserPackageContracts(config.applications[apps[0].id].architecture) });
   for (const pkg of packages) {
     const generated = renderPackageBlueprint({ name: pkg.name, blueprint: "browser", distribution: "source", examples: false });
@@ -103,6 +106,75 @@ await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSO
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("application-scoped add-feature plans", () => {
+  it("keeps a new feature minimal, adds no optional marker, and records active implementation work", () => {
+    const { root, config } = fixture();
+    config.applications.renderer.architecture.extensions["ports-and-adapters"] = true;
+    config.applications.renderer.architecture.decisions["ports-and-adapters-layout"] = "flat";
+    write(root, ".monoatlas/config.yaml", stringify(config));
+    const plan = planRepositoryChange({ root, change: request() });
+    const featureOperations = plan.operations.filter((operation) => operation.path.startsWith("apps/renderer/src/features/billing/"));
+
+    expect(featureOperations.filter((operation) => operation.kind === "create-file").map(({ path: target }) => target))
+      .toEqual(["apps/renderer/src/features/billing/index.ts"]);
+    expect(featureOperations.some(({ path: target }) => target.includes("/application/ports") || target.includes("/infrastructure/adapters"))).toBe(false);
+    expect(plan.tasks).toContainEqual(expect.objectContaining({
+      code: "realize-extension",
+      path: "apps/renderer/src/features/billing",
+      automatic: false,
+      message: expect.stringContaining("ports-and-adapters responsibility"),
+    }));
+  });
+
+  it("preserves explicit starter choices for a new feature plan", () => {
+    const { root } = fixture({ scaffolding: { version: 1, runtime: "react-vite", selection: { starters: true, excluded: [], examples: [] } } });
+    const plan = planRepositoryChange({ root, change: request() });
+
+    expect(plan.operations.some((operation) => operation.path === "apps/renderer/src/features/billing/domain/model.ts")).toBe(true);
+    expect(plan.operations.some((operation) => operation.path.endsWith("/.gitkeep"))).toBe(false);
+    expect(plan.tasks.filter((task) => task.code === "realize-extension")).toEqual([]);
+  });
+
+  it("keeps a minimal feature plan stable in a fresh Git checkout and does not restore optional branches on sync", () => {
+    const { root } = fixture();
+    const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" });
+    git(root, ["init", "--quiet"]);
+    git(root, ["config", "user.name", "MonoAtlas Test"]);
+    git(root, ["config", "user.email", "monoatlas-test@example.invalid"]);
+    git(root, ["add", "--all"]);
+    git(root, ["commit", "--quiet", "-m", "initial server and client projects"]);
+
+    const plan = planRepositoryChange({ root, change: request() });
+    for (const step of makeSteps(root, plan)) {
+      const target = path.join(root, step.path);
+      if (step.kind === "create-directory") {
+        fs.mkdirSync(target, { recursive: true });
+      } else if (["create-file", "update-file", "update-config"].includes(step.kind)) {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, step.after ?? "");
+      } else {
+        throw new Error(`Unexpected add-feature operation ${step.kind}.`);
+      }
+    }
+    git(root, ["add", "--all"]);
+    git(root, ["commit", "--quiet", "-m", "add minimal billing feature"]);
+
+    const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-feature-checkout-"));
+    roots.push(checkout);
+    fs.rmSync(checkout, { recursive: true, force: true });
+    git(os.tmpdir(), ["clone", "--quiet", root, checkout]);
+    const trackedFeature = (directory: string) => git(directory, ["ls-files", "apps/renderer/src/features/billing"]).trim().split("\n").filter(Boolean);
+    const expected = ["apps/renderer/src/features/billing/index.ts"];
+    expect(trackedFeature(root)).toEqual(expected);
+    expect(trackedFeature(checkout)).toEqual(expected);
+
+    syncWorkspace(checkout);
+    expect(fs.existsSync(path.join(checkout, "apps/renderer/src/features/billing/application/ports"))).toBe(false);
+    expect(fs.existsSync(path.join(checkout, "apps/renderer/src/features/billing/ui/model"))).toBe(false);
+    const secondSync = syncWorkspace(checkout);
+    expect(secondSync.changes).toEqual([]);
+    expect(trackedFeature(checkout)).toEqual(expected);
+  });
+
   it("rejects unknown repository change kinds without invoking a second planner model", () => {
     const { root } = fixture();
     expect(() => planRepositoryChange({ root, change: { kind: "configure-unknown" } }))
@@ -169,22 +241,8 @@ describe("application-scoped add-feature plans", () => {
     expect(applied.status).toBe("completed");
     expect(applied.verification).toMatchObject({ status: "passed", command: "check", errors: [] });
     expect((applied.verification.execution as { records: { status: string }[] }).records.filter(({ status }: { status: string }) => status === "unknown")).toEqual([]);
-    const expectedDeadFiles = [
-      ...["renderer", "admin"].flatMap((application) => [
-        `apps/${application}/src/app/providers/dependencies.ts`,
-        `apps/${application}/src/app/routes/routes.ts`,
-        `apps/${application}/src/shared/domain/domain.ts`,
-      ]),
-      ...[["admin", "users"], ["renderer", "orders"]].flatMap(([application, unit]) => [
-        `apps/${application}/src/features/${unit}/application/use-cases/use-cases.ts`,
-        `apps/${application}/src/features/${unit}/composition/create-feature.ts`,
-        `apps/${application}/src/features/${unit}/domain/model.ts`,
-        `apps/${application}/src/features/${unit}/infrastructure/storage/storage.ts`,
-        `apps/${application}/src/features/${unit}/ui/components/view-model.ts`,
-      ]),
-      ...plan.operations.filter((operation) => operation.kind === "create-file" &&
-        /^\s*\/\*\*[\s\S]*\*\/\s*$/.test(operation.contents!)).map(({ path }) => path),
-    ].sort();
+    const expectedDeadFiles = plan.operations.filter((operation) => operation.kind === "create-file" &&
+      /^\s*\/\*\*[\s\S]*\*\/\s*$/.test(operation.contents!)).map(({ path }) => path).sort();
     expect((applied.verification.diagnostics as { ruleId: string; severity: string; location?: { file?: string } }[]).map(({ ruleId, severity, location }) => [ruleId, severity, location?.file]))
       .toEqual(expectedDeadFiles.map((file) => ["DEAD-001", "warning", file]));
     const persisted = readChangePlanConfig<{ applications: Record<string, { architecture: ExplicitArchitecture }>; packages: Record<string, unknown> }>(root);

@@ -22,7 +22,7 @@ import { workspaceInputFingerprint } from "#src/features/repository/workspace.js
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@monoatlas/analyzer";
 import {
   authorRepositoryConfiguration, createRepositoryDesign, createServerHttp, editRepositoryArchitectureChoice, expandArchitectureDefaults, inspectRepositoryModelPath,
-  readRepositoryConfiguration, readRepositoryDesign, resolveRepositoryModel, validateRepositoryModelConfig,
+  readRepositoryConfiguration, readRepositoryDesign, resolveConfigurationChoices, resolveRepositoryModel, validateRepositoryModelConfig,
 } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
@@ -228,11 +228,73 @@ function cacheDefaults(config: ReturnType<typeof withDefaults>) {
     "server-cache-library": "tanstack-query", "cache-invalidation": "events" });
 }
 
+test("A01 keeps the same backend obligation through profile, template, preset and local parameters", () => {
+  const config = withDefaults();
+  cacheDefaults(config);
+  const client = proposedClient(config);
+  const query = { owner: { kind: "application", id: "storefront" }, unit: { kind: "feature", id: "catalog" } } as const;
+  const obligation = () => {
+    const obligations = resolveConfigurationChoices(config, query).obligations.filter(({ extension }) => extension === "backend-integration");
+    expect(obligations).toHaveLength(1);
+    expect(obligations[0]).toMatchObject({
+      active: true, execution: { status: "not-run" },
+      obligation: { kind: "implementation", definitionRule: "API-029", useRule: "API-030" },
+    });
+    return obligations[0];
+  };
+  expect(obligation()).toMatchObject({
+    source: { level: "profile" },
+    parameters: { "api-contracts": { value: "colocated", source: { level: "profile" } } },
+  });
+  client.featureDefaults = {
+    extensions: { "backend-integration": true },
+    decisions: { "api-contracts": "colocated" },
+  };
+  expect(obligation()).toMatchObject({
+    source: { level: "owner-template" },
+    parameters: { "api-contracts": { value: "colocated", source: { level: "owner-template" } } },
+  });
+  client.features.catalog.presets = { "backend-integration": { preset: "simple", version: 1 } };
+  expect(obligation().parameters["api-contracts"]).toMatchObject({
+    value: "colocated", source: { level: "preset", preset: { id: "simple", version: 1 } },
+  });
+  client.features.catalog.extensions = { "backend-integration": true };
+  client.features.catalog.decisions = { "api-contracts": "colocated" };
+  expect(obligation()).toMatchObject({
+    source: { level: "unit" },
+    parameters: { "api-contracts": { value: "colocated", source: { level: "unit" } } },
+  });
+});
+
+test("A03 applies a changed template to empty declarations while respecting explicit pins", () => {
+  const config = withDefaults();
+  cacheDefaults(config);
+  const client = proposedClient(config);
+  client.features.online.decisions = { "api-contracts": "colocated" };
+  const resolve = (id: string) => resolveConfigurationChoices(config, {
+    owner: { kind: "application", id: "storefront" }, unit: { kind: "feature", id },
+  }).obligations.find(({ extension }) => extension === "backend-integration");
+  expect(resolve("catalog")?.parameters["api-contracts"]).toMatchObject({ value: "colocated", source: { level: "profile" } });
+  expect(resolve("online")?.parameters["api-contracts"]).toMatchObject({ value: "colocated", source: { level: "unit" } });
+  Object.assign(config.defaults["react-client"].featureDefaults.decisions, { "api-contracts": "dto" });
+  expect(resolve("catalog")?.parameters["api-contracts"]).toMatchObject({ value: "dto", source: { level: "profile" } });
+  expect(resolve("online")?.parameters["api-contracts"]?.value).toBe("colocated");
+  Reflect.deleteProperty(client.features.online.decisions, "api-contracts");
+  expect(resolve("online")?.parameters["api-contracts"]).toMatchObject({ value: "dto", source: { level: "profile" } });
+  Reflect.deleteProperty(client.features, "online");
+  expect(() => resolve("online")).toThrow(/Unknown feature "online"/);
+  expect(resolve("catalog")?.active).toBe(true);
+});
+
 test("A04 requires fresh choices after a template disables a capability", () => {
   const config = withDefaults();
   cacheDefaults(config);
   const client = proposedClient(config);
   client.featureDefaults = { extensions: { "server-cache": false } };
+  const obligation = () => resolveConfigurationChoices(config, {
+    owner: { kind: "application", id: "storefront" }, unit: { kind: "feature", id: "online" },
+  }).obligations.find(({ extension }) => extension === "server-cache");
+  expect(obligation()).toMatchObject({ active: false, parameters: {}, execution: { status: "not-run" } });
   expect(readRepositoryConfiguration(config).applications.storefront.architecture).toMatchObject({
     features: { catalog: { extensions: { "server-cache": false }, decisions: { "server-cache-library": null } } },
   });
@@ -242,10 +304,47 @@ test("A04 requires fresh choices after a template disables a capability", () => 
   }));
   Object.assign(client.features.online.decisions!, { "server-cache-library": "tanstack-query", "cache-invalidation": "events" });
   expect(validateRepositoryModelConfig(config)).toEqual([]);
+  expect(obligation()).toMatchObject({ active: true, parameters: {
+    "server-cache-library": { value: "tanstack-query", source: { level: "unit" } },
+  } });
   client.featureDefaults = { extensions: { "backend-integration": false } };
   expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({
     field: "applications.storefront.architecture.features.online.extensions.server-cache", code: "extension-prerequisite",
   }));
+});
+
+test("A05 qualifies identical feature names and different state responsibilities", () => {
+  const config = withDefaults();
+  const client = proposedClient(config);
+  client.features.orders = {};
+  const stateChoices = {
+    extensions: { "client-state": true, "ui-state": true },
+    decisions: {
+      "state-engine": "zustand", "state-binding": "hooks", "state-access": "actions", "state-selectors": "directory",
+      "state-subscriptions": "atomic",
+      "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions",
+      "ui-state-selectors": "directory", "ui-state-actions": "directory", "ui-state-subscriptions": "atomic",
+    },
+  };
+  const admin = config.applications.admin.architecture as ReturnType<typeof proposedClient>;
+  client.features.orders = structuredClone(stateChoices);
+  admin.features.orders = structuredClone(stateChoices);
+  const unit = { kind: "feature", id: "orders" } as const;
+  for (const id of ["storefront", "admin"]) {
+    const obligations = resolveConfigurationChoices(config, { owner: { kind: "application", id }, unit }).obligations;
+    expect(obligations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ extension: "client-state", module: "client-state", active: true,
+        owner: { kind: "business-unit", applicationId: id, unitId: "orders", workspaceId: id } }),
+      expect.objectContaining({ extension: "ui-state", module: "ui-state", active: true,
+        owner: { kind: "business-unit", applicationId: id, unitId: "orders", workspaceId: id } }),
+    ]));
+  }
+  const packageObligations = resolveConfigurationChoices(config, { owner: { kind: "package", id: "domain" }, unit }).obligations;
+  expect(packageObligations).toContainEqual(expect.objectContaining({
+    extension: "ports-and-adapters", active: true,
+    owner: expect.objectContaining({ kind: "package", packageId: "domain", feature: "orders" }),
+  }));
+  expect(packageObligations.some(({ module }) => module === "client-state" || module === "ui-state")).toBe(false);
 });
 
 test("A05 resolves presets between the template and local choices", () => {
@@ -501,6 +600,18 @@ test("C01 and C04 apply explicit local pinning and inheritance and reject stale 
     const shared = { kind: "edit-architecture-choice", edit: { target: { profile: "react-client" as const, scope: "template" as const },
       choice: "decisions" as const, id: localState, action: "set" as const, value: "components-and-hooks" } };
     const preview = planRepositoryChange({ root, change: shared });
+    const weakened = planRepositoryChange({ root, change: { kind: "edit-architecture-choice", edit: {
+      target, action: "set", choice: "decisions", id: localState, value: "components-and-hooks",
+    } } });
+    expect(weakened.tasks).toEqual(expect.arrayContaining([expect.objectContaining({ code: "review-architecture-policy-change", automatic: false })]));
+    const unchanged = planRepositoryChange({ root, change: { kind: "edit-architecture-choice", edit: {
+      target, action: "inherit", choice: "decisions", id: localState,
+    } } });
+    expect(unchanged.tasks.some(({ code }) => code === "review-architecture-policy-change")).toBe(false);
+    expect(unchanged.monorepoChange?.architectureChoice?.changed).toEqual(expect.arrayContaining([
+      expect.objectContaining({ unit: "catalog", before: expect.objectContaining({ value: "components", source: expect.objectContaining({ level: "unit" }) }),
+        after: expect.objectContaining({ value: "components", source: expect.objectContaining({ level: "profile" }) }) }),
+    ]));
     fs.appendFileSync(path.join(root, ".monoatlas/config.yaml"), "# subsequent edit\n");
     expect(validateRepositoryChangePlan({ root, plan: preview })).toMatchObject({ valid: false });
     expect(await applyRepositoryChangePlan({ root, plan: preview })).toMatchObject({ ok: false });
@@ -720,12 +831,17 @@ test("E01 and E02 CLI and path inspection agree on winner and edit destination",
     expect(output.status, output.stderr || output.stdout).toBe(0);
     const parsed = JSON.parse(output.stdout) as ConfigurationResolution;
     expect(parsed).toMatchObject({ apiVersion: "monoatlas.configuration-resolution/v1", architectureVersion: 4, profile: "react-client" });
+    expect(parsed.obligations).toContainEqual(expect.objectContaining({
+      extension: "server-cache", active: true, execution: { status: "not-run" },
+      source: expect.objectContaining({ file: ".monoatlas/config/applications/storefront.yaml" }),
+    }));
     const choice = parsed.choices.find(({ id }) => id === "api-operations")!;
     expect(choice).toMatchObject({ value: "flat", active: true,
       source: { level: "profile", file: ".monoatlas/config.yaml", keys: ["defaults", "react-client", "featureDefaults", "decisions", "api-operations"] },
       edit: { file: ".monoatlas/config/applications/storefront.yaml", keys: ["architecture", "features", "online", "decisions", "api-operations"] },
     });
     const text = run("--application", "storefront", "--feature", "catalog", "--format", "text");
+    expect(text.stdout).toContain("backend-integration obligation (not run)");
     expect(text.stdout).toContain("server-cache-library = null (inactive");
     expect(text.stdout).toContain(".monoatlas/config/applications/storefront.yaml#architecture.featureDefaults.extensions.server-cache");
     expect(run("--application", "api", "--module", "audit", "--format", "text").stdout).toContain("module audit");

@@ -8,8 +8,9 @@ import { portableScopeNodes, portableScopes, type PortableScope, type Repository
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
+import { isUntouchedOptionalSeedCommentTemplate } from "#src/features/seed/index.js";
 
-const STRUCTURE_RULES = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"] as const;
+const STRUCTURE_RULES = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "STRUCTURE-014", "DEAD-006", "PLACEMENT-003"] as const;
 type Rules = ProviderContext["config"]["tooling"]["rules"];
 
 interface Target {
@@ -80,6 +81,10 @@ function selectedPaths(target: Target, ruleId: string): string[] {
   if (ruleId === "STRUCTURE-004") return portableScopeNodes(scope).filter((node) => node.required || node.presence === "required").map(({ path }) => path);
   if (ruleId === "STRUCTURE-005") return target.publicEntry ? [target.publicEntry] : [];
   if (ruleId === "STRUCTURE-006") return portableScopeNodes(scope).filter((node) => node.open === false && node.kind === "directory" && !node.allowFiles).map(({ path }) => path);
+  if (ruleId === "STRUCTURE-014") return portableScopeNodes(scope).filter((node) => node.open !== false && node.kind === "directory" &&
+    (node.required || node.presence === "required" || node.presence === "optional")).map(({ path }) => path);
+  if (ruleId === "DEAD-006") return portableScopeNodes(scope).filter((node) => node.open !== false && node.kind === "file" && node.contentKind === "starter" &&
+    node.presence === "optional" && node.templateId && Number.isInteger(node.templateVersion)).map(({ path }) => path);
   if (ruleId === "STRUCTURE-007") return target.featureRoot ? [target.featureRoot] : [];
   const assets = scope.layers.assets ?? scope.reference?.nodes.find((node) => node.role === "assets")?.path;
   return assets ? [assets] : [];
@@ -129,6 +134,7 @@ export function checkWorkspaceStructure(context: ProviderContext): Pick<Provider
       const files = inventory.files.filter((file) => file.workspaceId === target.workspaceId);
       const local = checkPortableStructure({ root, scope: { ...target.scope, publicEntry: target.publicEntry }, rules: target.rules,
         ignores: config.tooling.ignores ?? [], files, featureRoot: target.featureRoot, selection,
+        isUntouchedTemplate: isUntouchedOptionalSeedCommentTemplate,
         respectGitignore: config.tooling.respectGitignore, onEvidence: (value) => { evidence = value; } });
       for (const diagnostic of local) {
         const key = `${diagnostic.ruleId}\0${diagnostic.location?.file ?? ""}`;
@@ -145,7 +151,8 @@ export function checkWorkspaceStructure(context: ProviderContext): Pick<Provider
       const control = getRuleControl(target.rules, ruleId);
       const excepted = isExcepted(target.rules, ruleId, paths, root);
       const observedPaths = paths.filter((file) => evidence.paths.includes(file));
-      const completed = evidence.coverage === "observed" && observedPaths.length > 0;
+      const completed = evidence.coverage === "observed" && observedPaths.length > 0 &&
+        (!["STRUCTURE-014", "DEAD-006"].includes(ruleId) || selection?.status === "git");
       execution.push(record(target.owner, ruleId, !selected ? "command-excluded" : !control.enabled ? "disabled" : excepted ? "excepted" : completed ? "completed" : "prerequisite-missing",
         paths, `${target.workspaceId}/${target.scope.name} structure`));
     }

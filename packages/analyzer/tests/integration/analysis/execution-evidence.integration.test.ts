@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: reports sorted observed paths for native structural checks
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -119,6 +120,16 @@ describe("execution evidence", () => {
     expect(second.evidence).toEqual(first.evidence);
   });
 
+  it("keeps unavailable Git coverage specific to the tracked-marker audit", () => {
+    const root = createRoot();
+    let markerCoverage: string | undefined;
+    const diagnostics = checkReferenceStructure({ root, architecture,
+      paths: { source: "src", features: "src/features", packages: null, tests: null },
+    }, { onEvidence: (evidence) => { markerCoverage = evidence.markerAudit?.coverage; } });
+    expect(diagnostics).toEqual([]);
+    expect(markerCoverage).toBe("unknown");
+  });
+
   it("observes only the existing alternative public entrypoint", () => {
     const root = createRoot();
     fs.renameSync(path.join(root, "src/features/orders/index.ts"), path.join(root, "src/features/orders/index.js"));
@@ -168,7 +179,7 @@ describe("execution evidence", () => {
       root,
       architecture,
       paths: { source: "src", features: "src/features" },
-      rules: Object.fromEntries(["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"].map((ruleId) => [ruleId, false])),
+      rules: Object.fromEntries(["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "STRUCTURE-014", "DEAD-006", "PLACEMENT-003"].map((ruleId) => [ruleId, false])),
     }, { onEvidence })).toEqual([]);
     expect(calls).toBe(0);
   });
@@ -190,6 +201,11 @@ tools:
   typecheck: { enabled: false }
   knip: { enabled: false }
 `);
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: root });
+    execFileSync("git", ["config", "user.name", "MonoAtlas tests"], { cwd: root });
+    execFileSync("git", ["add", "."], { cwd: root });
+    execFileSync("git", ["commit", "-qm", "fixture"], { cwd: root });
 
     const result = await analyzeRepository({ root, command: "repo" });
     const records = executionRecords(result.execution.records);

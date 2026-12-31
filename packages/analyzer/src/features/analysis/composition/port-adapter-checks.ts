@@ -50,6 +50,9 @@ export function mergePortGraphs(graphs: readonly (Graph | null | undefined)[]): 
     boundaries: unique(all.flatMap(graph => graph.boundaries ?? []), item => `${item.owner}:${item.nodeId}:${item.path}`),
     symbols: unique(all.flatMap(graph => graph.symbols ?? []), item => item.id),
     relations: unique(all.flatMap(graph => graph.relations ?? []), item => `${item.kind}:${item.source}:${item.target}:${item.location?.file}:${item.location?.line}`),
+    portContracts: unique(all.flatMap(graph => graph.portContracts ?? []), item => item.id),
+    uses: unique(all.flatMap(graph => graph.uses ?? []), item =>
+      `${item.owner}:${item.port}:${item.sourceSymbol ?? ""}:${item.candidateSymbol ?? ""}:${item.site.file}:${item.site.line ?? ""}:${item.site.column ?? ""}:${item.kind}:${item.context}`),
     bindings: unique(all.flatMap(graph => graph.bindings ?? []), item =>
       `${item.owner}:${item.composition}:${item.operation}:${item.parameter}:${item.dependency ?? ""}:${item.location?.file}:${item.location?.line}:${item.location?.column}`),
     compositionEntries: unique(all.flatMap(graph => graph.compositionEntries ?? []), item => `${item.owner}:${item.name}:${item.location?.file}:${item.location?.line}`),

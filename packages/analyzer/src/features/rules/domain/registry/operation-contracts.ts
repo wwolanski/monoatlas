@@ -15,12 +15,12 @@ function operation(definition: RuleDefinitionInput): RuleDefinition {
       optionsSchema: operationOptionsSchema(code),
       inputs: [{
         path: `rules.${code}.options.entries[]`, role: "operation-contract",
-        description: "An explicit repository-relative source file and its owner’s operation contract select each check.",
+        description: code === "BOUNDARY-064" ? "A source file or UI owner and a host operation contract select each check." : "An explicit repository-relative source file and its owner’s operation contract select each check.",
       }],
     },
     executors: [{ provider: "monoatlas", integration: "native", rule: "operation-contracts",
       file: `src/features/analysis/infrastructure/operation-contracts/${group}.js` }],
-  }), "The declared file and contract select individual operations. A directory alone cannot establish this requirement.");
+  }), code === "BOUNDARY-064" ? "The selected UI sources and declared host type identify protected calls." : "The declared file and contract select individual operations. A directory alone cannot establish this requirement.");
 }
 
 export const architectureOperations = {
@@ -99,7 +99,7 @@ export const architectureOperations = {
     diagnosticSummary: "{{view}} calls host operation {{operation}} directly.",
     reason: "Direct bridge calls make the view responsible for host-specific behavior and bypass the feature’s application boundary.",
     fix: "Expose {{operation}} through the feature’s port, bind the host adapter in composition and pass the resulting operation to {{view}}.",
-    details: ["Checks calls on a declared host type in the selected UI file, including supported aliases and property projections. Type-only references do not invoke host operations."],
+    details: ["Checks calls on a declared host type in selected UI files, including supported aliases and property projections. Type-only references do not invoke host operations."],
   }),
   "BOUNDARY-065": operation({
     code: "BOUNDARY-065",

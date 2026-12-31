@@ -6,13 +6,17 @@ import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
+import { isUntouchedOptionalSeedCommentTemplate } from "#src/features/seed/index.js";
 
 type Inspection = Parameters<typeof inspectReferenceStructure>[0];
 type Finding = Parameters<Inspection["report"]>[0];
 
-const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];
+const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "STRUCTURE-014", "DEAD-006", "PLACEMENT-003"];
 
-export function checkReferenceStructure(config: ReferenceSettings & { respectGitignore?: boolean } = {}, { onEvidence }: { onEvidence?: (evidence: { paths: string[]; coverage: string }) => void } = {}): ReturnType<typeof createDiagnostic>[] {
+export function checkReferenceStructure(config: ReferenceSettings & { respectGitignore?: boolean } = {}, { onEvidence }: { onEvidence?: (evidence: {
+  paths: string[]; coverage: string; markerAudit?: { paths: string[]; coverage: string };
+  starterAudit?: { paths: string[]; coverage: string };
+}) => void } = {}): ReturnType<typeof createDiagnostic>[] {
   const {
     root = process.cwd(),
     architecture = null,
@@ -46,7 +50,7 @@ export function checkReferenceStructure(config: ReferenceSettings & { respectGit
       ruleId,
       capability: ruleId === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
       provider: { id: "monoatlas", rule: ruleId === "STRUCTURE-003" ? "repository-symlink" : "reference-structure", version: "2" },
-      severity: controls[ruleId].severity ?? "error",
+      severity: controls[ruleId].severity ?? (["STRUCTURE-014", "DEAD-006"].includes(ruleId) ? "warning" : "error"),
       certainty: "deterministic",
       location: { file: relative },
       message,
@@ -65,8 +69,14 @@ export function checkReferenceStructure(config: ReferenceSettings & { respectGit
     });
   };
 
+  const selection = config.respectGitignore !== false ? observeRepositorySelection(absoluteRoot, { respectGitignore: true }) : undefined;
   inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
-    observe, report, reportSymlink, isEnabled, selection: config.respectGitignore !== false ? observeRepositorySelection(absoluteRoot, { respectGitignore: true }) : undefined });
-  onEvidence?.({ paths: [...observedPaths].sort(), coverage: observedPaths.size ? "observed" : "unknown" });
+    observe, report, reportSymlink, isEnabled, selection, isUntouchedTemplate: isUntouchedOptionalSeedCommentTemplate });
+  const markerAuditUnavailable = controls["STRUCTURE-014"].enabled && selection?.status !== "git";
+  const starterAuditUnavailable = controls["DEAD-006"].enabled && selection?.status !== "git";
+  const pathsObserved = [...observedPaths].sort();
+  onEvidence?.({ paths: pathsObserved, coverage: pathsObserved.length ? "observed" : "unknown",
+    ...(controls["STRUCTURE-014"].enabled ? { markerAudit: { paths: pathsObserved, coverage: markerAuditUnavailable ? "unknown" : pathsObserved.length ? "observed" : "unknown" } } : {}),
+    ...(controls["DEAD-006"].enabled ? { starterAudit: { paths: pathsObserved, coverage: starterAuditUnavailable ? "unknown" : pathsObserved.length ? "observed" : "unknown" } } : {}) });
   return diagnostics;
 }

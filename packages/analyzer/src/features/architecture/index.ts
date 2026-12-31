@@ -24,6 +24,7 @@ export { uiPresentationPolicyEffects } from "#src/features/architecture/domain/u
 export { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 export { materializeArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
 export { evaluateExplicitPortDependencyEffect } from "#src/features/architecture/domain/explicit-port-contract.js";
+export { evaluateExtensionEvidence } from "#src/features/architecture/domain/extension-evidence.js";
 export { changeExploration, compareExplorations, exploreArchitecture } from "#src/features/architecture/domain/exploration.js";
 export {
   evaluateFastifyArchitecture, fastifyRuleIds, isEmptyResponseSchema, joinFastifyUrl, pathParameterKind,
@@ -60,7 +61,7 @@ export type {
   ArchitectureImportContext, ArchitectureImportExplicitPortPolicy, ArchitectureImportModel,
   ArchitectureImportPortAdapterPolicy, ArchitectureImportProjection, ArchitectureImportStatus,
   ArchitectureImportTarget, ImportBoundaryCatalog, ImportBoundaryEndpoint, ImportBoundaryPolicy,
-  PortAdapterBinding, PortAdapterGraph, PortAdapterLocation, PortAdapterRelation, PortAdapterSymbol,
+  PortAdapterBinding, PortAdapterContract, PortAdapterGraph, PortAdapterLocation, PortAdapterRelation, PortAdapterSymbol, PortAdapterUse,
 } from "#src/features/architecture/domain/import-boundaries.types.js";
 export type {
   ApplicationDeclaration, Applications, ArchitectureBlueprintDefinition, ArchitectureChoiceOption,
@@ -127,6 +128,8 @@ export {
 export {
   evaluatePortAdapterOperationContracts, portAdapterOperationBoundaries,
 } from "#src/features/architecture/domain/port-adapter-operation-contracts.js";
+export { evaluatePortRealization } from "#src/features/architecture/domain/port-realization.js";
+export type { LegacyPortBindingEntry, PortRealizationOwner, PortRealizationResult } from "#src/features/architecture/domain/port-realization.types.js";
 export { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
 export { providerCompatibilityIssue } from "#src/features/architecture/domain/provider-compatibility.js";
 export { resolveQueryExamplePaths } from "#src/features/architecture/domain/query-example.js";
@@ -166,7 +169,7 @@ export {
   globalStateDependencyConflicts, stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, workflowBindingConflict,
 } from "#src/features/architecture/domain/state-engine-contract.js";
 export {
-  evaluateStateDependency, evaluateStateSelector, evaluateStateSelectorUse, evaluateStateSubscription,
+  evaluateStateDependency, evaluateStateSelector, evaluateStateSelectorUse, evaluateDirectStateSelectorUse, evaluateStateSubscription,
   evaluateStateWrite,
 } from "#src/features/architecture/domain/state-policy-contract.js";
 export {

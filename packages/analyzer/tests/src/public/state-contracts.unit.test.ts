@@ -36,6 +36,7 @@ function stateDesign(uiEngine: string, workflowEngine: string) {
   return createSeedDesign({
     applications: { client: { kind: "react-client", root: "client" } },
     featureNames: ["orders"],
+    selection: { starters: true },
     architecture: {
       version: 2 as const,
       extensions: { "ui-state": true, "workflow-state": true },

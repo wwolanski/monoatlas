@@ -4,11 +4,12 @@ import { Worker } from "node:worker_threads";
 
 import type { WorkspaceContext, WorkspaceOperations } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { consumerProjectFiles } from "#src/features/analysis/composition/consumer-project-files.js";
+import { includeContextPeers } from "#src/features/analysis/composition/incremental-lint.js";
 import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import type { ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
 import { workspaceCache } from "#src/features/analysis/composition/workspace-cache.js";
 import { cacheDigest } from "#src/features/repository/cache.js";
-import { isIsolatedLintModule, observeProjectConsumers } from "#src/features/repository/typescript.js";
+import { isIsolatedLintModule, observeProjectConsumers, observeReactContextNames } from "#src/features/repository/typescript.js";
 
 type Preparation = Parameters<NonNullable<WorkspaceOperations["prepareProviders"]>>[0];
 type Cache = NonNullable<ReturnType<typeof workspaceCache>["cache"]>;
@@ -134,13 +135,7 @@ function planClientLint(cache: Cache, task: ScheduledTask, root: string, common:
   task.context.collectLintGroups = true;
   if (!stored || !changed.size || inputs.size !== stored.inputs.size ||
     [...changed].some((file) => !isolated.has(file) || !stored.isolated.has(file))) return;
-  const importers = new Map<string, string[]>();
-  for (const [file, targets] of outgoing) for (const target of targets) {
-    const sources = importers.get(target) ?? [];
-    sources.push(file);
-    importers.set(target, sources);
-  }
-  for (const file of changed) for (const importer of importers.get(file) ?? []) changed.add(importer);
+  includeContextPeers(changed, outgoing, (file) => observeReactContextNames(path.resolve(root, file)).length > 0);
   task.context.previousLint = { groups: stored.lintGroups, changed };
 }
 

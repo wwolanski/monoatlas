@@ -99,7 +99,20 @@ export function evaluateStateSelectorUse(
     [condition("owned-selector", "Resolve the actual subscription target and selector provenance; action-only and type-only bindings need no selector import.")]);
 }
 
-const families = ["binding", "writes", "selectors", "selector-binding", "subscriptions", "atomic-subscriptions", "engine"];
+export function evaluateDirectStateSelectorUse(source: Endpoint, target: Endpoint, ownSelector?: boolean): PolicyEffectEvaluation {
+  if (!source || !target?.statePolicy) return result("unknown", "Resolve the subscribed store before applying its selector layout.");
+  const policy = target.statePolicy;
+  if (!["ui", "composition"].includes(source.role) || ["store", "action", "selector", "binding", "runtime"].includes(source.statePolicy?.responsibility ?? "") ||
+      policy.engine !== "zustand" || policy.binding !== "direct" || policy.selectors !== "directory" || policy.module !== "global-state" && source.owner !== target.owner ||
+      source.statePolicy && source.statePolicy.module !== policy.module) {
+    return result("out-of-scope", "This requirement applies to a direct UI consumer of its owner's Zustand store with separated selectors.");
+  }
+  return result(ownSelector === undefined ? "conditional" : ownSelector ? "allowed" : "forbidden",
+    "A direct subscription uses a named selector from the actual store owner's selector directory.",
+    [condition("owned-selector", "Resolve the actual subscription target and selector provenance.")]);
+}
+
+const families = ["binding", "writes", "selectors", "selector-binding", "selector-direct", "subscriptions", "atomic-subscriptions", "engine"];
 export function hasStatePolicyEvaluator(id: string): boolean {
   return Object.keys(architectureDecisionCatalog.modules).some((module) => architectureDecisionCatalog.modules[module].state && families.some((family) => id === `${module}-${family}`));
 }
@@ -111,7 +124,7 @@ export function evaluateStatePolicyEffect(
 ): PolicyEffectEvaluation {
   if (effect.applicability === "out-of-scope") return result("out-of-scope", "This state contract is inactive for its owner.");
   if (!node || !reference?.nodes) return result("unknown", "A resolved consumer and architecture boundaries are required.");
-  if (node.owner !== effect.owner) return result("out-of-scope", "This place belongs to another state owner.");
+  if (node.owner !== effect.owner && effect.definitionId !== "global-state-selector-direct") return result("out-of-scope", "This place belongs to another state owner.");
   if (effect.applicability === "unknown") return result("unknown", "The effective state decisions are unavailable.");
   const family = effect.definitionId.slice(effect.module.length + 1);
   const owned = node.statePolicy?.module === effect.module;
@@ -145,6 +158,7 @@ export function evaluateStatePolicyEffect(
       ownSelector: facts.ownSelector,
     });
   }
+  if (family === "selector-direct") return evaluateDirectStateSelectorUse(node, operationTarget, facts.ownSelector);
   if (["subscriptions", "atomic-subscriptions"].includes(family)) {
     if (node.role !== "ui" || ["store", "action", "selector"].includes(node.statePolicy?.responsibility ?? "")) return result("out-of-scope", "Subscriptions are assessed at UI consumers, separately from store definitions.");
     const value = evaluateStateSubscription(operationTarget, facts);

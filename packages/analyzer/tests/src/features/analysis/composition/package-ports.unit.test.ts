@@ -102,12 +102,11 @@ describe("package-owned ports and adapters", () => {
     ]);
   });
 
-  it("recognizes JavaScript ports and local operation objects declared with JSDoc properties", () => {
+  it("recognizes JavaScript ports and JSDoc property implementations with a production invocation", () => {
     const { write, run } = fixture("flat");
     write("use/ports/store-port.js", "/** @typedef {object} StorePort\n * @property {function(): void} save\n */\nexport {};\n");
     write("infra/adapters/store-adapter.js", '/** @type {import("../../use/ports/store-port.js").StorePort} */\nexport const store = { save() {} };');
-    write("use/save.js", "/** @typedef {object} LocalOperations\n * @property {function(): void} run\n */\n" +
-      "/** @param {LocalOperations} operations */\nexport function save(operations) { operations.run(); }");
+    write("use/save.js", "/** @param {import(\"./ports/store-port.js\").StorePort} store */\nexport function save(store) { store.save(); }");
     const result = run();
     expect(result.errors).toEqual([]);
     expect(result.diagnostics).toEqual([]);
@@ -118,13 +117,15 @@ describe("package-owned ports and adapters", () => {
   it("reports missing evidence and excludes excepted files from observed coverage", () => {
     const { input, write, run } = fixture("flat");
     const empty = run();
-    expect(empty.unknown).toMatchObject([{ reason: "no-owned-package-source-files" }]);
-    expect(empty.execution.every(({ status }) => status === "unknown")).toBe(true);
+    expect(empty.unknown).toEqual(expect.arrayContaining([expect.objectContaining({ reason: "no-owned-package-source-files" })]));
+    expect(empty.execution.some(({ ruleId, status, scope }) => ruleId === "API-027" && status === "completed" && scope.coverage === "unknown")).toBe(true);
     write("use/ports/one.ts", "export {};");
     write("use/ports/two.ts", "export {};");
     input.tooling.rules["STRUCTURE-009"] = { enabled: true, severity: null, options: {}, exceptions: [filename("use/ports/one.ts")] };
     const report = run();
-    expect(report.diagnostics).toMatchObject([{ ruleId: "STRUCTURE-009", location: { file: filename("use/ports/two.ts") } }]);
+    expect(report.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "STRUCTURE-009", location: { file: filename("use/ports/two.ts") } }),
+    ]));
     expect(report.execution.find(({ ruleId }) => ruleId === "STRUCTURE-009")).toMatchObject({
       status: "completed", scope: { paths: [filename("use/ports/two.ts")], coverage: "observed" },
     });
@@ -226,6 +227,7 @@ describe("package-owned ports and adapters", () => {
     const report = run({ edges });
     expect(report.errors).toEqual([]);
     expect(report.diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual([
+      "API-027",
       "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062",
       "STRUCTURE-008", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
     ]);
@@ -237,13 +239,13 @@ describe("package-owned ports and adapters", () => {
     write(file, "export function bad() {}");
     const control: { enabled: boolean; severity: "warning" | null; exceptions: string[]; options: Record<string, unknown> } = { enabled: true, severity: "warning", exceptions: [], options: {} };
     input.tooling.rules["API-006"] = control;
-    expect(run().diagnostics).toMatchObject([{ ruleId: "API-006", severity: "warning" }]);
+    expect(run().diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ ruleId: "API-006", severity: "warning" })]));
     expect(run().execution.some(({ ruleId }) => ruleId === "API-010")).toBe(false);
     expect(run({ selected: false }).execution.every(({ status }) => status === "not-selected")).toBe(true);
     const fullScope = resolveWorkspaceAnalysisScope();
     expect(run({ scope: { ...fullScope, full: false, selectedWorkspaceIds: ["contracts"] } }).execution).toEqual([]);
     control.exceptions = [filename(file)];
-    expect(run().diagnostics).toEqual([]);
+    expect(run().diagnostics.map(({ ruleId }) => ruleId)).toEqual(["API-027"]);
     expect(run().execution.find(({ ruleId }) => ruleId === "API-006")!.status).toBe("excepted");
     control.enabled = false;
     expect(run().execution.find(({ ruleId }) => ruleId === "API-006")!.status).toBe("disabled");

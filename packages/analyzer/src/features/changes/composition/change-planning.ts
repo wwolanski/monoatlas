@@ -1,3 +1,4 @@
+import { resolveConfigurationChoices } from "#src/features/architecture/inspection.js";
 import {
   planRepositoryChange,
   saveRepositoryChangePlan,
@@ -15,6 +16,7 @@ import { createServerModuleSeed, createServerSeedProject, getArchitectureSeedPla
 
 const operations = {
   ...createChangePlanningOperations(),
+  resolveConfigurationChoices,
   catalogFingerprint: planningCatalogFingerprint,
   getArchitectureSeedPlan, compareArchitectureContracts, inspectFastifyRoutes, createServerSeedProject, createServerModuleSeed, observeMonorepoChange, collectTestingInventory,
 } as PlanningServices;

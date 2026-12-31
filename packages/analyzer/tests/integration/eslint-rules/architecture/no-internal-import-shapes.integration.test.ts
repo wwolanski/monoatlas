@@ -16,6 +16,7 @@ import { afterAll, describe, it } from "vitest";
 
 import noInternalImportAliases from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-import-aliases.js";
 import noInternalNamespaceImports from "#src/features/analysis/infrastructure/eslint/rules/architecture/no-internal-namespace-imports.js";
+import { xstateCompositionProviderSource } from "#src/features/seed/infrastructure/generation/xstate-runtime-source.js";
 
 import { eslintRule } from "../eslint-compat.js";
 
@@ -67,6 +68,8 @@ afterAll(() => {
   for (const root of temporaryRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+const generatedXstateFixture = fixture();
+
 describe("no-internal-namespace-imports", () => {
   ruleTester.run("no-internal-namespace-imports", eslintRule(noInternalNamespaceImports), {
     valid: [
@@ -109,6 +112,12 @@ describe("no-internal-import-aliases", () => {
         name: "allows unchanged imported names and aliases from external modules",
         ...fixture(),
         code: "import { run as run } from './internal.ts';\nimport { z as schema } from 'zod';",
+      },
+      {
+        name: "keeps the generated XState example's injected default effect under its canonical import name",
+        ...generatedXstateFixture,
+        filename: generatedXstateFixture.filename.replace(/\.ts$/, ".tsx"),
+        code: xstateCompositionProviderSource("orders", "./internal.ts", "./internal.ts", "./internal.ts", "./internal.ts"),
       },
     ],
     invalid: [

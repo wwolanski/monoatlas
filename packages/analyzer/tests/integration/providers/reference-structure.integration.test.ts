@@ -6,6 +6,7 @@
  * @expect The analyzer reports the verified result: reports a missing base bootstrap independently of starter preferences
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -105,6 +106,33 @@ afterEach(() => {
 });
 
 describe("atomic reference structure providers", () => {
+  it("audits exact optional starter templates even when the file node is closed", async () => {
+    const root = createRoot();
+    const starter = "src/features/orders/application/routes.ts";
+    const contents = "/**\n * Assemble application routes from feature public APIs here.\n * Add router-specific code only when the routing integration is selected.\n */\n";
+    fs.mkdirSync(path.dirname(path.join(root, starter)), { recursive: true });
+    fs.writeFileSync(path.join(root, starter), contents);
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["config", "user.email", "acceptance@example.invalid"], { cwd: root });
+    execFileSync("git", ["config", "user.name", "MonoAtlas acceptance"], { cwd: root });
+    execFileSync("git", ["add", "-A"], { cwd: root });
+    execFileSync("git", ["commit", "-qm", "tracked starter"], { cwd: root });
+
+    const { diagnostics } = await checkWithFeatureFileNode(root, starter, { rules: { "DEAD-006": true } }, {
+      role: "application",
+      description: "Assemble application routes from feature public APIs here.",
+      open: false,
+      presence: "optional",
+      required: false,
+      contentKind: "starter",
+      templateId: "seed.starter.app-routes",
+      templateVersion: 1,
+    });
+
+    expect(diagnostics).toContainEqual(expect.objectContaining({ ruleId: "DEAD-006", location: { file: starter },
+      evidence: expect.objectContaining({ templateId: "seed.starter.app-routes", templateVersion: 1, exactContent: true }) }));
+  });
+
   it("uses repository selection by default for discovered feature directories", () => {
     const root = createRoot({ features: ["bad.name"] });
     fs.writeFileSync(path.join(root, ".gitignore"), "src/features/bad.name/\n");
@@ -195,6 +223,25 @@ describe("atomic reference structure providers", () => {
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0].location?.file).toBe("src/features/orders/application/utils");
     expect(diagnostics[0].message).toContain("closed architectural boundary");
+  });
+
+  it("B09 reports a reserved inactive port boundary once and preserves independent storage and link checks", () => {
+    const root = createRoot();
+    const ports = "src/features/orders/application/ports";
+    const storage = "src/features/orders/infrastructure/storage";
+    fs.mkdirSync(path.join(root, ports), { recursive: true });
+    fs.mkdirSync(path.join(root, storage), { recursive: true });
+    fs.writeFileSync(path.join(root, storage, "inventory.ts"), "export const inventory = [];");
+    const reserved = () => check(root).map(({ ruleId, location }) => [ruleId, location?.file]);
+    expect(reserved()).toEqual([["STRUCTURE-006", ports]]);
+    fs.writeFileSync(path.join(root, ports, ".gitkeep"), "");
+    expect(reserved()).toEqual([["STRUCTURE-006", ports]]);
+    fs.writeFileSync(path.join(root, ports, "fulfill-port.ts"), "export interface Fulfill { run(): void }");
+    expect(reserved()).toEqual([["STRUCTURE-006", ports]]);
+    expect(check(root, { ignores: [ports, `${ports}/**`] })).toEqual([]);
+    fs.rmSync(path.join(root, ports), { recursive: true });
+    fs.symlinkSync(path.join(root, storage), path.join(root, ports), "dir");
+    expect(reserved()).toEqual([["STRUCTURE-003", ports]]);
   });
 
   it("allows app-owned entry files and keeps test-only roots classified", () => {

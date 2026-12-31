@@ -4,6 +4,7 @@ import { isRepositoryNativeCheckSelected } from "#src/features/analysis/applicat
 import type { ProviderContext, ProviderOutput, WorkspaceGraph, WorkspaceScope, WorkspaceUnknown } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import { evaluateCompositionEntries, mergePortGraphs } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { resolverOptions } from "#src/features/analysis/composition/workspace-cache.js";
+import { checkWorkspacePortRealizationApplications } from "#src/features/analysis/composition/workspace-port-realization.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
 import type { Executor, Owner } from "#src/features/analysis/domain/evidence-plan.types.js";
 import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
@@ -16,6 +17,7 @@ import {
   serverRuntimeRuleIds, serverStorageRuleIds,
 } from "#src/features/architecture/index.js";
 import type { ResolvedRepositoryApplication } from "#src/features/architecture/index.js";
+import { extensionRuleApplications, projectOwnerArchitectureChoices } from "#src/features/architecture/inspection.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createDiagnostic } from "#src/features/diagnostics/index.js";
 import { isRuleEnabled } from "#src/features/repository/index.js";
@@ -175,6 +177,8 @@ export function runWorkspaceServerAnalysis({
   const testingSystem = testingDeclaration ? resolveTestingSystem(model, testingDeclaration) : null;
   const applications = selectedApplications(model?.applications ?? [], analysisScope)
     .filter((app): app is Server => app.profile?.id === "node-server");
+  const ownerChoices = projectOwnerArchitectureChoices({ applications: model?.applications ?? [], packages: model?.packages ?? [], config });
+  const realizationApplications = extensionRuleApplications(model, ownerChoices).filter(({ extension }) => extension === "ports-and-adapters");
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   const diagnostics = [];
   const errors = [];
@@ -306,6 +310,21 @@ export function runWorkspaceServerAnalysis({
         evaluation.findings.push(...result.findings);
         evaluation.unknown.push(...result.unknown.map((item) => ({ ...item, ruleId: "BOUNDARY-063" })));
       }
+      const ownerRealizationApplications = realizationApplications.filter(({ repositoryOwner }) =>
+        repositoryOwner.kind === "business-unit" && repositoryOwner.applicationId === app.id);
+      const legacyPortEntries = applicationsForRules.filter(({ ruleId }) => ruleId === "BOUNDARY-063")
+        .flatMap(({ controls }) => {
+          const entries = controls.options.entries;
+          return Array.isArray(entries) ? entries.filter((entry): entry is { file: string; export: string } =>
+            Boolean(entry) && typeof entry === "object" && typeof (entry as { file?: unknown }).file === "string" &&
+            typeof (entry as { export?: unknown }).export === "string") : [];
+        });
+      const portRealization = checkWorkspacePortRealizationApplications({ graph: portsAndAdapters,
+        applications: ownerRealizationApplications, boundary063Entries: legacyPortEntries,
+        fullCheck: command === "check" && analysisScope?.full === true });
+      diagnostics.push(...portRealization.diagnostics);
+      execution.push(...portRealization.execution as typeof execution);
+      unknown.push(...(portRealization.unknown ?? []));
       type FastifyFacts = ReturnType<typeof collectFastifyFacts>;
       let fastifyFacts: Pick<FastifyFacts, "routes" | "registrations" | "lifecycle"> & Partial<FastifyFacts> & {
         errors: Failure[]; unknown: UnknownEntry[]; openapiExport?: FastifyFacts; loggingBootstrap?: object;
@@ -464,6 +483,7 @@ export function runWorkspaceServerAnalysis({
         ...sourceUnknown,
         ...(effectFacts.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
         ...(portsAndAdapters.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
+        ...(portRealization.unknown ?? []),
         ...storageEvaluation.unknown,
         ...evaluationUnknown.map((entry) => ({ ...entry, applicationId: app.id })),
         ...runtime.unknown.filter((entry) => isRuleEnabled({ ...tooling.rules, ...app.rules }, entry.ruleId, entry.path, { root: repositoryRoot }))
