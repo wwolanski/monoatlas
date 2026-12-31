@@ -110,9 +110,191 @@ function localPortTargets(collector: PortAdapterFactCollector, module: ModuleRec
   };
 }
 
+// A component may call source.clear() or source[action](). Both forms need
+// the same owned port on every branch and a statically callable operation.
+function collectPortMemberUses(collector: PortAdapterFactCollector, module: ModuleRecords, owner: string, ui: boolean): void {
+  const contracts = new Map(collector.portContracts.filter((item) => item.owner === owner && item.status === "operational")
+    .map((item) => [item.id, item]));
+  if (!contracts.size) return;
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && (ts.isElementAccessExpression(node.expression) ||
+        ui && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression))) {
+      const access = node.expression;
+      const portOf = (value: ts.Expression, seen: Set<ts.Node>): Slot | null => {
+        const current = unwrap(value);
+        if (ts.isConditionalExpression(current)) {
+          const left = portOf(current.whenTrue, new Set(seen));
+          const right = portOf(current.whenFalse, new Set(seen));
+          return left && right && matchesPort(left, right) ? left : null;
+        }
+        if (ts.isBinaryExpression(current) && current.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+          const left = portOf(current.left, new Set(seen));
+          const right = portOf(current.right, new Set(seen));
+          return left && right && matchesPort(left, right) ? left : null;
+        }
+        if (!ts.isIdentifier(current)) return null;
+        const binding = lexicalBinding(module, current);
+        if (!binding || seen.has(binding) || bindingWritten(module, module.sourceFile, binding, current.text)) return null;
+        const next = new Set(seen).add(binding);
+        if (ts.isVariableDeclaration(binding)) {
+          const initializer = immutableInitializer(binding, current, module.sourceFile);
+          return initializer ? portOf(initializer, next) : null;
+        }
+        if (!ts.isParameter(binding) || !binding.type) return null;
+        if (ts.isIdentifier(binding.name)) return explicitPort(collector, module, binding.type, owner);
+        if (!ts.isObjectBindingPattern(binding.name)) return null;
+        const element = binding.name.elements.find((entry) => ts.isIdentifier(entry.name) && entry.name.text === current.text);
+        const name = element && staticName(element.propertyName ?? element.name);
+        return name ? dependencyPortFields(collector, module, [binding.type], owner).find((field) => field.name === name) ?? null : null;
+      };
+      const keys = (value: ts.Expression): string[] | null => {
+        if (ts.isStringLiteral(value)) return [value.text];
+        if (!ts.isIdentifier(value)) return null;
+        const binding = lexicalBinding(module, value);
+        if (!binding || !ts.isParameter(binding) || !binding.type || bindingWritten(module, module.sourceFile, binding, value.text)) return null;
+        const types = ts.isUnionTypeNode(binding.type) ? binding.type.types : [binding.type];
+        const names = types.map((type) => ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal) ? type.literal.text : null);
+        return names.length && names.every((name): name is string => name !== null) ? names : null;
+      };
+      const port = portOf(access.expression, new Set());
+      const names = ts.isPropertyAccessExpression(access) ? [access.name.text] : keys(access.argumentExpression);
+      const contract = port && !port.member && contracts.get(port.portId);
+      if (port && names && contract) {
+        const statuses = names.map((name) => portMemberStatus(collector, contract, name));
+        if (statuses.every((status) => status !== false)) {
+          const context = /(?:^|\/)(?:tests?|__tests__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(module.file) ? "test" as const : "production" as const;
+          const source = sourceSymbol(collector, module.file, node, ui ? "inbound-adapter" : "application-entry", "<port-member-use>");
+          const unresolved = statuses.some((status) => status === null);
+          collector.addUse({ owner, port: port.portId, sourceSymbol: source.id, site: collector.location(module.file, node),
+            kind: "invocation", context, status: unresolved ? "unknown" : "observed",
+            ...(unresolved ? { reason: "The called port member could not be resolved as an operation." } : {}) });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(module.sourceFile);
+}
+
+// Contract operation lists are syntactic summaries and may omit callable indexed
+// members such as `preview: OtherPort["preview"]`. Resolve the selected member
+// against the declaring port before treating a matching call as evidence.
+function portMemberStatus(collector: PortAdapterFactCollector, contract: PortAdapterFactCollector["portContracts"][number], name: string): boolean | null {
+  if (contract.operations.includes(name)) return true;
+  const module = collector.loadFile(contract.file);
+  const origin = collector.resolveExport(module, contract.name);
+  if (origin.status !== "resolved") return null;
+  let declaration = origin.declaration;
+  if (ts.isTypeAliasDeclaration(declaration)) declaration = declaration.type;
+  if (!ts.isInterfaceDeclaration(declaration) && !ts.isTypeLiteralNode(declaration)) return null;
+  const members = declaration.members.filter((member) => member.name && staticName(member.name) === name);
+  if (members.length !== 1) return members.length === 0 ? false : null;
+  const member = members[0];
+  if (ts.isMethodSignature(member)) return true;
+  if (ts.isPropertySignature(member) && member.type) return collector.callableTypeStatus(origin.file, member.type);
+  return false;
+}
+
+// Follow explicit JSX properties through statically resolved components. The
+// originating declaration remains the evidence identity across package boundaries.
+function collectJsxPortUses(collector: PortAdapterFactCollector, module: ModuleRecords, owner: string): void {
+  const roots: { binding: ts.VariableDeclaration; port: Slot }[] = [];
+  for (const statement of module.sourceFile.statements) {
+    if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || !declaration.type) continue;
+      const port = explicitPort(collector, module, declaration.type, owner);
+      if (port && !port.member && !bindingWritten(module, module.sourceFile, declaration, declaration.name.text)) roots.push({ binding: declaration, port });
+    }
+  }
+  for (const { binding, port } of roots) {
+    const contract = collector.portContracts.find((item) => item.id === port.portId && item.owner === owner && item.status === "operational");
+    if (!contract) continue;
+    type Tracked = { binding: ts.Node; field?: string; local?: string };
+    const trackedProperty = (parameter: ts.ParameterDeclaration, field: string): Tracked | undefined => {
+      if (ts.isIdentifier(parameter.name)) return { binding: parameter, field };
+      if (!ts.isObjectBindingPattern(parameter.name)) return undefined;
+      const element = parameter.name.elements.find((entry) => staticName(entry.propertyName ?? entry.name) === field);
+      return element && ts.isIdentifier(element.name) ? { binding: parameter, local: element.name.text } : undefined;
+    };
+    const testFile = (file: string) => /(?:^|\/)(?:tests?|__tests__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
+    const trace = (current: ModuleRecords, scope: ts.Node, tracked: Tracked, seen: Set<ts.Node>, depth: number, testContext: boolean) => {
+      const context = testContext || testFile(current.file) ? "test" as const : "production" as const;
+      if (depth > 8) {
+        collector.addUse({ owner, port: port.portId, site: collector.location(current.file, scope), kind: "forwarding",
+          context, status: "unknown", reason: "The JSX port forwarding depth limit was reached." });
+        return;
+      }
+      const isTracked = (value: ts.Expression) => {
+        const expression = unwrap(value);
+        if (tracked.field) return ts.isPropertyAccessExpression(expression) && expression.name.text === tracked.field &&
+          ts.isIdentifier(expression.expression) && lexicalBinding(current, expression.expression) === tracked.binding &&
+          !bindingWritten(current, current.sourceFile, tracked.binding, expression.expression.text);
+        return ts.isIdentifier(expression) && (!tracked.local || expression.text === tracked.local) &&
+          lexicalBinding(current, expression) === tracked.binding && !bindingWritten(current, current.sourceFile, tracked.binding, expression.text);
+      };
+      const visit = (node: ts.Node) => {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && isTracked(node.expression.expression)) {
+          const operation = portMemberStatus(collector, contract, node.expression.name.text);
+          if (operation === false) { ts.forEachChild(node, visit); return; }
+          const source = sourceSymbol(collector, module.file, binding, "composition", "<jsx-port-use>");
+          collector.addUse({ owner, port: port.portId, sourceSymbol: source.id, site: collector.location(current.file, node),
+            kind: "invocation", context, status: operation === true ? "observed" : "unknown",
+            ...(operation === null ? { reason: "The called port member could not be resolved as an operation." } : {}) });
+        }
+        if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+          if (!ts.isIdentifier(node.tagName)) { ts.forEachChild(node, visit); return; }
+          let field: string | undefined;
+          for (const attribute of node.attributes.properties) {
+            if (ts.isJsxAttribute(attribute) && ts.isIdentifier(attribute.name)) {
+              if (attribute.initializer && ts.isJsxExpression(attribute.initializer) && attribute.initializer.expression &&
+                  isTracked(attribute.initializer.expression)) field = attribute.name.text;
+              else if (attribute.name.text === field) field = undefined;
+            }
+            if (ts.isJsxSpreadAttribute(attribute)) {
+              if (tracked.field && ts.isIdentifier(attribute.expression) && lexicalBinding(current, attribute.expression) === tracked.binding &&
+                  !bindingWritten(current, current.sourceFile, tracked.binding, attribute.expression.text)) field = tracked.field;
+              else field = undefined;
+            }
+          }
+          if (field) {
+            const local = lexicalBinding(current, node.tagName);
+            const origin = local ? { status: "resolved" as const, file: current.file, declaration: local } : importOrigin(collector, current, node.tagName.text, node.tagName);
+            if (origin.status !== "resolved" && /^[A-Z]/.test(node.tagName.text)) {
+              collector.addUse({ owner, port: port.portId, site: collector.location(current.file, node), kind: "forwarding",
+                context, status: "unknown", reason: "The JSX recipient of the port could not be resolved." });
+            }
+            if (origin.status === "resolved") {
+              const target = callableDeclaration(origin.declaration);
+              const targetModule = collector.loadFile(origin.file);
+              const parameter = target?.parameters[0];
+              if (!target?.body || !targetModule || seen.has(origin.declaration)) {
+                collector.addUse({ owner, port: port.portId, site: collector.location(current.file, node), kind: "forwarding",
+                  context, status: "unknown", reason: "The JSX recipient body could not be traced." });
+              } else if (parameter) {
+                const next = trackedProperty(parameter, field);
+                if (next) trace(targetModule, target.body, next, new Set(seen).add(origin.declaration), depth + 1, context === "test");
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(scope);
+    };
+    trace(module, module.sourceFile, { binding }, new Set(), 0, false);
+  }
+}
+
 export function collectApplicationUses(collector: PortAdapterFactCollector): void {
   for (const file of collector.files) {
     const boundary = collector.boundary(file, APP_NODE);
+    const node = collector.nodeForFile(file);
+    const source = collector.loadFile(file);
+    if (node?.owner && source && !collector.boundary(file, PORT_NODE)) {
+      collectPortMemberUses(collector, source, node.owner, node.role === "ui");
+      collectJsxPortUses(collector, source, node.owner);
+    }
     if (!boundary || collector.boundary(file, PORT_NODE)) continue;
     const module = collector.loadFile(file);
     if (!module) continue;

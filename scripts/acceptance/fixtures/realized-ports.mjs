@@ -102,6 +102,9 @@ export async function verifyRealizedPorts({ installer }) {
     const unused = check();
     assert.equal(findings(unused, "API-027").length, 0);
     assert.equal(findings(unused, "API-028").length, 1, "type-only declaration must not count as production use");
+    const unusedFile = findings(unused, "API-028")[0].location.file;
+    assert.equal(unusedFile, port, "the owner root must occur exactly once in the repository path");
+    assert.ok(fs.statSync(path.join(consumer, unusedFile)).isFile());
     assert.equal(findings(unused, "BOUNDARY-077").length, 0);
     await configure((target) => {
       target.tooling.rules["API-028"] = { enabled: true, severity: "error", options: {}, exceptions: [port] };
