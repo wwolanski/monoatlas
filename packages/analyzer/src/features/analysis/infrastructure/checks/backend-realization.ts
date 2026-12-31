@@ -3,7 +3,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { hasIndirectTransportEndpoint } from "#src/features/analysis/infrastructure/checks/backend-transport.js";
+import { checkerFor, hasIndirectTransportEndpoint } from "#src/features/analysis/infrastructure/checks/backend-transport.js";
 
 interface EvidenceSite {
   readonly path: string;
@@ -34,7 +34,7 @@ interface BackendRealizationInput {
   readonly mechanism?: string;
 }
 
-type Definition = { site: EvidenceSite; sourceFile: string; exportedName: string; kind: "backend" | "cache"; classDefinition: boolean; linkedToBackend: boolean };
+type Definition = { site: EvidenceSite; sourceFile: string; exportedName: string; kind: "backend" | "cache"; classDefinition: boolean; linkedToBackend: boolean; linkedOptions?: boolean };
 type ImportBinding = { importedName: string; localName: string; namespace: boolean };
 type ImportDeclaration = { specifier: string; bindings: readonly ImportBinding[]; node: ts.ImportDeclaration };
 type BackendExports = ReadonlyMap<string, ReadonlySet<string>>;
@@ -119,7 +119,7 @@ function endpointArgument(expression: ts.Expression, source: ts.SourceFile): boo
   return false;
 }
 
-function hasTransportEndpoint(statement: ts.Statement, source: ts.SourceFile): boolean {
+function hasTransportEndpoint(statement: ts.Node, source: ts.SourceFile): boolean {
   const directTransportNames = new Set<string>();
   const sharedClientNames = new Set<string>();
   const axiosNames = new Set<string>();
@@ -427,6 +427,137 @@ function callableDeclaration(source: ts.SourceFile, name: string): ts.Node | nul
   return null;
 }
 
+function shadowsBindingAt(node: ts.Node, name: string): boolean {
+  for (let scope: ts.Node | undefined = node.parent; scope && !ts.isSourceFile(scope); scope = scope.parent) {
+    if ((ts.isFunctionDeclaration(scope) || ts.isFunctionExpression(scope) || ts.isArrowFunction(scope) || ts.isMethodDeclaration(scope)) &&
+        scope.parameters.some((parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === name)) return true;
+    if (ts.isBlock(scope)) {
+      for (const statement of scope.statements) {
+        if (ts.isVariableStatement(statement) && statement.declarationList.declarations.some((declaration) =>
+          ts.isIdentifier(declaration.name) && declaration.name.text === name)) return true;
+        if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name?.text === name) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function optionsFactoryArgument(argument: ts.Expression, source: ts.SourceFile, memoNames: ReadonlySet<string>): ts.Expression | undefined {
+  if (!ts.isIdentifier(argument)) return argument;
+  for (let scope: ts.Node | undefined = argument.parent; scope && !ts.isSourceFile(scope); scope = scope.parent) {
+    if (!ts.isBlock(scope)) continue;
+    const declaration = scope.statements.filter(ts.isVariableStatement)
+      .flatMap((entry) => [...entry.declarationList.declarations])
+      .find((entry) => ts.isIdentifier(entry.name) && entry.name.text === argument.text && entry.getStart(source) < argument.getStart(source));
+    if (!declaration) continue;
+    const value = declaration.initializer;
+    if (!value || !ts.isCallExpression(value) || !ts.isIdentifier(value.expression) ||
+        !memoNames.has(value.expression.text) || shadowsBindingAt(value, value.expression.text)) return value;
+    const callback = value.arguments[0];
+    return callback && ts.isArrowFunction(callback) && !ts.isBlock(callback.body) ? callback.body : undefined;
+  }
+  return undefined;
+}
+
+// Trace an options factory parameter only when its result is passed directly to a
+// TanStack hook and the corresponding argument is derived from an owned backend.
+function linkedOptionsConsumer(root: string, statement: ts.Statement, file: string, productionFiles: readonly string[],
+  backendExports: BackendExports, input: BackendRealizationInput, parsed: Map<string, ts.SourceFile>): boolean {
+  const edges = input.importEdges;
+  if (!ts.isFunctionDeclaration(statement) || !statement.name || !statement.body) return false;
+  const parameterIndexes = new Map<number, Set<string>>();
+  const inspectOptions = (node: ts.Node) => {
+    if (ts.isObjectLiteralExpression(node) && node.properties.some((p) => ts.isPropertyAssignment(p) &&
+      ts.isIdentifier(p.name) && p.name.text === "queryKey")) {
+      for (const property of node.properties) {
+        if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name) || property.name.text !== "queryFn" ||
+            !(ts.isArrowFunction(property.initializer) || ts.isFunctionExpression(property.initializer))) continue;
+        statement.parameters.forEach((parameter, index) => {
+          if (!ts.isIdentifier(parameter.name)) return;
+          const parameterName = parameter.name.text;
+          const findMethods = (child: ts.Node) => {
+            if (ts.isCallExpression(child) && ts.isPropertyAccessExpression(child.expression) &&
+                ts.isIdentifier(child.expression.expression) && child.expression.expression.text === parameterName) {
+              let shadowed = false;
+              for (let ancestor = child.parent; ancestor && ancestor !== statement; ancestor = ancestor.parent) {
+                if ((ts.isFunctionExpression(ancestor) || ts.isArrowFunction(ancestor) || ts.isFunctionDeclaration(ancestor)) &&
+                    ancestor.parameters.some((entry) => ts.isIdentifier(entry.name) && entry.name.text === parameterName)) shadowed = true;
+              }
+              if (!shadowed) parameterIndexes.set(index, new Set([...(parameterIndexes.get(index) ?? []), child.expression.name.text]));
+            }
+            ts.forEachChild(child, findMethods);
+          };
+          findMethods(property.initializer);
+        });
+      }
+    }
+    ts.forEachChild(node, inspectOptions);
+  };
+  inspectOptions(statement.body);
+  if (!parameterIndexes.size) return false;
+  for (const consumerFile of productionFiles) {
+    if (consumerFile === file) continue;
+    const source = parseCached(root, consumerFile, parsed).source;
+    if (!source) continue;
+    const optionNames = new Set<string>();
+    const queryNames = new Set<string>();
+    const owned: { binding: ImportBinding; names: ReadonlySet<string> }[] = [];
+    const memoNames = new Set<string>();
+    for (const imported of imports(source)) {
+      const target = resolveTarget(root, consumerFile, imported.specifier, edges);
+      for (const binding of imported.bindings) {
+        if (target === file && !binding.namespace && binding.importedName === statement.name.text) optionNames.add(binding.localName);
+        if (imported.specifier === "@tanstack/react-query" && ["useQuery", "useInfiniteQuery"].includes(binding.importedName)) queryNames.add(binding.localName);
+        if (imported.specifier === "react" && binding.importedName === "useMemo") memoNames.add(binding.localName);
+        const names = target && backendExports.get(target);
+        if (names && (binding.namespace || names.has(binding.importedName))) owned.push({ binding, names });
+      }
+    }
+    if (!optionNames.size || !queryNames.size || !owned.length) continue;
+    let found = false;
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && queryNames.has(node.expression.text) && !shadowsBindingAt(node, node.expression.text)) {
+        const options = node.arguments[0];
+        if (options && ts.isCallExpression(options) && ts.isIdentifier(options.expression) && optionNames.has(options.expression.text) && !shadowsBindingAt(options, options.expression.text)) {
+          for (const [index, methods] of parameterIndexes) {
+            const argument = options.arguments[index];
+            if (!argument) continue;
+            const factoryProvidesMethods = (value: ts.Expression): boolean => {
+              if (!ts.isCallExpression(value) || !ts.isIdentifier(value.expression)) return false;
+              const factoryName = value.expression.text;
+              if (shadowsBindingAt(value, factoryName)) return false;
+              for (const imported of imports(source)) {
+                const target = resolveTarget(root, consumerFile, imported.specifier, edges);
+                const binding = imported.bindings.find((entry) => !entry.namespace && entry.localName === factoryName);
+                if (!target || !binding || !backendExports.get(target)?.has(binding.importedName)) continue;
+                const factorySource = parseCached(root, target, parsed).source;
+                const factory = factorySource && callableDeclaration(factorySource, binding.importedName);
+                if (!factorySource || !factory || !(ts.isFunctionDeclaration(factory) || ts.isArrowFunction(factory) || ts.isFunctionExpression(factory))) continue;
+                const clientImports = selectedClientImports(target, input);
+                const returns: ts.ObjectLiteralExpression[] = [];
+                if (factory.body && ts.isObjectLiteralExpression(factory.body)) returns.push(factory.body);
+                else if (factory.body && ts.isBlock(factory.body)) for (const item of factory.body.statements) {
+                  if (ts.isReturnStatement(item) && item.expression && ts.isObjectLiteralExpression(item.expression)) returns.push(item.expression);
+                }
+                if (returns.some((object) => [...methods].every((method) => object.properties.some((property) =>
+                  (ts.isMethodDeclaration(property) || ts.isPropertyAssignment(property)) && property.name.getText(factorySource) === method &&
+                  (hasTransportEndpoint(property, factorySource) || hasIndirectTransportEndpoint(property, factorySource, clientImports)))))) return true;
+              }
+              return false;
+            };
+            const value = optionsFactoryArgument(argument, source, memoNames);
+            if (value && factoryProvidesMethods(value)) found = true;
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    if (found) return true;
+  }
+  return false;
+}
+
 function hasApiLinkedCacheDefinition(root: string, statement: ts.Statement, source: ts.SourceFile, file: string,
   backendExports: BackendExports, cacheFiles: ReadonlySet<string>, productionFiles: readonly string[],
   edges: BackendRealizationInput["importEdges"], tanstack: boolean, parsedSources: Map<string, ts.SourceFile>): boolean {
@@ -607,6 +738,58 @@ function classConsumer(root: string, file: string, source: ts.SourceFile, knownI
   return { consumer: consumerSite, unresolvedUses };
 }
 
+// Follow a locally named callback passed in an object argument to an imported
+// callable, and require the corresponding destructured parameter to be called.
+function forwardedCallbackConsumer(root: string, file: string, source: ts.SourceFile, callback: ts.Node,
+  knownImports: readonly ImportDeclaration[], productionFiles: readonly string[], edges: BackendRealizationInput["importEdges"],
+  parsed: Map<string, ts.SourceFile>): EvidenceSite | null | undefined {
+  let value: ts.Node = callback;
+  if (ts.isCallExpression(value.parent) && value.parent.arguments.includes(value as ts.Expression)) value = value.parent;
+  if (!ts.isVariableDeclaration(value.parent) || value.parent.initializer !== value || !ts.isIdentifier(value.parent.name)) return undefined;
+  const callbackSymbol = checkerFor(source).getSymbolAtLocation(value.parent.name);
+  if (!callbackSymbol) return undefined;
+  // A local callback may be returned by a view or passed directly to a native
+  // handler. Only replace that evidence when we can inspect a forwarded slot.
+  let result: EvidenceSite | null | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && !shadowsBindingAt(node, node.expression.text)) {
+      for (const imported of knownImports) for (const binding of imported.bindings) {
+        if (binding.namespace || binding.localName !== node.expression.text) continue;
+        const target = resolveTarget(root, file, imported.specifier, edges);
+        if (!target || !productionFiles.includes(target)) continue;
+        const targetSource = parseCached(root, target, parsed).source;
+        const targetCallable = targetSource && callableDeclaration(targetSource, binding.importedName);
+        if (!targetSource || !targetCallable || !(ts.isFunctionDeclaration(targetCallable) || ts.isFunctionExpression(targetCallable) || ts.isArrowFunction(targetCallable))) continue;
+        node.arguments.forEach((argument, index) => {
+          if (!ts.isObjectLiteralExpression(argument)) return;
+          const parameter = targetCallable.parameters[index]?.name;
+          if (!parameter || !ts.isObjectBindingPattern(parameter)) return;
+          for (const property of argument.properties) {
+            const localChecker = checkerFor(source);
+            const symbol = ts.isShorthandPropertyAssignment(property) ? localChecker.getShorthandAssignmentValueSymbol(property) :
+              ts.isPropertyAssignment(property) && ts.isIdentifier(property.initializer) ? localChecker.getSymbolAtLocation(property.initializer) : undefined;
+            if (symbol !== callbackSymbol || !property.name || !ts.isIdentifier(property.name)) continue;
+            const propName = property.name.text;
+            const entry = parameter.elements.find((element) => (element.propertyName ?? element.name).getText(targetSource) === propName);
+            if (!entry || !ts.isIdentifier(entry.name)) continue;
+            result ??= null;
+            const targetChecker = checkerFor(targetSource);
+            const parameterSymbol = targetChecker.getSymbolAtLocation(entry.name);
+            if (!parameterSymbol || !targetCallable.body) continue;
+            const invoked = (child: ts.Node): boolean =>
+              ts.isCallExpression(child) && ts.isIdentifier(child.expression) && targetChecker.getSymbolAtLocation(child.expression) === parameterSymbol ||
+              ts.forEachChild(child, invoked) === true;
+            if (invoked(targetCallable.body)) result = location(targetSource, targetCallable, target, binding.importedName);
+          }
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return result;
+}
+
 function resolveTarget(root: string, importer: string, specifier: string, edges: BackendRealizationInput["importEdges"]): string | null {
   const edge = edges?.find(({ from, specifier: edgeSpecifier }) => from === importer && edgeSpecifier === specifier);
   if (edge?.target) return slash(path.isAbsolute(edge.target) ? path.relative(root, edge.target) : edge.target);
@@ -644,7 +827,9 @@ export function observeBackendRealizationSources(root: string, input: BackendRea
       const found = candidate(statement, result.source, file, input.extension, clientImports, input.mechanism);
       if (found) {
         if (input.extension === "server-cache" && backendFiles) {
-          found.linkedToBackend = hasApiLinkedCacheDefinition(root, statement, result.source, file, backendExports,
+          found.linkedOptions = (input.mechanism ?? "").toLowerCase().includes("tanstack") &&
+            linkedOptionsConsumer(root, statement, file, productionFiles, backendExports, input, parsed);
+          found.linkedToBackend = found.linkedOptions || hasApiLinkedCacheDefinition(root, statement, result.source, file, backendExports,
             new Set(definitionPaths), productionFiles, input.importEdges, (input.mechanism ?? "").toLowerCase().includes("tanstack"), parsed);
           if (!found.linkedToBackend) continue;
         }
@@ -695,9 +880,21 @@ export function observeBackendRealizationSources(root: string, input: BackendRea
               ts.isPropertyAccessExpression(expression) && ts.isPropertyAccessExpression(expression.expression) &&
               ts.isIdentifier(expression.expression.expression) && expression.expression.expression.text === binding.localName &&
               expression.expression.name.text === definition.exportedName;
-          if (!matches) return;
-          used = true;
+          if (!matches || shadowsBindingAt(node, binding.localName)) return;
+          if (definition.linkedOptions) {
+            const hook = node.parent;
+            if (!ts.isCallExpression(hook) || hook.arguments[0] !== node || !ts.isIdentifier(hook.expression) ||
+                !knownImports.some((entry) => entry.specifier === "@tanstack/react-query" && entry.bindings.some((item) =>
+                  ["useQuery", "useInfiniteQuery"].includes(item.importedName) && item.localName === (hook.expression as ts.Identifier).text)) ||
+                shadowsBindingAt(hook, hook.expression.text)) return;
+          }
           const enclosing = parentCallable(node);
+          if (definition.kind === "cache" && enclosing && (ts.isArrowFunction(enclosing) || ts.isFunctionExpression(enclosing))) {
+            const forwarded = forwardedCallbackConsumer(root, file, source, enclosing, knownImports, productionFiles, input.importEdges, parsed);
+            if (forwarded === null) return;
+            if (forwarded) { used = true; consumer = forwarded; return; }
+          }
+          used = true;
           consumer = location(source, enclosing ?? node, file, enclosing ? callableName(enclosing) : "module");
         };
         const visit = (node: ts.Node) => { callSite(node); ts.forEachChild(node, visit); };
