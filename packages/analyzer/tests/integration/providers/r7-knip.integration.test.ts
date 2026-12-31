@@ -261,6 +261,82 @@ describe("R7 Knip matrix", () => {
       location: expect.objectContaining({ file: "apps/client/src/plugins/autoloaded.js" }),
     }));
   });
+  it("projects a single safe Drizzle config declared by a workspace script without changing authored Knip settings", () => {
+    const root = makeRoot();
+    fixture(root);
+    writeJson(root, "apps/client/package.json", {
+      name: "@r7/client",
+      private: true,
+      scripts: { "db:generate": "drizzle-kit generate --config drizzle.config.mjs" },
+    });
+    write(root, "apps/client/drizzle.config.mjs", "export default { schema: ['./src/schema.ts'] };\n");
+    const original = fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8");
+    let projectedPath: string | undefined;
+    const result = runWorkspaceKnip(root, { respectGitignore: false, tools: { knip: { enabled: true } } }, inventory(), 30_000, (_exe, args) => {
+      projectedPath = args[args.indexOf("--config") + 1];
+      expect(projectedPath).not.toBe(path.join(root, ".monoatlas/knip.json"));
+      const projected = readConfig(projectedPath);
+      expect(isRecord(projected.workspaces) ? projected.workspaces["apps/client"] : undefined).toMatchObject({
+        drizzle: { config: "drizzle.config.mjs" }, entry: ["src/index.js!", "src/plugins/*.js", "tests/run.js"],
+      });
+      expect(isRecord(projected.workspaces) ? projected.workspaces["apps/*"] : undefined).toMatchObject({ entry: ["src/index.js!", "src/plugins/*.js", "tests/run.js"] });
+      return { status: 0, stdout: JSON.stringify({ issues: [] }), stderr: "" };
+    });
+    expect(result.errors).toEqual([]);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8")).toBe(original);
+    expect(projectedPath && fs.existsSync(projectedPath)).toBe(false);
+    const observed = run(root);
+    expect(observed.errors).toEqual([]);
+    expect(observed.diagnostics.some(({ location }) => location?.file === "apps/client/src/plugins/autoloaded.js")).toBe(false);
+    expect(observed.diagnostics.some(({ location }) => location?.file === "apps/client/src/unused.js")).toBe(true);
+  });
+  it("skips missing, escaping, and ambiguous Drizzle script configs", () => {
+    const root = makeRoot();
+    fixture(root);
+    writeJson(root, "apps/client/package.json", {
+      name: "@r7/client",
+      private: true,
+      scripts: {
+        "db:missing": "drizzle-kit generate --config absent.config.mjs",
+        "db:escape": "drizzle-kit migrate --config ../outside.config.mjs",
+        "db:first": "drizzle-kit generate --config first.config.mjs",
+        "db:second": "drizzle-kit migrate --config second.config.mjs",
+      },
+    });
+    write(root, "apps/client/first.config.mjs", "export default {};\n");
+    write(root, "apps/client/second.config.mjs", "export default {};\n");
+    let forwardedConfig: string | undefined;
+    const result = runWorkspaceKnip(root, { respectGitignore: false, tools: { knip: { enabled: true } } }, inventory(), 30_000, (_exe, args) => {
+      forwardedConfig = args[args.indexOf("--config") + 1];
+      expect(readConfig(forwardedConfig)).not.toHaveProperty(["workspaces", "apps/client", "drizzle"]);
+      return { status: 0, stdout: JSON.stringify({ issues: [] }), stderr: "" };
+    });
+    expect(result.errors).toEqual([]);
+    expect(forwardedConfig).toBe(path.join(root, ".monoatlas/knip.json"));
+  });
+  it("keeps explicit workspace Drizzle settings", () => {
+    const root = makeRoot();
+    fixture(root);
+    const config = readConfig(path.join(root, ".monoatlas/knip.json"));
+    if (!isRecord(config.workspaces)) throw new Error("Fixture Knip workspaces are invalid.");
+    config.workspaces["apps/client"] = { drizzle: { config: "authored.config.mjs" } };
+    writeJson(root, ".monoatlas/knip.json", config);
+    writeJson(root, "apps/client/package.json", {
+      name: "@r7/client",
+      private: true,
+      scripts: { "db:generate": "drizzle-kit generate --config inferred.config.mjs" },
+    });
+    write(root, "apps/client/inferred.config.mjs", "export default {};\n");
+    let forwardedConfig: string | undefined;
+    const result = runWorkspaceKnip(root, { respectGitignore: false, tools: { knip: { enabled: true } } }, inventory(), 30_000, (_exe, args) => {
+      forwardedConfig = args[args.indexOf("--config") + 1];
+      expect(forwardedConfig).toBe(path.join(root, ".monoatlas/knip.json"));
+      const authoredConfig = readConfig(forwardedConfig);
+      expect(isRecord(authoredConfig.workspaces) ? authoredConfig.workspaces["apps/client"] : undefined).toEqual({ drizzle: { config: "authored.config.mjs" } });
+      return { status: 0, stdout: JSON.stringify({ issues: [] }), stderr: "" };
+    });
+    expect(result.errors).toEqual([]);
+  });
 
   it("fails the repository check when Knip reports stale configuration hints", () => {
     const root = makeRoot();
