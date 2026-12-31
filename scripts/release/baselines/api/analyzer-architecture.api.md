@@ -73,7 +73,17 @@ export interface AnalysisReportComparison {
     // (undocumented)
     readonly dependencies: AnalysisReportChanges & Readonly<Record<string, unknown>>;
     // (undocumented)
-    readonly findings: AnalysisReportChanges;
+    readonly findings: AnalysisReportChanges & {
+        readonly qualifications: readonly {
+            readonly finding: Readonly<Record<string, unknown>>;
+            readonly status: "removed-in-observed-scope" | "policy-or-control-changed" | "insufficient-evidence" | "still-present";
+            readonly reasons: readonly string[];
+            readonly policyChanges: readonly {
+                readonly before: Readonly<Record<string, unknown>>;
+                readonly after: Readonly<Record<string, unknown>>;
+            }[];
+        }[];
+    };
     // (undocumented)
     readonly freshness: Readonly<Record<string, unknown>> & {
         readonly toolchain?: {
@@ -3967,6 +3977,10 @@ export interface ConfigurationResolution {
     readonly choices: readonly (ConfigurationChoiceDescription & {
         readonly module: string | null;
     })[];
+    // Warning: (ae-forgotten-export) The symbol "ConfigurationObligation" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly obligations: readonly ConfigurationObligation[];
     // (undocumented)
     readonly owner: ConfigurationChoiceQuery["owner"];
     // (undocumented)
@@ -6837,6 +6851,10 @@ export interface PortAdapterGraph {
         readonly direction?: "in" | "out";
         readonly provenance: readonly ArchitectureOrigin[];
     }[];
+    // Warning: (ae-forgotten-export) The symbol "PortAdapterContract" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly portContracts?: readonly PortAdapterContract[];
     // (undocumented)
     readonly relations: readonly PortAdapterRelation[];
     // (undocumented)
@@ -6853,6 +6871,10 @@ export interface PortAdapterGraph {
         readonly column?: number;
         readonly location?: PortAdapterLocation;
     }[];
+    // Warning: (ae-forgotten-export) The symbol "PortAdapterUse" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly uses?: readonly PortAdapterUse[];
 }
 
 // Warning: (ae-missing-release-tag) "PortAdapterLocation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -9699,8 +9721,8 @@ export interface VitestPolicy {
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/domain/comparison-public-contract.types.d.ts:36:9 - (ae-forgotten-export) The symbol "CompletedRulePaths" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/architecture-defaults-schema.d.ts:32:9 - (ae-forgotten-export) The symbol "DeclarationSchema" needs to be exported by the entry point architecture.d.ts
+// dist/features/analysis/domain/comparison-public-contract.types.d.ts:46:9 - (ae-forgotten-export) The symbol "CompletedRulePaths" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/architecture-defaults-schema.d.ts:41:9 - (ae-forgotten-export) The symbol "DeclarationSchema" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/architecture-defaults.types.d.ts:31:9 - (ae-forgotten-export) The symbol "Client" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/architecture-defaults.types.d.ts:31:9 - (ae-forgotten-export) The symbol "Server" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/architecture-defaults.types.d.ts:34:9 - (ae-forgotten-export) The symbol "Package" needs to be exported by the entry point architecture.d.ts

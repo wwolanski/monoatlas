@@ -53,6 +53,12 @@ export const lintMessageRegistry: {
         circularDependencies: RuleDefinition;
         sourceDirectory: RuleDefinition;
         typeCheck: RuleDefinition;
+        trackedArchitectureMarker: Omit<RuleDefinition, "configuration"> & {
+            configuration: RuleConfiguration;
+        };
+        untouchedSeedTemplate: Omit<RuleDefinition, "configuration"> & {
+            configuration: RuleConfiguration;
+        };
         "TOOLING-013": RuleDefinition;
         "TOOLING-014": RuleDefinition;
         "TOOLING-015": RuleDefinition;
@@ -170,9 +176,9 @@ export const lintMessageRegistry: {
 //
 // dist/features/rules/domain/registry/message-registry.d.ts:3:9 - (ae-forgotten-export) The symbol "RuleDefinition" needs to be exported by the entry point registry-browser.d.ts
 // dist/features/rules/domain/registry/message-registry.d.ts:19:13 - (ae-forgotten-export) The symbol "RuleConfiguration" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:71:17 - (ae-forgotten-export) The symbol "RuleSchema" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:76:17 - (ae-forgotten-export) The symbol "RuleInput" needs to be exported by the entry point registry-browser.d.ts
-// dist/features/rules/domain/registry/message-registry.d.ts:89:13 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:77:17 - (ae-forgotten-export) The symbol "RuleSchema" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:82:17 - (ae-forgotten-export) The symbol "RuleInput" needs to be exported by the entry point registry-browser.d.ts
+// dist/features/rules/domain/registry/message-registry.d.ts:95:13 - (ae-forgotten-export) The symbol "RuleExecutor" needs to be exported by the entry point registry-browser.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -36,6 +36,8 @@
     { "id": "type-locality", "commands": ["check", "lint", "repo"] },
     { "id": "workspace-graph", "commands": ["check", "lint", "repo"] },
     { "id": "operation-contracts", "commands": ["check", "lint", "repo"] },
+    { "id": "extension-realization", "commands": ["check", "lint", "repo"] },
+    { "id": "port-realization", "commands": ["check", "lint", "repo"] },
     { "id": "configuration-anchors", "commands": ["check", "lint", "repo"] },
     { "id": "server-architecture", "commands": ["check", "lint", "repo"] },
     { "id": "port-adapter-bindings", "commands": ["check", "lint", "repo"] },

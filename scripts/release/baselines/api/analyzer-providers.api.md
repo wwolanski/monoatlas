@@ -48,6 +48,14 @@ export function checkReferenceStructure(config?: ReferenceSettings & {
     onEvidence?: (evidence: {
         paths: string[];
         coverage: string;
+        markerAudit?: {
+            paths: string[];
+            coverage: string;
+        };
+        starterAudit?: {
+            paths: string[];
+            coverage: string;
+        };
     }) => void;
 }): ReturnType<typeof createDiagnostic>[];
 

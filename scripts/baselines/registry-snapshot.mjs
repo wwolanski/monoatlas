@@ -208,7 +208,7 @@ export function serializeRegistrySnapshot(value) {
 
 export function checkRegistrySnapshot({ write = false } = {}) {
   const destination = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/registry-baselines/testing-system-registry-baseline.json");
-  const expectedCounts = { total: 422, rule: 421, "project-validation": 1 };
+  const expectedCounts = { total: 446, rule: 445, "project-validation": 1 };
   const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts,
     apiVersion: "monoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
       ["testing-system", "scripts/acceptance/testing-system.mjs", "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."],

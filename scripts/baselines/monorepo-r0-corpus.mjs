@@ -47,18 +47,11 @@ function writeFile(root, relativePath, content) {
   fs.writeFileSync(target, content);
 }
 
-function replaceSeedTextOnce(source, search, replacement, description) {
-  const first = source.indexOf(search);
-  if (first < 0 || source.indexOf(search, first + search.length) >= 0) {
-    throw new Error(`Expected exactly one ${description} in the generated React/Vite seed.`);
-  }
-  return source.slice(0, first) + replacement + source.slice(first + search.length);
-}
-
 function seedClient() {
   return createSeedProject(createSeedDesign({
     runtime: "react-vite",
     featureNames: ["orders"],
+    selection: { starters: true, excluded: [], examples: [] },
     applications: { client: { kind: "react-client", root: "apps/client" } },
     architecture: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" } },
   }));
@@ -86,20 +79,16 @@ function materializeVariant(root, variant) {
   delete rootPackage.dependencies;
   fs.writeFileSync(packagePath, `${JSON.stringify(rootPackage, null, 2)}\n`);
 
-  const appMainPath = path.join(root, "apps/client/src/app/main.ts");
-  const seededMain = fs.readFileSync(appMainPath, "utf8");
-  const withImports = replaceSeedTextOnce(seededMain,
-    'import { createElement, Fragment, StrictMode } from "react";',
-    'import { createElement, Fragment, StrictMode } from "react";\nimport { orderLabel } from "@r0/pure";\nimport { formatOrderLabel } from "@/shared/lib/order-label.js";',
-    "React entry import");
-  const appMain = replaceSeedTextOnce(withImports,
-    'createElement("h1", null, "Your MonoAtlas project")',
-    'createElement("h1", null, formatOrderLabel(orderLabel("open")))',
-    "seed heading");
-  const variantMain = variant === "adoption"
-    ? replaceSeedTextOnce(appMain, 'from "@r0/pure"', 'from "@r0/pure/src/index.js"', "public pure package import")
-    : appMain;
-  fs.writeFileSync(appMainPath, variantMain);
+  const pureImport = variant === "adoption" ? "@r0/pure/src/index.js" : "@r0/pure";
+  writeFile(root, "apps/client/src/app/main.ts", [
+    'import { createElement, StrictMode } from "react";',
+    'import { createRoot } from "react-dom/client";',
+    `import { orderLabel } from "${pureImport}";`,
+    'import { formatOrderLabel } from "@/shared/lib/order-label.js";',
+    'import "@/shared/ui/styles/globals.css";',
+    'createRoot(document.getElementById("root")!).render(createElement(StrictMode, null, createElement("h1", null, formatOrderLabel(orderLabel("open")))));',
+    "",
+  ].join("\n"));
 
   if (variant === "adoption") {
     writeFile(root, "apps/client/src/features/orders/domain/order-status.js",
