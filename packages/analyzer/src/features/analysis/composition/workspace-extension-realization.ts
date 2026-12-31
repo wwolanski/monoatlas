@@ -45,6 +45,7 @@ function observe(context: ProviderContext, application: Application, productionF
   if (extension === "backend-integration" || extension === "server-cache") {
     const result = observeBackendRealizationSources(root, {
       extension, mechanism: mechanism ?? undefined, productionFiles, definitionPaths: definitionsInScope,
+      ...(application.transportPath ? { transportPath: application.transportPath } : {}),
       backendFiles: productionFiles.filter((file) => backendPaths.some((base) => inside(base, file)) &&
         !definitionPaths.some((base) => inside(base, file))),
       importEdges: importEdges.map(({ path, ...edge }) => ({ ...edge, from: path })),

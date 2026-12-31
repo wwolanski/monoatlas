@@ -24,6 +24,7 @@ interface ExtensionRuleApplication extends RuleApplication {
   readonly sourceRoots: readonly string[];
   readonly expectedPath: string;
   readonly backendPaths: readonly string[];
+  readonly transportPath?: string;
 }
 
 interface RealizationScope {
@@ -104,6 +105,9 @@ function scopeApplications(scope: RealizationScope): ExtensionRuleApplication[] 
       ...(originChoice.source.keys ? { keys: [...originChoice.source.keys, "extensions", extension] } : {}) } : originChoice.source);
     const { paths: definitionPaths, required: requiredPaths } = definitionBoundaries(scope, extension);
     const backendPaths = extension === "server-cache" ? definitionBoundaries(scope, "backend-integration").paths : [];
+    const transportPath = extension === "backend-integration" || extension === "server-cache"
+      ? reference?.nodes.find(({ nodeId }) => nodeId === "transport.shared-http-client" || nodeId === "feature.http-client")?.path
+      : undefined;
     const expectedPath = definitionPaths[0] ?? root;
     const repositoryScope = scopeOwner(owner);
     const unit = owner.kind === "business-unit" ? owner.unitId : owner.kind === "package" ? owner.feature : undefined;
@@ -125,7 +129,7 @@ function scopeApplications(scope: RealizationScope): ExtensionRuleApplication[] 
         rules: { [ruleId]: getRuleControl(controls, ruleId) },
       }).applications;
       return [{ ...application, repositoryOwner: owner, repositoryScope, extension, mechanism, phase,
-        definitionPaths, requiredPaths, sourceRoots, expectedPath, backendPaths }];
+        definitionPaths, requiredPaths, sourceRoots, expectedPath, backendPaths, ...(transportPath ? { transportPath } : {}) }];
     });
   });
 }

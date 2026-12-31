@@ -3,6 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { hasIndirectTransportEndpoint } from "#src/features/analysis/infrastructure/checks/backend-transport.js";
+
 interface EvidenceSite {
   readonly path: string;
   readonly symbol: string;
@@ -27,6 +29,7 @@ interface BackendRealizationInput {
     readonly column?: number;
   }[];
   readonly backendFiles?: readonly string[];
+  readonly transportPath?: string;
   readonly extension: "backend-integration" | "server-cache";
   readonly mechanism?: string;
 }
@@ -256,7 +259,17 @@ function hasCacheOperation(statement: ts.Statement, source: ts.SourceFile, mecha
   return observed || mechanism !== "tanstack-query";
 }
 
-function candidate(statement: ts.Statement, source: ts.SourceFile, file: string, extension: BackendRealizationInput["extension"], mechanism?: string): Definition | null {
+function selectedClientImports(file: string, input: BackendRealizationInput): ReadonlySet<string> {
+  const imports = new Set<string>();
+  if (!input.transportPath) return imports;
+  for (const edge of input.importEdges ?? []) {
+    if (edge.from === file && edge.specifier && edge.target === input.transportPath) imports.add(edge.specifier);
+  }
+  return imports;
+}
+
+function candidate(statement: ts.Statement, source: ts.SourceFile, file: string, extension: BackendRealizationInput["extension"],
+  clientImports: ReadonlySet<string>, mechanism?: string): Definition | null {
   if (!exported(statement)) return null;
   const cache = extension === "server-cache";
   const mechanismName = (mechanism ?? "").toLowerCase();
@@ -280,7 +293,7 @@ function candidate(statement: ts.Statement, source: ts.SourceFile, file: string,
     declaration = statement.expression;
   }
   if (!declaration) return null;
-  const transportCall = hasTransportEndpoint(statement, source);
+  const transportCall = !cache && (hasTransportEndpoint(statement, source) || hasIndirectTransportEndpoint(statement, source, clientImports));
   const cacheCall = cache && hasCacheOperation(statement, source, mechanismName.includes("tanstack") ? "tanstack-query" : mechanismName);
   if (cache && !cacheCall) return null;
   if (!cache && !transportCall) return null;
@@ -299,14 +312,16 @@ function methodCallOn(node: ts.Node, variable: string): boolean {
   return called;
 }
 
-function ownedBackendExports(root: string, files: readonly string[], edges: BackendRealizationInput["importEdges"],
+function ownedBackendExports(root: string, files: readonly string[], input: BackendRealizationInput,
   parsed: Map<string, ts.SourceFile>): Map<string, Set<string>> {
+  const edges = input.importEdges;
   const result = new Map<string, Set<string>>();
   for (const file of files) {
     const source = parseCached(root, file, parsed).source;
     if (!source) continue;
+    const clientImports = selectedClientImports(file, input);
     for (const statement of source.statements) {
-      const definition = candidate(statement, source, file, "backend-integration");
+      const definition = candidate(statement, source, file, "backend-integration", clientImports);
       if (definition) result.set(file, new Set([...(result.get(file) ?? []), definition.exportedName]));
     }
   }
@@ -618,14 +633,15 @@ export function observeBackendRealizationSources(root: string, input: BackendRea
   const backendFiles = input.backendFiles?.map((entry) => slash(path.isAbsolute(entry) ? path.relative(root, entry) : entry));
   for (const file of new Set([...definitionPaths, ...productionFiles, ...(backendFiles ?? [])])) parseCached(root, file, parsed);
   const backendExports = input.extension === "server-cache" && backendFiles
-    ? ownedBackendExports(root, backendFiles, input.importEdges, parsed) : new Map<string, Set<string>>();
+    ? ownedBackendExports(root, backendFiles, input, parsed) : new Map<string, Set<string>>();
 
   for (const file of definitionPaths) {
     const result = parseCached(root, file, parsed);
     if (!result.source) { unresolvedDefinitions.push(result.reason ?? `Unable to inspect ${file}.`); continue; }
     parsed.set(file, result.source);
+    const clientImports = selectedClientImports(file, input);
     for (const statement of result.source.statements) {
-      const found = candidate(statement, result.source, file, input.extension, input.mechanism);
+      const found = candidate(statement, result.source, file, input.extension, clientImports, input.mechanism);
       if (found) {
         if (input.extension === "server-cache" && backendFiles) {
           found.linkedToBackend = hasApiLinkedCacheDefinition(root, statement, result.source, file, backendExports,

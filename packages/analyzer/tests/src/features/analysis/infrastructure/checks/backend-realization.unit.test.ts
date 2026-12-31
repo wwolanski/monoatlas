@@ -24,6 +24,45 @@ afterEach(() => {
 });
 
 describe("observeBackendRealizationSources", () => {
+  it("requires a value call to the selected transport through a helper", () => {
+    const { root, write } = fixture();
+    const shared = write("src/shared/http/client.ts", "export const httpRequest = (url: string) => fetch(url);");
+    const definition = write("src/features/orders/infrastructure/api/orders.ts", `
+      import { httpRequest as send } from "@/transport";
+      function request(path: string) { return send(path); }
+      export function list() { return request("/orders"); }
+    `);
+    const observe = (target: string | null) => observeBackendRealizationSources(root, {
+      extension: "backend-integration", definitionPaths: [definition], productionFiles: [definition], transportPath: shared,
+      importEdges: [{ from: definition, specifier: "@/transport", target }],
+    }).definitions;
+    expect(observe(shared)).toMatchObject([{ site: { symbol: "list" } }]);
+    expect(observe(null)).toEqual([]);
+    expect(observe("src/features/other/infrastructure/http/client.ts")).toEqual([]);
+  });
+
+  it("does not grant backend definition or use for a matching injected type and a local stub", () => {
+    const { root, write } = fixture();
+    const contract = write("src/shared/http/client.types.ts", "export type Client = { request(path: string): Promise<string[]> };");
+    const definition = write("src/features/orders/infrastructure/api/orders.ts", `
+      import type { Client } from "@/shared/http/client.types.ts";
+      export function ordersApi(api: Client, id: string) {
+        const base = "/companies/" + id;
+        return { list: () => api.request(base + "/orders") };
+      }
+    `);
+    const consumer = write("src/features/orders/composition/load.ts", `
+      import { ordersApi } from "../infrastructure/api/orders.js";
+      export function load() { return ordersApi({ request: async () => [] }, "42").list(); }
+    `);
+    const result = observeBackendRealizationSources(root, {
+      extension: "backend-integration", definitionPaths: [definition], productionFiles: [definition, consumer],
+      transportPath: "src/shared/http/client.ts",
+      importEdges: [{ from: definition, specifier: "@/shared/http/client.types.ts", target: contract }],
+    });
+    expect(result.definitions).toEqual([]);
+  });
+
   it("links an owned backend transport definition to a production operation through a value import and call", () => {
     const { root, write } = fixture();
     const definition = write("src/features/orders/infrastructure/api/orders-client.ts", `

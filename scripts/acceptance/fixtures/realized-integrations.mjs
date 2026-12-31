@@ -91,6 +91,22 @@ function sourceFiles(root, owner, { consumers }) {
   `);
 }
 
+function indirectTransport(root, owner) {
+  write(root, `${applicationRoot}/src/shared/http/client.ts`, `
+    export function httpRequest(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+      return fetch(input, init);
+    }
+  `);
+  write(root, `${infrastructure(owner)}/api/${owner}-api.ts`, `
+    import { httpRequest } from "../../../../shared/http/client.js";
+    const endpoint = "/demo-api/${owner}/${owner}";
+    function request(url: string, signal?: AbortSignal, fetcher?: typeof fetch) {
+      return fetcher ? fetcher(url, { signal }) : httpRequest(url, { signal });
+    }
+    export const ${owner}Api = { list: (signal?: AbortSignal) => request(endpoint, signal) };
+  `);
+}
+
 function architectureInput(materializeArchitecture, owner, cacheLibrary) {
   return materializeArchitecture({
     version: 2,
@@ -207,6 +223,54 @@ export async function verifyRealizedIntegrations({ installer, cli, install }) {
     const inspection = run(cli, root, ["inspect", apiFile]);
     assert.ok(JSON.stringify(inspection).includes(apiFile), "inspection must preserve the selected owned source path");
     assert.ok(JSON.stringify(inspection).includes("API-029"), "inspection must include the installed realization rule application");
+
+    indirectTransport(root, "orders");
+    const indirect = check(cli, root);
+    assert.equal(findingsFor(indirect, "orders").some(({ ruleId }) => ["API-029", "API-030"].includes(ruleId)), false,
+      "a consumed operation forwarding its endpoint through a local helper to httpRequest satisfies backend realization");
+
+    write(root, `${featureRoot("orders")}/composition/orders-query-options.ts`, `
+      import { ordersQueryKey } from "../infrastructure/api/cache/orders-queries.js";
+      import { ordersApi } from "../infrastructure/api/orders-api.js";
+      export function ordersQueryOptions() { return { queryKey: ordersQueryKey, queryFn: async () => [] }; }
+    `);
+    const disconnected = check(cli, root);
+    assert.equal(findingsFor(disconnected, "orders").some(({ ruleId }) => ruleId === "API-029"), false,
+      "the indirect transport remains a definition when its consumer is disconnected");
+    assert.ok(findingsFor(disconnected, "orders").some(({ ruleId }) => ruleId === "API-030"),
+      "an import without an operation call does not satisfy backend use");
+
+    sourceFiles(root, "orders", { consumers: true });
+    write(root, apiFile, `
+      import { httpRequest } from "../../../../shared/http/client.js";
+      export const ordersApi = { list: (httpRequest: (url: string) => unknown) => httpRequest("/demo-api/orders/orders") };
+    `);
+    const shadowed = check(cli, root);
+    assert.ok(findingsFor(shadowed, "orders").some(({ ruleId }) => ruleId === "API-029"),
+      "a shadowed transport import is not a backend definition");
+    const contract = `${applicationRoot}/src/shared/http/client.types.ts`;
+    write(root, contract, "export interface ApiClient { request<T>(path: string): Promise<T> }");
+    write(root, apiFile, `
+      import type { ApiClient as Client } from "../../../../shared/http/client.types.js";
+      export function ordersApi(api: Client, id: string) {
+        const base = "/companies/" + encodeURIComponent(id);
+        return { list: () => api.request<string[]>(base + "/orders") };
+      }
+    `);
+    write(root, `${featureRoot("orders")}/composition/orders-query-options.ts`, `
+      import { ordersApi } from "../infrastructure/api/orders-api.js";
+      export function ordersQueryOptions() {
+        return ordersApi({ request: async <T>() => [] as unknown as T }, "42").list();
+      }
+    `);
+    const localOnly = check(cli, root);
+    assert.ok(findingsFor(localOnly, "orders").some(({ ruleId }) => ruleId === "API-029"),
+      "matching a shared HTTP type while calling a local stub provides no transport evidence");
+    assert.ok(localOnly.execution.records.some((r) => r.ruleId === "API-030" && r.owner.unitId === "orders" &&
+      r.status === "not-applicable"), "a local stub supplies no owned backend operation for the use check");
+    fs.unlinkSync(path.join(root, contract));
+    sourceFiles(root, "orders", { consumers: true });
+    indirectTransport(root, "orders");
 
     // Both query recipes retain their API relationship when their callers are removed.
     sourceFiles(root, "payments", { consumers: true });
