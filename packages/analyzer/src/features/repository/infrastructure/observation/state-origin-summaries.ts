@@ -80,7 +80,7 @@ export function observeContextHookWith(readFile: typeof fs.readFileSync, file: s
 }
 
 type ImportedValue = { specifier: string; name: string };
-type SelectorWrapperSummary = { parameter: number; source: ImportedValue; kind: "store" | "context" | "wrapper" };
+type SelectorWrapperSummary = { parameter: number; source: ImportedValue; kind: "store" | "context" | "wrapper"; field?: string };
 
 /** Describe only an exported function that directly forwards a selector parameter. */
 export function observeSelectorWrapperWith(readFile: typeof fs.readFileSync, file: string, name: string): SelectorWrapperSummary | null {
@@ -110,6 +110,30 @@ export function observeSelectorWrapperWith(readFile: typeof fs.readFileSync, fil
   if (index < 0) return null;
   if (!direct) return { parameter: index, source: callee, kind: "wrapper" };
   const store = call.arguments[0];
+  if (store && ts.isPropertyAccessExpression(store) && ts.isCallExpression(store.expression) && ts.isIdentifier(store.expression.expression) && !store.expression.arguments.length) {
+    const localName = store.expression.expression.text;
+    const local = source.statements.find((item): item is ts.FunctionDeclaration => ts.isFunctionDeclaration(item) && item.name?.text === localName);
+    const statements = local?.body?.statements;
+    if (!local || local.parameters.length || !statements || statements.length < 2) return null;
+    const first = statements[0];
+    const last = statements.at(-1);
+    if (!ts.isVariableStatement(first) || !(first.declarationList.flags & ts.NodeFlags.Const) || first.declarationList.declarations.length !== 1 || !last || !ts.isReturnStatement(last) || !last.expression || !ts.isIdentifier(last.expression)) return null;
+    const declaration = first.declarationList.declarations[0];
+    const value = declaration.initializer;
+    if (!ts.isIdentifier(declaration.name) || declaration.name.text !== last.expression.text || !value || !ts.isCallExpression(value) || !ts.isIdentifier(value.expression) || imports.get(value.expression.text)?.specifier !== "react" || imports.get(value.expression.text)?.name !== "useContext" || value.arguments.length !== 1 || !ts.isIdentifier(value.arguments[0]) || !statements.slice(1, -1).every(isThrowGuard)) return null;
+    const imported = imports.get(value.arguments[0].text);
+    const names = new Set([localName, value.expression.text, value.arguments[0].text]);
+    let shadowed = false;
+    const visit = (node: ts.Node) => {
+      if ((ts.isParameter(node) || ts.isVariableDeclaration(node)) && ts.isIdentifier(node.name) && names.has(node.name.text)) shadowed = true;
+      if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== callable && node !== local && node.name && names.has(node.name.text)) shadowed = true;
+      if (ts.isBinaryExpression(node) && ts.isIdentifier(node.left) && names.has(node.left.text) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) shadowed = true;
+      ts.forEachChild(node, visit);
+    };
+    visit(callable);
+    visit(local);
+    return imported && !shadowed ? { parameter: index, source: imported, kind: "context", field: store.name.text } : null;
+  }
   if (store && ts.isIdentifier(store)) {
     const imported = imports.get(store.text);
     return imported ? { parameter: index, source: imported, kind: "store" } : null;
@@ -205,19 +229,37 @@ export function observeZustandFactoryWith(readFile: typeof fs.readFileSync, file
     const bindings = statement.importClause?.namedBindings;
     if (bindings && ts.isNamedImports(bindings)) for (const item of bindings.elements) if (!item.isTypeOnly && (item.propertyName ?? item.name).text === "createStore") apis.add(item.name.text);
   }
-  const returnsFactory = (body: ts.ConciseBody | undefined) => {
+  const returnsFactory = (callable: ts.FunctionDeclaration | ts.ArrowFunction) => {
+    const body = callable.body;
     if (!body) return false;
-    const value = ts.isBlock(body) && body.statements.length === 1 && ts.isReturnStatement(body.statements[0]) ? body.statements[0].expression : body;
-    if (!value || !ts.isCallExpression(value) || !value.arguments.length) return false;
+    const returns = ts.isBlock(body) ? body.statements.filter(ts.isReturnStatement) : [];
+    let value: ts.Node | undefined = ts.isBlock(body) ? returns.length === 1 && body.statements.at(-1) === returns[0] ? returns[0].expression : undefined : body;
+    const names = new Set([...apis, "Object"]);
+    let shadowed = source.statements.some((statement) => ts.isVariableStatement(statement) && statement.declarationList.declarations.some((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === "Object") || (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name?.text === "Object");
+    let nestedReturn = false;
+    const visit = (node: ts.Node) => {
+      if (node !== callable && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node))) return;
+      if (ts.isReturnStatement(node) && ts.isBlock(body) && node !== returns[0]) nestedReturn = true;
+      if ((ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== callable && node.name && ts.isIdentifier(node.name) && names.has(node.name.text)) shadowed = true;
+      if (ts.isBinaryExpression(node) && ts.isIdentifier(node.left) && names.has(node.left.text) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) shadowed = true;
+      ts.forEachChild(node, visit);
+    };
+    visit(callable);
+    if (shadowed || nestedReturn || !value || !ts.isCallExpression(value)) return false;
+    if (ts.isPropertyAccessExpression(value.expression) && ts.isIdentifier(value.expression.expression) && value.expression.expression.text === "Object" && value.expression.name.text === "assign") {
+      if (value.arguments.length !== 2 || !ts.isObjectLiteralExpression(value.arguments[1]) || value.arguments[1].properties.some((item) => !ts.isPropertyAssignment(item) && !ts.isShorthandPropertyAssignment(item) || !ts.isIdentifier(item.name) || ["setState", "getState", "subscribe", "getInitialState"].includes(item.name.text))) return false;
+      value = value.arguments[0];
+    }
+    if (!ts.isCallExpression(value) || !value.arguments.length) return false;
     const callee = ts.isCallExpression(value.expression) ? value.expression.expression : value.expression;
     return ts.isIdentifier(callee) && apis.has(callee.text);
   };
   for (const statement of source.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name && statement.parameters.every((parameter) => parameter.questionToken || parameter.initializer) && exported(source, statement, name) && returnsFactory(statement.body)) return true;
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name && exported(source, statement, name) && returnsFactory(statement)) return true;
     if (!ts.isVariableStatement(statement) || !ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || !declaration.initializer || !ts.isArrowFunction(declaration.initializer) || declaration.initializer.parameters.length) continue;
-      if (returnsFactory(declaration.initializer.body)) return true;
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || !declaration.initializer || !ts.isArrowFunction(declaration.initializer)) continue;
+      if (returnsFactory(declaration.initializer)) return true;
     }
   }
   return false;

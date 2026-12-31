@@ -142,13 +142,15 @@ function accessPass(context: Context, state: State, report: (kind: string, node:
       }
       const selector = node.arguments[direct ? 1 : wrapped?.parameter ?? -1];
       const selected = selectedSnapshot(selector, target);
-      if (selected === undefined && policy && selectorBoundary && evaluateStateSelectorUse(state.node, target, { separated: true }).permission === "conditional") {
+      const actualBoundary = state.reference.nodes.find((entry) => entry.owner === target.owner && entry.module === target.statePolicy?.module && entry.stateRole === "selector");
+      const boundary = wrapped ? actualBoundary : selectorBoundary;
+      const selectorEffect = evaluateStateSelectorUse(state.node, target, { separated: !!boundary, ownSelector: selected, forwarded: !!wrapped });
+      if (boundary && selectorEffect.permission === "conditional") {
         report("?selector", selector ?? node, { reason: "The selector's state owner could not be resolved." });
       }
-      if (policy && selectorBoundary && evaluateStateSelectorUse(state.node, target, { separated: true, ownSelector: selected }).permission === "forbidden") {
-        report("selector", selector ?? node, { module: policy.module, path: selectorBoundary.path });
+      if (boundary && target.statePolicy && selectorEffect.permission === "forbidden") {
+        report("selector", selector ?? node, { module: target.statePolicy.module, path: boundary.path });
       }
-      const actualBoundary = state.reference.nodes.find((entry) => entry.owner === target.owner && entry.module === target.statePolicy?.module && entry.stateRole === "selector");
       if (selected === undefined && actualBoundary && evaluateDirectStateSelectorUse(state.node, target).permission === "conditional") {
         report("?directSelector", selector ?? node, { reason: "The selector's state owner could not be resolved." });
       }

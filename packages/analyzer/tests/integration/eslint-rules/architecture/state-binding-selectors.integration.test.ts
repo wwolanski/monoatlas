@@ -50,7 +50,7 @@ beforeAll(() => {
   file("src/shared/foreign-selectors.ts", 'export { selectValue } from "../features/billing/application/state/selectors/value";');
   file("src/features/orders/ui/state/store/phase.ts", `
     import { createStore } from "zustand/vanilla";
-    export const createPhaseStore = () => createStore(() => ({ value: 0 }));
+    export function createPhaseStore(port) { return Object.assign(createStore(() => ({ value: 0 })), { port }); }
   `);
   file("src/features/orders/ui/providers/ui-state/jsx.tsx", `
     import { createContext, useState } from "react";
@@ -60,6 +60,25 @@ beforeAll(() => {
       const [store] = useState(createPhaseStore);
       return <PhaseContext.Provider value={store}>{children}</PhaseContext.Provider>;
     }
+  `);
+  file("src/features/orders/ui/providers/ui-state/object-context.ts", 'import { createContext } from "react"; export const ObjectContext = createContext(null);');
+  file("src/features/orders/ui/providers/ui-state/object-provider.tsx", `
+    import { useState, useMemo } from "react";
+    import { ObjectContext } from "./object-context.js";
+    import { createPhaseStore } from "../../state/store/phase.js";
+    export function Provider({ children }) {
+      const [store] = useState(() => createPhaseStore());
+      const port = {};
+      const context = useMemo(() => ({ store, port }), [store, port]);
+      return <ObjectContext.Provider value={context}>{children}</ObjectContext.Provider>;
+    }
+  `);
+  file("src/features/orders/ui/hooks/ui-state/object-hook.ts", `
+    import { useContext } from "react";
+    import { useStore } from "zustand";
+    import { ObjectContext } from "../../providers/ui-state/object-context.js";
+    function useLocal() { const context = useContext(ObjectContext); if (!context) throw new Error("missing"); return context; }
+    export function useObject(selector) { return useStore(useLocal().store, selector); }
   `);
   file("src/features/orders/ui/providers/ui-state/split-context.ts", 'import { createContext } from "react"; export const SplitContext = createContext(null);');
   file("src/features/orders/ui/providers/ui-state/other-context.ts", 'import { createContext } from "react"; export const SplitContext = createContext(null);');
@@ -104,7 +123,7 @@ beforeAll(() => {
   `);
 });
 
-function lintDetailed(code: string, { owner = "application-state", layout = "directory", engine = "zustand", binding = "hooks", consumer = false, disableDirect = false } = {}) {
+function lintDetailed(code: string, { owner = "application-state", layout = "directory", engine = "zustand", binding = "hooks", consumer = false, disableDirect = false, disableSelector = false } = {}) {
   const filename = file(consumer ? "src/features/orders/ui/components/view.tsx" : `src/features/orders/ui/hooks/${owner}/use-value.ts`, code);
   const architecture = {
     version: 2, extensions: { "client-state": true, "ui-state": true },
@@ -115,7 +134,7 @@ function lintDetailed(code: string, { owner = "application-state", layout = "dir
   };
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: eslintPlugin(accessRules) }, rules: { ...Object.fromEntries(Object.keys(accessRules).map((name) => [`state/${name}`, "error"])), ...(disableDirect ? { "state/state-022": "off" } : {}) },
+    plugins: { state: eslintPlugin(accessRules) }, rules: { ...Object.fromEntries(Object.keys(accessRules).map((name) => [`state/${name}`, "error"])), ...(disableDirect ? { "state/state-022": "off" } : {}), ...(disableSelector ? { "state/state-010": "off" } : {}) },
     settings: { monoatlas: { root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture, resolverCacheKey: JSON.stringify(architecture) } },
   }], { filename });
 }
@@ -247,6 +266,49 @@ describe("state binding ownership and selected projections", () => {
       export const useReset = () => (${store}).setState({ value: 0 });
     `;
     expect(lintWithEvidence(source, "STATE-009")).toEqual(["write"]);
+  });
+
+  it("recognizes an owned store inside a memoized context object", () => {
+    const source = `import { useContext } from "react"; import { useStore } from "zustand";
+      import { ObjectContext } from "../../providers/ui-state/object-context.js";
+      import { selectValue } from "../../state/selectors/value.js";
+      function useLocal() { const context = useContext(ObjectContext); if (!context) throw new Error("missing"); return context; }
+      export const useValue = () => useStore(useLocal().store, SELECTOR);
+      export function reset() { const { store } = useLocal(); store.setState({ value: 0 }); }`;
+    expect(lint(source.replace("SELECTOR", "selectValue"), { owner: "ui-state" })).toEqual(["write"]);
+    expect(lint(source.replace("SELECTOR", "state => state.value"), { owner: "ui-state" })).toEqual(["selector", "write"]);
+    expect(lint(source.replace("SELECTOR", "state => state.value").replace("useLocal().store", "useLocal().port").replace("store.setState", "port.setState").replace("{ store }", "{ port }"), { owner: "ui-state" })).toEqual([]);
+    expect(lint(source.replace("SELECTOR", "state => state.value").replace("useLocal().store", "useLocal().port.store").replace("store.setState", "port.store.setState").replace("{ store }", "{ port }"), { owner: "ui-state" })).toEqual([]);
+    const provider = path.join(root, "src/features/orders/ui/providers/ui-state/object-provider.tsx");
+    const original = fs.readFileSync(provider, "utf8");
+    try {
+      fs.writeFileSync(provider, original.replace("({ store, port })", "({ store: port, port })"));
+      expect(lint(source.replace("SELECTOR", "state => state.value"), { owner: "ui-state" })).toEqual([]);
+      fs.writeFileSync(provider, original.replace("const context =", "const useMemo = callback => callback(); const context ="));
+      expect(lint(source.replace("SELECTOR", "state => state.value"), { owner: "ui-state" })).toEqual([]);
+    } finally { fs.writeFileSync(provider, original); }
+  });
+
+  it("follows a selector through a local context function in an imported hook", () => {
+    const source = `import { useObject } from "./object-hook.js";
+      import { selectValue } from "../../state/selectors/value.js";
+      export const useGood = () => useObject(selectValue);
+      export const useBad = () => useObject(state => state.value);`;
+    expect(lint(source, { owner: "ui-state" })).toEqual(["selector"]);
+  });
+
+  it("enforces the actual selector passed by a component through a proven hook", () => {
+    const source = `import { useObject } from "@/features/orders/ui/hooks/ui-state/object-hook";
+      import { selectValue } from "@/features/orders/ui/state/selectors/value";
+      export const Good = () => useObject(selectValue);
+      export const Bad = () => useObject(state => state.value);`;
+    expect(lint(source, { consumer: true })).toEqual(["selector"]);
+    const foreign = source.replace("@/features/orders/ui/state/selectors/value", "@/features/billing/ui/state/selectors/value").replace("state => state.value", "selectValue");
+    expect(lint(foreign, { consumer: true })).toContain("selector");
+    expect(lint(source, { consumer: true, disableSelector: true })).toEqual([]);
+    expect(lint(source, { consumer: true, layout: "colocated" })).toEqual([]);
+    expect(lint(source.replace("useObject(state => state.value)", "useObject(selectValue)"), { consumer: true })).toEqual([]);
+    expect(lint(source.replace("import { useObject }", "import { useObject as imported }").replace("export const Bad = () =>", "export const Bad = (useObject) =>").replace("useObject(selectValue)", "imported(selectValue)"), { consumer: true })).toEqual([]);
   });
 
   it("recognizes a JSX provider only when its value comes from the Zustand factory", () => {

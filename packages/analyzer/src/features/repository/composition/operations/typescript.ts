@@ -83,4 +83,4 @@ export const observeContextProvider: BoundOperation<typeof observeContextProvide
 export const observeSelectorWrapper: BoundOperation<typeof observeSelectorWrapperWith> = observeSelectorWrapperWith.bind(undefined, fs.readFileSync);
 export const observeZustandFactory: BoundOperation<typeof observeZustandFactoryWith> = observeZustandFactoryWith.bind(undefined, fs.readFileSync);
 
-export const observeStateContextWiring: (input: StateContextWiringInput) => { file: string; name: string } | null = observeStateContextWiringWith.bind(undefined, fs, resolveModuleSpecifier);
+export const observeStateContextWiring: (input: StateContextWiringInput) => { file: string; name: string; field?: string } | null = observeStateContextWiringWith.bind(undefined, fs, resolveModuleSpecifier);

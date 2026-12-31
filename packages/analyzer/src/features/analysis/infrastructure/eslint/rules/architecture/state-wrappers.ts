@@ -40,7 +40,7 @@ export function stateWrappers(context: Context, state: State, imports: Imports, 
       const target = state.nodeFor(origin.file!);
       const policy = target?.statePolicy;
       return target && policy?.engine === "zustand" && policy.responsibility === (summary.kind === "store" ? "store" : "runtime") &&
-        (summary.kind !== "context" || imports.confirmedContext(origin)) ? target : null;
+        (summary.kind !== "context" || imports.contextField(origin) !== undefined && imports.contextField(origin) === (summary.field ?? null)) ? target : null;
     });
     if (!observed.length || observed.some((target) => !target)) return null;
     const candidates = observed.flatMap((target) => target ? [target] : []);

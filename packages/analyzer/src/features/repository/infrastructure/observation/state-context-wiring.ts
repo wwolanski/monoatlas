@@ -126,16 +126,42 @@ function hookFactoryIndex(source: ts.SourceFile, name: string): number | null {
   return null;
 }
 
+function memoizedStore(memo: ts.CallExpression, declarations: readonly ts.VariableDeclaration[], imports: ReadonlyMap<string, Import>) {
+  const factory = memo.arguments[0];
+  if (!factory || !ts.isArrowFunction(factory) || factory.parameters.length) return null;
+  const object = ts.isParenthesizedExpression(factory.body) ? factory.body.expression : factory.body;
+  if (!ts.isObjectLiteralExpression(object) ||
+      !object.properties.every((item) => ts.isPropertyAssignment(item) || ts.isShorthandPropertyAssignment(item))) return null;
+  const fields = object.properties.filter((item) => item.name && ts.isIdentifier(item.name) && item.name.text === "store");
+  if (fields.length !== 1) return null;
+  const field = fields[0];
+  const storeValue = ts.isShorthandPropertyAssignment(field) ? field.name : ts.isPropertyAssignment(field) ? field.initializer : undefined;
+  if (!storeValue || !ts.isIdentifier(storeValue)) return null;
+  for (const storeBinding of declarations) {
+    if (!ts.isArrayBindingPattern(storeBinding.name) || storeBinding.name.elements.length !== 1) continue;
+    const element = storeBinding.name.elements[0];
+    if (!ts.isBindingElement(element) || !ts.isIdentifier(element.name) || element.name.text !== storeValue.text) continue;
+    const init = storeBinding.initializer;
+    if (!init || !ts.isCallExpression(init) || !ts.isIdentifier(init.expression) || init.arguments.length !== 1) return null;
+    const hook = imports.get(init.expression.text);
+    if (hook?.from !== "react" || hook.name !== "useState") return null;
+    const lazy = init.arguments[0];
+    if (!ts.isArrowFunction(lazy) || lazy.parameters.length || !ts.isCallExpression(lazy.body) || !ts.isIdentifier(lazy.body.expression)) return null;
+    return { created: lazy.body.expression, storeValue, storeBinding, stateHook: init.expression.text, element };
+  }
+  return null;
+}
+
 /** Resolve a split context provider only through an owned, bounded workspace hook. */
-export function observeStateContextWiringWith(io: FileSystem, resolver: Resolver, input: StateContextWiringInput): { file: string; name: string } | null {
-  const cache = input.settings.resolverContext?.cache("state-context-wiring-results", () => new Map<string, { file: string; name: string } | null>());
+export function observeStateContextWiringWith(io: FileSystem, resolver: Resolver, input: StateContextWiringInput): { file: string; name: string; field?: string } | null {
+  const cache = input.settings.resolverContext?.cache("state-context-wiring-results", () => new Map<string, { file: string; name: string; field?: string } | null>());
   const key = JSON.stringify([input.cwd, input.scopeRoot, input.directories, input.contextFile, input.contextName]);
   if (cache?.has(key)) return cache.get(key) ?? null;
   const result = observeWiring(io, resolver, input);
   cache?.set(key, result);
   return result;
 }
-function observeWiring(io: FileSystem, resolver: Resolver, input: StateContextWiringInput): { file: string; name: string } | null {
+function observeWiring(io: FileSystem, resolver: Resolver, input: StateContextWiringInput): { file: string; name: string; field?: string } | null {
   const { settings, cwd, contextFile, contextName } = input;
   let physicalRoot: string;
   try { physicalRoot = io.realpathSync(input.scopeRoot); } catch { return null; }
@@ -149,7 +175,7 @@ function observeWiring(io: FileSystem, resolver: Resolver, input: StateContextWi
   let index = cache?.get(key);
   if (!index) { index = buildIndex(io, directories); cache?.set(key, index); }
   if (index.incomplete) return null;
-  const matches: { file: string; name: string }[] = [];
+  const matches: { file: string; name: string; field?: string }[] = [];
   let unknown = false;
   for (const candidate of index.candidates) {
     const tag = candidate.provider.tagName;
@@ -164,6 +190,31 @@ function observeWiring(io: FileSystem, resolver: Resolver, input: StateContextWi
     while (parent && !ts.isFunctionDeclaration(parent)) parent = parent.parent;
     if (!parent || !ts.isFunctionDeclaration(parent) || !parent.body) { unknown = true; continue; }
     const declarations = parent.body.statements.flatMap((statement) => ts.isVariableStatement(statement) && Boolean(statement.declarationList.flags & ts.NodeFlags.Const) ? [...statement.declarationList.declarations] : []);
+    // A provider may expose its store as a field of an immutable memoized value.
+    const valueDeclaration = declarations.find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === expression.text);
+    const memo = valueDeclaration?.initializer;
+    if (memo && ts.isCallExpression(memo) && ts.isIdentifier(memo.expression) && candidate.imports.get(memo.expression.text)?.from === "react" && candidate.imports.get(memo.expression.text)?.name === "useMemo" && memo.arguments.length === 2) {
+      const store = memoizedStore(memo, declarations, candidate.imports);
+      if (!store) { unknown = true; continue; }
+      const { created, storeValue, storeBinding, stateHook } = store;
+      const importedFactory = candidate.imports.get(created.text);
+      const file = importedFactory && resolver({ importerPath: candidate.file, specifier: importedFactory.from, settings, cwd, kind: "value" })?.target;
+      if (!file || !importedFactory || !inScope(file)) { unknown = true; continue; }
+      const names = new Set([local, memo.expression.text, stateHook, created.text, storeValue.text, expression.text]);
+      let unsafe = false;
+      const visit = (node: ts.Node) => {
+        if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && node !== valueDeclaration && node !== storeBinding && ts.isIdentifier(node.name) && names.has(node.name.text)) unsafe = true;
+        if (ts.isBindingElement(node) && node !== store.element && ts.isIdentifier(node.name) && names.has(node.name.text)) unsafe = true;
+        if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== parent && node.name && names.has(node.name.text)) unsafe = true;
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+          (ts.isIdentifier(node.left) && names.has(node.left.text) || ts.isPropertyAccessExpression(node.left) && ts.isIdentifier(node.left.expression) && node.left.expression.text === expression.text)) unsafe = true;
+        ts.forEachChild(node, visit);
+      };
+      visit(parent);
+      if (unsafe) { unknown = true; continue; }
+      matches.push({ file, name: importedFactory.name, field: "store" });
+      continue;
+    }
     const binding = declarations.find((declaration) => ts.isObjectBindingPattern(declaration.name) && declaration.name.elements.some((item) => ts.isIdentifier(item.name) && item.name.text === expression.text && (!item.propertyName || ts.isIdentifier(item.propertyName) && item.propertyName.text === "store")));
     const call = binding?.initializer;
     if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) { unknown = true; continue; }

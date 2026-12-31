@@ -87,13 +87,15 @@ export function evaluateStateSubscription(target: Endpoint, facts: StateFacts = 
 
 export function evaluateStateSelectorUse(
   source: Endpoint, target: Endpoint,
-  { separated, ownSelector }: { separated?: boolean; ownSelector?: boolean } = {},
+  { separated, ownSelector, forwarded }: { separated?: boolean; ownSelector?: boolean; forwarded?: boolean } = {},
 ): PolicyEffectEvaluation {
   if (!source || !target?.statePolicy) return result("unknown", "Resolve the subscribed store before applying a selector layout.");
-  if (source.statePolicy?.responsibility !== "binding" || source.statePolicy.engine !== "zustand" || !separated) {
-    return result("out-of-scope", "Named selector consumption is checked in a Zustand binding with a separated selector boundary.");
+  const binding = source.statePolicy?.responsibility === "binding" && source.statePolicy.engine === "zustand";
+  const consumer = !binding && forwarded && source.role === "ui" && target.statePolicy.engine === "zustand" && target.statePolicy.binding === "hooks";
+  if ((!binding && !consumer) || !separated) {
+    return result("out-of-scope", "Named selector consumption is checked in a Zustand binding or through a confirmed forwarding hook with a separated selector boundary.");
   }
-  if (!sameOwner(source, target)) return result("out-of-scope", "The subscribed store belongs to another owner; its own selector layout applies independently.");
+  if (consumer ? source.owner !== target.owner : !sameOwner(source, target)) return result("out-of-scope", "The subscribed store belongs to another owner; its own selector layout applies independently.");
   return result(ownSelector === undefined ? "conditional" : ownSelector ? "allowed" : "forbidden",
     "Subscriptions in this binding use a named selector from the actual store owner's separated selector boundary.",
     [condition("owned-selector", "Resolve the actual subscription target and selector provenance; action-only and type-only bindings need no selector import.")]);

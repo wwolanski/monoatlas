@@ -52,6 +52,56 @@ export async function verifyStateSelector({ installer, cli }) {
     config.tooling.rules["STATE-022"] = { enabled: false, severity: "error", options: {}, exceptions: [] };
     assert.deepEqual(lint("billing", "state => state.value"), [], "the public disabled control must suppress STATE-022");
 
+    config.applications.client.architecture = materializeArchitecture({ version: 2, extensions: { "client-state": true }, decisions: {
+      "state-engine": "zustand", "state-binding": "hooks", "state-access": "actions", "state-selectors": "directory",
+    } }, { featureNames: ["orders", "billing"] });
+    for (const unit of ["orders", "billing"]) {
+      const base = `client/src/features/${unit}`;
+      write(`${base}/application/state/store/factory.ts`, 'import { createStore } from "zustand/vanilla"; export function createOwnedStore(port) { return Object.assign(createStore(() => ({ value: 1 })), { port }); }');
+      write(`${base}/ui/providers/application-state/context.ts`, 'import { createContext } from "react"; export const OwnedContext = createContext(null);');
+      write(`${base}/ui/providers/application-state/provider.tsx`, `import { useMemo, useState } from "react";
+        import { OwnedContext } from "./context.js"; import { createOwnedStore } from "../../../application/state/store/factory.js";
+        export function Provider({ children }) { const [store] = useState(() => createOwnedStore({})); const context = useMemo(() => ({ store }), [store]); return <OwnedContext.Provider value={context}>{children}</OwnedContext.Provider>; }`);
+      write(`${base}/ui/hooks/application-state/use-owned.ts`, `import { useContext } from "react"; import { useStore } from "zustand";
+        import { OwnedContext } from "../../providers/application-state/context.js";
+        function useLocal() { const context = useContext(OwnedContext); if (!context) throw new Error("missing"); return context; }
+        export function useOwned(selector) { return useStore(useLocal().store, selector); }`);
+    }
+    const lintLocalContext = (unit, selector) => {
+      const code = `import { useContext } from "react"; import { useStore } from "zustand";
+        import { OwnedContext } from "../../providers/application-state/context.js";
+        import { selectValue } from "../../../application/state/selectors/value.js";
+        function useLocal() { const context = useContext(OwnedContext); if (!context) throw new Error("missing"); return context; }
+        export const useValue = () => useStore(useLocal().store, ${selector});
+        export function reset() { const { store } = useLocal(); store.setState({ value: 0 }); }`;
+      const filename = write(`client/src/features/${unit}/ui/hooks/application-state/use-probe.ts`, code);
+      return new Linter({ cwd: consumer }).verify(code, createConfig({ config, applicationId: "client" }), { filename })
+        .filter(({ ruleId }) => ruleId === "local/state-009" || ruleId === "local/state-010").map(({ ruleId }) => ruleId);
+    };
+    assert.deepEqual(lintLocalContext("orders", "selectValue"), ["local/state-009"], "the local context's destructured store must retain raw-write provenance");
+    assert.deepEqual(lintLocalContext("orders", "state => state.value"), ["local/state-010", "local/state-009"], "an inline selector and raw write must report independently");
+    config.tooling.rules["STATE-009"] = { enabled: false, severity: "error", options: {}, exceptions: [] };
+    assert.deepEqual(lintLocalContext("orders", "selectValue"), [], "the public disabled control must suppress STATE-009");
+    config.tooling.rules["STATE-009"] = { enabled: true, severity: "error", options: {}, exceptions: ["client/src/features/orders/ui/hooks/application-state/use-probe.ts"] };
+    assert.deepEqual(lintLocalContext("orders", "selectValue"), [], "the raw-write exception must suppress the selected path");
+    assert.deepEqual(lintLocalContext("billing", "selectValue"), ["local/state-009"], "the raw-write exception must not suppress a sibling owner");
+
+    const lintForwarded = (unit, selector) => {
+      const code = `import { useOwned } from "@/features/${unit}/ui/hooks/application-state/use-owned.js";
+        import { selectValue } from "@/features/${unit}/application/state/selectors/value.js";
+        export const Panel = () => useOwned(${selector});`;
+      const filename = write(component(unit), code);
+      return new Linter({ cwd: consumer }).verify(code, createConfig({ config, applicationId: "client" }), { filename })
+        .filter(({ ruleId }) => ruleId === "local/state-010");
+    };
+    assert.deepEqual(lintForwarded("orders", "selectValue"), [], "an owned selector forwarded by the hook must pass");
+    for (const unit of ["orders", "billing"]) assert.deepEqual(lintForwarded(unit, "state => state.value").map(({ ruleId }) => ruleId), ["local/state-010"], `${unit}: a component's inline selector must report`);
+    config.tooling.rules["STATE-010"] = { enabled: true, severity: "error", options: {}, exceptions: [component("orders")] };
+    assert.deepEqual(lintForwarded("orders", "state => state.value"), [], "the STATE-010 exception must suppress the selected path");
+    assert.deepEqual(lintForwarded("billing", "state => state.value").map(({ ruleId }) => ruleId), ["local/state-010"], "the exception must not suppress a sibling owner");
+    config.tooling.rules["STATE-010"] = { enabled: false, severity: "error", options: {}, exceptions: [] };
+    assert.deepEqual(lintForwarded("billing", "state => state.value"), [], "the public disabled control must suppress STATE-010");
+
     const result = spawnSync(process.execPath, [cli, "inspect-rule", "STATE-022", "--format", "json", "--full"], {
       cwd: consumer, encoding: "utf8", timeout: 180_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CI: "1", NO_COLOR: "1" },
     });
@@ -60,7 +110,15 @@ export async function verifyStateSelector({ installer, cli }) {
     const inspected = JSON.parse(result.stdout);
     assert.equal(inspected.rule.id, "STATE-022");
     assert.ok(inspected.rule.executors.some(({ rule }) => rule === "local/state-022"));
-    return { checks: ["STATE-022"], status: "passed" };
+    const selectorInspect = spawnSync(process.execPath, [cli, "inspect-rule", "STATE-010", "--format", "json", "--full"], {
+      cwd: consumer, encoding: "utf8", timeout: 180_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CI: "1", NO_COLOR: "1" },
+    });
+    if (selectorInspect.error) throw selectorInspect.error;
+    assert.equal(selectorInspect.status, 0, `installed STATE-010 inspection failed\n${selectorInspect.stdout}\n${selectorInspect.stderr}`);
+    const selectorRule = JSON.parse(selectorInspect.stdout);
+    assert.equal(selectorRule.rule.id, "STATE-010");
+    assert.ok(selectorRule.rule.executors.some(({ rule }) => rule === "local/state-010"));
+    return { checks: ["STATE-022", "STATE-010", "STATE-009"], status: "passed" };
   } finally {
     fs.rmSync(consumer, { recursive: true, force: true });
   }

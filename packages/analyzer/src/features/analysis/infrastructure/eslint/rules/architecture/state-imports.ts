@@ -27,40 +27,41 @@ function bindingPath(pattern: Node, name: string, path: string[] = []): string[]
 
 export function stateImports(context: Context, state: State, { contextStores = false } = {}): Imports {
   const resolve = createImportOrigins(state.settings, state.cwd);
-  const confirmedContexts = new Map<string, boolean>();
-  function confirmedContext(origin: Origin): boolean {
-    if (!origin.file || origin.transparentReexport) return false;
+  const confirmedContexts = new Map<string, string | null | undefined>();
+  function contextField(origin: Origin): string | null | undefined {
+    if (!origin.file || origin.transparentReexport) return undefined;
     const key = JSON.stringify([origin.file, origin.name, origin.trail]);
-    if (confirmedContexts.has(key)) return confirmedContexts.get(key)!;
+    if (confirmedContexts.has(key)) return confirmedContexts.get(key);
     const result = observeContext(origin);
     confirmedContexts.set(key, result);
     return result;
   }
-  function observeContext(origin: Origin): boolean {
-    if (!origin.file) return false;
+  function confirmedContext(origin: Origin): boolean { return contextField(origin) !== undefined; }
+  function observeContext(origin: Origin): string | null | undefined {
+    if (!origin.file) return undefined;
     const policy = state.nodeFor(origin.file)?.statePolicy;
-    if (policy?.engine !== "zustand" || policy.responsibility !== "runtime") return false;
+    if (policy?.engine !== "zustand" || policy.responsibility !== "runtime") return undefined;
     const name = origin.name === "*" ? origin.trail?.[0] : origin.name;
-    if (typeof name !== "string") return false;
+    if (typeof name !== "string") return undefined;
     const provider = observeContextProvider(origin.file, name);
     if (provider) {
       const factories = resolve(origin.file, provider.specifier, provider.name).filter((item) => item.file && !item.transparentReexport);
       return factories.length === 1 && !!factories[0].file && state.nodeFor(factories[0].file)?.statePolicy?.responsibility === "store" &&
-        observeZustandFactory(factories[0].file, factories[0].name);
+        observeZustandFactory(factories[0].file, factories[0].name) ? null : undefined;
     }
-    if (!observeReactContext(origin.file, name)) return false;
+    if (!observeReactContext(origin.file, name)) return undefined;
     const owner = state.nodeFor(origin.file)?.owner;
     const root = path.resolve(state.cwd, state.settings.root ?? ".");
     const feature = state.reference.nodes.find((node) => node.role === "feature" && node.owner === owner && !node.template);
-    if (!feature) return false;
+    if (!feature) return undefined;
     const directories = state.reference.nodes.filter((node) => node.kind === "directory" && node.owner === owner &&
       (node.role === "composition" || node.statePolicy?.responsibility === "runtime" && node.statePolicy.module === policy.module))
       .map((node) => path.resolve(root, node.path));
     const wired = observeStateContextWiring({ settings: state.settings, cwd: state.cwd, scopeRoot: path.resolve(root, feature.path), directories, contextFile: origin.file, contextName: name });
-    if (!wired) return false;
+    if (!wired) return undefined;
     const target = state.nodeFor(wired.file);
     return !!target && target.owner === owner && target.statePolicy?.responsibility === "store" && target.statePolicy.module === policy.module &&
-      observeZustandFactory(wired.file, wired.name);
+      observeZustandFactory(wired.file, wired.name) ? wired.field ?? null : undefined;
   }
   function returnedValues(statements: readonly TSESTree.Statement[]): { values: Input[]; fallsThrough: boolean } | null {
     const values: Input[] = [];
@@ -90,6 +91,10 @@ export function stateImports(context: Context, state: State, { contextStores = f
     }
     return node;
   }
+  function appendTrail(origin: Origin, trail: (string | null)[]): Origin {
+    if (origin.contextField && !origin.trail?.length && trail[0] === origin.contextField) return { ...origin, contextField: undefined, contextStore: true, trail: [...(origin.trail ?? []), ...trail.slice(1)] };
+    return { ...origin, trail: [...(origin.trail ?? []), ...trail] };
+  }
   function origins(node: Input, seen = new Set<Node>()): Origin[] {
     node = unwrap(node);
     if (!node || seen.has(node) || seen.size >= 64) return [];
@@ -109,12 +114,12 @@ export function stateImports(context: Context, state: State, { contextStores = f
         if (trail) {
           const projected = trail.length ? project(definition.node.init, trail) : null;
           if (projected) return origins(projected, next);
-          return origins(definition.node.init, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), ...trail] }));
+          return origins(definition.node.init, next).map((origin) => appendTrail(origin, trail));
         }
       }
       return [];
     }
-    if (node.type === AST_NODE_TYPES.MemberExpression) return origins(node.object, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), propertyName(node)] }));
+    if (node.type === AST_NODE_TYPES.MemberExpression) return origins(node.object, next).map((origin) => appendTrail(origin, [propertyName(node)]));
     if (node.type === AST_NODE_TYPES.CallExpression) {
       if (node.callee.type === AST_NODE_TYPES.Identifier) {
         const variable = variableFor(node.callee, context);
@@ -138,14 +143,15 @@ export function stateImports(context: Context, state: State, { contextStores = f
           .map((origin) => observeContextHook(origin.file!, origin.name)).filter((summary) => summary !== null);
         if (summaries.length === 1) {
           const summary = summaries[0];
-          if (confirmedContext(summary)) return [{ ...summary, contextStore: true, trail: [] }];
+          const field = contextField(summary);
+          if (field !== undefined) return [{ ...summary, contextStore: field === null, contextField: field ?? undefined, trail: [] }];
         }
       }
       const readsContext = contextStores && callees.some((origin) => origin.package === "react" &&
         (origin.name === "useContext" && !origin.trail?.length || ["*", "default"].includes(origin.name) && origin.trail?.length === 1 && origin.trail[0] === "useContext"));
       if (readsContext) {
         return origins(node.arguments[0], next).filter(confirmedContext)
-          .map((origin) => ({ ...origin, contextStore: true, contextIdentity: JSON.stringify([origin.name, origin.trail ?? []]), trail: [] }));
+          .map((origin) => ({ ...origin, contextStore: contextField(origin) === null, contextField: contextField(origin) ?? undefined, contextIdentity: JSON.stringify([origin.name, origin.trail ?? []]), trail: [] }));
       }
       return callees.map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), "()"] }));
     }
@@ -154,7 +160,7 @@ export function stateImports(context: Context, state: State, { contextStores = f
   function uniqueStateTarget(input: Input) {
     const contracts = new Map<string, NonNullable<State["node"]>>();
     for (const origin of origins(input)) {
-      if (!origin.file) continue;
+      if (!origin.file || origin.contextField) continue;
       const target = state.nodeFor(origin.file);
       if (!target?.statePolicy) continue;
       // A function's location in a runtime module does not prove that its
@@ -183,5 +189,5 @@ export function stateImports(context: Context, state: State, { contextStores = f
       } else check(resolve(state.filename, specifier, "*"), source);
     }, context);
   }
-  return { origins, confirmedContext, visitors, uniqueStateTarget };
+  return { origins, confirmedContext, contextField, visitors, uniqueStateTarget };
 }
