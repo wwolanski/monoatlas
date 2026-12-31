@@ -8,7 +8,7 @@ import { generatedAutoloadOptions } from "#src/features/repository/infrastructur
 import type { Unit, Application, FastifyOptions, Route, Registration, Lifecycle,
   PluginOptions, CorsGuard, Logging, Incomplete, Facts } from "#src/features/repository/infrastructure/observation/fastify-facts.types.js";
 import { ALL_SCHEMA_RULES, createFastifyResolution, SOURCE_EXTENSIONS } from "#src/features/repository/infrastructure/observation/fastify-resolution.js";
-import { Environment, identifier, unwrap } from "#src/features/repository/infrastructure/observation/fastify-syntax.js";
+import { Environment, identifier, propertyName, unwrap } from "#src/features/repository/infrastructure/observation/fastify-syntax.js";
 import type { Binding, Context, FunctionNode, Instance, Plugin, Property, State, Value } from "#src/features/repository/infrastructure/observation/fastify-syntax.types.js";
 import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
@@ -76,7 +76,7 @@ export function collectFastifyFactsWith(useResolveModuleSpecifier: typeof resolv
     repositoryRoot, settings, workspaceImports, includeInputs, useResolveModuleSpecifier, errors, emitUnknown,
   });
   const {
-    sourceCache, parseFailed, relative, inputs, loadSource, moduleInfo, resolveExport, resolveLocal, importedSymbol,
+    sourceCache, parseFailed, relative, inputs, loadSource, moduleInfo, importTarget, resolveExport, resolveLocal, importedSymbol,
     propertyExpression, staticValue, staticOptionValue, moduleEnvironment, findFunction, expressionBinding,
     functionFromExpression, stateForFunction, fastifyType, findFastifyConstructor, predeclare, routeSchema,
   } = resolution;
@@ -463,6 +463,21 @@ export function collectFastifyFactsWith(useResolveModuleSpecifier: typeof resolv
 
   function processVariable(statement: ts.VariableStatement, state: State) {
     for (const declaration of statement.declarationList.declarations) {
+      const imported = state.context.bootstrapFactory && (statement.declarationList.flags & ts.NodeFlags.Const)
+        ? awaitedLiteralImport(declaration.initializer) : null;
+      if (imported && ts.isObjectBindingPattern(declaration.name)) {
+        const targetFile = importTarget(state.file, imported);
+        if (targetFile && path.resolve(targetFile).startsWith(`${repositoryRoot}${path.sep}`)) {
+          for (const element of declaration.name.elements) {
+            if (element.dotDotDotToken || element.initializer || !ts.isIdentifier(element.name)) continue;
+            const exported = propertyName(element.propertyName ?? element.name);
+            if (!exported) continue;
+            const resolved = resolveExport(path.resolve(targetFile), exported);
+            const fn = resolved && findFunction(resolved.node, resolved.file);
+            if (fn && !fn.unresolvedExport) state.env.set(element.name.text, { ...fn, kind: "plugin" });
+          }
+        }
+      }
       const name = identifier(declaration.name);
       if (!name) continue;
       const typeSaysPlugin = fastifyType(declaration.type, ["FastifyPluginAsync", "FastifyPluginCallback", "FastifyPlugin"], state);
@@ -508,6 +523,15 @@ export function collectFastifyFactsWith(useResolveModuleSpecifier: typeof resolv
         if (child) walkFunction(valueNode, child);
       }
     }
+  }
+
+  function awaitedLiteralImport(node: ts.Expression | undefined): string | null {
+    const awaited = unwrap(node);
+    if (!awaited || !ts.isAwaitExpression(awaited)) return null;
+    const expression = unwrap(awaited.expression);
+    if (!ts.isCallExpression(expression) || expression.expression.kind !== ts.SyntaxKind.ImportKeyword) return null;
+    const specifier = expression.arguments[0];
+    return specifier && ts.isStringLiteral(specifier) ? specifier.text : null;
   }
 
   function walkBlock(block: ts.Block, state: State): Completion {
@@ -586,6 +610,13 @@ export function collectFastifyFactsWith(useResolveModuleSpecifier: typeof resolv
 
   function walkStatement(statement: ts.Statement | undefined, state: State): Completion {
     if (!statement) return;
+    if (ts.isTryStatement(statement) && state.context.bootstrapFactory) {
+      // Resolve startup declarations in their own lexical scope. A recovery
+      // path alone cannot establish that the normal bootstrap calls the factory.
+      const completed = walkBlock(statement.tryBlock, state);
+      const finalized = statement.finallyBlock && walkBlock(statement.finallyBlock, state);
+      return finalized ?? (completed && statement.catchClause ? "conditional-exit" : completed);
+    }
     if (ts.isReturnStatement(statement)) {
       walkExpression(statement.expression, state);
       return "exit";

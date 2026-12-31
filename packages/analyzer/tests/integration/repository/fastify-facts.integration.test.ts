@@ -255,6 +255,88 @@ describe("collectFastifyFacts", () => {
     expect(disabled.findings.map(({ ruleId }) => ruleId)).toContain("HTTP-035");
   });
 
+  it("follows a literal awaited bootstrap import through an aliased reexport", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export async function buildServer() {
+        const app = Fastify({ logger: { redact: { paths: ["req.headers.cookie"], censor: "[Redacted]" } } });
+        return app;
+      }
+    `);
+    const bridge = write(root, "apps/api/src/app/assembly/build-app.ts", `
+      export { buildServer as createServer } from "./index.js";
+    `);
+    const bootstrap = "src/app/bootstrap/main.ts";
+    const startup = write(root, `apps/api/${bootstrap}`, `
+      try {
+        const { createServer: start } = await import("../assembly/build-app.js");
+        const app = await start({ logger: true });
+        await app.close();
+      } catch {}
+    `);
+    const application = app();
+    application.architecture.fastify.version = 1;
+    application.architecture.fastify.entry = { file: "src/app/assembly/index.ts", export: "buildServer" };
+    application.architecture.logging = { bootstrap, requests: true, redact: ["req.headers.cookie"] };
+    const files = [assembly, bridge, startup];
+    const facts = collect(root, files, application);
+    facts.loggingBootstrap = collectFastifyFacts({ root, files, application, bootstrap, entryOnly: true });
+    const result = evaluateFixtureFastifyArchitecture({ application, facts, files });
+    expect(facts.loggingBootstrap.entryObserved).toBe(true);
+    for (const id of ["HTTP-034", "HTTP-035"]) {
+      expect(result.findings.map(({ ruleId }) => ruleId)).not.toContain(id);
+      expect(result.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toContain(id);
+    }
+  });
+
+  it.each([
+    ["dynamic import path", `const { buildServer } = await import("../assembly/" + "index.js"); await buildServer({ logger: true });`],
+    ["wrong export", `const { otherServer: buildServer } = await import("../assembly/build-app.js"); await buildServer({ logger: true });`],
+    ["shadowed factory alias", `const { createServer: start } = await import("../assembly/build-app.js"); { const start = () => ({}); await start({ logger: true }); }`],
+  ])("does not infer bootstrap logging through %s", (_label, body) => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export async function buildServer() { const app = Fastify({ logger: true }); return app; }
+    `);
+    const bridge = write(root, "apps/api/src/app/assembly/build-app.ts", `
+      export { buildServer as createServer } from "./index.js";
+    `);
+    const bootstrap = "src/app/bootstrap/main.ts";
+    const startup = write(root, `apps/api/${bootstrap}`, `try { ${body} } catch {}`);
+    const application = app();
+    application.architecture.fastify.version = 1;
+    application.architecture.fastify.entry = { file: "src/app/assembly/index.ts", export: "buildServer" };
+    application.architecture.logging = { bootstrap, requests: true, redact: ["req.headers.cookie"] };
+    const files = [assembly, bridge, startup];
+    const facts = collect(root, files, application);
+    facts.loggingBootstrap = collectFastifyFacts({ root, files, application, bootstrap, entryOnly: true });
+    expect(facts.loggingBootstrap.entryObserved).not.toBe(true);
+  });
+
+  it("keeps missing redaction evidence as an HTTP-035 finding after bootstrap import resolution", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export async function buildServer() { const app = Fastify({ logger: true }); return app; }
+    `);
+    const bootstrap = "src/app/bootstrap/main.ts";
+    const startup = write(root, `apps/api/${bootstrap}`, `
+      try { const { buildServer: start } = await import("../assembly/index.js"); await start({ logger: true }); } catch {}
+    `);
+    const application = app();
+    application.architecture.fastify.version = 1;
+    application.architecture.fastify.entry = { file: "src/app/assembly/index.ts", export: "buildServer" };
+    application.architecture.logging = { bootstrap, requests: true, redact: ["req.headers.cookie"] };
+    const files = [assembly, startup];
+    const facts = collect(root, files, application);
+    facts.loggingBootstrap = collectFastifyFacts({ root, files, application, bootstrap, entryOnly: true });
+    const result = evaluateFixtureFastifyArchitecture({ application, facts, files });
+    expect(facts.loggingBootstrap.entryObserved).toBe(true);
+    expect(result.findings.map(({ ruleId }) => ruleId)).toContain("HTTP-035");
+  });
+
   it("keeps a dedicated OpenAPI export's Fastify evidence outside the application route graph", () => {
     const root = repository();
     const assembly = write(root, "apps/api/src/app/assembly/index.ts", `

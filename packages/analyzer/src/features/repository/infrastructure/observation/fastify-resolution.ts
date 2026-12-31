@@ -52,6 +52,7 @@ interface FastifyResolution {
   inputs: () => { path: string; fingerprint: string | null }[];
   loadSource: (file: string, requestedBy?: string) => Source | null | undefined;
   moduleInfo: (file: string) => ModuleInfo | null | undefined;
+  importTarget: (importer: string, specifier: string) => string | null;
   resolveExport: (file: string, name: string, seen?: Set<string>) => SymbolInfo | null;
   resolveLocal: (file: string, name: string, seen?: Set<string>) => SymbolInfo | null;
   importedSymbol: (binding: Extract<Binding, { kind: "import" }>) => (SymbolInfo & { node: ts.Node }) | null;
@@ -936,7 +937,7 @@ export function createFastifyResolution({
   }
 
   return {
-    sourceCache, parseFailed, relative, inputs, loadSource, moduleInfo, resolveExport, resolveLocal, importedSymbol,
+    sourceCache, parseFailed, relative, inputs, loadSource, moduleInfo, importTarget, resolveExport, resolveLocal, importedSymbol,
     propertyExpression, staticValue, staticOptionValue, moduleEnvironment, findFunction, expressionBinding,
     functionFromExpression, stateForFunction, fastifyType, findFastifyConstructor, predeclare, routeSchema,
   };
