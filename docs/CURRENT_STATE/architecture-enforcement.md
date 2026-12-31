@@ -27,6 +27,16 @@ Implementation checks use the production inventory of the declared owner. They r
 
 A complete observation can show that a definition or production connection is missing, including in an empty scope. A partly observed graph can still establish a particular relationship. A dynamic provider, unresolved type or unreadable source can leave a requirement unresolved. An execution record qualifies its precise scope and the facts the analyzer observed.
 
+## What counts as a production connection
+
+- **Ports.** `API-028` follows a typed port through resolved JSX properties to a call on the receiving component. An indexed call such as `source[action]()` can establish use when every possible literal key names a callable member of the same port. An unrestricted string cannot establish that relationship.
+- **State.** A curried Zustand initializer and a store extended with `Object.assign` can supply a definition. A subscription must still refer to the owned instance. For a memoized context object, the analyzer tracks the store field separately from sibling fields. A hook forwarding a selector to `useStore` can expose an inline selector at the component call site under `STATE-010`. Raw writes through a resolved context field remain subject to `STATE-009`.
+- **Workflows.** A named machine factory can feed `createActor` directly. Starting the resulting actor or sending it an event supplies evidence for `STATE-021`.
+- **Transport.** `API-029` can follow an endpoint through a local helper to an imported `httpRequest` call when the import resolves to the configured transport file. An injected parameter typed as a client or as `typeof fetch` does not identify the implementation. A local object can satisfy the same type without making a request. `API-030` separately requires a production caller of a confirmed operation.
+- **Remote cache.** `API-031` needs a connection to an owned API resource. A cache options factory may receive the API instance from composition. The selected method must perform a recognized transport operation. A local database read and a query client provider alone supply no such evidence. For `API-032`, a callback passed in an object argument can establish use when the receiving function calls that parameter.
+
+The current `server-cache` declaration requires `backend-integration` in the same scope. A port supplied by another package or process does not transfer ownership of its HTTP operation. Without a confirmed cache definition, the use check reports `not-applicable`. Inspect the definition check first.
+
 ## Return to the previous version
 
 Restore the package versions and lockfile recorded in the checkpoint. Restore any edited declarations and sources through the repository's normal review or recovery process. Reinstall the recorded dependencies, build and run the original checks with the original selection. Keep the reports from both versions with the checkpoint so a later upgrade can reproduce the comparison.
