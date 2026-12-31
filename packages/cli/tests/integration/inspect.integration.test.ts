@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { inspectRepositoryPath } from "@monoatlas/analyzer";
-import { createServerArchitecture, createServerHttp, getDisabledHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
+import { createSeedDesign, createServerArchitecture, createServerHttp, getDisabledHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runMonoAtlas } from "#cli/run-cli.js";
@@ -480,7 +480,13 @@ describe("inspect command", () => {
 
   it("inspects an explicitly seeded consumer", async () => {
     const root = temporaryRoot();
-    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-operations=read-write"], write() {} });
+    const design = createSeedDesign({
+      featureNames: ["orders"],
+      architecture: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } },
+      selection: { starters: true, examples: [] },
+    });
+    fs.writeFileSync(path.join(root, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
+    await runMonoAtlas({ root, argv: ["seed", "--design", "design.json"], write() {} });
     const before = snapshot(root);
     const result = await runMonoAtlas({ root, argv: ["inspect", "client/src/features/orders/infrastructure/api/read"], write() {} });
     expect(result).toMatchObject({ ok: true, inspection: { status: "declared", existence: { exists: true }, node: { presence: "optional" } } });

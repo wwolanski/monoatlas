@@ -29,11 +29,12 @@ type Changes = {
   unchangedCount: number;
   changed: { before: Evidence; after: Evidence }[];
 };
+type FindingQualification = { finding: Evidence; status: "removed-in-observed-scope" | "policy-or-control-changed" | "insufficient-evidence" | "still-present"; reasons: string[]; policyChanges: { before: Evidence; after: Evidence }[] };
 type ReportComparison = {
   apiVersion: "monoatlas.analysis-comparison/v1";
   status: "invalid" | "changed" | "unchanged";
   validation: { status: "valid" | "invalid"; before: ValidationIssue[]; after: ValidationIssue[] };
-  findings: Changes & { uncertain: { introduced: number; resolved: number } };
+  findings: Changes & { uncertain: { introduced: number; resolved: number }; qualifications: FindingQualification[] };
   policyChanges: Changes & Evidence;
   dependencies: Changes;
   publicContracts: Changes & { evidence: string; typeSurface: string };
@@ -418,7 +419,7 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
       apiVersion: "monoatlas.analysis-comparison/v1",
       status: "invalid",
       validation: { status: "invalid", before: beforeProjection.validation.issues, after: afterProjection.validation.issues },
-      findings: { status: "unknown", introduced: [], resolved: [], unchangedCount: 0, changed: [], uncertain: { introduced: 0, resolved: 0 } },
+      findings: { status: "unknown", introduced: [], resolved: [], unchangedCount: 0, changed: [], uncertain: { introduced: 0, resolved: 0 }, qualifications: [] },
       policyChanges: unavailableChanges(),
       dependencies: unavailableChanges(),
       publicContracts: { ...unavailableChanges(), evidence: "declared-package-entries-and-declarations", typeSurface: "not-provided" },
@@ -459,7 +460,8 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const afterSelection = selectionIdentity(after);
   const selectionComparable = beforeSelection !== null && afterSelection !== null && stable(beforeSelection) === stable(afterSelection);
   const sameCommand = typeof before.command === "string" && before.command.length > 0 && before.command === after.command;
-  const currentInputs = before.freshness?.status === "current" && after.freshness?.status === "current";
+  const currentInputs = before.freshness?.status === "current" && after.freshness?.status === "current" &&
+    beforeProjection.freshness.status !== "stale" && afterProjection.freshness.status !== "stale";
   const reportsHaveErrors = before.errors.length > 0 || after.errors.length > 0;
   const executionCoverageChanged = verification.introduced.length > 0 || verification.resolved.length > 0 ||
     verification.changed.some(({ before: previous, after: next }) => previous.status !== next.status ||
@@ -471,8 +473,58 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const toolchainComparable = typeof beforeToolchain === "string" && beforeToolchain.length > 0 &&
     typeof afterToolchain === "string" && afterToolchain.length > 0 && beforeToolchain === afterToolchain;
   const findingsComparable = toolchainComparable && sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged && !analyzerChanged;
+  const qualifications: FindingQualification[] = findingChanges.resolved.map((finding) => {
+    const entry = diagnosticEntries(before).find((candidate) => candidate.value === finding)!;
+    const evidence = object(finding.evidence) ? finding.evidence : {};
+    const owner = evidence.repositoryOwner ?? finding.owner;
+    const applicationId = evidence.ruleApplicationId;
+    const identityAvailable = typeof finding.ruleId === "string" && !!entry.file && (ownerIdentity(owner) !== null || typeof applicationId === "string");
+    const remains = identityAvailable && diagnosticEntries(after).some((candidate) => {
+      const nextEvidence = object(candidate.value.evidence) ? candidate.value.evidence : {};
+      return candidate.value.ruleId === finding.ruleId && candidate.file === entry.file &&
+        stable([nextEvidence.repositoryOwner ?? candidate.value.owner ?? null, nextEvidence.ruleApplicationId ?? null]) ===
+        stable([owner ?? null, applicationId ?? null]);
+    });
+    const changes = policyChanges.changed.filter(({ before: previous }) => previous.ruleId === finding.ruleId);
+    const addedControls = policyChanges.introduced.filter((control) => control.ruleId === finding.ruleId);
+    const removedControls = policyChanges.resolved.filter((control) => control.ruleId === finding.ruleId);
+    const reasons: string[] = [];
+    if (!identityAvailable) reasons.push("Finding lacks a stable rule, owner or application, and file identity.");
+    if (remains) reasons.push("A finding with the same rule, subject, and file remains; its details changed.");
+    if (!sameScope) reasons.push("Analysis scope changed or is unavailable.");
+    if (!sameCoverage) reasons.push("Coverage changed or is unavailable.");
+    if (!selectionComparable) reasons.push("Repository selection changed or is unavailable.");
+    if (!sameCommand) reasons.push("Analysis command changed or is unavailable.");
+    if (!currentInputs) reasons.push("Current input freshness is unavailable.");
+    if (!toolchainComparable || analyzerChanged) reasons.push("Toolchain or analyzer evidence differs or is unavailable.");
+    if (reportsHaveErrors) reasons.push("Analysis reported errors.");
+    if (executionCoverageChanged) reasons.push("Executor status or coverage changed.");
+    if (!policyObserved) reasons.push("Rule control snapshots are unavailable.");
+    if (configurationChanged) reasons.push("Configuration changed; obligation and source changes require review.");
+    if (changes.length) reasons.push("Rule controls changed; review the recorded scopes and values.");
+    if (addedControls.length) reasons.push("Rule controls were added; review their recorded scopes.");
+    if (removedControls.length) reasons.push("Rule controls were removed; review their recorded scopes.");
+    const matchesExecution = (report: Report, entries: Evidence[]) => entries.some((record) => {
+      const scope = object(record.scope) ? record.scope : {};
+      return record.ruleId === finding.ruleId && (typeof applicationId !== "string" || record.ruleApplicationId === applicationId) && record.status === "completed" && scope.coverage === "observed" &&
+        Array.isArray(scope.paths) && scope.paths.some((path: unknown) => typeof path === "string" && reportPathForComparison(path, report.root) === entry.file) &&
+        Array.isArray(scope.exceptions) && scope.exceptions.length === 0 && ownerIdentity(record.owner) !== null && ownerIdentity(record.owner) === ownerIdentity(owner);
+    });
+    if (!matchesExecution(before, beforeExecution) || !matchesExecution(after, afterExecution)) reasons.push("Completed, unexcepted execution for the finding's owner and file is unavailable.");
+    const controlMatchesOwner = (control: Evidence) => {
+      if (!object(control.scope) || !object(owner)) return false;
+      if (owner.kind === "repository") return control.scope.kind === "repository";
+      const id = owner.kind === "application" ? owner.applicationId : owner.kind === "package" ? owner.packageId : owner.kind === "technical" ? owner.technicalId : null;
+      return typeof id === "string" && control.scope.kind === owner.kind && control.scope.id === id;
+    };
+    const controls = policyEntries(before).filter((control) => control.ruleId === finding.ruleId && controlMatchesOwner(control));
+    if (controls.length !== 1 || controls[0].enabled !== true || !Array.isArray(controls[0].exceptions) || controls[0].exceptions.length > 0 ||
+      stable(controls) !== stable(policyEntries(after).filter((control) => control.ruleId === finding.ruleId && controlMatchesOwner(control)))) reasons.push("An unchanged active, unexcepted rule control cannot be established.");
+    return { finding, status: remains ? "still-present" : changes.length || addedControls.length || removedControls.length ? "policy-or-control-changed" : reasons.length ? "insufficient-evidence" : "removed-in-observed-scope", reasons, policyChanges: changes };
+  });
   const findings = {
     ...findingChanges,
+    qualifications,
     status: findingsComparable ? "comparable" : "partial",
     uncertain: findingsComparable ? { introduced: 0, resolved: 0 } : {
       introduced: findingChanges.introduced.length,

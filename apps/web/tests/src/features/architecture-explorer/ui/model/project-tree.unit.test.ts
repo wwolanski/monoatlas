@@ -25,7 +25,8 @@ describe("project tree presentation", () => {
   });
 
   it("uses the resolved entries as the tree and keeps view filtering out of the design", () => {
-    const design = createSeedDesign({ featureNames: ["orders", "billing"], paths: { packages: "packages" } });
+    const design = createSeedDesign({ featureNames: ["orders", "billing"], paths: { packages: "packages" },
+      selection: { starters: true, excluded: [], examples: [] } });
     const project = createSeedProject(design);
     const sourceEntries = structuredClone(project.entries);
     const tree = buildReferenceTree(selectProjectTreeEntries(project));
@@ -36,7 +37,7 @@ describe("project tree presentation", () => {
     expect(project.entries).toEqual(sourceEntries);
     expect(new Set(project.entries.map((entry) => entry.owner).filter(Boolean))).toEqual(new Set(["repository", "orders", "billing"]));
     expect(project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
-    expect(project.entries.some((entry) => entry.path.startsWith("packages/"))).toBe(true);
+    expect(project.entries.some((entry) => entry.path.startsWith("packages/"))).toBe(false);
   });
 
   it("keeps the architecture contract distinct from the exact seed output", () => {

@@ -52,24 +52,47 @@ function applicationRuntimeLocations(app: RepositoryModelReference["applications
   return [];
 }
 
-function ChoiceOrigins({ choices }: { choices: readonly OwnerArchitectureChoice[] }): ReactElement | null {
+function choiceOwnerId(owner: OwnerArchitectureChoice["owner"]): string | null {
+  if (owner.kind === "application") return owner.applicationId;
+  if (owner.kind === "business-unit") return owner.unitId;
+  if (owner.kind === "package") return owner.packageId;
+  if (owner.kind === "technical") return owner.technicalId;
+  return owner.kind === "repository" ? "repository" : null;
+}
+
+function ChoiceOrigins({ choices, onSelect, onConfigure }: {
+  choices: readonly OwnerArchitectureChoice[];
+  onSelect: (path: string) => void;
+  onConfigure?: (id: string, owner: string) => void;
+}): ReactElement | null {
   const declarations = choices.filter(({ edit }) => edit !== undefined);
   if (!declarations.length) return null;
   const levels = { profile: "Shared profile", owner: "Owner", "owner-template": "Owner template", unit: "Unit override", preset: "Preset" };
   return <details className={cx("inspector-disclosure")}><summary>Configuration sources</summary>
-    <dl className={cx("inspection-facts")}>{declarations.map(({ id, kind, value, active, blockedBy, path, source, edit }) =>
+    <dl className={cx("inspection-facts")}>{declarations.map(({ id, kind, owner, value, active, blockedBy, path, source, edit }) =>
       <div key={`${kind}:${path}`}><dt>{id}</dt><dd>
         <code>{JSON.stringify(value)}</code>{active === false && <small>{blockedBy?.length ? `Requires ${blockedBy.join(", ")}` : "Inactive"}</small>}
         {source.level && <div>{levels[source.level]}{source.preset ? ` · ${source.preset.id} v${source.preset.version}` : ""}</div>}
-        {source.declared && <code>{source.file ? `${source.file}#${source.keys?.join(".")}` : source.path}</code>}
+        {source.declared && (source.file
+          ? <button type="button" className={cx("configuration-source-link")} aria-label={`Open configuration source ${source.file}`}
+            onClick={() => onSelect(source.file!)}><code>{`${source.file}#${source.keys?.join(".")}`}</code></button>
+          : <><code>{source.path}</code>{onConfigure && choiceOwnerId(owner) &&
+            <button type="button" className={cx("configuration-source-link")} aria-label={`Open setting source ${id}`}
+              onClick={() => onConfigure(id, choiceOwnerId(owner)!)}>
+              Open this setting in Architecture Explorer
+            </button>}</>)}
         {edit && (!source.declared || path !== source.path) &&
           <div>Edit <code>{edit.file ? `${edit.file}#${edit.keys.join(".")}` : edit.logicalKeys.join(".")}</code></div>}
       </dd></div>)}</dl>
   </details>;
 }
 
-export function RepositoryDecisions(props: Parameters<typeof RepositoryDecisionDetails>[0]): ReactElement {
-  return <><ChoiceOrigins choices={props.inspection.ownerChoices?.choices ?? []} /><RepositoryDecisionDetails {...props} /></>;
+type RepositoryDecisionsProps = Parameters<typeof RepositoryDecisionDetails>[0] & {
+  onConfigureChoice?: (id: string, owner: string) => void;
+};
+
+export function RepositoryDecisions(props: RepositoryDecisionsProps): ReactElement {
+  return <><ChoiceOrigins choices={props.inspection.ownerChoices?.choices ?? []} onSelect={props.onSelect} onConfigure={props.onConfigureChoice} /><RepositoryDecisionDetails {...props} /></>;
 }
 
 function RepositoryDecisionDetails({ inspection, app, config, onSelect }: {

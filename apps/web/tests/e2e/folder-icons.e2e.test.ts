@@ -10,6 +10,7 @@ import { expect, test } from "./test-fixtures.ts";
 
 test("applies, saves and resets a folder icon across Structure views", async ({ page }) => {
   await page.goto("/structure");
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   const tree = page.getByRole("list", { name: "Repository paths" });
   const domain = tree.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true });
   const icon = domain.locator("[data-folder-icon]");
@@ -36,6 +37,7 @@ test("applies, saves and resets a folder icon across Structure views", async ({ 
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await expect(icon).toHaveAttribute("data-folder-icon", "script");
   await page.reload();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await expect(icon).toHaveAttribute("data-folder-icon", "script");
   await domain.click();
   await openPicker.click();
@@ -44,5 +46,6 @@ test("applies, saves and resets a folder icon across Structure views", async ({ 
   await picker.getByRole("button", { name: "Close structure icons" }).click();
   await expect(icon).toHaveAttribute("data-folder-icon", "blueprint");
   await page.reload();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await expect(icon).toHaveAttribute("data-folder-icon", "blueprint");
 });

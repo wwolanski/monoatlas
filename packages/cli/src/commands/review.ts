@@ -31,6 +31,7 @@ interface Section {
   changed?: Entry[];
   unchangedCount?: number;
   uncertain?: { introduced?: number; resolved?: number };
+  qualifications?: readonly { finding: Entry; status: string; reasons: readonly string[] }[];
 }
 interface Budget { remaining: number; omitted: number }
 interface Comparison {
@@ -64,6 +65,15 @@ function appendVerificationSummary(lines: string[], verification: Comparison["ve
   }
 }
 
+function appendFindingQualifications(lines: string[], findings: Section) {
+  for (const qualification of (findings.qualifications ?? []).slice(0, 20)) {
+    const finding = qualification.finding;
+    const description = qualification.status === "removed-in-observed-scope" ? "Violation removed in the observed scope" : qualification.status;
+    lines.push(`Finding qualification: ${finding.ruleId ?? "unknown"} ${finding.location?.file ?? finding.path ?? "unknown"}: ${description}${qualification.reasons.length ? ` — ${qualification.reasons.join(" ")}` : ""}`);
+  }
+  if ((findings.qualifications?.length ?? 0) > 20) lines.push("Additional finding qualifications are available in JSON.");
+}
+
 function textReport(result: Comparison) {
   const findings = result.findings ?? {};
   const detailBudget = { remaining: 20, omitted: 0 };
@@ -75,6 +85,7 @@ function textReport(result: Comparison) {
     lines.push(`Directional findings uncertain: ${findings.uncertain?.introduced ?? 0} introduced, ${findings.uncertain?.resolved ?? 0} resolved`);
   }
 
+  appendFindingQualifications(lines, findings);
   appendVerificationSummary(lines, result.verification);
   appendDetails(lines, "Finding", findings, detailBudget);
   const policyChanges = result.policyChanges ?? {};

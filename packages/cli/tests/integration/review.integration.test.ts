@@ -88,6 +88,18 @@ describe("CLI analysis review", () => {
     expect(output).toContain('exceptions ["src/legacy/**"] → ["src/legacy/**", "src/generated/**"]');
   });
 
+  it("prints qualifications and their reasons while retaining the raw resolved finding", () => {
+    const root = fixture();
+    const { output } = run(root, ["after.json", "before.json"]);
+    expect(output).toContain("Finding qualification: IMPORT-001 src/catalog.js: policy-or-control-changed");
+    expect(output).toContain("Rule controls changed; review the recorded scopes and values.");
+    expect(output).toContain("Finding resolved: src/catalog.js IMPORT-001");
+    const parsed: unknown = JSON.parse(run(root, ["after.json", "before.json"], "json").output);
+    if (!isRecord(parsed) || !isRecord(parsed.findings)) throw new Error("Missing comparison findings");
+    expect(parsed.findings.resolved).toContainEqual(expect.objectContaining({ ruleId: "IMPORT-001" }));
+    expect(parsed.findings.qualifications).toEqual([expect.objectContaining({ status: "policy-or-control-changed" })]);
+  });
+
   it("bounds owner summaries and retains the complete list in JSON", () => {
     const root = fixture();
     const report: unknown = JSON.parse(fs.readFileSync(path.join(root, "before.json"), "utf8"));

@@ -1,4 +1,4 @@
-import { explainArchitectureControl, getArchitectureOptions, getChoiceGuide, getChoiceOptionGuide, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, getRepositoryDesignCoverage, type RepositoryModelConfig, type RepositoryModelInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureImportProjection, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
+import { explainArchitectureControl, getArchitectureOptions, getChoiceGuide, getChoiceOptionGuide, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, getRepositoryDesignCoverage, type AnalysisReviewProjection, type RepositoryModelConfig, type RepositoryModelInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureImportProjection, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
@@ -17,13 +17,14 @@ import { NodeChecks } from "@web/features/architecture-explorer/ui/components/in
 import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
 import { Relationships } from "@web/features/architecture-explorer/ui/components/inspector/relationships.js";
 import { RepositoryInspectionDetails } from "@web/features/architecture-explorer/ui/components/inspector/repository-inspection-details.js";
+import { RepositoryObligations } from "@web/features/architecture-explorer/ui/components/inspector/repository-obligations.js";
 import { RepositoryRuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/repository-rule-explanation.js";
 import { RuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/rule-explanation.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
-interface NodeInspectorProps { imports?: ArchitectureImportProjection | null; importing?: boolean; onImports?: () => void; onVisit?: (node: ArchitectureReferenceNode) => void; paths?: ReadonlySet<string>; icon: ReactNode; repositoryConfig?: RepositoryModelConfig; repositoryInspection?: RepositoryModelInspection; policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: RenderRuleReference; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
+interface NodeInspectorProps { imports?: ArchitectureImportProjection | null; importing?: boolean; onImports?: () => void; onVisit?: (node: ArchitectureReferenceNode) => void; onSelectPath: (path: string) => void; paths?: ReadonlySet<string>; icon: ReactNode; repositoryConfig?: RepositoryModelConfig; repositoryInspection?: RepositoryModelInspection; analysisProjection?: AnalysisReviewProjection | null; policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: RenderRuleReference; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
 function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "bindingDecision" | "accessDecision" | "subscriptionDecision", value: string | undefined): string | undefined {
   const decisionId = catalog.modules[moduleId]?.state?.[decisionKey];
@@ -36,7 +37,7 @@ function stateResponsibilityLabel(value: string): string {
   return labels[value] ?? value;
 }
 
-export function NodeInspector({ imports, importing, onImports, onVisit, paths, icon, repositoryConfig, repositoryInspection, node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [], policyModel, onShowEffect, onConfigureDecision }: NodeInspectorProps): ReactElement {
+export function NodeInspector({ imports, importing, onImports, onVisit, onSelectPath, paths, icon, repositoryConfig, repositoryInspection, analysisProjection, node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [], policyModel, onShowEffect, onConfigureDecision }: NodeInspectorProps): ReactElement {
   const [inspectedRuleId, setInspectedRuleId] = useState<string | null>(null);
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
@@ -107,6 +108,7 @@ export function NodeInspector({ imports, importing, onImports, onVisit, paths, i
           </dl>
           <p>{statePolicy.status === "runtime" ? "New seeds include an editable runtime for this engine. Existing code still needs explicit wiring and behavior tests." : "This engine is an API and architecture contract. It does not install a dependency or generate a managed runtime."}</p>
         </section>}
+        {repositoryInspection?.path === node.path && <RepositoryObligations applications={repositoryInspection.ruleApplications} treeRole={repositoryInspection.role} report={analysisProjection ?? null} onSelectPath={onSelectPath} />}
         <section className={cx("node-location-contract")}><StatusBadge tone={presence === "required" || node.contentKind === "base" ? "info" : "neutral"}>{presenceLabel}</StatusBadge>
           <p>{presenceDescription}</p>
           {node.kind === "directory" && <p>{node.open ? "You can organize files and folders inside it, keeping the same responsibility." : node.allowFiles ? "You can add files here. Subfolders follow the choices shown in the tree." : "Use the child locations shown in the tree to organize its code."}</p>}

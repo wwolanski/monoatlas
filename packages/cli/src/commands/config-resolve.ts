@@ -42,6 +42,8 @@ export function runConfigResolveCommand({ root, repositoryRoot, forwarded, forma
       };
       write([`${result.owner.kind} ${result.owner.id}${result.unit ? ` / ${result.unit.kind} ${result.unit.id}` : ""}`,
         ...result.choices.map(render),
+        ...result.obligations.filter(({ active }) => active).map(({ extension, obligation }) =>
+          `${extension} obligation (not run) · ${obligation.evidence}`),
         ...(result.template ? [`${result.template.unitKind} template`, ...result.template.choices.map(render)] : []),
       ].join("\n"));
     }

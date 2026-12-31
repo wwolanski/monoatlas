@@ -18,12 +18,12 @@ function dialogContent(content: ReactNode): ReactElement {
   </Dialog.Content>;
 }
 
-export function RepositoryReview({ config, baseline, disabled = false }: RepositoryReviewProps & { disabled?: boolean }): ReactElement {
+export function RepositoryReview({ config, baseline, disabled = false, onAnalysisProjectionChange }: RepositoryReviewProps & { disabled?: boolean }): ReactElement {
   const [open, setOpen] = useState(false);
   const [lastReview, setLastReview] = useState<RepositoryReviewProps | null>(null);
-  const review = open ? { config, baseline } : lastReview;
+  const review = open ? { config, baseline, onAnalysisProjectionChange } : lastReview;
   return <Dialog.Root open={open} onOpenChange={(next) => {
-    if (!next) setLastReview({ config, baseline });
+    if (!next) setLastReview({ config, baseline, onAnalysisProjectionChange });
     setOpen(next);
   }}>
     <Tooltip content="Analysis report"><Dialog.Trigger>

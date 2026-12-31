@@ -32,7 +32,7 @@ describe("architecture explorer UI state", () => {
   });
 
   it("opens only the path to the active feature and keeps every other folder collapsed", () => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["billing", "orders"] }));
+    const project = createSeedProject(createSeedDesign({ featureNames: ["billing", "orders"], selection: { starters: true, excluded: [], examples: [] } }));
     const state = createArchitectureExplorerUIState("project:orders", selectProjectTreeEntries(project));
     expect(state.selectedPath).toBe("client/src/features/orders");
     expect(project.entries.filter((node) => node.kind === "directory" && !state.collapsed.has(node.path))
@@ -45,7 +45,7 @@ describe("architecture explorer UI state", () => {
   });
 
   it("expands app one level at a time while preserving explicit child toggles", () => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], selection: { starters: true, excluded: [], examples: [] } }));
     const initial = createArchitectureExplorerUIState("project:orders", selectProjectTreeEntries(project));
     const app = "client/src/app";
     const providers = `${app}/providers`;
@@ -64,10 +64,11 @@ describe("architecture explorer UI state", () => {
   });
 
   it("collapses new folders without resetting user choices after a projection change", () => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], selection: { starters: true, excluded: [], examples: [] } }));
     const initial = createArchitectureExplorerUIState("project:orders", selectProjectTreeEntries(project));
     const expanded = architectureExplorerUIReducer(initial, { type: "collapse/expanded-all" });
-    const changed = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "ui-state": true } } }));
+    const changed = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "ui-state": true } },
+      selection: { starters: true, excluded: [], examples: [] } }));
     const next = architectureExplorerUIReducer(expanded, {
       type: "context/synchronized", scope: "project:orders", importSources: [], nodes: selectProjectTreeEntries(changed),
     });
@@ -80,7 +81,8 @@ describe("architecture explorer UI state", () => {
   });
 
   it("opens a folder and its immediate subfolders without opening deeper descendants or siblings", () => {
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "client-state": true } } }));
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "client-state": true } },
+      selection: { starters: true, excluded: [], examples: [] } }));
     const initial = createArchitectureExplorerUIState("project:orders", selectProjectTreeEntries(project));
     const application = "client/src/features/orders/application";
     const next = architectureExplorerUIReducer(initial, { type: "collapse/expanded-children", path: application });

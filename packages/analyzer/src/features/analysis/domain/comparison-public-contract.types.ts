@@ -17,7 +17,7 @@ export interface AnalysisReportComparison {
   readonly apiVersion: "monoatlas.analysis-comparison/v1";
   readonly status: "invalid" | "changed" | "unchanged";
   readonly validation: { readonly status: "valid" | "invalid"; readonly before: readonly unknown[]; readonly after: readonly unknown[] };
-  readonly findings: AnalysisReportChanges;
+  readonly findings: AnalysisReportChanges & { readonly qualifications: readonly { readonly finding: Readonly<Record<string, unknown>>; readonly status: "removed-in-observed-scope" | "policy-or-control-changed" | "insufficient-evidence" | "still-present"; readonly reasons: readonly string[]; readonly policyChanges: readonly { readonly before: Readonly<Record<string, unknown>>; readonly after: Readonly<Record<string, unknown>> }[] }[] };
   readonly policyChanges: AnalysisReportChanges & Readonly<Record<string, unknown>>;
   readonly dependencies: AnalysisReportChanges & Readonly<Record<string, unknown>>;
   readonly publicContracts: AnalysisReportChanges & Readonly<Record<string, unknown>>;

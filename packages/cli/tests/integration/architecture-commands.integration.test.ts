@@ -161,6 +161,15 @@ describe("architecture commands", () => {
       .rejects.toThrow(/each declared application and unit/);
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
+  function assertBackendMissing(result: Awaited<ReturnType<typeof runMonoAtlas>>) {
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "API-029" }));
+  }
+  function assertBackendRepaired(result: Awaited<ReturnType<typeof runMonoAtlas>>) {
+    expect(result.ok, JSON.stringify({ errors: result.errors, diagnostics: result.diagnostics })).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(objectAt(result).unknown).toEqual([]);
+    for (const ruleId of ["API-029", "API-030"]) expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ ruleId }));
+  }
   it.each([
     [],
     ["--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-model=directory", "--feature", "orders"],
@@ -175,8 +184,22 @@ describe("architecture commands", () => {
     expect(objectAt(tools, "eslint").enabled).toBe(true);
     expect(objectAt(tools, "typecheck").enabled).toBe(true);
     expect(objectAt(tools, "knip").enabled).toBe(true);
-    const result = await runMonoAtlas({ root, argv: ["check", "--format", "json"], write() {} });
-    expectSeedProviderOutcome(result, objectAt(seeded, "seed").projection);
+    const initial = await runMonoAtlas({ root, argv: ["check", "--format", "json"], write() {} });
+    if (options.length) {
+      assertBackendMissing(initial);
+      fs.mkdirSync(path.join(root, "client/src/features/orders/infrastructure/http"), { recursive: true });
+      fs.mkdirSync(path.join(root, "client/src/features/orders/infrastructure/api"), { recursive: true });
+      fs.mkdirSync(path.join(root, "client/src/features/orders/composition"), { recursive: true });
+      fs.writeFileSync(path.join(root, "client/src/features/orders/infrastructure/http/client.ts"), 'export function request(path: string): Promise<Response> { return fetch(path); }\n');
+      fs.writeFileSync(path.join(root, "client/src/features/orders/infrastructure/api/orders-api.ts"), 'import { request } from "@/features/orders/infrastructure/http/client.js";\nexport function loadOrdersApi(): Promise<Response> { return request("/orders"); }\n');
+      fs.writeFileSync(path.join(root, "client/src/features/orders/composition/orders.ts"), 'import { createElement, useEffect, type ReactElement } from "react";\n\nimport { loadOrdersApi } from "@/features/orders/infrastructure/api/orders-api.js";\nexport function OrdersView(): ReactElement { useEffect(() => { void loadOrdersApi(); }, []); return createElement("p", null, "Orders"); }\n');
+      fs.writeFileSync(path.join(root, "client/src/features/orders/index.ts"), 'export { OrdersView } from "@/features/orders/composition/orders.js";\n');
+      fs.appendFileSync(path.join(root, "client/src/app/main.ts"), '\nimport { OrdersView } from "@/features/orders/index.js";\nvoid OrdersView;\n');
+      const repaired = await runMonoAtlas({ root, argv: ["check", "--format", "json"], write() {} });
+      assertBackendRepaired(repaired);
+    } else {
+      expectSeedProviderOutcome(initial, objectAt(seeded, "seed").projection);
+    }
     const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     expect(referencedArchitecture(reference, app.workspaceId)).toEqual(app.architecture);
   });

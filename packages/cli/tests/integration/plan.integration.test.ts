@@ -194,6 +194,7 @@ describe("CLI change plans", () => {
 
   it("renders state task locations and observed files below their manual task", async () => {
     const root = fixture({ kind: "configure-state", feature: "orders", extensions: { "ui-state": true } });
+    fs.mkdirSync(path.join(root, "client/src/features/orders/ui/components"), { recursive: true });
     fs.writeFileSync(path.join(root, "client/src/features/orders/ui/components/consumer.tsx"),
       'import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";\nexport const Consumer = useUiState;\n');
 

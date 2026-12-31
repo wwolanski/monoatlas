@@ -177,6 +177,8 @@ test("creates an independent practice copy from Structure", async ({ page }) => 
   await createProject(page, "Practice");
   await page.getByRole("button", { name: /Practice with Orders/ }).click();
   await expect(page.getByRole("switch", { name: "Server cache" })).not.toBeChecked();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Domain", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Current project: Practice" }).click();
   await page.getByRole("menuitem", { name: "Orders" }).click();
@@ -377,4 +379,58 @@ test("previews a local architecture choice, restores it after reload and returns
   await expect(inherited.getByRole("list", { name: "Affected recipients" })).toContainText('"components-and-hooks" → "components"');
   await inherited.getByRole("button", { name: "Apply to design" }).click();
   await expect(inherited).toHaveCount(0);
+});
+
+test("reopens changed architecture defaults and preserves explicit starter selection in an older saved draft export", async ({ page }) => {
+  await page.goto("/structure");
+  const uiState = page.getByRole("switch", { name: "Feature UI state" });
+  if (await uiState.isChecked()) await uiState.click();
+  await expect(uiState).not.toBeChecked();
+  await uiState.click();
+  await expect(uiState).toBeChecked();
+
+  await page.reload();
+  const restoredUiState = page.getByRole("switch", { name: "Feature UI state" });
+  await expect(restoredUiState).toBeChecked();
+  await page.getByRole("button", { name: "Preview seed" }).click();
+  const firstDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download seed ZIP" }).click();
+  const firstArchive = unzipSync(await readFile(await (await firstDownload).path()));
+  const configuration = strFromU8(firstArchive[".monoatlas/config/applications/client.yaml"]);
+  expect(JSON.parse(configuration)).toMatchObject({ scaffolding: { selection: { starters: false } } });
+  expect(Object.keys(firstArchive)).toContain("client/src/features/orders/ui/state/store/");
+  expect(firstArchive["client/src/features/orders/ui/state/store/state.ts"]).toBeUndefined();
+
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((candidate) => candidate.startsWith("monoatlas.explorer.structure.project.draft.v1."));
+    if (!key) throw new Error("The active browser project draft was not saved.");
+    const source = localStorage.getItem(key);
+    if (!source) throw new Error("The active browser project draft is empty.");
+    const draft: unknown = JSON.parse(source);
+    if (typeof draft !== "object" || draft === null || !("document" in draft) || typeof draft.document !== "object" ||
+        draft.document === null || !("selection" in draft.document) || typeof draft.document.selection !== "object" || draft.document.selection === null ||
+        !("repository" in draft) || typeof draft.repository !== "object" || draft.repository === null || !("config" in draft.repository) ||
+        typeof draft.repository.config !== "object" || draft.repository.config === null || !("applications" in draft.repository.config) ||
+        typeof draft.repository.config.applications !== "object" || draft.repository.config.applications === null || !("client" in draft.repository.config.applications) ||
+        typeof draft.repository.config.applications.client !== "object" || draft.repository.config.applications.client === null) {
+      throw new Error("The saved draft has no seed selection.");
+    }
+    Object.assign(draft.document.selection, { starters: true });
+    const client = draft.repository.config.applications.client;
+    const scaffolding = "scaffolding" in client && typeof client.scaffolding === "object" && client.scaffolding !== null ? client.scaffolding : {};
+    const selection: Record<string, unknown> = "selection" in scaffolding && typeof scaffolding.selection === "object" && scaffolding.selection !== null
+      ? scaffolding.selection as Record<string, unknown> : {};
+    Object.assign(client, { scaffolding: { ...scaffolding, version: 1, runtime: "react-vite",
+      selection: { ...selection, starters: true, excluded: selection.excluded ?? [], examples: selection.examples ?? [] } } });
+    localStorage.setItem(key, JSON.stringify(draft));
+  });
+
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "Feature UI state" })).toBeChecked();
+  await page.getByRole("button", { name: "Preview seed" }).click();
+  const historicalDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download seed ZIP" }).click();
+  const historicalArchive = unzipSync(await readFile(await (await historicalDownload).path()));
+  expect(JSON.parse(strFromU8(historicalArchive[".monoatlas/config/applications/client.yaml"]))).toMatchObject({ scaffolding: { selection: { starters: true } } });
+  expect(historicalArchive["client/src/features/orders/ui/state/store/state.ts"]).toBeDefined();
 });

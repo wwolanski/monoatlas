@@ -240,6 +240,35 @@ describe("browser-safe repository review API", () => {
     expect(comparison.verification.introduced).toHaveLength(1);
   });
 
+  it("qualifies disappearing findings without changing the raw diff", () => {
+    const owner = { kind: "application", applicationId: "storefront" };
+    const file = "apps/storefront/src/a.ts";
+    const finding = { ruleId: "RULE-A", message: "Finding", location: { file }, evidence: { repositoryOwner: owner, ruleApplicationId: "application-a" } };
+    const control = { scope: { kind: "application", id: "storefront" }, ruleId: "RULE-A", enabled: true, severity: "error", exceptions: [] };
+    const execution = { records: [{ ruleId: "RULE-A", ruleApplicationId: "application-a", owner, status: "completed", scope: { kind: "paths", paths: [file], exceptions: [], coverage: "observed" } }] };
+    const coverage = { repositoryExecutors: [], owners: [], excluded: [], selection: { digest: "selection-a", status: "observed" } };
+    const common = { command: "check", scope: { full: true }, policy: { apiVersion: "monoatlas.analysis-policy/v1", controls: [control] }, execution, coverage };
+    const before = report({ ...common, diagnostics: [finding] });
+    const after = report({ ...common, diagnostics: [] });
+    const fixed = compareAnalysisReports(before, after);
+    expect(fixed.findings.resolved).toEqual([finding]);
+    expect(fixed.findings.qualifications[0].status).toBe("removed-in-observed-scope");
+    expect(compareAnalysisReports(before, after, { afterInputRevision: "other-revision" }).findings.qualifications[0].status).toBe("insufficient-evidence");
+    const changed = compareAnalysisReports(before, report({ ...common, diagnostics: [], configuration: { fingerprint: "config-b" },
+      freshness: { status: "stale", fingerprint: "input-b", toolchainFingerprint: "toolchain-a" },
+      policy: { apiVersion: "monoatlas.analysis-policy/v1", controls: [{ ...control, enabled: false, exceptions: [file] }] } }));
+    expect(changed.findings.qualifications[0].status).toBe("policy-or-control-changed");
+    expect(changed.findings.qualifications[0].reasons.join(" ")).toContain("freshness");
+    expect(changed.findings.qualifications[0].policyChanges).toHaveLength(1);
+    expect(compareAnalysisReports(before, report({ ...common, diagnostics: [{ ...finding, message: "Changed" }] })).findings.qualifications[0].status).toBe("still-present");
+    expect(compareAnalysisReports(before, report({ ...common, diagnostics: [], execution: { records: [] } })).findings.qualifications[0].status).toBe("insufficient-evidence");
+    const wrongApplication = { records: [{ ...execution.records[0], ruleApplicationId: "other-application" }] };
+    expect(compareAnalysisReports(before, report({ ...common, diagnostics: [], execution: wrongApplication })).findings.qualifications[0].status).toBe("insufficient-evidence");
+    const excepted = { records: [{ ...execution.records[0], scope: { ...execution.records[0].scope, exceptions: [file] } }] };
+    expect(compareAnalysisReports(before, report({ ...common, diagnostics: [], execution: excepted })).findings.qualifications[0].status).toBe("insufficient-evidence");
+    expect(compareAnalysisReports(before, report({ diagnostics: [] })).findings.qualifications[0].status).toBe("insufficient-evidence");
+  });
+
   it("marks directional finding changes uncertain when scope changes or analysis errors exist", () => {
     const before = report({ scope: { full: false, selectedWorkspaceIds: ["storefront"] }, diagnostics: [
       { ruleId: "RULE-A", message: "Finding", location: { file: "apps/storefront/src/a.ts" } },

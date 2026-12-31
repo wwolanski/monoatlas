@@ -1,6 +1,6 @@
 import { compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { Tabs } from "@radix-ui/themes";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
@@ -160,7 +160,7 @@ function EvidenceCard({ view, projection, designGraphs, model, filters, onFilter
   </section>;
 }
 
-export function RepositoryReviewPanel({ config, baseline, children }: RepositoryReviewProps & { children?: (content: ReactNode) => ReactNode }): ReactNode {
+export function RepositoryReviewPanel({ config, baseline, onAnalysisProjectionChange, children }: RepositoryReviewProps & { children?: (content: ReactNode) => ReactNode }): ReactNode {
   const reads = useRef({ report: 0, plan: 0 });
   const [reportText, setReportText] = useState("");
   const [reportError, setReportError] = useState("");
@@ -181,6 +181,7 @@ export function RepositoryReviewPanel({ config, baseline, children }: Repository
     return currentFingerprint === imported.fingerprint ? imported.projection
       : readAnalysisReviewReport(imported.projection.report, { expectedConfigFingerprint: currentFingerprint });
   }, [imported, currentFingerprint]);
+  useEffect(() => { onAnalysisProjectionChange?.(projection); }, [onAnalysisProjectionChange, projection]);
   const designComparison = useMemo(() => compareRepositoryDesigns(baseline, config, {
     beforeReport: projection?.report,
     afterReport: projection?.report,

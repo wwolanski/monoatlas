@@ -44,6 +44,7 @@ function fixture() {
   seedWorkspace(root, {
     applications: { client: { kind: "react-client", root: "client" } },
     featureNames: ["orders", "billing"],
+    selection: { starters: true, excluded: [], examples: [] },
     architecture: {
       extensions: { "backend-integration": true },
       features: { orders: { decisions: { "api-operations": "flat" } } },
@@ -108,14 +109,23 @@ function fixture() {
     'export { loadOrder, saveOrder } from "@migration/source/features/orders/composition/feature.mjs";',
     "",
   ].join("\n"));
+  fs.mkdirSync(path.join(feature, "composition"), { recursive: true });
+  fs.mkdirSync(path.join(feature, "infrastructure/api"), { recursive: true });
   fs.writeFileSync(path.join(root, "client/src/features/orders/composition/feature.mjs"), [
-    'import { loadOrder as readOrder } from "@migration/source/features/orders/infrastructure/api/load.mjs";',
+    'import { loadOrder as readOrder, inspectOrderApi } from "@migration/source/features/orders/infrastructure/api/load.mjs";',
     'import { saveOrder as writeOrder } from "@migration/source/features/orders/infrastructure/api/save.mjs";',
+    "export function inspect() { return inspectOrderApi(); }",
     "export async function loadOrder(id) { return readOrder(String(id).trim()); }",
     "export function saveOrder(id) { return writeOrder(String(id).trim()); }",
     "",
   ].join("\n"));
-  fs.writeFileSync(path.join(root, source("load.mjs")), "export const loadOrder = (id) => `order:${id}`;\n");
+  fs.writeFileSync(path.join(root, source("load.mjs")), 'export const loadOrder = (id) => `order:${id}`;\nexport function inspectOrderApi() { return fetch("/orders"); }\n');
+  const billingApi = path.join(root, "client/src/features/billing/infrastructure/api");
+  const billingComposition = path.join(root, "client/src/features/billing/composition");
+  fs.mkdirSync(billingApi, { recursive: true });
+  fs.mkdirSync(billingComposition, { recursive: true });
+  fs.writeFileSync(path.join(billingApi, "load.ts"), 'export function loadBillingApi(): Promise<Response> { return fetch("/billing"); }\n');
+  fs.writeFileSync(path.join(billingComposition, "load.ts"), 'import { loadBillingApi } from "@migration/source/features/billing/infrastructure/api/load.js";\nexport function refreshBilling(): Promise<Response> { return loadBillingApi(); }\n');
   fs.writeFileSync(path.join(root, source("shared.mjs")), "export const valueFor = (id) => `order:${id}`;\n");
   fs.writeFileSync(path.join(root, source("save.mjs")), "export const saveOrder = (id) => `saved:${id}`;\n");
   fs.writeFileSync(path.join(root, source("writer.mjs")), "export const saveOrder = (id) => `saved:${id}`;\n");
@@ -236,7 +246,8 @@ describe("CLI API migration", () => {
     expect(inspected.status).toBe(0);
     expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "monoatlas.repository-path-inspection/v1", status: "declared" });
     const checked = run(root, "check", "--format", "json", "--full");
-    expect(checked.status).toBe(0);
+    const checkedReport = object(JSON.parse(checked.stdout) as unknown);
+    expect(checked.status, JSON.stringify({ errors: checkedReport.errors, diagnostics: checkedReport.diagnostics })).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "monoatlas.analysis/v2", command: "check" });
   });
 

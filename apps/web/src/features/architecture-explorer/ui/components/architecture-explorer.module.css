@@ -268,6 +268,16 @@
 .inspection-facts dt { color: var(--muted); }
 .inspection-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .inspection-facts dd code { display: block; font-size: 11px; }
+.inspection-obligations { display: grid; gap: 12px; margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.55; }
+.inspection-obligations > li > strong { font-family: var(--font-mono); }
+.inspection-obligations .inspection-facts { margin-top: 7px; }
+.obligation-evidence { margin-top: 7px; color: var(--muted); font-size: 11px; }
+.obligation-evidence ul { margin: 5px 0 0; padding-left: 18px; }
+.obligation-evidence li { margin-top: 4px; }
+.obligation-evidence code { display: block; overflow-wrap: anywhere; font-size: 10px; }
+.obligation-evidence p { margin: 5px 0 0; }
+.obligation-location-link, .configuration-source-link { display: block; border: 0; padding: 2px 0; background: transparent; color: var(--accent-11); text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.obligation-location-link:focus-visible, .configuration-source-link:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 2px; }
 .layout-example pre { max-height: 44vh; overflow: auto; margin: 8px 0 0; padding: 10px; background: var(--gray-a2); font: 11px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .inspector-intro + .layout-example { margin-top: 12px; }
 .location-links { list-style: none; padding: 0; margin: 0; }

@@ -6,20 +6,37 @@
  * @expect The tree, inspector and configuration agree throughout the preview.
  */
 
-import { expect, test } from "./test-fixtures.ts";
+import { expect, test, type Page } from "./test-fixtures.ts";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/structure");
 });
 
+async function useArchitectureContract(page: Page): Promise<void> {
+  const view = page.getByRole("button", { name: "Architecture contract", exact: true });
+  if (await view.getAttribute("aria-pressed") !== "true") await view.click();
+}
+
+async function includeStarterFiles(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Repository actions" }).click();
+  await page.getByRole("menuitem", { name: "Seed settings" }).click();
+  const starters = page.getByRole("checkbox", { name: "Include neutral starter files" });
+  if (!await starters.isChecked()) await starters.check();
+  await expect(starters).toBeChecked();
+  await page.keyboard.press("Escape");
+}
+
 test("inspect a rule by ID and follow an import restriction", async ({ page }) => {
+  await includeStarterFiles(page);
+  await useArchitectureContract(page);
+  await page.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Domain", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /BOUNDARY-001.*Domain must not depend on Application/ }).click();
   const reader = page.getByRole("dialog");
   await expect(reader.getByText("Why it matters")).toBeVisible();
   await expect(reader.getByText("BOUNDARY-001", { exact: true })).toBeVisible();
   await reader.locator("summary").filter({ hasText: "Locations in this project" }).click();
-  await expect(reader.getByRole("button", { name: "client/src/features/orders/domain", exact: true })).toBeVisible();
+  await expect(reader.getByRole("button", { name: "client/src/features/orders", exact: true })).toBeVisible();
   await reader.locator("summary").filter({ hasText: "Technical details" }).click();
   await expect(reader.getByText(/Default severity/)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -33,6 +50,7 @@ test("inspect a rule by ID and follow an import restriction", async ({ page }) =
 });
 
 test("changing a prerequisite updates the tree and supports undo", async ({ page }) => {
+  await useArchitectureContract(page);
   await page.getByRole("switch", { name: "Backend integration" }).click();
   await page.getByRole("switch", { name: "Server cache" }).click();
   await expect(page.getByRole("switch", { name: "Backend integration" })).toBeChecked();
@@ -50,10 +68,12 @@ test("changing a prerequisite updates the tree and supports undo", async ({ page
   await page.getByRole("button", { name: "Undo last edit" }).click();
   await expect(cache).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "Backend integration" })).not.toBeChecked();
+  await page.getByRole("button", { name: "Inspect client/src/features/orders/infrastructure", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Infrastructure", exact: true })).toBeVisible();
 });
 
 test("preview a decision, apply it, reset, then search the full library", async ({ page }) => {
+  await includeStarterFiles(page);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
   await page.keyboard.type("Presentation mapper");
@@ -69,8 +89,8 @@ test("preview a decision, apply it, reset, then search the full library", async 
   await page.getByRole("textbox", { name: "Search by topic or rule ID" }).fill("BOUNDARY-001");
   await page.getByRole("button", { name: /Domain must not depend on Application/ }).click();
   await page.getByRole("button", { name: /Locations in this project/ }).click();
-  await page.getByRole("button", { name: "client/src/features/orders/domain", exact: true }).click();
-  await expect(page.getByLabel("Inspector", { exact: true })).toContainText("client/src/features/orders/domain");
+  await page.getByRole("button", { name: "client/src/features/orders", exact: true }).click();
+  await expect(page.getByLabel("Inspector", { exact: true })).toContainText("client/src/features/orders");
 });
 
 test("restores focus on a narrow desktop and blocks unsupported mobile navigation", async ({ page }) => {
@@ -92,6 +112,8 @@ test("restores focus on a narrow desktop and blocks unsupported mobile navigatio
 });
 
 test("follows a relationship and resolves a conflicting UI choice", async ({ page }) => {
+  await useArchitectureContract(page);
+  await page.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true }).click();
   await page.getByRole("tab", { name: "Relationships" }).click();
   await page.getByRole("button", { name: "application · forbidden" }).click();
   await page.getByRole("button", { name: /BOUNDARY-001.*Domain must not depend on Application/ }).click();
@@ -131,10 +153,15 @@ test("keeps the settings pane and tree available behind a rule guide", async ({ 
 });
 
 test("navigates the tree by keyboard and opens a rule group with reduced motion", async ({ page }) => {
+  await includeStarterFiles(page);
+  const seedOutput = page.getByRole("button", { name: "Seed output", exact: true });
+  if (await seedOutput.getAttribute("aria-pressed") !== "true") await seedOutput.click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   const domain = page.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true });
   const model = page.getByRole("button", { name: "Inspect client/src/features/orders/domain/model.ts", exact: true });
   await domain.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(model).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect(model).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
@@ -186,6 +213,7 @@ test("previews the cache prerequisite from Guide and returns focus to the settin
 });
 
 test("jumps from a rule application to a decision and reveals filtered locations from the keyboard", async ({ page }) => {
+  await includeStarterFiles(page);
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByRole("textbox").fill("PLACEMENT-001");
   await page.keyboard.press("Enter");

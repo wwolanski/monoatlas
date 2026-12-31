@@ -60,10 +60,10 @@ describe("decision architecture public commands", () => {
     const plan = objectAt(JSON.parse(json.join("")));
     expect(plan.apiVersion).toBe("monoatlas.seed/v2");
     expect(plan.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
-    expect(plan.directories).toContain("client/src/features/orders/application");
-    expect(plan.directories).toContain("client/src/features/orders/infrastructure/storage");
+    expect(plan.directories).not.toContain("client/src/features/orders/application");
+    expect(plan.directories).not.toContain("client/src/features/orders/infrastructure/storage");
     expect(plan.files).toContain("client/src/app/main.ts");
-    expect(plan.files).toContain("client/src/features/orders/domain/model.ts");
+    expect(plan.files).not.toContain("client/src/features/orders/domain/model.ts");
     const text: string[] = [];
     await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--full"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("explicitly selected feature");
@@ -71,6 +71,7 @@ describe("decision architecture public commands", () => {
     const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     const checked = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    expect(checked.ok, JSON.stringify({ errors: checked.errors, diagnostics: checked.diagnostics })).toBe(true);
     expectSeedProviderOutcome(checked, objectAt(seeded, "seed").projection);
   });
 
@@ -98,7 +99,7 @@ describe("decision architecture public commands", () => {
 
   it("seeds a composed workspace, round-trips YAML, and passes every enabled provider", async () => {
     const root = rootDirectory();
-    const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     const config = loadConfig(root);
     const applications = objectAt(readRepositoryConfig(root).parsed, "applications");
@@ -107,9 +108,21 @@ describe("decision architecture public commands", () => {
     expect(objectAt(applications, app.workspaceId).architecture).toEqual(app.architecture);
     expect(Object.values(applications).map((item) => objectAt(item)).find(({ workspaceId }) => workspaceId === app.workspaceId)?.scaffolding)
       .toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
-    expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/gateway.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/gateway.ts"))).toBe(false);
+    const missing = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    expect(missing.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "API-029" }));
+    fs.mkdirSync(path.join(root, "client/src/features/orders/infrastructure/api/read"), { recursive: true });
+    fs.mkdirSync(path.join(root, "client/src/features/orders/composition"), { recursive: true });
+    fs.writeFileSync(path.join(root, "client/src/shared/http/client.ts"), 'export function request(path: string): Promise<Response> { return fetch(path); }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/infrastructure/api/read/orders-api.ts"), 'import { request } from "@/shared/http/client.js";\nexport function loadOrdersApi(): Promise<Response> { return request("/orders"); }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/composition/orders.ts"), 'import { createElement, useEffect, type ReactElement } from "react";\n\nimport { loadOrdersApi } from "@/features/orders/infrastructure/api/read/orders-api.js";\nexport function OrdersView(): ReactElement { useEffect(() => { void loadOrdersApi(); }, []); return createElement("p", null, "Orders"); }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/index.ts"), 'export { OrdersView } from "@/features/orders/composition/orders.js";\n');
+    fs.appendFileSync(path.join(root, "client/src/app/main.ts"), '\nimport { OrdersView } from "@/features/orders/index.js";\nvoid OrdersView;\n');
     const result = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
-    expectSeedProviderOutcome(result, objectAt(seeded, "seed").projection);
+    expect(result.ok, JSON.stringify({ errors: result.errors, diagnostics: result.diagnostics })).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(objectAt(result).unknown).toEqual([]);
+    for (const ruleId of ["API-029", "API-030"]) expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ ruleId }));
     const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     const referencedApp = records(objectAt(reference, "reference").applications).find(({ id }) => id === app.workspaceId);
     expect(objectAt(referencedApp).architecture).toEqual(app.architecture);
@@ -122,16 +135,31 @@ describe("decision architecture public commands", () => {
     } } });
     prepareReactPlatformFixture(root, "client/src");
     expect(objectAt(firstApplication(loadConfig(root)).architecture, "features", "billing", "decisions")["state-selectors"]).toBe("directory");
-    expect(fs.existsSync(path.join(root, "client/src/features/billing/application/state/selectors"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/features/billing/application/state/selectors"))).toBe(false);
   });
 
   it("seeds the cross-module event-invalidation example while keeping required feature boundaries independent", async () => {
     const root = rootDirectory();
-    const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
       "--extension", "server-cache=true", "--decision", "cache-invalidation=events"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
+    const missing = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    expect(missing.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "API-029" }), expect.objectContaining({ ruleId: "API-031" }),
+    ]));
+    fs.mkdirSync(path.join(root, "client/src/features/orders/infrastructure/api/cache"), { recursive: true });
+    fs.mkdirSync(path.join(root, "client/src/features/orders/composition"), { recursive: true });
+    fs.writeFileSync(path.join(root, "client/src/shared/http/client.ts"), 'export function request(path: string): Promise<Response> { return fetch(path); }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/infrastructure/api/orders-api.ts"), 'import { request } from "@/shared/http/client.js";\nexport function loadOrdersApi(): Promise<Response> { return request("/orders"); }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/infrastructure/api/cache/orders-cache.ts"), 'import { loadOrdersApi } from "@/features/orders/infrastructure/api/orders-api.js";\nexport function queryOrdersCache(): Promise<Response> { const cache = new Map<string, Promise<Response>>(); cache.set("orders", loadOrdersApi()); return cache.get("orders")!; }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/composition/orders.ts"), 'import { createElement, useEffect, type ReactElement } from "react";\n\nimport { queryOrdersCache } from "@/features/orders/infrastructure/api/cache/orders-cache.js";\nexport function OrdersView(): ReactElement { useEffect(() => { void queryOrdersCache(); }, []); return createElement("p", null, "Orders"); }\n');
+    fs.writeFileSync(path.join(root, "client/src/features/orders/index.ts"), 'export { OrdersView } from "@/features/orders/composition/orders.js";\n');
+    fs.appendFileSync(path.join(root, "client/src/app/main.ts"), '\nimport { OrdersView } from "@/features/orders/index.js";\nvoid OrdersView;\n');
     const result = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
-    expectSeedProviderOutcome(result, objectAt(seeded, "seed").projection);
+    expect(result.ok, JSON.stringify({ errors: result.errors, diagnostics: result.diagnostics })).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(objectAt(result).unknown).toEqual([]);
+    for (const ruleId of ["API-029", "API-030", "API-031", "API-032"]) expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ ruleId }));
     const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     const applications = records(objectAt(reference, "reference").applications);
     const flows = applications.flatMap(({ references }) => records(references).flatMap(({ flows }) => records(flows ?? [])));

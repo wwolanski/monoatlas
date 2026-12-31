@@ -225,7 +225,7 @@ export async function runRulesCommand({
     } catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith("Unknown MonoAtlas rule ID ")) throw error;
       const hint = workspace ? "" : " Use matlas inspect-rule --workspace <ID> for repository rules.";
-      throw new Error(`Unknown MonoAtlas rule ID ${JSON.stringify(ruleId)}. Run matlas rules --search <QUERY> to find matching IDs.${hint}`);
+      throw new Error(`Unknown MonoAtlas rule ID ${JSON.stringify(ruleId)}. Run matlas rules --search <QUERY> to find matching IDs.${hint}`, { cause: error });
     }
     const { category, name, id } = base.rule;
     const registryByCategory: RuleRegistry = lintMessageRegistry;

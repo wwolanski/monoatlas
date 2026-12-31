@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
 import { openSeedPreview } from "@web/app/routes/seed-handoff.js";
 import { Navigation } from "@web/shared/ui/components/navigation.js";
@@ -11,6 +11,7 @@ import { Explorer, RuleLibrary, RuleReference } from "@web/features/explorer/ind
 import { SeedDesignFeature } from "@web/features/seed-design/index.js";
 import { TestingEvidence } from "@web/features/test-system/index.js";
 
+import type { AnalysisReviewProjection } from "@monoatlas/analyzer/architecture";
 import type { Page } from "@web/shared/ui/navigation.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
@@ -29,6 +30,7 @@ function LocationLink({ select, entries }: { select: (path: string) => void; ent
 }
 
 export default function ProjectPage({ page }: { page: Page }): ReactElement {
+  const [analysisProjection, setAnalysisProjection] = useState<AnalysisReviewProjection | null>(null);
   return <SeedDesignFeature renderStart={(content, project) => page === "operations" ? null
     : page === "rules" ? <RuleLibrary /> : <><Navigation project={project} />{content}</>}
     onOpenSeed={openSeedPreview} renderRuleReference={renderRuleReference}>{(workspace) =>
@@ -37,13 +39,14 @@ export default function ProjectPage({ page }: { page: Page }): ReactElement {
       <a href={webRoutes.structure}><ArrowLeft size={15} />Back to project</a>
     </RuleLibrary> : <>
       <LocationLink select={workspace.onSelectPath} entries={workspace.project.entries} />
-      <ArchitectureExplorer {...workspace} renderRuleReference={renderRuleReference}
+      <ArchitectureExplorer {...workspace} analysisProjection={analysisProjection} renderRuleReference={renderRuleReference}
         contractChangesAction={<ContractChangesFeature key={workspace.contextId} model={workspace.policyModel} edit={workspace.contractEdit} transitions={workspace.contractTransitions} />}
         renderWorkspace={(slots) => <Explorer {...slots} projectControls={workspace.projectControls}
           repository={{ reference: workspace.repositoryReference, inspection: workspace.repositoryInspection }}
           project={workspace.project} onConfigure={workspace.onConfigureDecision}
           historyControl={workspace.historyControl} activeFeatureName={workspace.activeFeatureName} actions={<>
-          <RepositoryReview config={workspace.repositoryConfig} baseline={workspace.repositoryBaseline} disabled={!workspace.repositoryValid} />
+          <RepositoryReview config={workspace.repositoryConfig} baseline={workspace.repositoryBaseline} disabled={!workspace.repositoryValid}
+            onAnalysisProjectionChange={setAnalysisProjection} />
           <TestingEvidence />{workspace.repositoryActions}
         </>} />} />
     </>}</SeedDesignFeature>;

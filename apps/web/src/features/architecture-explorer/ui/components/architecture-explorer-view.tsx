@@ -36,7 +36,18 @@ function ProjectEntryInspector({ entry, icon }: { entry: SeedProjectEntry; icon?
   return <div className={cx("project-entry-inspector")}><div className={cx("node-identity")}><div className={cx("node-heading")}>{icon && <span className={cx("node-avatar", "role-gray")}>{icon}</span>}<div><h3>{entry.path.split("/").at(-1)}</h3><span className={cx("muted")}>{entry.contentKind} · {entry.kind}</span></div></div><code className={cx("node-path")} data-testid="node-path">{entry.path}</code><p className={cx("node-description")}>{entry.description}</p>{entry.templateId && <p className={cx("field-hint")}>Template {entry.templateId}@{entry.templateVersion}</p>}</div>{entry.content !== undefined && <section className={cx("inspector-content-preview")} data-testid="seed-content-preview"><h3>Full file content</h3><pre><code>{entry.content}</code></pre></section>}</div>;
 }
 
-export function ArchitectureExplorerView({ project, projectTreeEntries, projectModel, contractNodes, contextId, workspaceOwners, activeOwnerRoot, selectedPath, onSelectPath, repositoryValid, repositoryConfig, repositoryInspection, repositoryReference, activeFeatureName, projectionError, sidebar, exportAction, contractChangesAction, featureCount, renderRuleReference, renderWorkspace, policySelection = null, onPolicySelectionChange, onConfigureDecision, policyProjectionNotice, onDismissPolicyProjectionNotice }: ArchitectureExplorerProps & {
+type TreeViewSelection = { path: string; owner: string } | { path: "."; owner: "repository"; external: true };
+
+function matchTreeViewSelection(path: string, entries: readonly ArchitectureReferenceNode[], activeOwnerRoot: string | undefined,
+  activeFeatureName: string): TreeViewSelection | null {
+  if (!entries.length || path === "." || entries.some((entry) => entry.path === path)) return null;
+  const parent = entries.filter((entry) => path.startsWith(`${entry.path}/`)).sort((left, right) => right.path.length - left.path.length)[0];
+  const fallback = parent ?? entries.find((entry) => entry.path === activeOwnerRoot) ??
+    entries.find((entry) => entry.role === "feature" && entry.owner === activeFeatureName);
+  return fallback ? { path: fallback.path, owner: fallback.owner ?? "repository" } : { path: ".", owner: "repository", external: true };
+}
+
+export function ArchitectureExplorerView({ project, projectTreeEntries, projectModel, contractNodes, contextId, workspaceOwners, activeOwnerRoot, selectedPath, onSelectPath, repositoryValid, repositoryConfig, repositoryInspection, repositoryReference, analysisProjection, activeFeatureName, projectionError, sidebar, exportAction, contractChangesAction, featureCount, renderRuleReference, renderWorkspace, policySelection = null, onPolicySelectionChange, onConfigureDecision, policyProjectionNotice, onDismissPolicyProjectionNotice }: ArchitectureExplorerProps & {
   projectTreeEntries: readonly ArchitectureReferenceNode[];
   projectModel: ArchitectureImportModel;
 }): ReactElement {
@@ -121,11 +132,10 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
     actions.setTreeView(view);
     const path = selectedPath ?? state.selectedPath;
     const entries = view === "reference" && contractNodes ? contractNodes : selectTreeSource(view, projectTreeEntries, activeReference);
-    if (!entries.length || path === "." || entries.some((entry) => entry.path === path)) return;
-    const parent = entries.filter((entry) => path.startsWith(entry.path + "/")).sort((a, b) => b.path.length - a.path.length)[0];
-    const fallback = parent ?? entries.find((entry) => entry.path === activeOwnerRoot) ?? entries.find((entry) => entry.role === "feature" && entry.owner === activeFeatureName);
-    if (fallback) select(fallback.path, fallback.owner ?? "repository");
-    else if (onSelectPath) onSelectPath(".");
+    const selection = matchTreeViewSelection(path, entries, activeOwnerRoot, activeFeatureName);
+    if (!selection) return;
+    if ("external" in selection) onSelectPath?.(selection.path);
+    else select(selection.path, selection.owner);
   };
   const source = selected?.kind === "directory" ? selected.path : selected?.path.substring(0, selected.path.lastIndexOf("/"));
   const relatedImports = useMemo(() => source && importSources.has(source) ? getArchitectureImportProjection(importModel, source) : null,
@@ -135,6 +145,8 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
     setInspectorVisible(true);
     actions.setInspectorTab("checks");
   }, [actions, select]);
+  const selectRepositoryPath = useCallback((path: string) => select(path, "repository"), [select]);
+  const selectReferencePath = useCallback((path: string) => select(path, referenceNode?.owner ?? "repository"), [select, referenceNode?.owner]);
   const reveal = (path: string, owner: string) => {
     actions.setSearch("");
     for (const folder of state.collapsed) {
@@ -155,12 +167,12 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
     return { paths, folders, files };
   }, [treeSource]);
   const renderInspector = (): ReactElement => {
-    if (useRepositoryInspector && repositoryInspection && repositoryConfig) return <RepositoryPathInspector key={repositoryInspection.path} config={repositoryConfig} reference={repositoryReference} selection={repositoryInspection} icon={selected?.path === repositoryInspection.path ? selectedIcon : undefined}
+    if (useRepositoryInspector && repositoryInspection && repositoryConfig) return <RepositoryPathInspector key={repositoryInspection.path} config={repositoryConfig} reference={repositoryReference} selection={repositoryInspection} report={analysisProjection ?? null} onConfigureChoice={onConfigureDecision} icon={selected?.path === repositoryInspection.path ? selectedIcon : undefined}
       entry={state.treeView === "project" ? selectedEntry : undefined} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab}
-      onSelect={(path) => select(path, "repository")} renderRuleReference={renderRuleReference} />;
+      onSelect={selectRepositoryPath} renderRuleReference={renderRuleReference} />;
     if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} icon={selectedIcon} />;
     if (referenceNode && selectedReference && policyModel) return <NodeInspector key={`${referenceNode.owner}:${referenceNode.path}`} node={referenceNode} paths={paths} imports={relatedImports} importing={activeImportSource === source}
-      onImports={() => { if (source) toggleImportSource(source); }} onVisit={(target) => reveal(target.path, target.owner)} icon={selectedIcon} repositoryConfig={repositoryConfig} repositoryInspection={repositoryInspection} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} policyModel={policyModel} onShowEffect={showEffect} onConfigureDecision={onConfigureDecision} />;
+      onImports={() => { if (source) toggleImportSource(source); }} onVisit={(target) => reveal(target.path, target.owner)} onSelectPath={selectReferencePath} icon={selectedIcon} repositoryConfig={repositoryConfig} repositoryInspection={repositoryInspection} analysisProjection={analysisProjection ?? null} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} policyModel={policyModel} onShowEffect={showEffect} onConfigureDecision={onConfigureDecision} />;
     return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
   };
   const toolbar = <div className={cx("explorerToolbar")}>

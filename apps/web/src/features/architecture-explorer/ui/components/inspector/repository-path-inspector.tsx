@@ -11,15 +11,18 @@ import { LocationInspector, RuleInspectorPrompt } from "@web/features/architectu
 import { NodeChecks } from "@web/features/architecture-explorer/ui/components/inspector/node-checks.js";
 import { RepositoryDecisions, UnitLocations } from "@web/features/architecture-explorer/ui/components/inspector/repository-decisions.js";
 import { RepositoryInspectionDetails } from "@web/features/architecture-explorer/ui/components/inspector/repository-inspection-details.js";
+import { RepositoryObligations } from "@web/features/architecture-explorer/ui/components/inspector/repository-obligations.js";
 import { RepositoryRuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/repository-rule-explanation.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
+import type { AnalysisReviewProjection, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactElement, ReactNode } from "react";
 
 interface RepositoryPathInspectorProps {
   config: RepositoryModelConfig;
+  report: AnalysisReviewProjection | null;
+  onConfigureChoice?: (id: string, owner: string) => void;
   reference?: RepositoryModelReference;
   selection: RepositoryModelInspection;
   entry?: SeedProjectEntry;
@@ -40,7 +43,7 @@ function ConfigurationLayout(): ReactElement {
   </section>;
 }
 
-export function RepositoryPathInspector({ config, reference, selection: inspection, entry, icon, activeTab, onTabChange, onSelect, renderRuleReference }: RepositoryPathInspectorProps): ReactElement {
+export function RepositoryPathInspector({ config, reference, report, onConfigureChoice, selection: inspection, entry, icon, activeTab, onTabChange, onSelect, renderRuleReference }: RepositoryPathInspectorProps): ReactElement {
   const { path } = inspection;
   const [inspectedRuleId, setInspectedRuleId] = useState<string | null>(null);
   const coverage = useMemo(() => getRepositoryDesignCoverage(config, inspection), [config, inspection]);
@@ -82,13 +85,14 @@ export function RepositoryPathInspector({ config, reference, selection: inspecti
         {technical && <p className={cx("inspector-intro")}>{technical.language}</p>}
         {!metadata && description && ((guide.label !== "Other" && !isWorkspace) || (isWorkspace && pkg?.contract)) && <p className={cx("inspector-intro")}>{description}</p>}
         {unitNavigation}
+        {!metadata && <RepositoryObligations applications={inspection.ruleApplications} treeRole={inspection.role} report={report} onSelectPath={onSelect} />}
         {currentEntry?.content !== undefined && <details className={cx("inspector-disclosure layout-example")} data-testid="seed-content-preview"><summary>Full file content</summary><pre><code>{currentEntry.content}</code></pre></details>}
         <RepositoryInspectionDetails config={config} selection={inspection} />
       </Tabs.Content>
       <Tabs.Content value="checks"><NodeChecks emptyNavigation={unitNavigation} coverage={coverage} renderRuleReference={renderRuleReference}
         explanationFor={(id) => (inspection.node?.rules.includes(id) || inspection.ruleApplications.some(({ ruleId }) => ruleId === id)) ? null : "This location lists the rule without a matching rule application. Open its reference for details."}
         onInspectRule={(ruleId) => { setInspectedRuleId(ruleId); onTabChange("rule"); }} /></Tabs.Content>
-      <Tabs.Content value="decisions"><RepositoryDecisions config={config} inspection={inspection} app={app} onSelect={onSelect} /></Tabs.Content>
+      <Tabs.Content value="decisions"><RepositoryDecisions config={config} inspection={inspection} app={app} onSelect={onSelect} onConfigureChoice={onConfigureChoice} /></Tabs.Content>
       <Tabs.Content value="rule">{selectedRule ? <RepositoryRuleExplanation inspection={inspection} rule={selectedRule} renderRuleReference={renderRuleReference} /> : <RuleInspectorPrompt onBrowse={() => onTabChange("checks")} />}</Tabs.Content>
   </LocationInspector>;
 }
