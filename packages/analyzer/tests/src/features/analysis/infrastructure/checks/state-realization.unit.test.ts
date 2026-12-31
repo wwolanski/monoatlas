@@ -44,6 +44,18 @@ describe("state realization facts", () => {
     expect(fixture(definition, 'import { make } from "./store"; const store = make(); store.getState();').definitions[0]?.consumers).toHaveLength(1);
     expect(fixture(definition, 'import { make } from "./store"; const store = make();').definitions[0]?.consumers).toHaveLength(0);
   });
+  it("recognizes snapshot factories and subscriptions to their React-owned instances", () => {
+    const definition = 'import { createStore } from "zustand/vanilla"; export function make() { return createStore<State>()(() => initialState()); }';
+    const consumer = 'import { useState, useMemo } from "react"; import { make } from "./store"; const [store] = useState(() => make()); store.subscribe(() => {}); const composition = useMemo(() => { const store = make(); return { store }; }, []); composition.store.subscribe(() => {});';
+    expect(fixture(definition, consumer).definitions[0]?.consumers).toHaveLength(2);
+    expect(fixture(definition, 'import { useState } from "react"; import { make } from "./store"; const [store] = useState(() => make()); const other = { subscribe() {} }; other.subscribe();').definitions[0]?.consumers).toHaveLength(0);
+    expect(fixture(definition, 'import { make } from "./store"; function useState(f) { return [f()]; } const [store] = useState(() => make()); store.subscribe();').definitions[0]?.consumers).toHaveLength(0);
+  });
+  it("recognizes Object.assign on a store and rejects a shadowed Object", () => {
+    const source = 'import { createStore } from "zustand/vanilla"; export function make(port) { return Object.assign(createStore(() => port.getSnapshot()), { port }); }';
+    expect(fixture(source, 'import { make } from "./store"; make({}).subscribe();').definitions[0]?.consumers).toHaveLength(1);
+    expect(fixture('const Object = { assign: (...args) => args[0] }; ' + source, '').definitions).toHaveLength(0);
+  });
   it("does not equate another store or an empty store with the required instance", () => {
     const definition = 'import { create } from "zustand"; export const own = create(() => ({ value: 1 }));';
     expect(fixture(definition, 'import { own } from "./store"; const other = { getState() {} }; other.getState();').definitions[0]?.consumers).toHaveLength(0);
@@ -154,6 +166,24 @@ describe("state realization facts", () => {
     expect(ambiguous.unresolvedUses).toEqual(expect.arrayContaining([expect.stringContaining("unique Zustand provider")]));
     writeFileSync(path.join(root, "provider.tsx"), 'import { useState } from "react"; import type { createStore } from "./store"; import { Context } from "./context"; export function Provider() { const [store] = useState(createStore); return <Context.Provider value={store} />; }');
     expect(run(`${setup} import { useStore } from "zustand"; useStore(useStoreFromContext(), state => state.value);`).definitions[0]?.consumers).toHaveLength(0);
+  });
+  it("links only the store field of a memoized Zustand context to a subscription", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "zustand-fields-")); roots.push(root);
+    writeFileSync(path.join(root, "store.ts"), 'import { createStore } from "zustand/vanilla"; export function make(port) { return Object.assign(createStore(() => port.getSnapshot()), { port }); }');
+    writeFileSync(path.join(root, "context.ts"), 'import { createContext } from "react"; export const Context = createContext(null); export const Other = createContext(null);');
+    const provider = (value: string) => `import { useState, useMemo } from "react"; import { make } from "./store"; import { Context } from "./context"; const [store] = useState(() => make({})); const port = store.port; const context = useMemo(() => (${value}), [store, port]); const view = <Context.Provider value={context} />;`;
+    const run = (consumer: string, value = '{ store, port }') => {
+      writeFileSync(path.join(root, "provider.tsx"), provider(value));
+      writeFileSync(path.join(root, "consumer.ts"), consumer);
+      return observeStateRealization({ root, definitionFiles: ["store.ts"], productionFiles: ["context.ts", "provider.tsx", "consumer.ts"], engine: "zustand" });
+    };
+    const setup = 'import { useContext } from "react"; import { useStore } from "zustand"; import { Context, Other } from "./context"; function useCaptureContext() { const context = useContext(Context); if (!context) throw new Error(); return context; } ';
+    expect(run(`${setup} useStore(useCaptureContext().store, s => s);`).definitions[0]?.consumers).toMatchObject([{ path: "consumer.ts" }]);
+    expect(run(`${setup} useStore(useCaptureContext().port, s => s);`).definitions[0]?.consumers).toHaveLength(0);
+    expect(run(`${setup} useStore(useContext(Other).store, s => s);`).definitions[0]?.consumers).toHaveLength(0);
+    const spread = run(`${setup} useStore(useCaptureContext().store, s => s);`, '{ store, ...port }');
+    expect(spread.definitions[0]?.consumers).toHaveLength(0);
+    expect(spread.unresolvedUses).toEqual(expect.arrayContaining([expect.stringContaining("unique Zustand provider")]));
   });
 
   it("recognizes the bounded custom subscription contract", () => {

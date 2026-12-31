@@ -133,7 +133,20 @@ function createStateObservation(options: Options) {
   };
   const isDefinition = (node: ts.Expression): boolean => {
     node = unwrap(node);
-    if (options.engine === "zustand") return callNamed(node, ["zustand", "zustand/vanilla"], ["create", "createStore"]) && ts.isCallExpression(node) && node.arguments.some(hasStateBody);
+    if (options.engine === "zustand") {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "assign" &&
+          ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Object" &&
+          !(symbolAt(node.expression.expression)?.declarations ?? []).some((declaration) => !declaration.getSourceFile().isDeclarationFile)) {
+        return !!node.arguments[0] && isDefinition(node.arguments[0]);
+      }
+      if (!callNamed(node, ["zustand", "zustand/vanilla"], ["create", "createStore"]) || !ts.isCallExpression(node)) return false;
+      return node.arguments.some((argument) => {
+        if (hasStateBody(argument)) return true;
+        if (!ts.isArrowFunction(argument) && !ts.isFunctionExpression(argument)) return false;
+        const body = argument.body;
+        return !ts.isBlock(body) && ts.isCallExpression(unwrap(body));
+      });
+    }
     if (options.engine === "react") return callNamed(node, ["react"], ["createContext"]);
     if (ts.isObjectLiteralExpression(node)) {
       const methods = new Set(node.properties.map((property) => property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : ""));
@@ -275,11 +288,50 @@ function createStateResolver(context: Observation) {
     if (seen.has(expression)) return undefined;
     seen.add(expression);
     if (ts.isIdentifier(expression)) {
+      const local = checker.getSymbolAtLocation(expression);
+      if ((local?.declarations ?? []).some((declaration) => ts.isImportSpecifier(declaration) &&
+          (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly))) return undefined;
       const symbol = symbolAt(expression);
       if (!symbol) return undefined;
       const direct = identities.get(symbol); if (direct) return direct;
       for (const declaration of symbol.declarations ?? []) if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
         const result = resolve(declaration.initializer, seen); if (result) return result;
+      }
+      for (const declaration of symbol.declarations ?? []) if (ts.isBindingElement(declaration) && ts.isArrayBindingPattern(declaration.parent) && declaration.parent.elements[0] === declaration) {
+        const variable = declaration.parent.parent;
+        if (!ts.isVariableDeclaration(variable) || !variable.initializer || !ts.isCallExpression(variable.initializer) ||
+            !callNamed(variable.initializer, ["react"], ["useState"])) continue;
+        const initial = variable.initializer.arguments[0];
+        if (!initial) continue;
+        const value = ts.isArrowFunction(initial) && !ts.isBlock(initial.body) ? initial.body : initial;
+        if (ts.isIdentifier(value)) {
+          const local = checker.getSymbolAtLocation(value);
+          const typeOnly = local?.declarations?.some((item) => ts.isImportSpecifier(item) && (item.isTypeOnly || item.parent.parent.isTypeOnly));
+          const factory = !typeOnly && symbolAt(value);
+          if (factory && factories.has(factory)) return factories.get(factory);
+        }
+        const result = resolve(value, seen);
+        if (result) return result;
+      }
+    }
+    if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
+      const owner = symbolAt(expression.expression);
+      for (const declaration of owner?.declarations ?? []) if (ts.isVariableDeclaration(declaration) && declaration.initializer && ts.isCallExpression(declaration.initializer) && callNamed(declaration.initializer, ["react"], ["useMemo"])) {
+        const callback = declaration.initializer.arguments[0];
+        if (!callback || !ts.isArrowFunction(callback)) continue;
+        let value: ts.Expression | undefined = ts.isBlock(callback.body) ? undefined : unwrap(callback.body);
+        if (ts.isBlock(callback.body)) {
+          const returns = callback.body.statements.filter(ts.isReturnStatement);
+          if (returns.length === 1 && returns[0].expression) value = unwrap(returns[0].expression);
+        }
+        if (!value || !ts.isObjectLiteralExpression(value)) continue;
+        const property = value.properties.find((item) => item.name && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) && item.name.text === expression.name.text);
+        if (property && ts.isPropertyAssignment(property)) return resolve(property.initializer, seen);
+        if (property && ts.isShorthandPropertyAssignment(property)) {
+          const target = canonical(checker.getShorthandAssignmentValueSymbol(property));
+          const item = target?.declarations?.find((entry) => ts.isVariableDeclaration(entry) && entry.initializer);
+          if (item && ts.isVariableDeclaration(item) && item.initializer) return resolve(item.initializer, seen);
+        }
       }
     }
     if (ts.isCallExpression(expression)) {
@@ -343,6 +395,7 @@ function collectStateProviders(context: Observation, resolver: StateResolver) {
   const { options, productionPaths, program, checker, symbolAt, canonical, unwrap, callNamed, factories } = context;
   const { resolve, reactStateValue, reactSources } = resolver;
   const contexts = new Map<ts.Symbol, Set<Definition>>();
+  const contextFields = new Map<ts.Symbol, Map<string, Set<Definition>>>();
   const incompleteContexts = new Set<ts.Symbol>();
   const providedContexts = new Set<Definition>();
   if (options.engine === "react") for (const file of productionPaths) {
@@ -367,7 +420,8 @@ function collectStateProviders(context: Observation, resolver: StateResolver) {
     visit(source);
   }
   const valueSymbolAt = (node: ts.Node): ts.Symbol | undefined => {
-    const symbol = checker.getSymbolAtLocation(node);
+    const symbol = ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+      ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node);
     if (symbol?.declarations?.some((declaration) =>
       ts.isImportSpecifier(declaration) && (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly) ||
       ts.isNamespaceImport(declaration) && declaration.parent.isTypeOnly ||
@@ -401,6 +455,20 @@ function collectStateProviders(context: Observation, resolver: StateResolver) {
   };
   const isContextSymbol = (symbol: ts.Symbol) => symbol.declarations?.some((declaration) =>
     ts.isVariableDeclaration(declaration) && declaration.initializer && callNamed(declaration.initializer, ["react"], ["createContext"])) === true;
+  const memoObject = (expression: ts.Expression): ts.ObjectLiteralExpression | undefined => {
+    expression = unwrap(expression);
+    if (!ts.isIdentifier(expression)) return undefined;
+    const symbol = valueSymbolAt(expression);
+    for (const declaration of symbol?.declarations ?? []) {
+      if (!ts.isVariableDeclaration(declaration) || !constantDeclaration(declaration) || !declaration.initializer ||
+          !ts.isCallExpression(declaration.initializer) || !callNamed(declaration.initializer, ["react"], ["useMemo"])) continue;
+      const callback = declaration.initializer.arguments[0];
+      if (!callback || !ts.isArrowFunction(callback) || ts.isBlock(callback.body)) continue;
+      const value = unwrap(callback.body);
+      if (ts.isObjectLiteralExpression(value)) return value;
+    }
+    return undefined;
+  };
   if (options.engine === "zustand") for (const file of productionPaths) {
     const source = program.getSourceFile(file);
     if (!source) continue;
@@ -412,11 +480,32 @@ function collectStateProviders(context: Observation, resolver: StateResolver) {
           const value = attributes[0];
           const expression = value && ts.isJsxAttribute(value) && value.initializer && ts.isJsxExpression(value.initializer) ? value.initializer.expression : undefined;
           const definition = expression && zustandProviderValue(expression);
-          if (!definition || attributes.length !== 1 || node.attributes.properties.some(ts.isJsxSpreadAttribute)) incompleteContexts.add(context);
+          const object = expression && memoObject(expression);
+          if (object && !object.properties.some(ts.isSpreadAssignment)) {
+            const fields = contextFields.get(context) ?? new Map<string, Set<Definition>>();
+            const previous = new Set(fields.keys());
+            const found = new Set<string>();
+            const names = new Set<string>();
+            for (const property of object.properties) {
+              if (!property.name || !(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))) { incompleteContexts.add(context); continue; }
+              const name = property.name.text;
+              if (names.has(name)) incompleteContexts.add(context);
+              names.add(name);
+              const field = ts.isShorthandPropertyAssignment(property) ? property.name : ts.isPropertyAssignment(property) ? property.initializer : undefined;
+              const owner = field && zustandProviderValue(field);
+              if (owner) { const linked = fields.get(name) ?? new Set<Definition>(); linked.add(owner); fields.set(name, linked); found.add(name); }
+            }
+            if (!found.size || contexts.has(context) || (contextFields.has(context) && (previous.size !== found.size || [...previous].some((name) => !found.has(name))))) incompleteContexts.add(context);
+            contextFields.set(context, fields);
+          }
+          if ((!definition && !object) || (object && object.properties.some(ts.isSpreadAssignment)) || attributes.length !== 1 || node.attributes.properties.some(ts.isJsxSpreadAttribute)) incompleteContexts.add(context);
           else {
-            const linked = contexts.get(context) ?? new Set<Definition>();
-            linked.add(definition);
-            contexts.set(context, linked);
+            if (definition) {
+              if (contextFields.has(context)) incompleteContexts.add(context);
+              const linked = contexts.get(context) ?? new Set<Definition>();
+              linked.add(definition);
+              contexts.set(context, linked);
+            }
           }
         }
       }
@@ -424,11 +513,18 @@ function collectStateProviders(context: Observation, resolver: StateResolver) {
     };
     visit(source);
   }
-  const subscriptionContext = (expression: ts.Expression, seen = new Set<ts.Node>()): ts.Symbol | undefined => {
+  const subscriptionContext = (expression: ts.Expression, seen = new Set<ts.Node>()): { context: ts.Symbol; field?: string } | undefined => {
     expression = unwrap(expression);
     if (seen.has(expression) || seen.size >= 32) return undefined;
     seen.add(expression);
-    if (ts.isCallExpression(expression) && callNamed(expression, ["react"], ["useContext"]) && expression.arguments.length === 1) return valueSymbolAt(expression.arguments[0]);
+    if (ts.isPropertyAccessExpression(expression)) {
+      const target = subscriptionContext(expression.expression, seen);
+      return target && !target.field ? { context: target.context, field: expression.name.text } : undefined;
+    }
+    if (ts.isCallExpression(expression) && callNamed(expression, ["react"], ["useContext"]) && expression.arguments.length === 1) {
+      const context = valueSymbolAt(expression.arguments[0]);
+      return context && { context };
+    }
     if (ts.isIdentifier(expression)) {
       const symbol = valueSymbolAt(expression);
       for (const declaration of symbol?.declarations ?? []) if (productionPaths.has(path.resolve(declaration.getSourceFile().fileName)) &&
@@ -451,14 +547,14 @@ function collectStateProviders(context: Observation, resolver: StateResolver) {
     }
     return undefined;
   };
-  return { contexts, incompleteContexts, providedContexts, subscriptionContext };
+  return { contexts, contextFields, incompleteContexts, providedContexts, subscriptionContext };
 }
 type StateProviders = ReturnType<typeof collectStateProviders>;
 
 function collectStateUses(context: Observation, resolver: StateResolver, providers: StateProviders): void {
   const { options, productionPaths, sourceFor, unresolvedUses, relative, symbolAt, site, callNamed } = context;
   const { resolve } = resolver;
-  const { contexts, incompleteContexts, providedContexts, subscriptionContext } = providers;
+  const { contexts, contextFields, incompleteContexts, providedContexts, subscriptionContext } = providers;
   for (const file of productionPaths) {
     const source = sourceFor(file, unresolvedUses);
     if (!source) continue;
@@ -478,8 +574,9 @@ function collectStateUses(context: Observation, resolver: StateResolver, provide
           }
         }
         if (options.engine === "zustand" && callNamed(node, ["zustand", "zustand/react"], ["useStore"]) && node.arguments[0]) {
-          const context = subscriptionContext(node.arguments[0]);
-          const linked = context && contexts.get(context);
+          const target = subscriptionContext(node.arguments[0]);
+          const context = target?.context;
+          const linked = context && (target.field ? contextFields.get(context)?.get(target.field) : contexts.get(context));
           if (context && linked?.size === 1 && !incompleteContexts.has(context)) {
             const owner = [...linked][0];
             const consumer = site(node, name);

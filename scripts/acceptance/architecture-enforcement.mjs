@@ -97,6 +97,26 @@ try {
   assert.deepEqual(repaired.errors, []);
   assert.equal(ordersFindings(repaired, "STATE-014").length, 0);
   assert.equal(ordersFindings(repaired, "STATE-015").length, 0);
+  // A computed curried initializer defines state, but an unrelated subscription
+  // must not stand in for a subscription to the resulting instance.
+  write(consumer, store, 'import { createStore } from "zustand/vanilla"; const initial = () => ({ count: 0 }); export const makeStore = () => createStore<{ count: number }>()(() => initial());\n');
+  write(consumer, hook, 'import { makeStore } from "../../application/state/store/model.js"; const state = makeStore(); const other = { subscribe() {} }; other.subscribe();\n');
+  const disconnectedState = check();
+  assert.deepEqual(disconnectedState.errors, []);
+  assert.equal(ordersFindings(disconnectedState, "STATE-014").length, 0);
+  assert.ok(ordersFindings(disconnectedState, "STATE-015").some(({ location }) => location.file === store));
+  write(consumer, hook, 'import { useState } from "react"; import { makeStore } from "../../application/state/store/model.js"; export function useModel() { const [state] = useState(() => makeStore()); state.subscribe(() => {}); }\n');
+  const subscribedState = check();
+  assert.deepEqual(subscribedState.errors, []);
+  assert.equal(ordersFindings(subscribedState, "STATE-014").length, 0);
+  assert.equal(ordersFindings(subscribedState, "STATE-015").length, 0);
+  write(consumer, store, 'import { createStore } from "zustand/vanilla"; export const makeStore = (port: { getSnapshot(): { count: number } }) => Object.assign(createStore(() => port.getSnapshot()), { port });\n');
+  write(consumer, hook, 'import { useMemo } from "react"; import { makeStore } from "../../application/state/store/model.js"; export function useModel() { const composition = useMemo(() => { const store = makeStore({ getSnapshot: () => ({ count: 0 }) }); return { store }; }, []); composition.store.subscribe(() => {}); }\n');
+  const assignedState = check();
+  assert.deepEqual(assignedState.errors, []);
+  assert.equal(ordersFindings(assignedState, "STATE-014").length, 0);
+  assert.equal(ordersFindings(assignedState, "STATE-015").length, 0);
+  write(consumer, store, 'import { createStore } from "zustand/vanilla"; export const makeStore = () => createStore(() => ({ count: 0 }));\n');
   assert.ok(findings(repaired, "STATE-014").some(({ evidence }) => evidence?.owner?.unitId === "billing"),
     "an unsatisfied sibling owner must remain visible after repairing orders");
   assert.ok(repaired.execution.records.some(({ ruleId, owner, status, evidence }) => ruleId === "STATE-015" &&
