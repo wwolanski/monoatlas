@@ -56,6 +56,8 @@ try {
   const configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
   const configuration = loadSeedConfiguration(configApi, consumer);
   const declared = structuredClone(configuration.authored);
+  declared.applications.client.architecture.features.orders.extensions ??= {};
+  declared.applications.client.architecture.features.orders.decisions ??= {};
   declared.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
   declared.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
   writeSeedConfiguration(consumer, configuration, declared);

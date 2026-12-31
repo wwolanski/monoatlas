@@ -52,7 +52,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection, unusedDependencies = [], { additionalParticipantFiles = [] } = {}) {
+function check(directory, cli, projection, unusedDependencies = [], { additionalParticipantFiles = [], expectedRuleIds = [] } = {}) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
     cwd: directory,
     encoding: "utf8",
@@ -71,8 +71,16 @@ function check(directory, cli, projection, unusedDependencies = [], { additional
     development ? "DEPS-002" : "DEPS-001", "warning", "knip",
     development ? "devDependencies" : "dependencies", development ? "devDependencies" : "dependencies", name]);
   assert.deepEqual(unused.sort(), expected.sort(), "only explicitly expected unconsumed starter dependencies may be reported");
+  const expectedRules = [...expectedRuleIds].sort();
+  const expectedDiagnostics = result.diagnostics.filter(({ ruleId }) => expectedRules.includes(ruleId));
+  const actualRules = expectedDiagnostics.map(({ ruleId }) => ruleId).sort();
+  assert.deepEqual(actualRules, expectedRules, "active integrations without selected implementation sources must report their exact missing rule IDs");
   assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles,
-    additionalDiagnosticKeys: expected.map(([file, rule]) => `${file}:${rule}`) });
+    additionalDiagnosticKeys: [
+      ...expected.map(([file, rule]) => `${file}:${rule}`),
+      ...expectedDiagnostics.map(({ ruleId, location }) => `${location?.file ?? "<repository>"}:${ruleId}`),
+    ] });
+  return result;
 }
 
 function noStarterDependencies(project, { examples = false } = {}) {
@@ -83,7 +91,8 @@ function noStarterDependencies(project, { examples = false } = {}) {
   return [
     ...(!examples ? Object.keys(manifest.dependencies).filter((name) => integrations.has(name))
       .map((name) => ({ file, name, development: false })) : []),
-    { file, name: "@testing-library/user-event", development: true },
+    ...(manifest.devDependencies?.["@testing-library/user-event"]
+      ? [{ file, name: "@testing-library/user-event", development: true }] : []),
   ];
 }
 
@@ -95,7 +104,7 @@ const architecture = {
   extensions: { ...workflowArchitecture.extensions, "ui-state": true, "backend-integration": true, "server-cache": true },
   decisions: { ...workflowArchitecture.decisions, "ui-state-engine": "zustand", "server-cache-library": "tanstack-query" },
 };
-const selection = { examples: [
+const selection = { starters: true, examples: [
   { id: "order-fulfillment", owner: "orders" },
   { id: "order-draft", owner: "orders" },
   { id: "tanstack-query-orders", owner: "orders" },
@@ -138,7 +147,7 @@ try {
   const applications = { client: { kind: "react-client", root: "web/client" } };
   const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "ui", composition: "assembly" };
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
-    runtime: "react-vite", featureNames: ["orders"], applications,
+    runtime: "react-vite", featureNames: ["orders"], applications, selection: { starters: true },
     architecture: { ...workflowArchitecture, layers },
   }));
   const noDemoFiles = sources(noDemoProject);
@@ -161,7 +170,7 @@ try {
   materialize(noDemoProject, noDemoRoot, installedModules);
   run(npm, ["run", "build"], noDemoRoot);
   check(noDemoRoot, installedCli, noDemoProject.entries);
-  console.log("PASS XState alone generates its runtime without demos, Query or Zustand and builds/checks with custom paths and layers");
+  console.log("PASS XState alone generates its runtime without demos, Query or Zustand; only its unused optional user-event dev dependency is reported");
 
   const noStarterDesign = createInstalledSeedDesign({
     runtime: "react-vite", featureNames: ["orders"], applications,
@@ -187,8 +196,10 @@ try {
   const noStarterRoot = path.join(scratch, "active-integrations-no-starters");
   materialize(noStarterProject, noStarterRoot, installedModules);
   run(npm, ["run", "build"], noStarterRoot);
-  check(noStarterRoot, installedCli, noStarterProject.entries, noStarterDependencies(noStarterProject));
-  console.log("PASS active Query, Zustand, XState and repository-state selections build/check with starters and examples disabled");
+  check(noStarterRoot, installedCli, noStarterProject.entries, noStarterDependencies(noStarterProject), {
+    expectedRuleIds: ["API-029", "API-031", "STATE-014", "STATE-018", "STATE-020"],
+  });
+  console.log("PASS active Query, Zustand, XState and repository-state selections report exactly the five missing definition IDs with starters and examples disabled");
 
   for (const preset of getSeedPresets()) {
     const presetProject = createSeedProject(createSeedDesignFromPreset(preset.id, {
@@ -199,8 +210,15 @@ try {
     const presetRoot = path.join(scratch, `preset-${preset.id}-no-starters`);
     materialize(presetProject, presetRoot, installedModules);
     run(npm, ["run", "build"], presetRoot);
-    check(presetRoot, installedCli, presetProject.entries, noStarterDependencies(presetProject));
-    console.log(`PASS ${preset.id} preset builds/checks without starters or examples`);
+    const presetMissingDefinitions = {
+      "warehouse-management": ["API-029", "API-031", "STATE-014", "STATE-016", "STATE-020"],
+      "point-of-sale": ["API-029", "API-031", "STATE-014", "STATE-016"],
+    };
+    assert.ok(preset.id in presetMissingDefinitions, `${preset.id} has an explicit no-starters definition expectation`);
+    check(presetRoot, installedCli, presetProject.entries, noStarterDependencies(presetProject), {
+      expectedRuleIds: presetMissingDefinitions[preset.id],
+    });
+    console.log(`PASS ${preset.id} preset builds/checks without starters or examples and reports its exact missing definition IDs`);
 
     const examplesOnlyProject = createSeedProject(createSeedDesignFromPreset(preset.id, {
       selection: { starters: false },

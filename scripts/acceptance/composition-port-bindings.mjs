@@ -38,6 +38,8 @@ function write(relative, contents) {
 function configure(entries, enabled = true, exceptions = []) {
   updateSeedConfiguration(configApi, consumer, (config) => {
     const architecture = config.applications.client.architecture.features.orders;
+    architecture.extensions ??= {};
+    architecture.decisions ??= {};
     architecture.extensions["ports-and-adapters"] = true;
     architecture.decisions["ports-and-adapters-layout"] = "flat";
     config.tooling.rules[rule] = { enabled, severity: "error", options: { entries }, exceptions };

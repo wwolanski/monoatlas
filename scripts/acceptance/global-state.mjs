@@ -44,7 +44,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
+function check(directory, cli, projection, { additionalParticipantFiles = [], additionalDiagnosticKeys = [] } = {}) {
   const result = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
     cwd: directory, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 240_000,
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
@@ -52,7 +52,7 @@ function check(directory, cli, projection, { additionalParticipantFiles = [] } =
   if (result.error) throw result.error;
   assert.ok(result.status === 0 || result.status === 1, `MonoAtlas check exited ${result.status}\n${result.stderr}`);
   const report = JSON.parse(result.stdout);
-  assertSeedProviderOutcome(report, { root: directory, projections: [projection], additionalParticipantFiles });
+  assertSeedProviderOutcome(report, { root: directory, projections: [projection], additionalParticipantFiles, additionalDiagnosticKeys });
 }
 
 function withIsolationHarness(project) {
@@ -95,6 +95,7 @@ try {
   const options = {
     runtime: "react-vite", featureNames: ["orders", "billing"],
     architecture: { extensions: { "global-state": true } },
+    selection: { starters: true },
   };
   fs.writeFileSync(path.join(installer, "design.json"), `${JSON.stringify(createSeedDesign(options), null, 2)}\n`);
   run(process.execPath, [localCli, "seed", "--design", "design.json", "--format", "json"], installer);
@@ -260,7 +261,14 @@ test("repository state is shared above feature views and resets on remount", asy
   const mixedRoot = path.join(scratch, "zustand-global-with-feature-state");
   materialize(mixedComposition, mixedRoot, installedModules);
   run(npm, ["run", "build"], mixedRoot);
-  check(mixedRoot, installedCli, mixedComposition.entries);
+  check(mixedRoot, installedCli, mixedComposition.entries, {
+    additionalDiagnosticKeys: [
+      "client/package.json:DEPS-001",
+      "client/src/app/state/store:STATE-018",
+      "client/src/features/orders/application/state/store:STATE-014",
+      "client/src/features/billing/ui/state/store:STATE-016",
+    ],
+  });
   passed = true;
   console.log("PASS installed React and Zustand variants build/check; React and Zustand browser consumers share a provider, nested providers isolate and reset independently, mixed feature state composes, and installed CLI plans preserve existing code and feature settings");
 } finally {

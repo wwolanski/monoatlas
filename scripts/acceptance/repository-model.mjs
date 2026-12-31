@@ -83,7 +83,10 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
   assert.equal(seeded.status, 0, "the installed CLI must seed the sync fixture");
   const configPath = path.join(root, ".monoatlas/config.yaml");
   const yaml = consumerRequire("yaml");
-  const authored = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  // Resolve generated includes before updating the independently mounted
+  // workspace, owner and testing fragments in the sync fixture.
+  const configApi = consumerRequire("@monoatlas/analyzer/config");
+  const authored = structuredClone(configApi.readRepositoryConfig(root).authored);
   assert.equal(authored.catalogVersion, 1);
   assert.equal(Object.hasOwn(authored, "configVersion"), false);
   assert.ok(authored.applications?.client?.architecture, "seed must author an application architecture contract");
@@ -121,7 +124,11 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
     management: "unmanaged",
     reason: "Repository sync acceptance fixture for package contract preservation; this package fixture does not define an executable package test suite.",
   });
-  fs.writeFileSync(configPath, yaml.stringify(authored));
+  fs.writeFileSync(path.join(root, ".monoatlas/config/workspaces.yaml"), yaml.stringify(authored.workspaces));
+  fs.writeFileSync(path.join(root, ".monoatlas/config/testing.yaml"), yaml.stringify(authored.testingSystem));
+  fs.mkdirSync(path.join(root, ".monoatlas/config/packages"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".monoatlas/config/packages.yaml"), "contracts: !include config/packages/contracts.yaml\n");
+  fs.writeFileSync(path.join(root, ".monoatlas/config/packages/contracts.yaml"), yaml.stringify(authored.packages[packageId]));
   const rootManifestPath = path.join(root, "package.json");
   const rootManifest = JSON.parse(fs.readFileSync(rootManifestPath, "utf8"));
   rootManifest.workspaces = ["client", "packages/*"];
@@ -152,12 +159,12 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
 
   const beforeDryRun = snapshot(root);
   const treeFingerprintBeforeDryRun = fingerprint(JSON.stringify(beforeDryRun));
-  const configBeforeSync = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  const configBeforeSync = configApi.readRepositoryConfig(root).authored;
   assert.deepEqual(configBeforeSync.workspaces[packageId], authored.workspaces[packageId],
     "the package workspace must be explicitly declared before sync");
   assert.deepEqual(configBeforeSync.packages[packageId], authored.packages[packageId],
     "the complete package owner contract must be explicitly declared before sync");
-  const configFingerprintBefore = fingerprint(fs.readFileSync(configPath));
+  const configFingerprintBefore = fingerprint(JSON.stringify(configBeforeSync));
   const dryRun = JSON.parse(invoke(["sync", "--dry-run"]).stdout);
   assert.equal(dryRun.command, "sync");
   assert.equal(dryRun.dryRun, true);
@@ -171,13 +178,13 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
   assert.equal(applied.command, "sync");
   assert.equal(applied.dryRun, false);
   assert.ok(applied.changes.length > 0);
-  const configAfterSync = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  const configAfterSync = configApi.readRepositoryConfig(root).authored;
   assertSyncPreservedConfig(configBeforeSync, configAfterSync);
   assert.ok(configAfterSync.tooling.typescript.projects.includes("packages/contracts/tsconfig.json"),
     "sync must apply discovered tooling metadata");
   assert.ok(applied.files.includes(".monoatlas/sync-state.json"),
     "sync must persist its metadata baseline for subsequent reconciliations");
-  const configFingerprintAfter = fingerprint(fs.readFileSync(configPath));
+  const configFingerprintAfter = fingerprint(JSON.stringify(configAfterSync));
   assert.notEqual(configFingerprintAfter, configFingerprintBefore,
     "positive metadata synchronization must update the canonical tooling projection");
 

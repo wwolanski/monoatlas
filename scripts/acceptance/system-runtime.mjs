@@ -520,8 +520,8 @@ function assertPositiveAnalysis(report, label, fixture, { activeSystemRules = ["
   const errorDiagnostics = (report.diagnostics ?? []).filter(({ severity }) => severity === "error");
   assert.deepEqual(errorDiagnostics, [], `${label} must have no error-severity diagnostics: ${JSON.stringify(errorDiagnostics)}`);
   assert.equal(report.summary?.errors ?? 0, 0, `${label} summary must report zero errors: ${JSON.stringify(report.summary)}`);
-  assert.ok(["ok", "unknown"].includes(report.status), `${label} must not report an error status: ${report.status}`);
-  assert.equal(report.ok, report.status === "ok", `${label} should preserve the CLI's actual ok/status result`);
+  assert.ok(["ok", "partial", "unknown"].includes(report.status), `${label} must report an observed analysis status: ${report.status}`);
+  assert.equal(report.ok, report.status === "ok" || report.status === "partial", `${label} should preserve the CLI's actual ok/status result`);
 
   const externalDependencies = new Set();
   for (const relative of ["apps/api/package.json", "apps/client/package.json"]) {

@@ -115,9 +115,17 @@ function typeLocalityFindings(result, relativePath) {
 
 function enablePorts(enabled) {
   updateSeedConfiguration(configApi, consumer, (config) => {
-    config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = enabled;
-    config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = enabled ? "flat" : null;
+    const architecture = featureArchitecture(config, "client", "orders");
+    architecture.extensions["ports-and-adapters"] = enabled;
+    architecture.decisions["ports-and-adapters-layout"] = enabled ? "flat" : null;
   });
+}
+
+function featureArchitecture(config, applicationId, featureName) {
+  const architecture = config.applications[applicationId].architecture.features[featureName];
+  architecture.extensions ??= {};
+  architecture.decisions ??= {};
+  return architecture;
 }
 
 function pack(packageName) {
@@ -165,8 +173,9 @@ function verifyInstalledHelp() {
 function verifyMixedProfiles(portPath, portSource) {
   const configuration = loadSeedConfiguration(configApi, consumer);
   const config = structuredClone(configuration.authored);
-  config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
-  config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
+  const clientArchitecture = featureArchitecture(config, "client", "orders");
+  clientArchitecture.extensions["ports-and-adapters"] = true;
+  clientArchitecture.decisions["ports-and-adapters-layout"] = "flat";
   config.workspaces.admin = { root: "admin", manifest: "admin/package.json" };
   config.applications.admin = { ...structuredClone(config.applications.client), workspaceId: "admin",
     rules: { "TYPE-004": { enabled: false, severity: null, options: {}, exceptions: [] } } };
@@ -213,7 +222,13 @@ export function usePortHelper(value: SingleConsumerPortHelper): string { return 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   manifest.workspaces.push("admin", "services/api");
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-  writeSeedConfiguration(consumer, configuration, config);
+  const writeMixedProfiles = () => {
+    writeSeedConfiguration(consumer, configuration, config);
+    for (const id of ["admin", "api"]) write(`.monoatlas/config/applications/${id}.yaml`, `${JSON.stringify(config.applications[id], null, 2)}\n`);
+    write(".monoatlas/config/applications.yaml", ["client", "admin", "api"]
+      .map((id) => `${id}: !include config/applications/${id}.yaml`).join("\n") + "\n");
+  };
+  writeMixedProfiles();
 
   let result = lintChecks();
   const expected = [["TYPE-004", 4], ["TYPE-003", 5]];
@@ -231,16 +246,18 @@ export function usePortHelper(value: SingleConsumerPortHelper): string { return 
   }
 
   config.applications.admin.rules["TYPE-004"] = { enabled: true, severity: null, options: {}, exceptions: [portFiles.get("admin")] };
-  writeSeedConfiguration(consumer, configuration, config);
+  writeMixedProfiles();
   result = lintChecks();
   assert.deepEqual(typeLocalityFindings(result, portFiles.get("admin")), [["TYPE-003", 5]],
     "a declaration-path exception still applies only to its own client after reference dispatch");
   assert.deepEqual(typeLocalityFindings(result, portPath), expected);
   assert.deepEqual(typeLocalityFindings(result, portFiles.get("api")), expected);
 
+  config.applications.admin.architecture.features.orders.extensions ??= {};
+  config.applications.admin.architecture.features.orders.decisions ??= {};
   config.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = true;
   config.applications.admin.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
-  writeSeedConfiguration(consumer, configuration, config);
+  writeMixedProfiles();
   const adapters = lintAdapters();
   for (const [id, ownPort] of portFiles) {
     const adapter = ownPort.replace("application/ports/order-reader-port.types.ts", "infrastructure/adapters/order-reader-adapter.ts");

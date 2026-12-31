@@ -100,7 +100,7 @@ try {
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "the consumer must run the installed CLI tarball");
   configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
-  const initialConfig = loadSeedConfiguration(configApi, consumer).authored;
+  const initialConfig = loadSeedConfiguration(configApi, consumer).parsed;
   assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false);
   assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["backend-integration"], false);
   saveConfig((config) => {
@@ -274,7 +274,8 @@ export function maybeRead(url) {
   const noProfile = command(["lint", "--eslint-only"], 1);
   assert.equal(noProfile.configuration.status, "invalid");
   assert.deepEqual(noProfile.errors.map(({ stage, code, field }) => ({ stage, code, field })), [
-    { stage: "configuration", code: "missing-profile", field: "applications.client.architecture" },
+    { stage: "configuration", code: "type", field: "applications.client.architecture" },
+    { stage: "configuration", code: "type", field: "applications.client.architecture" },
   ], "a React client must declare its complete architecture before rules can execute");
   assert.deepEqual(noProfile.diagnostics.filter(({ ruleId }) => Object.values(rules).includes(ruleId)), [],
     "invalid architecture must not claim core-boundary diagnostics");

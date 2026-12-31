@@ -74,7 +74,7 @@ try {
       extensions: { "backend-integration": true, "server-cache": true },
       decisions: { "server-cache-library": "tanstack-query" },
     },
-    selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+    selection: { starters: true, examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
   });
   write("design.json", `${JSON.stringify(design, null, 2)}\n`);
   const consumerSeed = command(["seed", "--design", "design.json"]);
@@ -109,13 +109,13 @@ try {
     fs.symlinkSync(installedModules, path.join(directory, "node_modules"), "junction");
     run("git", ["init", "--quiet"], directory);
   };
-  const checkProject = (directory, project) => {
-    const result = JSON.parse(run(process.execPath, [installedCli, "check", "--format", "json", "--full"], directory));
-    assertSeedProviderOutcome(result, { root: directory, projections: [project.entries] });
+  const checkProject = (directory, project, { additionalDiagnosticKeys = [], status = 0 } = {}) => {
+    const result = JSON.parse(run(process.execPath, [installedCli, "check", "--format", "json", "--full"], directory, status));
+    assertSeedProviderOutcome(result, { root: directory, projections: [project.entries], additionalDiagnosticKeys });
   };
 
   const noDemo = createInstalledSeedProject(createInstalledSeedDesign({
-    featureNames: ["query-only"], architecture: queryArchitecture,
+    featureNames: ["query-only"], architecture: queryArchitecture, selection: { starters: true },
   }));
   const noDemoProvider = noDemo.entries.find((entry) => entry.path === "client/src/app/providers/query-client-provider.tsx");
   assert.equal(noDemoProvider?.contentKind, "starter");
@@ -138,8 +138,11 @@ try {
   const noDemoDirectory = path.join(scratch, "query-no-demo");
   materialize(noDemo, noDemoDirectory);
   run(npm, ["run", "build"], noDemoDirectory);
-  checkProject(noDemoDirectory, noDemo);
-  console.log("PASS active Query integration builds and checks without selecting the Orders demo");
+  checkProject(noDemoDirectory, noDemo, { status: 1, additionalDiagnosticKeys: [
+    "client/src/features/query-only/infrastructure/api:API-029",
+    "client/src/features/query-only/infrastructure/api/cache:API-031",
+  ] });
+  console.log("PASS active Query integration without the Orders demo reports only the exact missing transport and cache definitions");
 
   const libraryPlanningProject = createInstalledSeedProject(createInstalledSeedDesign({ featureNames: ["orders"] }));
   const libraryPlanningDirectory = path.join(scratch, "query-library-planner");
@@ -386,10 +389,10 @@ try {
             "use-case-organization": "read-write",
           },
         },
-        billing: {},
+        billing: { extensions: { "backend-integration": false } },
       },
     },
-    selection: { examples: [
+    selection: { starters: true, examples: [
       { id: "tanstack-query-orders", owner: "archive" },
       { id: "tanstack-query-orders", owner: "orders" },
     ] },
@@ -408,13 +411,26 @@ try {
   const archiveSources = walk(path.join(consumer, "web/client/src/features/archive"));
   assert.ok(archiveSources.some((filename) => /_orders-queries\.example\.ts$/.test(filename)));
 
+  const archiveWrapperPath = "web/client/src/features/archive/wiring/archive-feature.tsx";
+  write(archiveWrapperPath, `import { OrdersFeature } from "@/features/archive/wiring/_orders-feature.example.js";
+
+import type { ReactElement } from "react";
+
+export function ArchiveFeature(): ReactElement {
+  return <OrdersFeature />;
+}
+`);
+  const archiveIndexPath = "web/client/src/features/archive/index.ts";
+  const archiveIndex = fs.readFileSync(path.join(consumer, archiveIndexPath), "utf8");
+  assert.match(archiveIndex, /export \{ OrdersFeature \} from/);
+  write(archiveIndexPath, `${archiveIndex}\nexport { ArchiveFeature } from "@/features/archive/wiring/archive-feature.js";\n`);
   write("web/client/src/app/query-lifecycle-test.tsx", `import { useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
-import { OrdersFeature as ArchiveOrdersFeature } from "@/features/archive/index.js";
+import { ArchiveFeature } from "@/features/archive/index.js";
 import { OrdersFeature } from "@/features/orders/index.js";
 
 declare global {
@@ -486,7 +502,7 @@ export function QueryStatus({ appId, showOrders, showArchive }: QueryStatusProps
     <output data-testid={appId + "-orders-invalidations"}>{invalidations.orders}</output>
     <output data-testid={appId + "-archive-invalidations"}>{invalidations.archive}</output>
     {showOrders && <OrdersFeature />}
-    {showArchive && <ArchiveOrdersFeature />}
+    {showArchive && <ArchiveFeature />}
   </>;
 }
 

@@ -362,6 +362,7 @@ try {
   assert.equal(command(noStyles, ["validate-plan", "configure-global-styles.plan.json"]).valid, true,
     "restoring the observed stylesheet restores plan freshness");
   const beforeStylePreview = snapshotFiles(noStyles, new Set(["configure-global-styles.plan.json"]));
+  const beforeStyleConfig = JSON.parse(JSON.stringify(loadSeedConfiguration(configApi, noStyles).authored));
   const stylePreview = command(noStyles, ["apply", "configure-global-styles.plan.json", "--dry-run"]);
   assert.equal(stylePreview.ok, true);
   assert.equal(stylePreview.status, "dry-run");
@@ -375,11 +376,23 @@ try {
   assert.ok(fs.existsSync(path.join(noStyles, globals)), "activation creates the required global stylesheet");
   assert.equal(fs.readFileSync(path.join(noStyles, bootstrap), "utf8").includes("globals.css"), false,
     "activation leaves bootstrap imports for the reported semantic work");
+  const configOperations = enableStylePlan.operations.filter((operation) => operation.kind === "update-config");
+  const configOperationPaths = configOperations.flatMap((operation) => [operation.path,
+    ...(operation.configurationFiles ?? []).map(({ path: configPath }) => configPath)]);
+  assert.deepEqual(configOperationPaths, [".monoatlas/config.yaml", ".monoatlas/config/applications/client.yaml"],
+    "style activation may update only the root configuration and its targeted client application file");
   const enabledStyleFiles = snapshotFiles(noStyles, new Set(["configure-global-styles.plan.json", ".monoatlas/changes"]));
   for (const [relative, contents] of beforeStylePreview) {
-    if (relative === ".monoatlas/config/applications.yaml") continue;
+    if (configOperationPaths.includes(relative)) continue;
     assert.deepEqual(enabledStyleFiles.get(relative), contents, `style activation must preserve ${relative}`);
   }
+  const expectedStyleConfig = JSON.parse(JSON.stringify(beforeStyleConfig));
+  expectedStyleConfig.applications.client.architecture.extensions ??= {};
+  expectedStyleConfig.applications.client.architecture.decisions ??= {};
+  expectedStyleConfig.applications.client.architecture.extensions["global-styles"] = true;
+  expectedStyleConfig.applications.client.architecture.decisions["global-style-organization"] = "split";
+  assert.deepEqual(loadSeedConfiguration(configApi, noStyles).authored, expectedStyleConfig,
+    "the authorized client config update must change only the requested style extension and organization decision");
   assert.ok(enabledStyleFiles.has(globals));
   assert.deepEqual(fs.readFileSync(path.join(noStyles, legacyStylesheet)), legacyStylesheetBytes,
     "applying the style transition must preserve existing off-target CSS bytes");
@@ -406,8 +419,17 @@ try {
   run("git", ["init", "--quiet"], split);
   write(split, "design.json", JSON.stringify(createSeedDesign({
     featureNames: ["orders"], architecture: { decisions: { "global-style-organization": "split" } },
+    selection: { starters: true },
   })));
   command(split, ["seed", "--design", "design.json"]);
+  const seededClientPackage = JSON.parse(fs.readFileSync(path.join(split, "client/package.json"), "utf8"));
+  const seededTestDependencies = ["@playwright/test", "@testing-library/user-event"].map((name) => {
+    const version = seededClientPackage.devDependencies?.[name];
+    assert.equal(typeof version, "string", `the seeded client must declare ${name}`);
+    return `${name}@${version}`;
+  });
+  run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...seededTestDependencies]);
   const globalSource = fs.readFileSync(path.join(split, globals), "utf8");
   for (const fragment of ["reset.css", "tokens.css"]) {
     assert.ok(fs.existsSync(path.join(split, "client/src/shared/ui/styles", fragment)));
@@ -440,6 +462,7 @@ try {
     "turning styles off updates configuration and preserves all existing style files");
   const beforeDisableStyle = snapshotFiles(split, new Set(["disable-global-styles.plan.json"]));
   const beforeDisableStyleFiles = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".monoatlas/changes"]));
+  const beforeDisableStyleConfig = JSON.parse(JSON.stringify(loadSeedConfiguration(configApi, split).authored));
   const disableStylePreview = command(split, ["apply", "disable-global-styles.plan.json", "--dry-run"]);
   assert.equal(disableStylePreview.ok, true);
   assert.equal(disableStylePreview.status, "dry-run");
@@ -456,12 +479,24 @@ try {
   for (const fragment of ["reset.css", "tokens.css"]) {
     assert.ok(fs.existsSync(path.join(split, "client/src/shared/ui/styles", fragment)));
   }
+  const disableConfigOperationPaths = disableStylePlan.operations.flatMap((operation) =>
+    operation.kind === "update-config" ? [operation.path,
+      ...(operation.configurationFiles ?? []).map(({ path: configPath }) => configPath)] : []);
+  assert.deepEqual(disableConfigOperationPaths, [".monoatlas/config.yaml", ".monoatlas/config/applications/client.yaml"],
+    "style deactivation may update only the root configuration and its targeted client application file");
   const afterDisableStyle = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".monoatlas/changes"]));
   assert.deepEqual([...afterDisableStyle.keys()].sort(), [...beforeDisableStyleFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableStyleFiles) {
-    if (relative === ".monoatlas/config/applications.yaml") continue;
+    if (disableConfigOperationPaths.includes(relative)) continue;
     assert.deepEqual(afterDisableStyle.get(relative), contents, `disabling global styles must preserve ${relative}`);
   }
+  const expectedDisabledStyleConfig = JSON.parse(JSON.stringify(beforeDisableStyleConfig));
+  expectedDisabledStyleConfig.applications.client.architecture.extensions ??= {};
+  expectedDisabledStyleConfig.applications.client.architecture.decisions ??= {};
+  expectedDisabledStyleConfig.applications.client.architecture.extensions["global-styles"] = false;
+  expectedDisabledStyleConfig.applications.client.architecture.decisions["global-style-organization"] = null;
+  assert.deepEqual(loadSeedConfiguration(configApi, split).authored, expectedDisabledStyleConfig,
+    "the authorized client config update may only disable global styles and retire its organization decision");
   const disabledStyleDiagnostics = check(split, 1);
   assert.deepEqual(disabledStyleDiagnostics
     .filter(({ ruleId, location }) => ruleId === "STYLE-001" && [globals, "client/src/shared/ui/styles/reset.css", "client/src/shared/ui/styles/tokens.css"].includes(location.file))

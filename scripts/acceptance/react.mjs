@@ -41,9 +41,12 @@ const write = (name, contents) => fs.writeFileSync(path.join(consumer, name), co
 
 try {
   run("git", ["init", "--quiet"]);
-  const preview = command(["seed", "--feature", "orders", "--dry-run"]);
+  const localArchitecture = await import("@monoatlas/analyzer/architecture");
+  const designFile = path.join(scratch, "react-design.json");
+  fs.writeFileSync(designFile, JSON.stringify(localArchitecture.createSeedDesign({ featureNames: ["orders"], selection: { starters: true } })));
+  const preview = command(["seed", "--design", designFile, "--dry-run"]);
   assert.deepEqual(fs.readdirSync(consumer), [".git"]);
-  const seed = command(["seed", "--feature", "orders"]);
+  const seed = command(["seed", "--design", designFile]);
   await assignIsolatedPlaywrightPort(path.join(consumer, "client"));
   assert.equal(seed.design.apiVersion, "monoatlas.seed-design/v2");
   assert.deepEqual(seed.projection, preview.projection);
@@ -128,6 +131,16 @@ try {
     ...(typeConfig.tooling.tools.typecheck.projects ?? []), `${packageRoot}/tsconfig.json`,
   ])];
   writeSeedConfiguration(typeProbeRoot, typeConfiguration, typeConfig);
+  const packageConfigurationDirectory = path.join(typeProbeRoot, ".monoatlas/config/packages");
+  fs.mkdirSync(packageConfigurationDirectory, { recursive: true });
+  fs.writeFileSync(path.join(packageConfigurationDirectory, `${packageId}.yaml`),
+    `${JSON.stringify(typeConfig.packages[packageId], null, 2)}\n`);
+  const packageIndexPath = path.join(typeProbeRoot, ".monoatlas/config/packages.yaml");
+  const packageIndex = fs.readFileSync(packageIndexPath, "utf8").trim();
+  const packageInclude = `${packageId}: !include config/packages/${packageId}.yaml`;
+  if (!packageIndex.split("\n").includes(packageInclude)) {
+    fs.writeFileSync(packageIndexPath, `${packageIndex === "{}" ? "" : `${packageIndex}\n`}${packageInclude}\n`);
+  }
   const workspaceManifestPath = path.join(typeProbeRoot, "package.json");
   const workspaceManifest = JSON.parse(fs.readFileSync(workspaceManifestPath, "utf8"));
   const workspacePatterns = Array.isArray(workspaceManifest.workspaces)
@@ -401,9 +414,8 @@ export function UnsafeRender(): ReactElement {
   const design = createSeedDesign({ runtime: "react-vite", featureNames: ["orders", "billing"],
     applications: { client: { kind: "react-client", root: "web/client" } },
     architecture: { layers: { domain: "business", application: "logic", ui: "ui" },
-      extensions: { "backend-integration": true, "client-state": true },
       decisions: { "use-case-organization": "read-write" } },
-    selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] },
+    selection: { starters: true, examples: [{ id: "inventory-reservation", owner: "orders" }] },
   });
   write("design.json", JSON.stringify(design));
   const customPreview = command(["seed", "--design", "design.json", "--dry-run"]);
@@ -418,7 +430,7 @@ export function UnsafeRender(): ReactElement {
   run(npm, ["run", "build"]);
   run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
   run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
-  console.log("PASS packaged seed with multiple features, custom paths/layers, extensions and a selected domain example");
+  console.log("PASS packaged seed with multiple features, custom paths/layers and a selected domain example");
   passed = true;
   console.log("React consumer acceptance passed.");
 } finally {

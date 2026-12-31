@@ -261,10 +261,9 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const manifest = readJson(path.join(appRoot, "package.json"));
   const configPath = path.join(root, ".monoatlas/config.yaml");
   const authoredConfig = loadSeedConfiguration(seedApi, root).authored;
-  assert.equal(authoredConfig.architectureVersion, 3, "server seeds must author the canonical owner architecture version");
+  assert.equal(authoredConfig.architectureVersion, 4, "server seeds must author the canonical owner architecture version");
   const authoredServerArchitecture = authoredConfig.applications[design.applicationId].architecture;
-  assert.ok(authoredServerArchitecture.extensions && authoredServerArchitecture.modules,
-    "server owner architecture must author extensions and units");
+  assert.ok(authoredServerArchitecture.modules, "server owner architecture must author its modules");
   assert.equal(Object.hasOwn(authoredServerArchitecture, "fastify"), false,
     "canonical server configuration must not persist the private Fastify projection");
   const config = seedApi.readRepositoryConfiguration(authoredConfig);
@@ -380,8 +379,11 @@ async function runAppProbe(fixture, statements) {
 }
 
 function saveYaml(fixture, value) {
-  writeSeedConfiguration(fixture.root, loadSeedConfiguration(fixture.seedApi, fixture.root),
-    fixture.seedApi.authorRepositoryConfiguration(value));
+  const configuration = loadSeedConfiguration(fixture.seedApi, fixture.root);
+  const target = configuration.authored?.architectureVersion === 4
+    ? fixture.seedApi.updateArchitectureDefaultsConfiguration(configuration.authored, value)
+    : fixture.seedApi.authorRepositoryConfiguration(value);
+  writeSeedConfiguration(fixture.root, configuration, target);
   fixture.config = value;
 }
 
@@ -471,6 +473,18 @@ function routePolicyWorkflow(fixture, cli) {
   const configBefore = structuredClone(fixture.config);
   const schema = generatedRouteSchema();
   const { routeFile, contract } = writeStaticRoute(fixture, schema);
+  // The earlier no-starters assertions deliberately inspect the minimal seed.
+  // The route-adoption apply below runs a complete check, so realize the
+  // declared ports extension with an operational port, use and binding first.
+  const moduleRoot = "src/modules/orders";
+  write(fixture.appRoot, `${moduleRoot}/application/ports/order-port.types.ts`,
+    "export interface OrderPort { record(): void }\n");
+  write(fixture.appRoot, `${moduleRoot}/application/record-order.ts`,
+    'import type { OrderPort } from "./ports/order-port.types.js";\nexport function recordOrder(port: OrderPort): void { port.record(); }\n');
+  write(fixture.appRoot, `${moduleRoot}/infrastructure/adapters/order-adapter.ts`,
+    'import type { OrderPort } from "../../application/ports/order-port.types.js";\nexport const orderAdapter: OrderPort = { record() {} };\n');
+  write(fixture.appRoot, `${moduleRoot}/composition/order-wiring.ts`,
+    'import { recordOrder } from "../application/record-order.js";\nimport { orderAdapter } from "../infrastructure/adapters/order-adapter.js";\nexport function wireOrder(): void { recordOrder(orderAdapter); }\n');
   const routeScope = path.posix.dirname(routeFile);
   const config = structuredClone(fixture.config);
   const fastify = config.applications.api.architecture.fastify;
@@ -491,13 +505,17 @@ function routePolicyWorkflow(fixture, cli) {
   const routesPath = ".monoatlas/config/server-routes.yaml";
   write(fixture.root, routesPath, fixture.yaml.stringify(fastify.routes));
   const configuration = loadSeedConfiguration(fixture.seedApi, fixture.root);
-  const applicationsFile = configuration.configurationMounts.find(({ keys }) => keys.length === 1 && keys[0] === "applications")?.file;
-  assert.ok(applicationsFile, "server seed must expose the applications configuration fragment");
-  const applicationsPath = path.join(fixture.root, applicationsFile);
+  const ownerKeys = ["applications", "api"];
+  const ownerMount = configuration.configurationMounts
+    .filter(({ keys }) => keys.length <= ownerKeys.length && keys.every((key, index) => key === ownerKeys[index]))
+    .sort((left, right) => right.keys.length - left.keys.length)[0];
+  assert.ok(ownerMount, "server seed must expose the application owner declaration");
+  const applicationsPath = path.join(fixture.root, ownerMount.file);
+  const architecturePath = [...ownerKeys.slice(ownerMount.keys.length), "architecture", "extensions", "http"];
   const main = fixture.yaml.parseDocument(fs.readFileSync(applicationsPath, "utf8"));
   const include = main.createNode("config/server-routes.yaml");
   include.tag = "!include";
-  main.setIn(["api", "architecture", "extensions", "http", "routes"], include);
+  main.setIn([...architecturePath, "routes"], include);
   const originalYaml = main.toString();
   fs.writeFileSync(applicationsPath, originalYaml);
 
@@ -551,7 +569,7 @@ function routePolicyWorkflow(fixture, cli) {
     } } },
   });
   fs.writeFileSync(fragment, fragmentBefore);
-  main.setIn(["api", "architecture", "extensions", "http", "decisions", "openapi-import"], {
+  main.setIn([...architecturePath, "decisions", "openapi-import"], {
     file: specification, prefix: "/v1", operations: [{
       method: contract.method, url: contract.url, file: routeFile, kind: "business",
     }],

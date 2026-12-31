@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { packageArchive } from "./package-archive.mjs";
 import { createRequire } from "node:module";
-import { loadSeedConfiguration, updateSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
+import { loadSeedConfiguration, writeSeedConfiguration } from "./fixtures/seeded-configuration.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-core-"));
@@ -83,7 +83,16 @@ function executionFor(result, relativePath, ruleId) {
 }
 
 function saveConfig(mutator) {
-  return updateSeedConfiguration(configApi, consumer, mutator);
+  const configuration = loadSeedConfiguration(configApi, consumer);
+  const target = structuredClone(configuration.authored ?? configuration.parsed);
+  mutator(target);
+  writeSeedConfiguration(consumer, configuration, target);
+  // New v4 package owners require both an index include and a distinct owner
+  // fragment; the shared helper only updates mounts that already exist.
+  const owners = Object.keys(target.packages).sort();
+  write(".monoatlas/config/packages.yaml", owners.map((id) => `${id}: !include config/packages/${id}.yaml\n`).join("") || "{}\n");
+  for (const id of owners) write(`.monoatlas/config/packages/${id}.yaml`, `${JSON.stringify(target.packages[id], null, 2)}\n`);
+  return target;
 }
 
 function addWorkspacePattern(pattern) {
@@ -189,7 +198,7 @@ try {
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
   configApi = createRequire(path.join(consumer, "package.json"))("@monoatlas/analyzer/config");
-  const initialConfig = loadSeedConfiguration(configApi, consumer).authored;
+  const initialConfig = loadSeedConfiguration(configApi, consumer).parsed;
   assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false);
   assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["backend-integration"], false);
   write("node_modules/axios/package.json", JSON.stringify({
@@ -353,7 +362,9 @@ export function nextAction(event) {
       layers: { domain: "src/core", application: "src/use", infrastructure: "src/adapters", ui: "src/ui", composition: "src/wire" },
     })));
   const flatPackagePortViolation = portsLint(1);
-  assertRules(flatPackagePortViolation, packagePort, "BOUNDARY-040", "TYPE-003");
+  // This deliberately unconsumed operational port independently triggers the
+  // active extension's use obligation as well as the two boundary diagnostics.
+  assertRules(flatPackagePortViolation, packagePort, "API-028", "BOUNDARY-040", "TYPE-003");
   assert.deepEqual(executionFor(flatPackagePortViolation, packagePort, "BOUNDARY-040").scope.coverage, "observed");
   write(packagePort, portToDomain);
   assert.deepEqual(diagnosticsFor(portsLint(1), packagePort).filter(({ ruleId }) => ruleId === "BOUNDARY-040"), [],

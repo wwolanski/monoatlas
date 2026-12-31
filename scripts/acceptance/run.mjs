@@ -4,6 +4,7 @@ import path from "node:path";
 // Keep each installed consumer in its own process and stop at the first failure.
 const suites = [
   "lifecycle",
+  "architecture-enforcement",
   "config-layout",
   "client-starters",
   "policy-projection-consumer",

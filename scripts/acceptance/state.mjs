@@ -68,7 +68,7 @@ const architecture = {
   extensions: { "backend-integration": true, "server-cache": true, "ui-state": true },
   decisions: { "server-cache-library": "tanstack-query", "ui-state-actions": "directory" },
 };
-const selection = { examples: [
+const selection = { starters: true, examples: [
   { id: "product-filters", owner: "orders" },
   { id: "tanstack-query-orders", owner: "orders" },
 ] };
@@ -150,6 +150,7 @@ try {
         composition: "assembly",
       },
     },
+    selection: { starters: true },
   }));
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);

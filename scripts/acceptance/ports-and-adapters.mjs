@@ -65,7 +65,7 @@ function diagnosticsFor(result, relativePath) {
   return result.diagnostics.filter(({ location }) => location?.file === relativePath);
 }
 
-function assertSeedDiagnostics(result, seedRoot, scenario, { optionalTestStarters = true } = {}) {
+function assertSeedDiagnostics(result, seedRoot, scenario, { nativeFindings = [] } = {}) {
   assert.deepEqual(result.errors, [], `${scenario} seed check must have no MonoAtlas errors`);
   const deadWarnings = result.diagnostics.filter(({ ruleId }) => ruleId === "DEAD-001");
   const paths = deadWarnings.map(({ severity, location, evidence, provider }) => {
@@ -84,16 +84,19 @@ function assertSeedDiagnostics(result, seedRoot, scenario, { optionalTestStarter
       `${scenario} DEAD-001 location must still be a comment-only optional starter: ${relative}`);
     return relative;
   }).sort();
-  const dependencyWarnings = result.diagnostics.filter(({ ruleId }) => ruleId !== "DEAD-001");
-  const expectedDependencyWarning = optionalTestStarters ? [] : [{
-    ruleId: "DEPS-002",
-    severity: "warning",
-    file: "client/package.json",
-    issueType: "devDependencies",
-    dependency: "@testing-library/user-event",
-    provider: "knip",
-    providerRule: "devDependencies",
-  }];
+  const nativeRuleIds = new Set(["API-027", "API-028", "API-029", "BOUNDARY-077"]);
+  const nativePortDiagnostics = result.diagnostics.filter(({ ruleId }) => nativeRuleIds.has(ruleId))
+    .map(({ ruleId, severity, location, evidence, provider }) => ({ ruleId, severity,
+      file: location?.file ?? null, provider: provider?.id ?? null, providerRule: provider?.rule ?? null,
+      assessment: evidence?.assessment?.status ?? evidence?.assessment?.outcome ?? null }));
+  const expectedNativePortDiagnostics = nativeFindings.map(({ ruleId, file, assessment }) => ({
+    ruleId, severity: "error", file, provider: "monoatlas",
+    providerRule: ruleId === "API-029" ? "extension-realization" : "port-realization", assessment,
+  }));
+  assert.deepEqual(nativePortDiagnostics, expectedNativePortDiagnostics,
+    `${scenario} must report only the exact native architecture obligations expected for this optional starter state`);
+  const dependencyWarnings = result.diagnostics.filter(({ ruleId }) => ruleId !== "DEAD-001" && !nativeRuleIds.has(ruleId));
+  const expectedDependencyWarning = [];
   assert.deepEqual(dependencyWarnings.map(({ ruleId, severity, location, evidence, provider }) => ({
     ruleId,
     severity,
@@ -103,7 +106,7 @@ function assertSeedDiagnostics(result, seedRoot, scenario, { optionalTestStarter
     provider: provider?.id ?? null,
     providerRule: provider?.rule ?? null,
   })), expectedDependencyWarning,
-  `${scenario} may only have the known unused test-helper warning when optional test starters are omitted`);
+  `${scenario} must not retain an unused test-helper dependency warning`);
   assert.equal(new Set(paths).size, paths.length, `${scenario} DEAD-001 warning paths must be unique`);
   seedWarningReceipt.push({
     scenario,
@@ -155,6 +158,13 @@ function saveConfig(mutator) {
   return updateSeedConfiguration(configApi, consumer, mutator);
 }
 
+function featureArchitecture(config, applicationId, featureName) {
+  const feature = config.applications[applicationId].architecture.features[featureName];
+  feature.extensions ??= {};
+  feature.decisions ??= {};
+  return feature;
+}
+
 function snapshotFiles(ignoredPaths = new Set()) {
   const snapshot = new Map();
   const visit = (directory) => {
@@ -188,7 +198,7 @@ try {
 
   const tarballs = ["analyzer", "cli"].map(name => packageArchive(name, scratch).filename);
   const analyzerTarballSha256 = createHash("sha256").update(fs.readFileSync(tarballs[0])).digest("hex");
-  run(npm, ["install", ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  run(npm, ["install", ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-package-lock", ...tarballs]);
   cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
 
@@ -201,9 +211,11 @@ try {
     "the default seed must not add a ports directory while ports-and-adapters is off");
   write(`${billing}/index.ts`, `/** Public entrypoint for the opted-out sibling feature. */\nexport {};\n`);
   saveConfig((config) => {
-    config.applications.client.architecture.features.billing = structuredClone(config.applications.client.architecture.features.orders);
-    config.applications.client.architecture.features.billing.extensions["ports-and-adapters"] = false;
-    config.applications.client.architecture.features.billing.decisions["ports-and-adapters-layout"] = null;
+    config.applications.client.architecture.features.billing = structuredClone(
+      featureArchitecture(config, "client", "orders"));
+    const billingArchitecture = featureArchitecture(config, "client", "billing");
+    billingArchitecture.extensions["ports-and-adapters"] = false;
+    billingArchitecture.decisions["ports-and-adapters-layout"] = null;
     const importControl = config.tooling.rules["IMPORT-002"] ?? {};
     config.tooling.rules["IMPORT-002"] = {
       enabled: true,
@@ -216,7 +228,7 @@ try {
   fs.mkdirSync(path.join(consumer, billing, "application/use-cases"), { recursive: true });
   fs.mkdirSync(path.join(consumer, billing, "infrastructure"), { recursive: true });
 
-  const initialConfig = loadSeedConfiguration(configApi, consumer).authored;
+  const initialConfig = loadSeedConfiguration(configApi, consumer).parsed;
   assert.equal(initialConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "explicit ports must be disabled by default");
   assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false,
@@ -238,19 +250,35 @@ try {
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
+    if (starters) {
+      const generatedClient = JSON.parse(fs.readFileSync(path.join(seedRoot, "client/package.json"), "utf8"));
+      const dependencies = ["@playwright/test", "@testing-library/user-event"].flatMap((name) => {
+        const version = generatedClient.devDependencies?.[name];
+        return typeof version === "string" ? [`${name}@${version}`] : [];
+      });
+      assert.equal(dependencies.length, 2, "starter-enabled package metadata must declare its optional Playwright and user-event test dependencies");
+      run(npm, ["install", ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []),
+        "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...dependencies]);
+    }
     for (const boundary of ["application/ports", "infrastructure/adapters"]) {
-      assert.ok(fs.statSync(path.join(seedRoot, orders, boundary)).isDirectory(),
-        `enabled ${boundary} must be generated without an example, starters=${starters}`);
       assert.equal(fs.existsSync(path.join(seedRoot, billing, boundary)), false,
         `disabled ${boundary} must remain absent for the other owner`);
     }
-    assert.deepEqual(fs.readdirSync(path.join(seedRoot, orders, "infrastructure/adapters")), [".gitkeep"],
-      "the empty adapter boundary needs only a directory marker, not a fabricated implementation");
-    if (!starters) assert.deepEqual(fs.readdirSync(path.join(seedRoot, orders, "application/ports")), [".gitkeep"]);
+    const portDirectory = path.join(seedRoot, orders, "application/ports");
+    const portFile = path.join(portDirectory, "operations-port.ts");
+    const adapterDirectory = path.join(seedRoot, orders, "infrastructure/adapters");
+    assert.equal(fs.existsSync(portDirectory), starters,
+      `the optional port directory follows the starter choice, starters=${starters}`);
+    assert.equal(fs.existsSync(portFile), starters,
+      `the operation port starter follows the starter choice, starters=${starters}`);
+    assert.equal(fs.existsSync(adapterDirectory), false,
+      `an empty optional adapter directory is omitted, starters=${starters}`);
     fs.symlinkSync(path.join(consumer, "node_modules"), path.join(seedRoot, "node_modules"), "junction");
     run(npm, ["run", "build"], seedRoot);
-    const checkedSeed = command(["check"], 0, seedRoot);
-    assertSeedDiagnostics(checkedSeed, seedRoot, `empty-example-seed-starters-${starters}`, { optionalTestStarters: starters });
+    const checkedSeed = command(["check"], 1, seedRoot);
+    assertSeedDiagnostics(checkedSeed, seedRoot, `empty-example-seed-starters-${starters}`, { nativeFindings: [
+      { ruleId: "API-027", file: `${orders}/application/ports`, assessment: "observed" },
+    ] });
   }
 
   for (const enabled of [false, true]) {
@@ -274,7 +302,7 @@ try {
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
-    const seedConfig = loadSeedConfiguration(configApi, seedRoot).authored;
+    const seedConfig = loadSeedConfiguration(configApi, seedRoot).parsed;
     assert.equal(seedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], enabled,
       `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
     assert.equal(seedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], enabled ? "flat" : null);
@@ -303,8 +331,12 @@ try {
     // seed modes on the same package versions without a second registry install.
     fs.symlinkSync(path.join(consumer, "node_modules"), path.join(seedRoot, "node_modules"), "junction");
     run(npm, ["run", "build"], seedRoot);
-    const checkedSeed = command(["check"], 0, seedRoot);
-    assertSeedDiagnostics(checkedSeed, seedRoot, `injected-operation-seed-ports-${enabled}`);
+    const checkedSeed = command(["check"], enabled ? 1 : 0, seedRoot);
+    assertSeedDiagnostics(checkedSeed, seedRoot, `injected-operation-seed-ports-${enabled}`, { nativeFindings: enabled ? [
+      { ruleId: "API-027", file: `${billing}/application/ports`, assessment: "observed" },
+      { ruleId: "API-029", file: `${billing}/infrastructure/api`, assessment: "missing" },
+      { ruleId: "API-029", file: `${orders}/infrastructure/api`, assessment: "missing" },
+    ] : [] });
     if (enabled) {
       // Client port facts are not part of the public analyzeRepository projection;
       // assert installed client behavior through API-006 lint diagnostics and execution evidence.
@@ -479,20 +511,19 @@ try {
   fs.writeFileSync(path.join(directionalSeedRoot, "design.json"), `${JSON.stringify(directionalDesign, null, 2)}\n`);
   command(["seed", "--design", "design.json"], 0, directionalSeedRoot);
   const directionalFeatureRoot = path.join(directionalSeedRoot, "client/src/features/orders");
-  for (const relativePath of [
-    "application/ports/in",
-    "application/ports/out",
-    "infrastructure/adapters/in",
-    "infrastructure/adapters/out",
-  ]) {
-    assert.ok(fs.existsSync(path.join(directionalFeatureRoot, relativePath)),
-      `directional seed must generate ${relativePath}`);
+  assert.ok(fs.existsSync(path.join(directionalFeatureRoot, "application/ports/out")),
+    "the selected outbound port starter must materialize its parent boundary");
+  for (const relativePath of ["application/ports/in", "infrastructure/adapters/in", "infrastructure/adapters/out"]) {
+    assert.equal(fs.existsSync(path.join(directionalFeatureRoot, relativePath)), false,
+      `empty optional directional boundary ${relativePath} must not need a marker directory`);
   }
   assert.ok(fs.existsSync(path.join(directionalFeatureRoot, "application/ports/out/operations-port.ts")),
     "the optional port starter must be generated under ports/out for the directional layout");
   fs.symlinkSync(path.join(consumer, "node_modules"), path.join(directionalSeedRoot, "node_modules"), "junction");
   run(npm, ["run", "build"], directionalSeedRoot);
-  assertSeedDiagnostics(command(["check"], 0, directionalSeedRoot), directionalSeedRoot, "directional-ports-seed");
+  assertSeedDiagnostics(command(["check"], 1, directionalSeedRoot), directionalSeedRoot, "directional-ports-seed", {
+    nativeFindings: [{ ruleId: "API-027", file: `${orders}/application/ports`, assessment: "observed" }],
+  });
 
   const useCasePath = `${orders}/application/use-cases/load-order.mjs`;
   const validPortPath = `${orders}/application/ports/order-operations-port.ts`;
@@ -591,7 +622,7 @@ export const adapter = createBillingAdapter();
     "the target contract must retain both explicitly declared application features");
   assert.equal(Object.hasOwn(targetClient, "units"), false,
     "the canonical target must omit the private top-level application units projection");
-  assert.equal(targetClient.architecture.extensions["ports-and-adapters"], false,
+  assert.equal(targetClient.architecture.extensions?.["ports-and-adapters"] ?? false, false,
     "feature opt-in must not enable the application-wide default");
   assert.equal(targetClient.architecture.features.orders.extensions["ports-and-adapters"], true);
   assert.equal(targetClient.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat");
@@ -612,7 +643,7 @@ export const adapter = createBillingAdapter();
   const appliedConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(Object.hasOwn(appliedConfig.applications.client, "units"), false,
     "applying a feature transition must keep canonical config free of private top-level units");
-  assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
+  assert.equal(appliedConfig.applications.client.architecture.extensions?.["ports-and-adapters"] ?? false, false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(appliedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
   assert.equal(appliedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat");
@@ -622,7 +653,7 @@ export const adapter = createBillingAdapter();
   assert.deepEqual([...afterApply.keys()].sort(), [...beforePlan.keys()].sort(),
     "port configuration must preserve the consumer file set");
   for (const [relative, contents] of beforePlan) {
-    if (relative === ".monoatlas/config/applications.yaml") continue;
+    if ([".monoatlas/config/applications.yaml", ".monoatlas/config/applications/client.yaml"].includes(relative)) continue;
     assert.deepEqual(afterApply.get(relative), contents, `port configuration must preserve ${relative}`);
   }
   const repeated = command(["apply", planPath]);
@@ -644,13 +675,14 @@ export const adapter = createBillingAdapter();
   // Select unrelated API options needed by the boundary fixtures. The port
   // extension itself was enabled through the installed consumer change lifecycle.
   saveConfig((config) => {
-    config.applications.client.architecture.features.orders.extensions["backend-integration"] = true;
-    config.applications.client.architecture.features.orders.decisions["api-operations"] = "flat";
-    config.applications.client.architecture.features.orders.decisions["api-contracts"] = "dto";
+    const ordersArchitecture = featureArchitecture(config, "client", "orders");
+    ordersArchitecture.extensions["backend-integration"] = true;
+    ordersArchitecture.decisions["api-operations"] = "flat";
+    ordersArchitecture.decisions["api-contracts"] = "dto";
   });
   const enabledConfig = loadSeedConfiguration(configApi, consumer).authored;
   assert.equal(Object.hasOwn(enabledConfig.applications.client, "units"), false);
-  assert.equal(enabledConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
+  assert.equal(enabledConfig.applications.client.architecture.extensions?.["ports-and-adapters"] ?? false, false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(enabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
   assert.equal(enabledConfig.applications.client.architecture.features.orders.extensions["backend-integration"], true,
@@ -730,7 +762,7 @@ export const adapter = createBillingAdapter();
   const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".monoatlas/changes"]));
   assert.deepEqual([...afterDisable.keys()].sort(), [...beforeDisableFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableFiles) {
-    if (relative === ".monoatlas/config/applications.yaml") continue;
+    if ([".monoatlas/config/applications.yaml", ".monoatlas/config/applications/client.yaml"].includes(relative)) continue;
     assert.deepEqual(afterDisable.get(relative), contents, `disabling ports must preserve ${relative}`);
   }
   result = lint(1);
@@ -750,8 +782,9 @@ export const adapter = createBillingAdapter();
 
   // Enable again to exercise the full consumer-facing controls and inspection.
   saveConfig((config) => {
-    config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
-    config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
+    const ordersArchitecture = featureArchitecture(config, "client", "orders");
+    ordersArchitecture.extensions["ports-and-adapters"] = true;
+    ordersArchitecture.decisions["ports-and-adapters-layout"] = "flat";
   });
   const inspected = command(["inspect-rule", rule]);
   assert.match(JSON.stringify(inspected), new RegExp(rule));
@@ -788,6 +821,7 @@ export const adapter = createBillingAdapter();
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");
 
   const directionalSnapshotExclusions = new Set([".monoatlas/changes", ".monoatlas/config/applications.yaml",
+    ".monoatlas/config/applications/client.yaml",
     "configure-billing-directional.request.json", "configure-billing-directional.plan.json"]);
   const beforeDirectionalPlan = snapshotFiles(directionalSnapshotExclusions);
   write("configure-billing-directional.request.json", `${JSON.stringify({

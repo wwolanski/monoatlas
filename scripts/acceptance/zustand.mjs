@@ -49,7 +49,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
+function check(directory, cli, projection, { additionalParticipantFiles = [], additionalDiagnosticKeys = [] } = {}) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
     cwd: directory,
     encoding: "utf8",
@@ -61,7 +61,7 @@ function check(directory, cli, projection, { additionalParticipantFiles = [] } =
   assert.ok(execution.status === 0 || execution.status === 1,
     `MonoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
-  assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles });
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles, additionalDiagnosticKeys });
 }
 
 const stateArchitecture = {
@@ -72,7 +72,7 @@ const architecture = {
   extensions: { ...stateArchitecture.extensions, "backend-integration": true, "server-cache": true },
   decisions: { ...stateArchitecture.decisions, "server-cache-library": "tanstack-query" },
 };
-const selection = { examples: [
+const selection = { starters: true, examples: [
   { id: "cart-state", owner: "orders" },
   { id: "order-draft", owner: "orders" },
   { id: "tanstack-query-orders", owner: "orders" },
@@ -195,12 +195,15 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   const matrixRoot = path.join(scratch, "layout-matrix");
   materialize(matrixProject, matrixRoot, installedModules);
   run(npm, ["run", "build"], matrixRoot);
-  check(matrixRoot, installedCli, matrixProject.entries);
-  console.log("PASS 8 selector/binding/access combinations and two native/custom mixed-engine features build/check with custom paths and layers");
+  check(matrixRoot, installedCli, matrixProject.entries, {
+    additionalDiagnosticKeys: ["web/client/src/features/mixed-custom/use-cases/state/store:STATE-014"],
+  });
+  console.log("PASS 8 selector/binding/access combinations and native/custom mixed-engine fixtures build/check with custom paths and layers; only the intentionally unimplemented custom store is reported");
 
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
     runtime: "react-vite", featureNames: ["orders"], applications,
     architecture: { ...stateArchitecture, layers },
+    selection: { starters: true },
   }));
   const noDemoFiles = sources(noDemoProject);
   assert.ok(JSON.parse(noDemoFiles["web/client/package.json"]).dependencies.zustand);

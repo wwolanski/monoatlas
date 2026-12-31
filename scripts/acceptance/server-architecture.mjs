@@ -294,7 +294,9 @@ try {
 
   const result = command(["repo"], 1);
   assert.deepEqual(result.errors, [], "server analysis must complete without tool errors");
-  assert.deepEqual(result.diagnostics.filter(({ ruleId }) => !rules.has(ruleId)), [], "fixtures must avoid unrelated diagnostics");
+  assert.deepEqual(result.diagnostics.filter(({ ruleId }) => !rules.has(ruleId)).map(({ ruleId, location, evidence }) => ({
+    ruleId, path: location.file, owner: evidence?.owner?.unitId,
+  })), [{ ruleId: "API-028", path: wronglyNamedPort, owner: "payments" }], "only the intentionally unused payments port adds a realization finding");
   includesRules(result, serverFactory, ["HTTP-009"]);
   assertions.push("recognized-module-http-use-requires-explicit-fastify-declaration");
   assert.deepEqual(diagnosticsAt(result, ownModuleTest), [], "a module-owned test may inspect its own adapter");
@@ -390,7 +392,9 @@ try {
   includesRules(violations, technicalHelper, ["BOUNDARY-039", "BOUNDARY-041"]);
   assert.deepEqual(diagnosticsAt(violations, adapterImportsAssembly).map(({ ruleId }) => ruleId), []);
   oneRule(violations, wrongDirectionAdapter, "BOUNDARY-059");
-  oneRule(violations, wronglyNamedPort, "STRUCTURE-009");
+  // The intentionally unconsumed payment port independently violates the
+  // active use obligation as well as the filename requirement.
+  includesRules(violations, wronglyNamedPort, ["STRUCTURE-009", "API-028"]);
   oneRule(violations, wronglyNamedAdapter, "STRUCTURE-010");
   assert.deepEqual(diagnosticsAt(violations, paymentPort), []);
   assert.deepEqual(diagnosticsAt(violations, paymentAdapter), []);
