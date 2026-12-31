@@ -2,12 +2,13 @@ import { managedVitestSuiteIds, matchesTestingSuiteFile, resolveTestingExecution
 import type { TestingSystemGate, TestingSystemModel, TestingSuiteDeclaration, TestingVariant } from "#src/features/architecture/index.js";
 import { projectTestingEvidenceFindings } from "#src/features/testing/application/finding-controls.js";
 import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
+import type { InventoryFile, Receipt, Run, RunScope, Snapshot, TestSuiteRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
 import { describeTestSuites } from "#src/features/testing/application/suite-inspection.js";
-import type { InventoryFile, Snapshot, TestInvocation } from "#src/features/testing/application/use-cases.types.js";
+import type { UseCaseInput } from "#src/features/testing/application/use-cases.types.js";
 import type { TestBudgetInputs } from "#src/features/testing/domain/test-budget.types.js";
 import { evaluateVitestExecutionPolicy } from "#src/features/testing/domain/test-evidence-policy.js";
 import { aggregateRuntimeRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports, unavailableTestCoverage } from "#src/features/testing/domain/test-evidence.js";
-import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport } from "#src/features/testing/domain/test-evidence.types.js";
+import type { TestCoverageReport } from "#src/features/testing/domain/test-evidence.types.js";
 import { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 
 type AsyncValue<T> = T | Promise<T>;
@@ -24,29 +25,6 @@ interface StaticResult {
   findings?: readonly EvidenceFinding[];
   capabilitiesBySuite?: Readonly<Record<string, Capabilities>>;
 }
-interface RunScope {suiteId: string; variantId: string; shard: string}
-type Run = RuntimeEvidence & {
-  runnerFingerprint?: RuntimeFingerprint | null;
-  inputChanges?: ReturnType<typeof diffTestingInputs>;
-  scope?: Partial<RunScope>;
-  tool?: object | null;
-  coverage?: {files?: readonly object[]; format?: string; data?: TestCoverageReport | null} | null;
-};
-type Receipt = Run & {apiVersion: string; runId: string};
-interface UseCaseInput {
-  root: string;
-  config?: unknown;
-  suiteId?: string;
-  variantId?: string;
-  gateId?: string;
-  filename?: string;
-  scope?: string;
-  evidence?: unknown;
-  force?: boolean;
-  source?: string;
-  signal?: AbortSignal;
-  onProgress?: (event: Partial<RunScope> & {phase: string; gateId?: string}) => void;
-}
 interface TestingDependencies {
   resolveSystem: (root: string, config?: unknown) => AsyncValue<Model>;
   readBudgetInputs?: () => TestBudgetInputs;
@@ -62,10 +40,7 @@ interface TestingDependencies {
     prepare?(model: Model, system: TestingSystemModel, files?: readonly InventoryFile[], options?: {signal?: AbortSignal}): AsyncValue<{files: readonly InventoryFile[]; staticResult: StaticResult}>;
     evaluate?(model: Model, system: TestingSystemModel, files: readonly InventoryFile[], options?: {signal?: AbortSignal}): AsyncValue<StaticResult>;
   };
-  runner: {
-    discoverTestSuite(input: TestInvocation): AsyncValue<Receipt>;
-    runTestSuite(input: TestInvocation): AsyncValue<Receipt>;
-  };
+  runner: TestSuiteRunnerPort;
   evidenceStore?: {
     save(root: string, receipt: Receipt, provenance: {origin: string; verified?: boolean}): AsyncValue<unknown>;
     read(root: string): AsyncValue<readonly Run[]>;

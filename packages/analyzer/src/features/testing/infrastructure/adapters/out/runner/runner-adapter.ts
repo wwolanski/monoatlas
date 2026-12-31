@@ -690,7 +690,7 @@ async function validateBridgeReport(report: BridgeReport, request: BridgeRequest
       throw new Error(`External runner selected a file outside the declared suite scope: ${file}.`);
     }
     try { if (!(await fs.stat(path.resolve(root, file))).isFile()) throw new Error(`External runner selected a non-file path: ${file}.`); }
-    catch (error) { throw new Error(`External runner selected a missing file ${file}: ${error instanceof Error ? error.message : String(error)}`); }
+    catch (error) { throw new Error(`External runner selected a missing file ${file}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
   }
   const ids = new Set(report.discovery.cases.map((test) => test.id));
   const casesById = new Map(report.discovery.cases.map((test) => [test.id, test]));

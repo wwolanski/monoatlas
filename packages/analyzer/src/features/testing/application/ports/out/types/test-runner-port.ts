@@ -1,5 +1,6 @@
-import type { TestingExecutionPolicy, TestingSuiteDeclaration, TestingVariant, VitestPolicy } from "#src/features/architecture/index.js";
-import type { TestEvidenceFingerprint, TestExecutionBudgetEvidence, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
+import type { TestingExecutionPolicy, TestingSuiteDeclaration, TestingSystemModel, TestingVariant, VitestPolicy } from "#src/features/architecture/index.js";
+import type { RuntimeEvidence, RuntimeFingerprint, TestCoverageReport, TestEvidenceFingerprint, TestExecutionBudgetEvidence, VitestExecutionProfileEvidence } from "#src/features/testing/domain/test-evidence.types.js";
+import type { diffTestingInputs } from "#src/features/testing/domain/testing-input-diff.js";
 
 export interface RunnerSuite extends TestingSuiteDeclaration {
   expectedFiles?: readonly string[];
@@ -44,3 +45,46 @@ export type TestRunnerPort = (options: RunnerOptions) => Promise<{
   executionBudget?: TestExecutionBudgetEvidence;
   errors: readonly { phase: string; message: string }[];
 }>;
+
+export type Snapshot = RuntimeFingerprint & { value: string; execution?: unknown };
+
+type ScenarioFacts = { requirementRefs?: readonly string[] };
+
+export interface InventoryFile {
+  path: string;
+  role: string;
+  owner?: string | null;
+  executable?: boolean;
+  sha256?: string;
+  scenario?: { facts?: ScenarioFacts | null } | null;
+  scenarioFacts?: ScenarioFacts | null;
+}
+
+export interface TestInvocation {
+  root: string;
+  system: TestingSystemModel;
+  suite: TestingSuiteDeclaration;
+  variant: TestingVariant & { shard: string };
+  /** The profile and suite policy are independent choices. */
+  executionPolicy?: TestingSuiteDeclaration["executionPolicy"];
+  vitestPolicy?: VitestPolicy | null;
+  signal?: AbortSignal;
+  expectedFingerprint: Snapshot;
+  inventory?: readonly InventoryFile[];
+}
+
+export interface RunScope { suiteId: string; variantId: string; shard: string }
+export type Run = RuntimeEvidence & {
+  runnerFingerprint?: RuntimeFingerprint | null;
+  inputChanges?: ReturnType<typeof diffTestingInputs>;
+  scope?: Partial<RunScope>;
+  tool?: object | null;
+  coverage?: { files?: readonly object[]; format?: string; data?: TestCoverageReport | null } | null;
+};
+export type Receipt = Run & { apiVersion: string; runId: string };
+
+/** Execute an application invocation with its resolved system and evidence inputs. */
+export interface TestSuiteRunnerPort {
+  discoverTestSuite(input: TestInvocation): Receipt | Promise<Receipt>;
+  runTestSuite(input: TestInvocation): Receipt | Promise<Receipt>;
+}

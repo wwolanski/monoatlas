@@ -14,8 +14,8 @@ import { discoverWorkspaceInventory, observeWorkspaceImports } from "#src/featur
 import { projectTestingEvidenceFindings } from "#src/features/testing/application/finding-controls.js";
 import type { EvidenceFinding } from "#src/features/testing/application/finding-controls.types.js";
 import { testingOperations } from "#src/features/testing/application/ports/in/operations-port.js";
+import type { InventoryFile, TestInvocation, TestSuiteRunnerPort } from "#src/features/testing/application/ports/out/types/test-runner-port.js";
 import { createTestingUseCases } from "#src/features/testing/application/use-cases.js";
-import type { InventoryFile, TestInvocation } from "#src/features/testing/application/use-cases.types.js";
 import type { TestingOperationOptions, TestingOperationReport } from "#src/features/testing/composition/node-public-contract.types.js";
 import { runWorkspaceTestingAnalysis } from "#src/features/testing/composition/workspace-testing-analysis.js";
 import { discoverTestSuite, runTestSuite } from "#src/features/testing/infrastructure/adapters/out/runner/runner-adapter.js";
@@ -108,6 +108,12 @@ async function compose(options: Options, measurement: Measurement) {
       }
     }
   }, metadata);
+  const runner: TestSuiteRunnerPort = {
+    discoverTestSuite: (args) => measure("discovery", () => discoverTestSuite({ ...withInventory(args), measure }),
+      { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),
+    runTestSuite: (args) => measure("runner", () => runTestSuite({ ...withInventory(args), measure }),
+      { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),
+  };
   const cases = createTestingUseCases({
     createRunGroupId: randomUUID,
     readBudgetInputs: readHostTestBudgetInputs,
@@ -123,10 +129,7 @@ async function compose(options: Options, measurement: Measurement) {
       checkpoint: (repositoryRoot, resolved, requests, selectedRequests) => measuredFingerprint((onMeasurement) => fingerprintTestInputsCheckpoint({ root: repositoryRoot, system: resolved, requests, selectedRequests,
         respectGitignore: config.tooling?.respectGitignore, fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement })),
     },
-    runner: {
-      discoverTestSuite: (args) => measure("discovery", () => discoverTestSuite({ ...withInventory(args), measure }), { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),
-      runTestSuite: (args) => measure("runner", () => runTestSuite({ ...withInventory(args), measure }), { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),
-    },
+    runner,
     evidenceStore: { ...evidenceStore,
       save: (repositoryRoot, receipt, provenance) => measure("evidence-save", () => evidenceStore.save(repositoryRoot, receipt, provenance), receipt.scope),
       read: (repositoryRoot) => measure("evidence-read", () => evidenceStore.read(repositoryRoot)) },
