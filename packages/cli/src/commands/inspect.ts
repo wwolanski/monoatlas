@@ -14,7 +14,7 @@ interface OptionDefinition { options: Readonly<Record<string, { schema: { type?:
 
 type Inspection = ReturnType<typeof inspectRepositoryPath>;
 
-function inspectionText(inspection: Inspection) {
+function inspectionHeaderText(inspection: Inspection) {
   const lines = [
     `MonoAtlas repository path inspection — ${inspection.status}`,
     `Path: ${inspection.path}`, `Owner: ${JSON.stringify(inspection.owner)}`,
@@ -34,7 +34,11 @@ function inspectionText(inspection: Inspection) {
     const presence = "presence" in inspection.node ? inspection.node.presence : undefined;
     lines.push(`${presence ? `Presence: ${presence}; kind` : "Kind"}: ${inspection.node.kind}`);
   }
-  lines.push(...portsAndAdaptersText("Declared ports and adapters relations", inspection.portsAndAdapters));
+  return lines;
+}
+
+function inspectionContextText(inspection: Inspection) {
+  const lines = [...portsAndAdaptersText("Declared ports and adapters relations", inspection.portsAndAdapters)];
   for (const application of inspection.ruleApplications) {
     lines.push(`Requirement: ${application.ruleId}; ${application.applicability}; enabled: ${application.controls.enabled}; owner: ${JSON.stringify(application.repositoryOwner)}`);
     lines.push(...applicationText(application));
@@ -48,6 +52,11 @@ function inspectionText(inspection: Inspection) {
   }
   for (const policy of inspection.context?.policies ?? []) lines.push(`Policy: ${policy.id} — ${policy.description}`);
   for (const review of inspection.context?.reviews ?? []) lines.push(`Review: ${review.label} — ${review.description}`);
+  return lines;
+}
+
+function inspectionOptionsText(inspection: Inspection) {
+  const lines: string[] = [];
   for (const decision of inspection.options?.decisions ?? []) {
     lines.push(`Options: ${displayValue(decision.id)} (module: ${decision.module}; scope: ${decision.scope}; affects: ${(decision.affects ?? []).join(", ")})`);
     if (inspection.server || inspection.package) lines.push(`  Current: ${displayValue(decision.current.value)} (${decision.current.source})`);
@@ -76,6 +85,11 @@ function inspectionText(inspection: Inspection) {
     }
     if (portable.sourceRoots.required) lines.push(`Portable source roots: ${portable.sourceRoots.current.join(", ") || "not declared"}${portable.sourceRoots.reason ? ` — ${portable.sourceRoots.reason}` : ""}`);
   }
+  return lines;
+}
+
+function inspectionCoverageText(inspection: Inspection) {
+  const lines: string[] = [];
   for (const rule of inspection.coverage?.rules ?? []) {
     lines.push(`Control: ${rule.ruleId} — ${rule.status}; configured: ${rule.configuration.enabled}; executor: ${rule.executors.map((executor) => executor.availability).join(", ") || "unavailable"}`);
     for (const application of rule.applications ?? []) {
@@ -85,19 +99,38 @@ function inspectionText(inspection: Inspection) {
       if (application.assessmentStatus === "not-run") lines.push("    Assessment: no persisted run record was supplied.");
       if (application.assessmentStatus === "not-in-run") lines.push("    Assessment: application is absent from the supplied run record.");
       if (application.assessmentStatus === "incomplete") lines.push("    Assessment: run evidence is incomplete.");
-      for (const obligation of application.obligations ?? []) {
-        lines.push(`    Obligation: ${obligation.workspaceRoot ?? obligation.kind}; selection: ${obligation.selection ?? "none"}; verdict: ${obligation.assessment?.verdict ?? "no assessment"}`);
-        if (obligation.assessment?.gaps.length) lines.push(`      Gaps: ${obligation.assessment.gaps.join(", ")}`);
-        for (const binding of obligation.bindings) {
-          lines.push(`      Binding: ${binding.executor.provider}/${binding.executor.integration}/${binding.executor.rule}; selected: ${binding.selected ?? "unknown"}; enabled: ${binding.enabled}; available: ${binding.available ?? "unknown"}${binding.reason ? `; reason: ${binding.reason}` : ""}`);
-          for (const evidence of binding.evidence) {
-            lines.push(`        Evidence: ${evidence.status}; freshness: ${evidence.freshness}; recognized: ${evidence.recognized.join(", ") || "none"}; covered: ${evidence.covered.join(", ") || "none"}`);
-            for (const finding of evidence.findings) if (finding.exception) lines.push(`          Exception: ${finding.exception}`);
-          }
-        }
-      }
+      lines.push(...coverageObligationsText(application.obligations ?? []));
     }
   }
+  return lines;
+}
+
+type CoverageRule = NonNullable<Inspection["coverage"]>["rules"][number];
+type CoverageApplication = NonNullable<CoverageRule["applications"]>[number];
+type CoverageObligation = NonNullable<CoverageApplication["obligations"]>[number];
+type CoverageBinding = CoverageObligation["bindings"][number];
+
+function coverageObligationsText(obligations: NonNullable<CoverageApplication["obligations"]>) {
+  const lines: string[] = [];
+  for (const obligation of obligations) {
+    lines.push(`    Obligation: ${obligation.workspaceRoot ?? obligation.kind}; selection: ${obligation.selection ?? "none"}; verdict: ${obligation.assessment?.verdict ?? "no assessment"}`);
+    if (obligation.assessment?.gaps.length) lines.push(`      Gaps: ${obligation.assessment.gaps.join(", ")}`);
+    for (const binding of obligation.bindings) lines.push(...coverageBindingText(binding));
+  }
+  return lines;
+}
+
+function coverageBindingText(binding: CoverageBinding) {
+  const lines = [`      Binding: ${binding.executor.provider}/${binding.executor.integration}/${binding.executor.rule}; selected: ${binding.selected ?? "unknown"}; enabled: ${binding.enabled}; available: ${binding.available ?? "unknown"}${binding.reason ? `; reason: ${binding.reason}` : ""}`];
+  for (const evidence of binding.evidence) {
+    lines.push(`        Evidence: ${evidence.status}; freshness: ${evidence.freshness}; recognized: ${evidence.recognized.join(", ") || "none"}; covered: ${evidence.covered.join(", ") || "none"}`);
+    for (const finding of evidence.findings) if (finding.exception) lines.push(`          Exception: ${finding.exception}`);
+  }
+  return lines;
+}
+
+function inspectionPolicyText(inspection: Inspection) {
+  const lines: string[] = [];
   for (const { effect, evaluation, relation } of inspection.policy?.effects ?? []) {
     lines.push(`Effect: ${effect.definitionId} (${relation}; ${evaluation.permission}) — ${evaluation.reason}`,
       `  Effective parameters: ${JSON.stringify(effect.parameters)}`);
@@ -109,8 +142,18 @@ function inspectionText(inspection: Inspection) {
       else lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← unresolved origin`);
     }
   }
-  lines.push("Checks: not run; policies describe declared intent.");
-  return lines.join("\n");
+  return lines;
+}
+
+function inspectionText(inspection: Inspection) {
+  return [
+    ...inspectionHeaderText(inspection),
+    ...inspectionContextText(inspection),
+    ...inspectionOptionsText(inspection),
+    ...inspectionCoverageText(inspection),
+    ...inspectionPolicyText(inspection),
+    "Checks: not run; policies describe declared intent.",
+  ].join("\n");
 }
 
 function pathSummary(command: string, inspection: Inspection) {

@@ -324,11 +324,15 @@ function formatTestingResult(operation: string, result: TestReport, options: Opt
   const inputChanges = ["discover", "run", "verify"].includes(operation) ? [...inputChangeLines(result)] : [];
   append(inventoryReasons, "inventory reasons", (entry) => entry);
   append(inputChanges, "input changes", (entry) => entry);
-  if (full && operation !== "inspect" && !result.errors?.length && !result.diagnostics?.length &&
-      !result.limitations?.length && !inventoryReasons.length && !inputChanges.length) {
-    lines.push(JSON.stringify(result.report ?? result.evidence ?? result));
-  }
+  appendCompleteReport(lines, operation, result, full, inventoryReasons, inputChanges);
   return lines.join("\n");
+}
+
+function appendCompleteReport(lines: string[], operation: string, result: TestReport, full: boolean,
+  inventoryReasons: readonly string[], inputChanges: readonly string[]): void {
+  if (!full || operation === "inspect" || result.errors?.length || result.diagnostics?.length ||
+      result.limitations?.length || inventoryReasons.length || inputChanges.length) return;
+  lines.push(JSON.stringify(result.report ?? result.evidence ?? result));
 }
 
 /** Inspect runs static analysis. Only discover and run invoke a test runner. */

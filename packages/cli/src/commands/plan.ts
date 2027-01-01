@@ -29,6 +29,56 @@ interface DisplayPlan extends Plan {
   limitations: (Plan["limitations"][number] & { specifier?: string })[];
 }
 
+function appendTransitionLines(lines: string[], plan: DisplayPlan): void {
+  if (plan.comparison) lines.push(comparisonText(plan.comparison));
+  if (plan.contractTransition) {
+    lines.push(`Contract transition: ${plan.contractTransition.id}; analysis: not-run`);
+    for (const phase of ["before", "after"] as const) for (const location of plan.contractTransition[phase]) {
+      lines.push(`  ${phase} ${location.module}: ${location.path} (${location.presence}; ${location.kind})`);
+    }
+  }
+  if (!plan.portTransition) return;
+  const transition = plan.portTransition;
+  lines.push(`Ports transition: ${transition.direction}; target ports-and-adapters: ${transition.targetEnabled ? "on" : "off"}; semantic migration: requires manual work`);
+  lines.push(`Target ports directory: ${transition.targetContract.portsDirectory ?? "not declared"}`);
+  for (const boundary of transition.boundaryChanges) lines.push(`Boundary: ${boundary.path} (${boundary.before ? "present before" : "absent before"} -> ${boundary.after ? "present after" : "absent after"})`);
+  for (const file of transition.preservedFiles) lines.push(`Preserved feature file: ${file}`);
+  for (const dependency of transition.observation.before.imports) lines.push(`Observed feature import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
+  lines.push(...portsAndAdaptersText("Recognized relations before", transition.relations?.before));
+  lines.push(...portsAndAdaptersText("Recognized relations under target assessment", transition.relations?.targetAssessment));
+  lines.push("Before and after file/import lists show the same current filesystem; the preview performs no migration or semantic verification.");
+}
+
+function appendChoiceLines(lines: string[], plan: DisplayPlan): void {
+  for (const choice of plan.choices.explicit ?? []) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
+  for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
+  const choiceEdit = plan.monorepoChange?.architectureChoice;
+  if (!choiceEdit) return;
+  lines.push(`Declaration: ${choiceEdit.editKeys.join(".")}`);
+  const scope = (item: typeof choiceEdit.changed[number]) => `${item.owner.kind}:${item.owner.id}/${item.unit ?? item.scope}`;
+  for (const item of choiceEdit.changed) lines.push(`Affected: ${scope(item)} (${JSON.stringify(item.before?.value)} → ${JSON.stringify(item.after?.value)})`);
+  for (const item of choiceEdit.overridden) lines.push(`Local override: ${scope(item)}`);
+}
+
+function appendPolicyLines(lines: string[], plan: DisplayPlan): void {
+  for (const binding of plan.policies.bindings ?? []) lines.push(`Declared policy: ${binding.id} (checks not run)`);
+  for (const control of plan.policies.controls) {
+    if (!isRecord(control) || typeof control.field !== "string" ||
+        typeof control.weakening !== "string" && typeof control.weakening !== "boolean" ||
+        !Array.isArray(control.reasons) || !control.reasons.every((reason: unknown) => typeof reason === "string")) {
+      throw new TypeError("Missing policy change details.");
+    }
+    lines.push(`Policy change: ${control.field}; weakening: ${control.weakening}; ${control.reasons.join(", ")}; before: ${JSON.stringify(control.before)}; after: ${JSON.stringify(control.after)}`);
+  }
+}
+
+function appendImpactLines(lines: string[], plan: DisplayPlan): void {
+  for (const entrypoint of plan.impact.publicEntrypoints) lines.push(`Public entrypoint: ${entrypoint}`);
+  for (const dependency of plan.impact.imports) lines.push(`Import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
+  for (const consumer of plan.impact.consumers ?? []) lines.push(`Affected consumer: ${consumer}`);
+  for (const command of plan.monorepoChange?.verification?.commands ?? []) lines.push(`Verify explicitly: ${command}`);
+}
+
 function planText(plan: DisplayPlan) {
   const execution = plan.status === "reviewable"
     ? "Execution: requires an explicit apply command"
@@ -49,50 +99,14 @@ function planText(plan: DisplayPlan) {
     }
     for (const file of task.files ?? []) lines.push(`  Review file: ${file}`);
   }
-  if (plan.comparison) lines.push(comparisonText(plan.comparison));
-  if (plan.contractTransition) {
-    lines.push(`Contract transition: ${plan.contractTransition.id}; analysis: not-run`);
-    for (const phase of ["before", "after"] as const) for (const location of plan.contractTransition[phase]) {
-      lines.push(`  ${phase} ${location.module}: ${location.path} (${location.presence}; ${location.kind})`);
-    }
-  }
-  if (plan.portTransition) {
-    const transition = plan.portTransition;
-    lines.push(`Ports transition: ${transition.direction}; target ports-and-adapters: ${transition.targetEnabled ? "on" : "off"}; semantic migration: requires manual work`);
-    lines.push(`Target ports directory: ${transition.targetContract.portsDirectory ?? "not declared"}`);
-    for (const boundary of transition.boundaryChanges) lines.push(`Boundary: ${boundary.path} (${boundary.before ? "present before" : "absent before"} -> ${boundary.after ? "present after" : "absent after"})`);
-    for (const file of transition.preservedFiles) lines.push(`Preserved feature file: ${file}`);
-    for (const dependency of transition.observation.before.imports) lines.push(`Observed feature import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
-    lines.push(...portsAndAdaptersText("Recognized relations before", transition.relations?.before));
-    lines.push(...portsAndAdaptersText("Recognized relations under target assessment", transition.relations?.targetAssessment));
-    lines.push("Before and after file/import lists show the same current filesystem; the preview performs no migration or semantic verification.");
-  }
-  for (const choice of plan.choices.explicit ?? []) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
-  for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
-  const choiceEdit = plan.monorepoChange?.architectureChoice;
-  if (choiceEdit) {
-    lines.push(`Declaration: ${choiceEdit.editKeys.join(".")}`);
-    const scope = (item: typeof choiceEdit.changed[number]) => `${item.owner.kind}:${item.owner.id}/${item.unit ?? item.scope}`;
-    for (const item of choiceEdit.changed) lines.push(`Affected: ${scope(item)} (${JSON.stringify(item.before?.value)} → ${JSON.stringify(item.after?.value)})`);
-    for (const item of choiceEdit.overridden) lines.push(`Local override: ${scope(item)}`);
-  }
+  appendTransitionLines(lines, plan);
+  appendChoiceLines(lines, plan);
   for (const operation of plan.operations) {
     const target = operation.configurationFiles?.map(({ path }: { path: string }) => path).join(", ") ?? operation.path;
     lines.push(`Operation: ${operation.kind} ${target}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message ?? operation.reason.code}`);
   }
-  for (const binding of plan.policies.bindings ?? []) lines.push(`Declared policy: ${binding.id} (checks not run)`);
-  for (const control of plan.policies.controls) {
-    if (!isRecord(control) || typeof control.field !== "string" ||
-        typeof control.weakening !== "string" && typeof control.weakening !== "boolean" ||
-        !Array.isArray(control.reasons) || !control.reasons.every((reason: unknown) => typeof reason === "string")) {
-      throw new TypeError("Missing policy change details.");
-    }
-    lines.push(`Policy change: ${control.field}; weakening: ${control.weakening}; ${control.reasons.join(", ")}; before: ${JSON.stringify(control.before)}; after: ${JSON.stringify(control.after)}`);
-  }
-  for (const entrypoint of plan.impact.publicEntrypoints) lines.push(`Public entrypoint: ${entrypoint}`);
-  for (const dependency of plan.impact.imports) lines.push(`Import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
-  for (const consumer of plan.impact.consumers ?? []) lines.push(`Affected consumer: ${consumer}`);
-  for (const command of plan.monorepoChange?.verification?.commands ?? []) lines.push(`Verify explicitly: ${command}`);
+  appendPolicyLines(lines, plan);
+  appendImpactLines(lines, plan);
   for (const blocker of plan.blockers) lines.push(`Blocker: ${blocker.code} ${blocker.path ?? ""} — ${blocker.message}`);
   for (const [field, fingerprint] of Object.entries(plan.fingerprints)) lines.push(`Fingerprint ${field}: ${fingerprint}`);
   for (const condition of plan.preconditions) lines.push(`Precondition: ${condition.path} (${condition.kind})${condition.fingerprint ? ` ${condition.fingerprint}` : ""}`);

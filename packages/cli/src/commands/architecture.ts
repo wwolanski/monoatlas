@@ -81,6 +81,64 @@ interface Options {
   presets?: FeatureOptions["presets"];
 }
 
+function assignSeedOption(flag: string, value: string, options: Options): boolean {
+  if (flag === "--profile") {
+    if (options.profile !== undefined) throw new Error("Duplicate --profile option");
+    if (!["node-server", "full-system"].includes(value)) throw new Error("--profile supports node-server or full-system; omit it for the default React client seed.");
+    options.profile = value;
+    return true;
+  }
+  if (flag === "--design") {
+    if (options.designFile !== undefined) throw new Error("Duplicate --design option");
+    options.designFile = value;
+    return true;
+  }
+  if (flag === "--seed-preset") {
+    if (options.seedPreset !== undefined) throw new Error("Duplicate --seed-preset option");
+    if (!/^[^@]+(?:@\d+)?$/.test(value)) throw new Error("--seed-preset requires ID or ID@VERSION, for example warehouse-management@1");
+    options.seedPreset = value;
+    return true;
+  }
+  return false;
+}
+
+function assignPreset(value: string, options: Options): void {
+  const [module, selection, extra] = value.split("=");
+  const match = /^([^@=]+)@(\d+)$/.exec(selection ?? "");
+  if (!module || !match || extra !== undefined) throw new Error("--preset requires MODULE=PRESET@VERSION, for example --preset backend-integration=standard@1");
+  const presets = (options.presets ??= {});
+  if (Object.hasOwn(presets, module)) throw new Error(`Duplicate --preset selection for ${module}`);
+  presets[module] = { preset: match[1], version: Number(match[2]) };
+}
+
+function assignChoice(flag: string, value: string, options: Options, assigned: Set<string>, featureDecisions: Record<string, string>): void {
+  const [id, choice, extra] = value.split("=");
+  if (!id || !choice || extra !== undefined) throw new Error(`${flag} requires ID=value`);
+  const key = `${flag}:${id}`;
+  if (assigned.has(key)) throw new Error(`Duplicate ${flag} selection for ${id}`);
+  assigned.add(key);
+  if (flag === "--extension" && !["true", "false"].includes(choice)) throw new Error("--extension requires ID=true or ID=false");
+  if (flag === "--feature-decision") featureDecisions[id] = choice;
+  else if (flag === "--decision") (options.architecture.decisions ??= {})[id] = choice;
+  else (options.architecture.extensions ??= {})[id] = choice === "true";
+}
+
+function assignArchitectureOption(flag: string, argument: string, value: string, command: string, options: Options,
+  assigned: Set<string>, featureDecisions: Record<string, string>): void {
+  if (flag === "--preset") {
+    if (command !== "seed" && command !== "reference") throw new Error(`Unknown matlas ${command} option: ${argument}`);
+    assignPreset(value, options);
+  } else if (flag === "--decision" || flag === "--feature-decision" || flag === "--extension") {
+    assignChoice(flag, value, options, assigned, featureDecisions);
+  } else if (flag === "--blueprint") options.architecture.blueprint = value;
+  else if (flag === "--feature") options.featureName = value;
+  else if (flag === "--layer") {
+    const [role, name, extra] = value.split("=");
+    if (!name || extra !== undefined) throw new Error("--layer requires role=name, for example --layer domain=model");
+    (options.architecture.layers ??= {})[role] = name;
+  }
+}
+
 function parseOptions(command: string, args: string[]) {
   const options: Options = { architecture: {} };
   const assigned = new Set<string>();
@@ -102,41 +160,8 @@ function parseOptions(command: string, args: string[]) {
     }
     const value = inline ?? args[++index];
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
-    if (flag === "--profile") {
-      if (options.profile !== undefined) throw new Error("Duplicate --profile option");
-      if (!["node-server", "full-system"].includes(value)) throw new Error("--profile supports node-server or full-system; omit it for the default React client seed.");
-      options.profile = value;
-    } else if (flag === "--design") {
-      if (options.designFile !== undefined) throw new Error("Duplicate --design option");
-      options.designFile = value;
-    } else if (flag === "--seed-preset") {
-      if (options.seedPreset !== undefined) throw new Error("Duplicate --seed-preset option");
-      if (!/^[^@]+(?:@\d+)?$/.test(value)) throw new Error("--seed-preset requires ID or ID@VERSION, for example warehouse-management@1");
-      options.seedPreset = value;
-    } else if (flag === "--preset") {
-      if (command !== "seed" && command !== "reference") throw new Error(`Unknown matlas ${command} option: ${args[index]}`);
-      const [module, selection, extra] = value.split("=");
-      const match = /^([^@=]+)@(\d+)$/.exec(selection ?? "");
-      if (!module || !match || extra !== undefined) throw new Error("--preset requires MODULE=PRESET@VERSION, for example --preset backend-integration=standard@1");
-      const presets = (options.presets ??= {});
-      if (Object.hasOwn(presets, module)) throw new Error(`Duplicate --preset selection for ${module}`);
-      presets[module] = { preset: match[1], version: Number(match[2]) };
-    } else if (flag === "--decision" || flag === "--feature-decision" || flag === "--extension") {
-      const [id, choice, extra] = value.split("=");
-      if (!id || !choice || extra !== undefined) throw new Error(`${flag} requires ID=value`);
-      const key = `${flag}:${id}`;
-      if (assigned.has(key)) throw new Error(`Duplicate ${flag} selection for ${id}`);
-      assigned.add(key);
-      if (flag === "--extension" && !["true", "false"].includes(choice)) throw new Error("--extension requires ID=true or ID=false");
-      if (flag === "--feature-decision") featureDecisions[id] = choice;
-      else if (flag === "--decision") (options.architecture.decisions ??= {})[id] = choice;
-      else (options.architecture.extensions ??= {})[id] = choice === "true";
-    } else if (flag === "--blueprint") options.architecture.blueprint = value;
-    else if (flag === "--feature") options.featureName = value;
-    else if (flag === "--layer") {
-      const [role, name, extra] = value.split("=");
-      if (!name || extra !== undefined) throw new Error("--layer requires role=name, for example --layer domain=model");
-      (options.architecture.layers ??= {})[role] = name;
+    if (!assignSeedOption(flag, value, options)) {
+      assignArchitectureOption(flag, args[index - (inline === undefined ? 1 : 0)], value, command, options, assigned, featureDecisions);
     }
   }
   if ((options.presets || Object.keys(featureDecisions).length) && !options.featureName) {
@@ -187,48 +212,50 @@ function currentSeedDesign(root: string, filename: string) {
   return design;
 }
 
+function runDecisionsCommand(command: string, forwarded: string[], format: string | undefined, write: (message: string) => void): CommandResult {
+  let schema = false;
+  let profile = "react-client";
+  let profileSpecified = false;
+  for (let index = 0; index < forwarded.length; index += 1) {
+    const [flag, inline] = forwarded[index].split(/=(.*)/s);
+    if (flag === "--schema" && inline === undefined) {
+      if (schema) throw new Error("--schema may only be specified once.");
+      schema = true;
+    } else if (flag === "--profile") {
+      if (profileSpecified) throw new Error("--profile may only be specified once.");
+      profileSpecified = true;
+      profile = inline ?? forwarded[++index];
+      if (!profile || profile.startsWith("--")) throw new Error("--profile requires a supported architecture profile.");
+    } else throw new Error("Usage: matlas decisions [--schema [--profile react-client|node-server|package]] [--format json|text]");
+  }
+  if (!schema && profileSpecified) throw new Error("--profile is only available with --schema.");
+  if (schema && !Object.hasOwn(ownerArchitectureSchemas, profile)) {
+    throw new Error(`Unsupported architecture schema profile ${profile}. Choose ${Object.keys(ownerArchitectureSchemas).join(", ")}.`);
+  }
+  const schemas: Record<string, Readonly<Record<string, unknown>>> = ownerArchitectureSchemas;
+  const profileSchema = schemas[profile] ?? ownerArchitectureSchemas["react-client"];
+  const discovery = schema ? {
+    $schema: profileSchema.$schema ?? "http://json-schema.org/draft-07/schema#",
+    title: profileSchema.title ?? `MonoAtlas ${profile} owner architecture choices`,
+    ...profileSchema,
+  } : { apiVersion: "monoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
+  if (schema || format !== "text") writeJson(write, discovery, 2);
+  else write(Object.entries(architectureDecisionCatalog.modules)
+    .filter(([id, module]) => module.extension || Object.values(architectureDecisionCatalog.decisions).some((decision) => decision.module === id))
+    .map(([id, module]) => {
+      const extension = module.extension ? architectureDecisionCatalog.extensions[module.extension] : null;
+      const header = `${module.label} (${module.scope}${extension ? `; optional extension ${module.extension}` : ""}${extension?.requires?.length ? `; requires ${[extension.requires].flat().join(", ")}` : ""})`;
+      const choices = Object.entries(architectureDecisionCatalog.decisions).filter(([, decision]) => decision.module === id)
+        .map(([key, decision]) => `  ${key}: ${Object.keys(decision.options).join(" | ")}\n    ${decision.description}`);
+      return [header, ...choices].join("\n");
+    }).join("\n\n"));
+  return { ok: true, command, diagnostics: [], errors: [], discovery };
+}
+
 export function runArchitectureCommand({ command, root, repositoryRoot, forwarded, format, reportPath, write }: CommandOptions & {
   command: string; repositoryRoot: string; reportPath?: string;
 }): CommandResult {
-  if (command === "decisions") {
-    let schema = false;
-    let profile = "react-client";
-    let profileSpecified = false;
-    for (let index = 0; index < forwarded.length; index += 1) {
-      const [flag, inline] = forwarded[index].split(/=(.*)/s);
-      if (flag === "--schema" && inline === undefined) {
-        if (schema) throw new Error("--schema may only be specified once.");
-        schema = true;
-      } else if (flag === "--profile") {
-        if (profileSpecified) throw new Error("--profile may only be specified once.");
-        profileSpecified = true;
-        profile = inline ?? forwarded[++index];
-        if (!profile || profile.startsWith("--")) throw new Error("--profile requires a supported architecture profile.");
-      } else throw new Error("Usage: matlas decisions [--schema [--profile react-client|node-server|package]] [--format json|text]");
-    }
-    if (!schema && profileSpecified) throw new Error("--profile is only available with --schema.");
-    if (schema && !Object.hasOwn(ownerArchitectureSchemas, profile)) {
-      throw new Error(`Unsupported architecture schema profile ${profile}. Choose ${Object.keys(ownerArchitectureSchemas).join(", ")}.`);
-    }
-    const schemas: Record<string, Readonly<Record<string, unknown>>> = ownerArchitectureSchemas;
-    const profileSchema = schemas[profile] ?? ownerArchitectureSchemas["react-client"];
-    const discovery = schema ? {
-      $schema: profileSchema.$schema ?? "http://json-schema.org/draft-07/schema#",
-      title: profileSchema.title ?? `MonoAtlas ${profile} owner architecture choices`,
-      ...profileSchema,
-    } : { apiVersion: "monoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
-    if (schema || format !== "text") writeJson(write, discovery, 2);
-    else write(Object.entries(architectureDecisionCatalog.modules)
-      .filter(([id, module]) => module.extension || Object.values(architectureDecisionCatalog.decisions).some((decision) => decision.module === id))
-      .map(([id, module]) => {
-        const extension = module.extension ? architectureDecisionCatalog.extensions[module.extension] : null;
-        const header = `${module.label} (${module.scope}${extension ? `; optional extension ${module.extension}` : ""}${extension?.requires?.length ? `; requires ${[extension.requires].flat().join(", ")}` : ""})`;
-        const choices = Object.entries(architectureDecisionCatalog.decisions).filter(([, decision]) => decision.module === id)
-          .map(([key, decision]) => `  ${key}: ${Object.keys(decision.options).join(" | ")}\n    ${decision.description}`);
-        return [header, ...choices].join("\n");
-      }).join("\n\n"));
-    return { ok: true, command, diagnostics: [], errors: [], discovery };
-  }
+  if (command === "decisions") return runDecisionsCommand(command, forwarded, format, write);
   const options = parseOptions(command, forwarded);
   if (command === "seed") {
     if (options.listPresets) {
