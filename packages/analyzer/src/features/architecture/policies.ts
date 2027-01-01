@@ -7,6 +7,13 @@ export {
   publicGetPolicyEffectMetadata,
   publicGetRuleArchitectureMetadata,
   publicValidatePolicyEffectRegistry,
+  publicGetArchitecturePolicyProjection,
+  publicGetArchitecturePolicyInspection,
+  publicExplainArchitectureControl,
+  publicValidateImportBoundaryCatalog,
+  publicEvaluateImportBoundaryPolicies,
+  publicResolveArchitectureImportModel,
+  publicValidatePolicyEffectDefinitions,
 } from "#src/features/architecture/composition/policies-public-contract.js";
 
 export { resolveUiPolicies } from "#src/features/architecture/composition/ui-policy.js";

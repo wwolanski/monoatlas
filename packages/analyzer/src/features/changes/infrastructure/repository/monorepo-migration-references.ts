@@ -185,14 +185,17 @@ export function planMonorepoMigrationReferences({ root, parsed = {}, observation
   const editsByPath = new Map<string, { original: string; edits: Edit[] }>();
   const imports = observation?.imports ?? [];
   const relevantPaths = new Set([...moveMap.keys(), ...imports.map((edge) => edge.path)]);
-  for (const limitation of observation?.limitations ?? []) {
-    if (limitation.path && relevantPaths.has(limitation.path) && ["dynamic-or-unresolved-import", "dynamic-dependency", "path-sensitive-computed", "syntax-errors"].includes(limitation.code)) {
-      const issue = blocker(limitation.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", limitation.path,
-        "This affected file contains a dependency or path reference that cannot be rewritten safely.", { position: limitation.position, specifier: limitation.specifier });
-      blockers.push(issue);
-      limitations.push({ code: issue.code, path: issue.path, message: issue.message });
+  const collectObservationLimitations = () => {
+    for (const limitation of observation?.limitations ?? []) {
+      if (limitation.path && relevantPaths.has(limitation.path) && ["dynamic-or-unresolved-import", "dynamic-dependency", "path-sensitive-computed", "syntax-errors"].includes(limitation.code)) {
+        const issue = blocker(limitation.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", limitation.path,
+          "This affected file contains a dependency or path reference that cannot be rewritten safely.", { position: limitation.position, specifier: limitation.specifier });
+        blockers.push(issue);
+        limitations.push({ code: issue.code, path: issue.path, message: issue.message });
+      }
     }
-  }
+  };
+  collectObservationLimitations();
 
   for (const source of moveMap.keys()) read(source);
   const importers = new Set(imports.map((edge) => edge.path));
@@ -242,14 +245,14 @@ export function planMonorepoMigrationReferences({ root, parsed = {}, observation
     }
   }
 
-  for (const edge of candidates) {
+  const planReference = (edge: Edge) => {
     const importer = edge.path;
     const currentTarget = edge.sourceTarget ?? (edge.target && !path.posix.isAbsolute(edge.target) ? edge.target : null);
     const packageRenameTarget = renamedPackageSpecifier(edge.specifier, packageRename);
-    if (!moveMap.has(importer) && (!currentTarget || !moveMap.has(currentTarget)) && !packageRenameTarget) continue;
+    if (!moveMap.has(importer) && (!currentTarget || !moveMap.has(currentTarget)) && !packageRenameTarget) return;
     const movedImporter = moveMap.get(importer) ?? importer;
     const text = read(importer);
-    if (text === null) continue;
+    if (text === null) return;
     const parsedFile = dependencyLiterals(importer, text);
     const candidatesForLiteral = parsedFile.dependencies.filter((item) => item.specifier === edge.specifier && lineAt(text, item.position) === edge.line);
     const literal = candidatesForLiteral.length === 1 ? candidatesForLiteral[0] : null;
@@ -257,49 +260,54 @@ export function planMonorepoMigrationReferences({ root, parsed = {}, observation
       if (moveMap.has(importer) || edge.sourceTarget || renamedPackageSpecifier(edge.specifier, packageRename)) {
         blockers.push(blocker("reference-range-missing", importer, "The observed dependency could not be matched to one source literal.", { specifier: edge.specifier, line: edge.line }));
       }
-      continue;
+      return;
     }
     if (edge.referenceKind === "path-sensitive" || literal.referenceKind === "path-sensitive") {
       blockers.push(blocker("path-sensitive-reference", importer, "This path-sensitive reference needs manual review after the move.", { specifier: edge.specifier, position: literal.position }));
       limitations.push({ code: "path-sensitive-reference", path: importer, position: literal.position });
-      continue;
+      return;
     }
 
-    let nextSpecifier = null;
-    const renamed = renamedPackageSpecifier(edge.specifier, packageRename);
-    if (renamed) nextSpecifier = renamed;
     const resolvedTarget = edge.sourceTarget ?? (edge.target && !path.posix.isAbsolute(edge.target) ? edge.target : null);
     const targetMove = resolvedTarget ? moveMap.get(resolvedTarget) : null;
-    const publicEntry = resolvedTarget && publicEntries[resolvedTarget];
-    const extraction = Object.keys(publicEntries).length > 0;
-    if (!nextSpecifier && targetMove) {
-      if (extraction && !moveMap.has(importer) && !publicEntry) {
-        blockers.push(blocker("extraction-private-consumer", importer, "This consumer targets a moved private file. Declare a public entry or update the API design before extraction.", { specifier: edge.specifier }));
-        continue;
-      }
-      if (publicEntry && !moveMap.has(importer)) nextSpecifier = publicEntry;
-      else if (edge.specifier.startsWith(".") || edge.via === "ts-paths" || edge.via === "package-import") {
-        nextSpecifier = relativeSpecifier(moveMap.has(importer) ? movedImporter : importer, targetMove, edge.specifier);
-      }
-    } else if (!nextSpecifier && moveMap.has(importer) && resolvedTarget) {
-      if (edge.specifier.startsWith(".") || edge.via === "ts-paths" || edge.via === "package-import") {
-        if (extraction) {
-          blockers.push(blocker("extraction-private-dependency", importer, "The extracted code still depends on private code outside the package. Select the complete pure subgraph or redesign its public dependency.", { specifier: edge.specifier }));
-          continue;
+    const chooseSpecifier = (): string | null | undefined => {
+      let nextSpecifier = null;
+      const renamed = renamedPackageSpecifier(edge.specifier, packageRename);
+      if (renamed) nextSpecifier = renamed;
+      const publicEntry = resolvedTarget && publicEntries[resolvedTarget];
+      const extraction = Object.keys(publicEntries).length > 0;
+      if (!nextSpecifier && targetMove) {
+        if (extraction && !moveMap.has(importer) && !publicEntry) {
+          blockers.push(blocker("extraction-private-consumer", importer, "This consumer targets a moved private file. Declare a public entry or update the API design before extraction.", { specifier: edge.specifier }));
+          return undefined;
         }
-        nextSpecifier = relativeSpecifier(movedImporter, moveMap.get(resolvedTarget) ?? resolvedTarget, edge.specifier);
+        if (publicEntry && !moveMap.has(importer)) nextSpecifier = publicEntry;
+        else if (edge.specifier.startsWith(".") || edge.via === "ts-paths" || edge.via === "package-import") {
+          nextSpecifier = relativeSpecifier(moveMap.has(importer) ? movedImporter : importer, targetMove, edge.specifier);
+        }
+      } else if (!nextSpecifier && moveMap.has(importer) && resolvedTarget) {
+        if (edge.specifier.startsWith(".") || edge.via === "ts-paths" || edge.via === "package-import") {
+          if (extraction) {
+            blockers.push(blocker("extraction-private-dependency", importer, "The extracted code still depends on private code outside the package. Select the complete pure subgraph or redesign its public dependency.", { specifier: edge.specifier }));
+            return undefined;
+          }
+          nextSpecifier = relativeSpecifier(movedImporter, moveMap.get(resolvedTarget) ?? resolvedTarget, edge.specifier);
+        }
       }
-    }
 
+      return nextSpecifier;
+    };
+    const nextSpecifier = chooseSpecifier();
+    if (nextSpecifier === undefined) return;
     const localLike = edge.specifier?.startsWith(".") || edge.via === "ts-paths" || edge.via === "package-import" || edge.referenceKind === "unsupported-path";
     if (!nextSpecifier) {
       if ((moveMap.has(importer) && localLike) || targetMove && !barePackageReference(edge) || localLike && edge.status !== "resolved") {
         blockers.push(blocker("unresolved-reference", importer, "A relevant local or alias reference lacks a unique observed target.", { specifier: edge.specifier, line: edge.line }));
         limitations.push({ code: "unresolved-reference", path: importer, specifier: edge.specifier });
       }
-      continue;
+      return;
     }
-    if (nextSpecifier === edge.specifier) continue;
+    if (nextSpecifier === edge.specifier) return;
     if (nextSpecifier.startsWith(".")) {
       const intended = targetMove ?? resolvedTarget;
       const matches = projectedMatches({ root: repositoryRoot, importer: movedImporter, specifier: nextSpecifier,
@@ -308,14 +316,15 @@ export function planMonorepoMigrationReferences({ root, parsed = {}, observation
         blockers.push(blocker("projected-resolution-ambiguous", importer,
           "The rewritten local reference does not resolve uniquely to the intended moved file in the projected layout.",
           { specifier: edge.specifier, proposedSpecifier: nextSpecifier, target: intended, candidates: matches ?? [] }));
-        continue;
+        return;
       }
     }
     const raw = text.slice(literal.position, literal.end);
     const current = editsByPath.get(importer) ?? { original: text, edits: [] };
     current.edits.push({ start: literal.position, end: literal.end, value: quoteLiteral(nextSpecifier, raw) });
     editsByPath.set(importer, current);
-  }
+  };
+  for (const edge of candidates) planReference(edge);
 
   const updates = [...editsByPath].map(([file, { original, edits }]) => {
     let contents = original;

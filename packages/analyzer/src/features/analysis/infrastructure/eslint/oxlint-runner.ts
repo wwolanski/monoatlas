@@ -236,32 +236,38 @@ function readOxlintResult({ root, stdout, metadataFile, plan, aliases }: {
       void reportPath;
       message = { ...details, engine: "oxlint" } as LintMessage;
     } else {
-      const selected = rules.find((rule) => rule.target === target);
-      const span = finding.labels?.[0]?.span;
-      if (!selected || typeof finding.message !== "string" || (finding.severity !== "warning" && finding.severity !== "error")) {
-        throw new Error(`Oxlint returned an unexpected diagnostic: ${finding.code}`);
-      }
-      if (selected.native && (!Number.isInteger(span?.line) || !Number.isInteger(span?.column) ||
-          (span?.line ?? 0) <= 0 || (span?.column ?? 0) <= 0)) throw new Error("Missing Oxlint source location for " + target);
-      const facts = selected.native && span ? factsFor(file, selected.native.ruleId, span) : undefined;
-      if (selected.native && facts) {
-        const key = JSON.stringify([selected.native.id, file, span?.offset, span?.length]);
-        if (reported.has(key) || !matchesSourceFinding(selected.native.ruleId, { ...facts, ...sourceTypeFacts(finding.message) })) continue;
-        reported.add(key);
-      }
-      const max = selected.native?.parameters.max;
-      const measurement = selected.native && typeof max === "number"
-        ? readSourceMeasurement(oxlintVersion, selected.native.ruleId, finding.message, max) : undefined;
-      const selectedSeverity: unknown = Array.isArray(selected.setting) ? selected.setting[0] : selected.setting;
-      message = { ruleId: selected.id, severity: selectedSeverity === 2 || selectedSeverity === "error" ? 2 as const : 1 as const, message: finding.message,
-        line: facts?.line ?? span?.line, column: facts?.column ?? span?.column, engine: "oxlint", oxlintRule: target,
-        ...(selected.native ? { sourceApplication: selected.native.id, measurement, endLine: facts?.endLine, endColumn: facts?.endColumn } : {}) };
-      if (selected.verificationReason) {
-        if (!verifyRules.has(file)) verifyRules.set(file, new Set());
-        for (const { id, target: configuredTarget } of rules) {
-          if (configuredTarget === target) verifyRules.get(file)?.add(id);
+      const readNativeFinding = (): LintMessage | null => {
+        const selected = rules.find((rule) => rule.target === target);
+        const span = finding.labels?.[0]?.span;
+        if (!selected || typeof finding.message !== "string" || (finding.severity !== "warning" && finding.severity !== "error")) {
+          throw new Error(`Oxlint returned an unexpected diagnostic: ${finding.code}`);
         }
-      }
+        if (selected.native && (!Number.isInteger(span?.line) || !Number.isInteger(span?.column) ||
+            (span?.line ?? 0) <= 0 || (span?.column ?? 0) <= 0)) throw new Error("Missing Oxlint source location for " + target);
+        const facts = selected.native && span ? factsFor(file, selected.native.ruleId, span) : undefined;
+        if (selected.native && facts) {
+          const key = JSON.stringify([selected.native.id, file, span?.offset, span?.length]);
+          if (reported.has(key) || !matchesSourceFinding(selected.native.ruleId, { ...facts, ...sourceTypeFacts(finding.message) })) return null;
+          reported.add(key);
+        }
+        const max = selected.native?.parameters.max;
+        const measurement = selected.native && typeof max === "number"
+          ? readSourceMeasurement(oxlintVersion, selected.native.ruleId, finding.message, max) : undefined;
+        const selectedSeverity: unknown = Array.isArray(selected.setting) ? selected.setting[0] : selected.setting;
+        const nativeMessage: LintMessage = { ruleId: selected.id, severity: selectedSeverity === 2 || selectedSeverity === "error" ? 2 as const : 1 as const, message: finding.message,
+          line: facts?.line ?? span?.line, column: facts?.column ?? span?.column, engine: "oxlint", oxlintRule: target,
+          ...(selected.native ? { sourceApplication: selected.native.id, measurement, endLine: facts?.endLine, endColumn: facts?.endColumn } : {}) };
+        if (selected.verificationReason) {
+          if (!verifyRules.has(file)) verifyRules.set(file, new Set());
+          for (const { id, target: configuredTarget } of rules) {
+            if (configuredTarget === target) verifyRules.get(file)?.add(id);
+          }
+        }
+        return nativeMessage;
+      };
+      const nativeMessage = readNativeFinding();
+      if (!nativeMessage) continue;
+      message = nativeMessage;
     }
     if (!messages.has(file)) messages.set(file, []);
     messages.get(file)?.push(message);
@@ -310,7 +316,7 @@ async function runOxlint({ root, plan, timeoutMs, signal, extensionModules = {} 
         env = { ...process.env, OXLINT_TSGOLINT_PATH: backend };
       } catch (failure) {
         const error = errorWithProcessOutput(failure);
-        throw new Error(`Oxlint's type-aware backend is unavailable for ${process.platform}-${process.arch}: ${error.message}`);
+        throw new Error(`Oxlint's type-aware backend is unavailable for ${process.platform}-${process.arch}: ${error.message}`, { cause: failure });
       }
     }
     const args = [binary, "--config", configFile, "--format", "json", "--threads", "1",
@@ -323,7 +329,7 @@ async function runOxlint({ root, plan, timeoutMs, signal, extensionModules = {} 
       const error = errorWithProcessOutput(failure);
       if (error.code !== 1 || !error.stdout?.trimStart().startsWith("{")) {
         throw new Error(error.stderr?.trim() || error.stdout?.trim() ||
-          (error.killed ? "Oxlint execution was interrupted or timed out." : `Oxlint exited with status ${error.code ?? "unknown"}.`));
+          (error.killed ? "Oxlint execution was interrupted or timed out." : `Oxlint exited with status ${error.code ?? "unknown"}.`), { cause: failure });
       }
       stdout = error.stdout;
     }

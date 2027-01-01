@@ -436,48 +436,16 @@ function evaluateKnipCoverage(app: Application, contract: Contract, knipEntries:
   }
 }
 
-/** Evaluate declared Fastify requirements against facts collected by the server adapter.
- */
-export function evaluateFastifyArchitecture({ application: app, facts, testPaths = [], knipEntries, files, ignored = [] }: EvaluationOptions): { findings: Finding[]; unknown: Unresolved[] } {
-  const contract = app?.architecture?.fastify;
-  const findings: Finding[] = [];
-  const unknown: Unresolved[] = [];
-  const tests = new Set(testPaths.map(slash));
-  const inApplication = (fact: Site) => serverPathInside(app.root, factPath(fact)) && !tests.has(factPath(fact));
-  const addUnknown = (ruleId: string, fact: Site, reason: string) => unknown.push(makeUnknown(ruleId, fact, reason));
-  const registrationAfterRoutes = (fact: Plugin, expectedFactory: string, evidence = facts) => {
-    if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") return false;
-    const declaredModules = new Set(Object.values(contract?.modules ?? {}).map((file) => normalizePath(joinAppPath(app, file))));
-    const moduleRegistrationBefore = (evidence?.registrations ?? []).some((registration) =>
-      registration.reachable === true && normalizePath(registration.path) === expectedFactory &&
-      registration.scope === "application" && registration.line! < fact.line! && declaredModules.has(normalizePath(registration.target)));
-    const routeBefore = (evidence?.routes ?? []).some((route) => route.reachable === true &&
-      normalizePath(route.path) === expectedFactory && route.line! < fact.line!);
-    return moduleRegistrationBefore || routeBefore;
-  };
-  if (!contract || contract.version !== 1) {
-    for (const fact of facts?.routes ?? []) {
-      if (inApplication(fact)) findings.push(makeFinding("HTTP-009", fact,
-        "Recognized HTTP routes require an explicit Fastify declaration in the server configuration."));
-    }
-    for (const fact of facts?.registrations ?? []) {
-      if (inApplication(fact) && /\/register-http\.[cm]?[jt]s$/.test(slash(fact.target))) {
-        findings.push(makeFinding("HTTP-009", fact,
-          "A module HTTP registration is used without an explicit Fastify declaration in the server configuration."));
-      }
-    }
-    return { findings, unknown };
-  }
+interface FastifyEvaluationContext {
+  app: Application; contract: Contract; facts?: Facts; routeFacts: RouteFact[];
+  expectedFactory: string; tests: Set<string>; files?: readonly string[];
+  findings: Finding[]; unknown: Unresolved[];
+  inApplication: (fact: Site) => boolean;
+  addUnknown: (ruleId: string, fact: Site, reason: string) => void;
+}
 
-  const routeFacts = (facts?.routes ?? []).filter((fact) => inApplication(fact));
-  const expectedEntry = slash(joinAppPath(app, contract.entry.file));
-  const expectedFactory = normalizePath(joinAppPath(app, contract.entry.file));
-  if (Array.isArray(files) && !files.includes(expectedEntry)) {
-    if (ignored.map(slash).includes(expectedEntry)) {
-      addUnknown("HTTP-010", { path: expectedEntry }, "The declared Fastify application factory is excluded from analysis by an ignore rule.");
-    } else findings.push(makeFinding("HTTP-010", { path: expectedEntry },
-      "Create the declared Fastify application factory file."));
-  }
+function evaluateRoutesAndRegistration(context: FastifyEvaluationContext) {
+  const { app, contract, facts, routeFacts, tests, files, findings, unknown, addUnknown } = context;
   const declaredRoutes = new Map((contract.routes ?? []).map((route) => [declaredRouteKey(app, route), route]));
   evaluateRouteCoverage(app, contract, facts, routeFacts, declaredRoutes, files, findings, unknown);
   for (const fact of routeFacts) {
@@ -543,6 +511,10 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   }
 
+  evaluateRegistrationAndLifecycle(context);
+}
+
+function evaluateRegistrationAndLifecycle({ app, contract, facts, findings, inApplication, addUnknown }: FastifyEvaluationContext) {
   const registrations = (facts?.registrations ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
   const reachedTargets = new Set<string>();
   const reachedImplementations = new Set<string>();
@@ -609,23 +581,11 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   }
 
-  const missingPlugin = (ruleId: string, plugin: string, evidence: Facts | undefined, factory: string, details: string) => {
-    const unresolved = (evidence?.unknown ?? []).find((fact) => normalizePath(fact.path) === factory &&
-      (fact.registrationScope === "application" || (fact.reachable !== false && fact.ruleIds?.includes(ruleId))));
-    const conditional = (evidence?.options ?? []).find((fact) => fact.plugin === plugin && fact.conditionallyReachable &&
-      fact.scope === "application" && normalizePath(fact.path) === factory);
-    if (unresolved) {
-      addUnknown(ruleId, { path: factory },
-        `Plugin registration could not be established from ${unresolved.path}:${unresolved.line ?? 1}: ${unresolved.reason}`);
-    } else if (conditional) {
-      addUnknown(ruleId, { path: factory, line: conditional.line },
-        `Registration of ${plugin} depends on unresolved control flow.`);
-    } else if (evidence?.entryObserved !== true) {
-      addUnknown(ruleId, { path: factory }, "The declared Fastify entry could not be observed, so plugin registration is unresolved.");
-    } else {
-      findings.push(makeFinding(ruleId, { path: factory }, details));
-    }
-  };
+}
+
+function evaluateRateLimit({ contract, facts, expectedFactory, findings, inApplication, addUnknown }: FastifyEvaluationContext,
+  missingPlugin: (ruleId: string, plugin: string, evidence: Facts | undefined, factory: string, details: string) => void,
+  registrationAfterRoutes: (fact: Plugin, expectedFactory: string, evidence?: Facts) => boolean) {
   const rateLimit = contract.options?.rateLimit;
   if (rateLimit && typeof rateLimit === "object") {
     const optionFacts = (facts?.options ?? []).filter((fact) => fact.plugin === "@fastify/rate-limit" &&
@@ -671,6 +631,75 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
       }
     }
   }
+
+}
+
+function evaluateLogging({ app, facts, expectedFactory, findings, inApplication, addUnknown }: FastifyEvaluationContext) {
+  const logging = app.architecture.logging;
+  if (logging?.requests === true) {
+    const loggingEvidence = logging.bootstrap ? facts?.loggingBootstrap : facts;
+    const observations = (loggingEvidence?.logging ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
+    if (!observations.length) {
+      const location = { path: logging.bootstrap ? joinAppPath(app, logging.bootstrap) : expectedFactory };
+      const reason = logging.bootstrap
+        ? "The declared bootstrap's call to the configured Fastify factory and its logger could not be statically established."
+        : "A direct Fastify logger configuration could not be statically established.";
+      addUnknown("HTTP-034", location, reason);
+      if (logging.redact?.length) addUnknown("HTTP-035", location, reason);
+    }
+    for (const fact of observations) {
+      if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") {
+        const reason = `The logger at ${fact.path}:${fact.line ?? 1} is configured outside the direct application factory scope.`;
+        addUnknown("HTTP-034", { path: expectedFactory }, reason);
+        if (logging.redact?.length) addUnknown("HTTP-035", { path: expectedFactory }, reason);
+        continue;
+      }
+      const unknownLogger = !fact.loggerKnown || unknownStaticField(fact.loggerUnknownFields, "logger") ||
+        (fact.logger && typeof fact.logger === "object" && "$env" in fact.logger);
+      if (unknownLogger) {
+        addUnknown("HTTP-034", fact, "The Fastify logger setting is dynamic or could not be statically resolved.");
+      } else if (fact.logger === false) {
+        findings.push(makeFinding("HTTP-034", fact, "Enable Fastify's logger to satisfy the declared request logging policy."));
+      }
+      if (logging.redact?.length) {
+        const unknownRedaction = ["logger.redact", "logger.redact.paths", "logger.redact.censor"]
+          .some((field) => unknownStaticField(fact.loggerUnknownFields, field));
+        const logger = fields(fact.logger);
+        const redactionPaths: unknown = Array.isArray(logger.redact) ? logger.redact : fields(logger.redact).paths;
+        const paths = Array.isArray(redactionPaths) && redactionPaths.every((path: unknown) => typeof path === "string")
+          ? redactionPaths : null;
+        if (unknownLogger || unknownRedaction) {
+          addUnknown("HTTP-035", fact, "The configured logger redaction paths could not be statically resolved.");
+        } else if (!paths || JSON.stringify([...paths].sort()) !== JSON.stringify([...logging.redact].sort()) ||
+            fields(logger.redact).censor !== "[Redacted]") {
+          findings.push(makeFinding("HTTP-035", fact, "Set logger.redact.paths and its censor to match the declared logging redaction policy."));
+        }
+      }
+    }
+  }
+}
+
+function evaluateFastifyOptions(context: FastifyEvaluationContext,
+  registrationAfterRoutes: (fact: Plugin, expectedFactory: string, evidence?: Facts) => boolean) {
+  const { app, contract, facts, routeFacts, expectedFactory, findings, inApplication, addUnknown } = context;
+  const missingPlugin = (ruleId: string, plugin: string, evidence: Facts | undefined, factory: string, details: string) => {
+    const unresolved = (evidence?.unknown ?? []).find((fact) => normalizePath(fact.path) === factory &&
+      (fact.registrationScope === "application" || (fact.reachable !== false && fact.ruleIds?.includes(ruleId))));
+    const conditional = (evidence?.options ?? []).find((fact) => fact.plugin === plugin && fact.conditionallyReachable &&
+      fact.scope === "application" && normalizePath(fact.path) === factory);
+    if (unresolved) {
+      addUnknown(ruleId, { path: factory },
+        `Plugin registration could not be established from ${unresolved.path}:${unresolved.line ?? 1}: ${unresolved.reason}`);
+    } else if (conditional) {
+      addUnknown(ruleId, { path: factory, line: conditional.line },
+        `Registration of ${plugin} depends on unresolved control flow.`);
+    } else if (evidence?.entryObserved !== true) {
+      addUnknown(ruleId, { path: factory }, "The declared Fastify entry could not be observed, so plugin registration is unresolved.");
+    } else {
+      findings.push(makeFinding(ruleId, { path: factory }, details));
+    }
+  };
+  evaluateRateLimit(context, missingPlugin, registrationAfterRoutes);
 
   const checkPlugin = <K extends keyof FastifyRuntimeOptions>(option: K, plugin: string, registrationRule: {id: string; missing: string; scope: string},
     parameters: (fact: Plugin, declaration: NonNullable<FastifyRuntimeOptions[K]>) => PluginCheck[], { evidence = facts, factory = expectedFactory } = {}) => {
@@ -743,48 +772,7 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
       missing: "OpenAPI publication is enabled but @fastify/swagger is not registered on the serving application.",
       scope: "Register Swagger in the serving application before its routes." }, () => []);
   }
-  const logging = app.architecture.logging;
-  if (logging?.requests === true) {
-    const loggingEvidence = logging.bootstrap ? facts?.loggingBootstrap : facts;
-    const observations = (loggingEvidence?.logging ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
-    if (!observations.length) {
-      const location = { path: logging.bootstrap ? joinAppPath(app, logging.bootstrap) : expectedFactory };
-      const reason = logging.bootstrap
-        ? "The declared bootstrap's call to the configured Fastify factory and its logger could not be statically established."
-        : "A direct Fastify logger configuration could not be statically established.";
-      addUnknown("HTTP-034", location, reason);
-      if (logging.redact?.length) addUnknown("HTTP-035", location, reason);
-    }
-    for (const fact of observations) {
-      if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") {
-        const reason = `The logger at ${fact.path}:${fact.line ?? 1} is configured outside the direct application factory scope.`;
-        addUnknown("HTTP-034", { path: expectedFactory }, reason);
-        if (logging.redact?.length) addUnknown("HTTP-035", { path: expectedFactory }, reason);
-        continue;
-      }
-      const unknownLogger = !fact.loggerKnown || unknownStaticField(fact.loggerUnknownFields, "logger") ||
-        (fact.logger && typeof fact.logger === "object" && "$env" in fact.logger);
-      if (unknownLogger) {
-        addUnknown("HTTP-034", fact, "The Fastify logger setting is dynamic or could not be statically resolved.");
-      } else if (fact.logger === false) {
-        findings.push(makeFinding("HTTP-034", fact, "Enable Fastify's logger to satisfy the declared request logging policy."));
-      }
-      if (logging.redact?.length) {
-        const unknownRedaction = ["logger.redact", "logger.redact.paths", "logger.redact.censor"]
-          .some((field) => unknownStaticField(fact.loggerUnknownFields, field));
-        const logger = fields(fact.logger);
-        const redactionPaths: unknown = Array.isArray(logger.redact) ? logger.redact : fields(logger.redact).paths;
-        const paths = Array.isArray(redactionPaths) && redactionPaths.every((path: unknown) => typeof path === "string")
-          ? redactionPaths : null;
-        if (unknownLogger || unknownRedaction) {
-          addUnknown("HTTP-035", fact, "The configured logger redaction paths could not be statically resolved.");
-        } else if (!paths || JSON.stringify([...paths].sort()) !== JSON.stringify([...logging.redact].sort()) ||
-            fields(logger.redact).censor !== "[Redacted]") {
-          findings.push(makeFinding("HTTP-035", fact, "Set logger.redact.paths and its censor to match the declared logging redaction policy."));
-        }
-      }
-    }
-  }
+  evaluateLogging(context);
   if (contract.options?.cors?.rejectInvalidOrigin) {
     const expectedOrigin = "value" in contract.options.cors.origin ? contract.options.cors.origin.value : env(contract.options.cors.origin.env);
     const guards = (facts?.corsGuards ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
@@ -804,6 +792,10 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   }
 
+}
+
+function collectUnresolvedFacts({ contract, facts, inApplication, addUnknown }: FastifyEvaluationContext, logging: ServerArchitectureConfig["logging"]) {
+  const exportEntry = contract.options?.openapiExport?.entry;
   const activeRules = new Set(["HTTP-001", "HTTP-007", "HTTP-010", "HTTP-011", "SERVER-001", "SERVER-002",
     ...(contract.options?.rateLimit ? ["HTTP-013", "HTTP-014", "HTTP-015"] : []),
     ...(contract.options?.cors ? ["HTTP-016", "HTTP-017", "HTTP-018", ...(contract.options.cors.rejectInvalidOrigin ? ["HTTP-019"] : [])] : []),
@@ -826,6 +818,58 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
       if (activeRules.has(ruleId)) addUnknown(ruleId, item, item.reason ?? "The Fastify adapter could not establish this fact.");
     }
   }
+
+}
+
+/** Evaluate declared Fastify requirements against facts collected by the server adapter.
+ */
+export function evaluateFastifyArchitecture({ application: app, facts, testPaths = [], knipEntries, files, ignored = [] }: EvaluationOptions): { findings: Finding[]; unknown: Unresolved[] } {
+  const contract = app?.architecture?.fastify;
+  const findings: Finding[] = [];
+  const unknown: Unresolved[] = [];
+  const tests = new Set(testPaths.map(slash));
+  const inApplication = (fact: Site) => serverPathInside(app.root, factPath(fact)) && !tests.has(factPath(fact));
+  const addUnknown = (ruleId: string, fact: Site, reason: string) => unknown.push(makeUnknown(ruleId, fact, reason));
+  const registrationAfterRoutes = (fact: Plugin, expectedFactory: string, evidence = facts) => {
+    if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") return false;
+    const declaredModules = new Set(Object.values(contract?.modules ?? {}).map((file) => normalizePath(joinAppPath(app, file))));
+    const moduleRegistrationBefore = (evidence?.registrations ?? []).some((registration) =>
+      registration.reachable === true && normalizePath(registration.path) === expectedFactory &&
+      registration.scope === "application" && registration.line! < fact.line! && declaredModules.has(normalizePath(registration.target)));
+    const routeBefore = (evidence?.routes ?? []).some((route) => route.reachable === true &&
+      normalizePath(route.path) === expectedFactory && route.line! < fact.line!);
+    return moduleRegistrationBefore || routeBefore;
+  };
+  if (!contract || contract.version !== 1) {
+    for (const fact of facts?.routes ?? []) {
+      if (inApplication(fact)) findings.push(makeFinding("HTTP-009", fact,
+        "Recognized HTTP routes require an explicit Fastify declaration in the server configuration."));
+    }
+    for (const fact of facts?.registrations ?? []) {
+      if (inApplication(fact) && /\/register-http\.[cm]?[jt]s$/.test(slash(fact.target))) {
+        findings.push(makeFinding("HTTP-009", fact,
+          "A module HTTP registration is used without an explicit Fastify declaration in the server configuration."));
+      }
+    }
+    return { findings, unknown };
+  }
+
+  const routeFacts = (facts?.routes ?? []).filter((fact) => inApplication(fact));
+  const expectedEntry = slash(joinAppPath(app, contract.entry.file));
+  const expectedFactory = normalizePath(joinAppPath(app, contract.entry.file));
+  if (Array.isArray(files) && !files.includes(expectedEntry)) {
+    if (ignored.map(slash).includes(expectedEntry)) {
+      addUnknown("HTTP-010", { path: expectedEntry }, "The declared Fastify application factory is excluded from analysis by an ignore rule.");
+    } else findings.push(makeFinding("HTTP-010", { path: expectedEntry },
+      "Create the declared Fastify application factory file."));
+  }
+  const context = { app, contract, facts, routeFacts, expectedFactory, tests, files, findings, unknown, inApplication, addUnknown };
+  evaluateRoutesAndRegistration(context);
+
+  evaluateFastifyOptions(context, registrationAfterRoutes);
+  const logging = app.architecture.logging;
+
+  collectUnresolvedFacts(context, logging);
 
   if (contract.registration === "autoload") evaluateKnipCoverage(app, contract, knipEntries, facts, findings, unknown);
 

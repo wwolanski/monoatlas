@@ -291,6 +291,39 @@ function addLintResult({ root, owner, files, lint, diagnostics, execution }: Pic
   };
 }
 
+async function executePackagePlans(packages: readonly Package[], planPackage: (pkg: Package) => Plan, lintSession: ReturnType<typeof createWorkspaceClientLintSession>, batch: boolean): Promise<Plan[]> {
+  const results: Plan[] = [];
+  try {
+    if (batch && lintSession.canBatch()) {
+      results.push(...packages.map(planPackage));
+      const lint = await lintSession.lintBatch(results.flatMap(({ requests }) => requests));
+      let offset = 0;
+      for (const { requests, finish } of results) {
+        const end = offset + requests.length;
+        finish?.(lint.slice(offset, end));
+        offset = end;
+      }
+    } else {
+      for (const pkg of packages) {
+        const result = planPackage(pkg);
+        const responses = [];
+        for (const request of result.requests) {
+          try {
+            const response = await lintSession.lint(request);
+            responses.push(response ?? new Error("Missing package ESLint response."));
+          }
+          catch (error) { responses.push(error instanceof Error ? error : new Error(String(error))); }
+        }
+        result.finish?.(responses);
+        results.push(result);
+      }
+    }
+  } finally {
+    await lintSession.close();
+  }
+  return results;
+}
+
 /** Execute package-owned ESLint rules using a private package owner context. */
 export async function runWorkspacePackageAnalysis({
   root,
@@ -485,35 +518,7 @@ export async function runWorkspacePackageAnalysis({
 
   const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, uiPolicyApplications,
     semanticPortTypes: semanticPortTypes as SemanticPortTypes | undefined, timeoutMs });
-  const results: Plan[] = [];
-  try {
-    if (command === "check" && !fix && !selectionFlags.eslintOnly && lintSession.canBatch()) {
-      results.push(...packages.map(planPackage));
-      const lint = await lintSession.lintBatch(results.flatMap(({ requests }) => requests));
-      let offset = 0;
-      for (const { requests, finish } of results) {
-        const end = offset + requests.length;
-        finish?.(lint.slice(offset, end));
-        offset = end;
-      }
-    } else {
-      for (const pkg of packages) {
-        const result = planPackage(pkg);
-        const responses = [];
-        for (const request of result.requests) {
-          try {
-            const response = await lintSession.lint(request);
-            responses.push(response ?? new Error("Missing package ESLint response."));
-          }
-          catch (error) { responses.push(error instanceof Error ? error : new Error(String(error))); }
-        }
-        result.finish?.(responses);
-        results.push(result);
-      }
-    }
-  } finally {
-    await lintSession.close();
-  }
+  const results = await executePackagePlans(packages, planPackage, lintSession, command === "check" && !fix && !selectionFlags.eslintOnly);
 
   if (packages.length) {
     limitations.push("Package ESLint checks source files in each enabled package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");

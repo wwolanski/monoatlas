@@ -5,6 +5,11 @@ import type { sourceLocation } from "#src/features/repository/infrastructure/obs
 
 export type Direction = "in" | "out";
 
+export interface TypeTarget {
+  symbol: CollectedSymbol | null; file: string; name: string; owner: string | null;
+  direction?: Direction | null; isPort: boolean; sameOwner: boolean;
+}
+
 export interface BoundaryNode { owner: string; nodeId: string; path: string; role?: string; kind?: string }
 
 export interface Reference {

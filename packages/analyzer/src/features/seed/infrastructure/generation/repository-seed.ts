@@ -319,47 +319,50 @@ export function composeRepositorySeed(input: CompositionInput<ProjectOwner>): Co
 export function composeRepositorySeed(input: CompositionInput<RenderedOwner>): CompositionResult<RenderedEntry>;
 export function composeRepositorySeed({ config, owners }: CompositionInput<RenderedOwner>): CompositionResult<RenderedEntry> {
   const projected: RenderedEntry[] = [];
-  const knipConfigs = [];
-  const typeConfigs = [];
+  const knipConfigs: ScopedConfig[] = [];
+  const typeConfigs: ScopedConfig[] = [];
   const codeGraphIgnoreLines = new Set(CODEGRAPH_GITIGNORE_LINES);
   const ignores = new Set(["node_modules/", "dist/", "coverage/", "test-results/", "playwright-report/", ".monoatlas/plans/", ".monoatlas/transactions/"]);
-  const manifests = [];
-  for (const owner of owners) {
-    let result: { entries: RenderedEntry[]; knipConfigs: ScopedConfig[]; typeConfigs: ScopedConfig[]; ignores: string[] };
-    if (owner.kind === "application" && owner.profile === "react-client") {
-      result = makeClientEntries(owner, owner.entries);
-      knipConfigs.push(...result.knipConfigs);
-      typeConfigs.push(...result.typeConfigs);
-      result.ignores.forEach((line) => { if (line.trim() && !codeGraphIgnoreLines.has(line)) ignores.add(line); });
-    } else if (owner.kind === "server") {
-      result = { entries: [], knipConfigs: [], typeConfigs: [], ignores: [] };
-      for (const entry of owner.entries) {
-        if (entry.path === "package.json") { manifests.push(parseJson(entry.content!, entry.path)); continue; }
-        if (entry.path === ".monoatlas/config.yaml" || entry.path === ".monoatlas/AGENTS.md") continue;
-        if (entry.path === owner.root + "/tsconfig.json") {
-          typeConfigs.push({ root: owner.root, config: parseJson(entry.content!, entry.path) });
+  const manifests: Manifest[] = [];
+  const projectOwners = () => {
+    for (const owner of owners) {
+      let result: { entries: RenderedEntry[]; knipConfigs: ScopedConfig[]; typeConfigs: ScopedConfig[]; ignores: string[] };
+      if (owner.kind === "application" && owner.profile === "react-client") {
+        result = makeClientEntries(owner, owner.entries);
+        knipConfigs.push(...result.knipConfigs);
+        typeConfigs.push(...result.typeConfigs);
+        result.ignores.forEach((line) => { if (line.trim() && !codeGraphIgnoreLines.has(line)) ignores.add(line); });
+      } else if (owner.kind === "server") {
+        result = { entries: [], knipConfigs: [], typeConfigs: [], ignores: [] };
+        for (const entry of owner.entries) {
+          if (entry.path === "package.json") { manifests.push(parseJson(entry.content!, entry.path)); continue; }
+          if (entry.path === ".monoatlas/config.yaml" || entry.path === ".monoatlas/AGENTS.md") continue;
+          if (entry.path === owner.root + "/tsconfig.json") {
+            typeConfigs.push({ root: owner.root, config: parseJson(entry.content!, entry.path) });
+          }
+          if (entry.path === ".monoatlas/knip.json") {
+            knipConfigs.push({ root: owner.root, config: parseJson(entry.content!, entry.path) });
+            continue;
+          }
+          result.entries.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
         }
-        if (entry.path === ".monoatlas/knip.json") {
-          knipConfigs.push({ root: owner.root, config: parseJson(entry.content!, entry.path) });
+      } else result = { entries: owner.entries.map((entry) => ({ ...entry, repositoryOwners: [ownerRef(owner)] })),
+        knipConfigs: [], typeConfigs: [], ignores: [] };
+
+      for (const entry of result.entries) {
+        if (entry.path === ".monoatlas/AGENTS.md") continue;
+        if (entry.path === ".github/workflows/verify.yml") continue;
+        if (config.system && (entry.path === owner.root + "/README.md" || entry.path === ".monoatlas/README.md")) continue;
+        if (entry.path === ".gitignore") {
+          entry.content!.split(/\r?\n/).filter((line) => line && !codeGraphIgnoreLines.has(line)).forEach((line) => ignores.add(line));
           continue;
         }
-        result.entries.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
+        if (entry.path.endsWith("/package.json")) manifests.push(parseJson(entry.content!, entry.path));
+        projected.push(entry);
       }
-    } else result = { entries: owner.entries.map((entry) => ({ ...entry, repositoryOwners: [ownerRef(owner)] })),
-      knipConfigs: [], typeConfigs: [], ignores: [] };
-
-    for (const entry of result.entries) {
-      if (entry.path === ".monoatlas/AGENTS.md") continue;
-      if (entry.path === ".github/workflows/verify.yml") continue;
-      if (config.system && (entry.path === owner.root + "/README.md" || entry.path === ".monoatlas/README.md")) continue;
-      if (entry.path === ".gitignore") {
-        entry.content!.split(/\r?\n/).filter((line) => line && !codeGraphIgnoreLines.has(line)).forEach((line) => ignores.add(line));
-        continue;
-      }
-      if (entry.path.endsWith("/package.json")) manifests.push(parseJson(entry.content!, entry.path));
-      projected.push(entry);
     }
-  }
+  };
+  projectOwners();
   const workspaceRoots = owners.map((owner) => owner.root).sort(lexical);
   const scripts: Record<string,string> = {};
   const engines = [];
@@ -369,17 +372,20 @@ export function composeRepositorySeed({ config, owners }: CompositionInput<Rende
   const manifestByRoot = new Map(projected.filter((entry) => entry.path.endsWith("/package.json"))
     .map((entry) => [entry.path.slice(0, -"/package.json".length), parseJson(entry.content!, entry.path)]));
   linkSystemPackages(config, owners, projected, manifestByRoot);
-  const namesByWorkspace = new Map<string, string>();
-  for (const owner of owners) {
-    const manifest = manifestByRoot.get(owner.root);
-    if (!manifest) continue;
-    const previous = namesByWorkspace.get(manifest.name);
-    if (previous) throw new TypeError(`Rendered workspaces ${previous} and ${owner.root} both use npm package name ${manifest.name}. Rename the package declaration or application ID before seeding.`);
-    namesByWorkspace.set(manifest.name, owner.root);
-    for (const name of Object.keys(manifest.scripts || {})) {
-      scripts[name + ":" + owner.kind + ":" + owner.id] = "npm run " + name + " --workspace " + manifest.name;
+  const collectWorkspaceScripts = () => {
+    const namesByWorkspace = new Map<string, string>();
+    for (const owner of owners) {
+      const manifest = manifestByRoot.get(owner.root);
+      if (!manifest) continue;
+      const previous = namesByWorkspace.get(manifest.name);
+      if (previous) throw new TypeError(`Rendered workspaces ${previous} and ${owner.root} both use npm package name ${manifest.name}. Rename the package declaration or application ID before seeding.`);
+      namesByWorkspace.set(manifest.name, owner.root);
+      for (const name of Object.keys(manifest.scripts || {})) {
+        scripts[name + ":" + owner.kind + ":" + owner.id] = "npm run " + name + " --workspace " + manifest.name;
+      }
     }
-  }
+  };
+  collectWorkspaceScripts();
   const hasScript = (name: string) => owners.some((owner) => Object.hasOwn(manifestByRoot.get(owner.root)?.scripts || {}, name));
   const development = repositorySystemDevelopment(config, owners, manifestByRoot);
   const rootPackage = { name: "monoatlas-repository", private: true, type: "module", workspaces: workspaceRoots,
@@ -399,33 +405,36 @@ export function composeRepositorySeed({ config, owners }: CompositionInput<Rende
     },
     ...(engines.length ? { engines: { node: combinedEngine(engines) } } : {}) };
   const allOwners = owners.map(ownerRef);
-  if (development) projected.push(entryFor("scripts/dev.mjs", development.launcher, allOwners, "repository-system-dev",
-    "Build and watch the shared packages and run the connected client and API."));
-  projected.push(entryFor(".monoatlas/config.yaml", authoredRepositoryConfigJson(config), allOwners, "repository-design-config",
-    "Complete explicit repository ownership configuration supplied by the repository design."));
-  projected.push(entryFor(".monoatlas/AGENTS.md", renderGeneratedTestingGuide(config.testingSystem), allOwners, "repository-agent-guide",
-    "MonoAtlas command discovery, architecture inspection and verification workflow."));
-  projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
-    "Deterministic root workspace manifest composed from the declared owners."));
-  const hasPrimaryGate = Boolean(config.testingSystem?.gates.some(({ id }) => id === "generated-primary"));
-  projected.push(entryFor(".github/workflows/verify.yml", [
-    "name: verify", "", "on: [push, pull_request]", "", "permissions:", "  contents: read", "",
-    "jobs:", "  verify:", "    runs-on: ubuntu-latest", "    env:",
-    "      MONOATLAS_TEST_WORKERS: 1", "      MONOATLAS_CI_TEST_WORKERS: 1", "    steps:",
-    "      - uses: actions/checkout@v4", "      - uses: actions/setup-node@v4", "        with:",
-    "          node-version: 24", "          cache: npm", "      - run: npm ci",
-    ...(config.testingSystem?.suites.some(({ runner }) => runner === "playwright") ? ["      - run: npx playwright install --with-deps chromium"] : []),
-    "      - run: npm run check",
-    ...(hasPrimaryGate ? ["      - run: npm run tests:run", "      - run: npm run tests:verify"] : []),
-    ...(hasScript("build") ? ["      - run: npm run build"] : []), "",
-  ].join("\n"), allOwners, "repository-ci-workflow", "Runs the declared repository gate after dependency setup."));
-  projected.push(entryFor("README.md", development?.readme ?? "# MonoAtlas repository seed\n\nGenerated from the complete explicit MonoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`matlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.monoatlas/AGENTS.md).\n",
-    allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
-  const gitignoreLines = [...ignores].sort(lexical);
-  if (gitignoreLines.length) gitignoreLines.push("");
-  gitignoreLines.push(...CODEGRAPH_GITIGNORE_LINES);
-  projected.push(entryFor(".gitignore", gitignoreLines.join("\n") + "\n", allOwners, "repository-root-gitignore",
-    "Union of generated ignore entries from the rendered workspaces."));
+  const addRepositoryMetadata = () => {
+    if (development) projected.push(entryFor("scripts/dev.mjs", development.launcher, allOwners, "repository-system-dev",
+      "Build and watch the shared packages and run the connected client and API."));
+    projected.push(entryFor(".monoatlas/config.yaml", authoredRepositoryConfigJson(config), allOwners, "repository-design-config",
+      "Complete explicit repository ownership configuration supplied by the repository design."));
+    projected.push(entryFor(".monoatlas/AGENTS.md", renderGeneratedTestingGuide(config.testingSystem), allOwners, "repository-agent-guide",
+      "MonoAtlas command discovery, architecture inspection and verification workflow."));
+    projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
+      "Deterministic root workspace manifest composed from the declared owners."));
+    const hasPrimaryGate = Boolean(config.testingSystem?.gates.some(({ id }) => id === "generated-primary"));
+    projected.push(entryFor(".github/workflows/verify.yml", [
+      "name: verify", "", "on: [push, pull_request]", "", "permissions:", "  contents: read", "",
+      "jobs:", "  verify:", "    runs-on: ubuntu-latest", "    env:",
+      "      MONOATLAS_TEST_WORKERS: 1", "      MONOATLAS_CI_TEST_WORKERS: 1", "    steps:",
+      "      - uses: actions/checkout@v4", "      - uses: actions/setup-node@v4", "        with:",
+      "          node-version: 24", "          cache: npm", "      - run: npm ci",
+      ...(config.testingSystem?.suites.some(({ runner }) => runner === "playwright") ? ["      - run: npx playwright install --with-deps chromium"] : []),
+      "      - run: npm run check",
+      ...(hasPrimaryGate ? ["      - run: npm run tests:run", "      - run: npm run tests:verify"] : []),
+      ...(hasScript("build") ? ["      - run: npm run build"] : []), "",
+    ].join("\n"), allOwners, "repository-ci-workflow", "Runs the declared repository gate after dependency setup."));
+    projected.push(entryFor("README.md", development?.readme ?? "# MonoAtlas repository seed\n\nGenerated from the complete explicit MonoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`matlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.monoatlas/AGENTS.md).\n",
+      allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
+    const gitignoreLines = [...ignores].sort(lexical);
+    if (gitignoreLines.length) gitignoreLines.push("");
+    gitignoreLines.push(...CODEGRAPH_GITIGNORE_LINES);
+    projected.push(entryFor(".gitignore", gitignoreLines.join("\n") + "\n", allOwners, "repository-root-gitignore",
+      "Union of generated ignore entries from the rendered workspaces."));
+  };
+  addRepositoryMetadata();
   const tooling = config.tooling as { paths?: { tsconfig?: string }; typescript?: { lintProject?: string }; tools?: { knip?: { config?: string; project?: string; directory?: string }; typecheck?: { projects?: string[] } } };
   const knipPath = tooling.tools?.knip?.config || ".monoatlas/knip.json";
   const typescriptPath = tooling.paths?.tsconfig || ".monoatlas/tsconfig.json";
@@ -435,12 +444,15 @@ export function composeRepositorySeed({ config, owners }: CompositionInput<Rende
     const entry = projected.find((item) => item.path === path && item.kind === "file");
     return entry ? [[path, parseJson(entry.content!, path)]] : [];
   }));
-  const toolingTargets = [[knipPath, "Knip config"], [typescriptPath, "TypeScript project"], [lintPath, "ESLint TypeScript project"]];
-  for (const [target, label] of toolingTargets) {
-    const owner = owners.find((item) => target === item.root || target.startsWith(item.root + "/"));
-    const usesWorkspaceProject = label !== "Knip config" && workspaceTypeConfigs.has(target);
-    if (owner && !usesWorkspaceProject) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
-  }
+  const validateToolingTargets = () => {
+    const toolingTargets = [[knipPath, "Knip config"], [typescriptPath, "TypeScript project"], [lintPath, "ESLint TypeScript project"]];
+    for (const [target, label] of toolingTargets) {
+      const owner = owners.find((item) => target === item.root || target.startsWith(item.root + "/"));
+      const usesWorkspaceProject = label !== "Knip config" && workspaceTypeConfigs.has(target);
+      if (owner && !usesWorkspaceProject) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
+    }
+  };
+  validateToolingTargets();
   const rootKnipConfig = aggregateKnip(owners, knipConfigs);
   if (development) {
     const repository = rootKnipConfig.workspaces["."] ??= {};

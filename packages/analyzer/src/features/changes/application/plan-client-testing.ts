@@ -148,45 +148,48 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
   task("review-client-test-knip", `Review the repository Knip configuration and classify application "${applicationId}" test-only imports, setup files, and runner configuration without hiding production dead code.`,
     { path: "knip.json", application: applicationId, testsRoot: plan.root });
 
-  const reserved = new Set(["integration", "e2e", "fixtures", "support"]);
-  const previousE2eRoot = config.paths.tests ? `${config.paths.tests}/e2e` : null;
-  const previousSupportRoot = config.paths.tests ? `${config.paths.tests}/support` : null;
-  const previousSetupFile = config.paths.tests ? `${config.paths.tests}/setup.ts` : null;
-  const sourceTests = [];
-  for (const entry of observation.entries) {
-    const file = entry.path;
-    if (entry.kind !== "file" || !testFile.test(file)) continue;
-    if (inside(plan.e2eRoot, file) || previousE2eRoot && inside(previousE2eRoot, file) ||
-        file === plan.setupFile || file === previousSetupFile || file.startsWith(`${plan.supportRoot}/`) ||
-        previousSupportRoot && file.startsWith(`${previousSupportRoot}/`)) continue;
-    if (inside(plan.source, file)) {
-      sourceTests.push({ path: file, destination: `${plan.mirrorRoot}/${operations.path.relative(plan.source, file)}` });
-      continue;
+  function reviewExistingTests() {
+    const reserved = new Set(["integration", "e2e", "fixtures", "support"]);
+    const previousE2eRoot = config.paths.tests ? `${config.paths.tests}/e2e` : null;
+    const previousSupportRoot = config.paths.tests ? `${config.paths.tests}/support` : null;
+    const previousSetupFile = config.paths.tests ? `${config.paths.tests}/setup.ts` : null;
+    const sourceTests = [];
+    for (const entry of observation.entries) {
+      const file = entry.path;
+      if (entry.kind !== "file" || !testFile.test(file)) continue;
+      if (inside(plan.e2eRoot, file) || previousE2eRoot && inside(previousE2eRoot, file) ||
+          file === plan.setupFile || file === previousSetupFile || file.startsWith(`${plan.supportRoot}/`) ||
+          previousSupportRoot && file.startsWith(`${previousSupportRoot}/`)) continue;
+      if (inside(plan.source, file)) {
+        sourceTests.push({ path: file, destination: `${plan.mirrorRoot}/${operations.path.relative(plan.source, file)}` });
+        continue;
+      }
+      if (config.paths.tests && config.paths.tests !== plan.root && inside(config.paths.tests, file)) {
+        sourceTests.push({ path: file, destination: `${plan.root}/${operations.path.relative(config.paths.tests, file)}` });
+        continue;
+      }
+      if (inside(plan.root, file) && !isReserved(file) && !mirrorsSource(file)) {
+        const relative = operations.path.relative(plan.root, file);
+        const destination = inside(plan.mirrorRoot, file) ? undefined : `${plan.mirrorRoot}/${relative}`;
+        sourceTests.push({ path: file, ...(destination ? { destination } : {}) });
+      }
     }
-    if (config.paths.tests && config.paths.tests !== plan.root && inside(config.paths.tests, file)) {
-      sourceTests.push({ path: file, destination: `${plan.root}/${operations.path.relative(config.paths.tests, file)}` });
-      continue;
+    function isReserved(file: string) {
+      const category = operations.path.relative(plan.root, file).split(/[\\/]/)[0];
+      return reserved.has(category);
     }
-    if (inside(plan.root, file) && !isReserved(file) && !mirrorsSource(file)) {
-      const relative = operations.path.relative(plan.root, file);
-      const destination = inside(plan.mirrorRoot, file) ? undefined : `${plan.mirrorRoot}/${relative}`;
-      sourceTests.push({ path: file, ...(destination ? { destination } : {}) });
+    function mirrorsSource(file: string) {
+      if (!inside(plan.mirrorRoot, file)) return false;
+      const relative = operations.path.relative(plan.mirrorRoot, file);
+      const sourceDirectory = operations.path.dirname(relative) === "." ? plan.source : `${plan.source}/${operations.path.dirname(relative)}`;
+      const source = sourceDirectory;
+      if (!observation.entries.some((entry) => entry.path === source)) observation.entries.push(operations.observeChangePath(root, source));
+      return (observation.entries.find((entry) => entry.path === source)?.kind ?? "missing") === "directory";
     }
+    if (sourceTests.length) task("review-existing-client-tests", "Review existing test files and place client tests under the matching source responsibility in the selected test root. MonoAtlas does not move or rewrite tests automatically.",
+      { tests: sourceTests.sort((a, b) => a.path.localeCompare(b.path)) });
   }
-  function isReserved(file: string) {
-    const category = operations.path.relative(plan.root, file).split(/[\\/]/)[0];
-    return reserved.has(category);
-  }
-  function mirrorsSource(file: string) {
-    if (!inside(plan.mirrorRoot, file)) return false;
-    const relative = operations.path.relative(plan.mirrorRoot, file);
-    const sourceDirectory = operations.path.dirname(relative) === "." ? plan.source : `${plan.source}/${operations.path.dirname(relative)}`;
-    const source = sourceDirectory;
-    if (!observation.entries.some((entry) => entry.path === source)) observation.entries.push(operations.observeChangePath(root, source));
-    return (observation.entries.find((entry) => entry.path === source)?.kind ?? "missing") === "directory";
-  }
-  if (sourceTests.length) task("review-existing-client-tests", "Review existing test files and place client tests under the matching source responsibility in the selected test root. MonoAtlas does not move or rewrite tests automatically.",
-    { tests: sourceTests.sort((a, b) => a.path.localeCompare(b.path)) });
+  reviewExistingTests();
 
   task("review-client-testing-boundaries", "Confirm that browser journeys remain under the separate E2E root and are excluded from Vitest; automated linting applies only to Vitest test files.",
     { path: plan.e2eRoot });

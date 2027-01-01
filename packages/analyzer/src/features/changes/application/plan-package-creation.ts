@@ -95,143 +95,19 @@ function packagePolicyChanged(parsed: unknown, target: unknown): boolean {
   return canonicalJson(parsed) !== canonicalJson(target);
 }
 
-/** Plan a new declared package and its bounded workspace integrations. */
-export function planPackageCreation({ root, change }: ChangeInput, operations: PlanningServices): ChangePlan {
-  validateRequest(change);
-  const repositoryRoot = operations.resolveRepositoryRoot(root);
-  const configState = operations.observeChangePath(repositoryRoot, configPath);
-  if (configState.kind !== "file") throw new TypeError("Package creation requires .monoatlas/config.yaml as a regular file.");
-  const configuration = operations.loadConfigurationFiles(repositoryRoot);
-  const parsed = configuration.parsed as RepositoryDraft;
-  const authoredV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
-  const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
-  const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
-    Array.isArray((application.architecture as { fastify?: { openapiEvidence?: { importedRoutes?: unknown } } })?.fastify?.openapiEvidence?.importedRoutes));
-  const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection;
-  const resolved = resolveRepositoryConfig(parsed, repositoryRoot);
-  const rendered = renderPackageBlueprint({ ...change, architectureDefaults: authoredV4?.defaults.package });
-  const targetContract = structuredClone(parsed);
-  const blockers: ChangeWork["blockers"] = [];
-  const tasks: ChangeWork["tasks"] = [];
-  const operationsList: ChangeOperation[] = [];
-  const observed = new Map<string, PathState>();
-  const blockedObservations = new Map<string, PathState>();
-  const block = (code: string, path: string | undefined, message: string) => blockers.push({ code, path, message });
-  const observe = (relative: string) => {
-    if (!observed.has(relative) && !blockedObservations.has(relative)) {
-      try {
-        observed.set(relative, operations.observeChangePath(repositoryRoot, relative));
-      } catch (error) {
-        blockedObservations.set(relative, { path: relative, kind: "blocked" });
-        block("symlink-target", relative,
-          `Package creation cannot inspect this path without following an ancestor symlink: ${(error instanceof Error ? error.message : String(error))}`);
-      }
-    }
-    if (blockedObservations.has(relative)) return blockedObservations.get(relative)!;
-    return observed.get(relative)!;
-  };
-  observed.set(configPath, configState);
-  if (patchConfigurationFiles) {
-    for (const file of configuration.files.keys()) {
-      if (file !== configPath) observed.set(file, operations.observeChangePath(repositoryRoot, file));
-    }
-  }
-  const task = (code: string, path: string, message: string) => tasks.push({ code, path, message, automatic: false });
-  const targetRoot = change.root;
-  const manifestPath = `${targetRoot}/package.json`;
+interface IntegrationPlanningContext {
+  change: PackageRequest;
+  repositoryRoot: string;
+  targetRoot: string;
+  parsed: RepositoryDraft;
+  operations: PlanningServices;
+  observe: (path: string) => PathState;
+  block: (code: string, path: string | undefined, message: string) => unknown;
+  task: (code: string, path: string, message: string) => unknown;
+  addUpdate: (relative: string, contents: string, kind: string, reasonCode: string) => void;
+}
 
-  if (Object.hasOwn(parsed.packages, change.packageId)) block("package-id-exists", `packages.${change.packageId}`, "Preserve the declared package and choose an unused package ID.");
-  if (Object.hasOwn(parsed.workspaces, change.workspaceId)) block("workspace-id-exists", `workspaces.${change.workspaceId}`, "Preserve the existing workspace owner and choose an unused workspace ID.");
-  for (const [id, workspace] of Object.entries(parsed.workspaces)) {
-    if (workspace.root === targetRoot || inside(workspace.root, targetRoot) || inside(targetRoot, workspace.root)) {
-      block("workspace-root-conflict", targetRoot, `The requested package root overlaps workspace ${id} at ${workspace.root}.`);
-    }
-  }
-  for (const [id, pkg] of Object.entries(parsed.packages)) if (pkg.name === change.name) {
-    block("package-name-exists", `packages.${id}.name`, `Package name ${change.name} is already declared.`);
-  }
-
-  if (!Object.hasOwn(targetContract.workspaces, change.workspaceId)) {
-    targetContract.workspaces[change.workspaceId] = { root: targetRoot, manifest: manifestPath };
-  }
-  if (!Object.hasOwn(targetContract.packages, change.packageId)) {
-    targetContract.packages[change.packageId] = {
-      workspaceId: change.workspaceId,
-      name: change.name,
-      capabilities: rendered.capabilities,
-      policy: rendered.policy as RepositoryDraft["packages"][string]["policy"],
-      contract: rendered.contract as RepositoryDraft["packages"][string]["contract"],
-      ...(change.examples ? { scaffolding: { examples: true } } : {}),
-    };
-  }
-  addTestingOwnerScope(targetContract, { owner: `package:${change.packageId}` });
-  if (targetContract.testingSystem?.owners.some((entry) => entry.owner === `package:${change.packageId}`)) {
-    task("configure-testing-owner", `packages.${change.packageId}`,
-      `Declare a primary test suite for package:${change.packageId} before treating its testing as managed.`);
-  }
-  const tsconfigPath = `${targetRoot}/tsconfig.json`;
-  const projectPaths = targetContract.tooling.typescript.projects;
-  if (!projectPaths.includes(tsconfigPath)) projectPaths.push(tsconfigPath);
-  const typecheckProjects = targetContract.tooling.tools.typecheck.projects;
-  if (!typecheckProjects.includes(tsconfigPath)) typecheckProjects.push(tsconfigPath);
-  const sourceManifestPattern = `${targetRoot}/src/**/*.ts`;
-  if (!targetContract.tooling.typescript.manifest.includes(sourceManifestPattern)) {
-    targetContract.tooling.typescript.manifest.push(sourceManifestPattern);
-  }
-  try { resolveRepositoryConfig(targetContract, repositoryRoot); }
-  catch (error) { block("package-contract-invalid", "packages", (error instanceof Error ? error.message : String(error))); }
-
-  for (const consumer of change.consumers) {
-    if (!Object.hasOwn(parsed.workspaces, consumer)) block("consumer-workspace-unknown", consumer, `Workspace ${consumer} is not declared in the current repository configuration.`);
-  }
-
-  const desiredFiles = rendered.files.map(({ path, contents }) => ({ path: `${targetRoot}/${path}`, contents }));
-  const directories = new Set<string>();
-  const externalCreates = [];
-  const addMissingParents = (relative: string) => {
-    let parent = operations.path.dirname(relative);
-    while (parent !== ".") {
-      const state = observe(parent);
-      if (state.kind === "directory") break;
-      if (state.kind !== "missing") {
-        block(state.kind === "symlink" ? "symlink-target" : "package-root-collision", parent,
-          `Package integration directory is ${state.kind}; preserve it and resolve the collision before planning.`);
-        break;
-      }
-      directories.add(parent);
-      parent = operations.path.dirname(parent);
-    }
-  };
-  for (const file of desiredFiles) addMissingParents(file.path);
-  for (const file of desiredFiles) {
-    const state = observe(file.path);
-    if (state.kind !== "missing") {
-      block(state.kind === "symlink" ? "symlink-target" : "package-file-collision", file.path,
-        `Generated package file target is ${state.kind}; preserve it and resolve the collision before planning.`);
-      continue;
-    }
-    operationsList.push({ kind: "create-file", path: file.path, contents: file.contents, automatic: true,
-      contentFingerprint: operations.contentFingerprint(file.contents),
-      reason: { code: "package-blueprint", message: `Create the reviewed ${change.blueprint} package blueprint file.` } });
-  }
-
-  const externalUpdates: NonNullable<ChangePlan["packageCreation"]>["externalUpdates"] = [];
-  const addUpdate = (relative: string, contents: string, kind: string, reasonCode: string) => {
-    const state = observe(relative);
-    if (state.kind !== "file") {
-      block(state.kind === "symlink" ? "symlink-target" : "required-input-missing", relative,
-        `The reviewed ${kind} must be an existing regular file; it is ${state.kind}.`);
-      return;
-    }
-    const before = operations.readText(repositoryRoot, relative);
-    const sourceFingerprint = state.fingerprint!;
-    if (before === contents) return;
-    const contentFingerprint = operations.contentFingerprint(contents);
-    operationsList.push({ kind: "update-file", path: relative, contents, sourceFingerprint, contentFingerprint, automatic: true,
-      reason: { code: reasonCode, message: `Apply the reviewed package integration update to the ${kind}.` } });
-    externalUpdates.push({ path: relative, kind, sourceFingerprint, contentFingerprint, reasonCode });
-  };
-
+function planWorkspaceRegistration({ change, repositoryRoot, targetRoot, parsed, operations, observe, block, task, addUpdate }: IntegrationPlanningContext) {
   const pnpmPath = "pnpm-workspace.yaml";
   const pnpmState = observe(pnpmPath);
   const rootManifestPath = "package.json";
@@ -301,9 +177,17 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
   }
   if (parsed.tooling.tools.knip.enabled) task("configure-package-knip", parsed.tooling.tools.knip.config ?? ".monoatlas/knip.json",
     `Add or verify the ${targetRoot} Knip workspace with its public src/index.ts and test entries and source project; preserve existing workspace scopes and verify the unused-code result.`);
-  const consumerWorkspaces = change.consumers.map((id) => resolved.model.workspaces[id] && [id, resolved.model.workspaces[id]] as const).filter(Boolean);
+  return managerRange;
+}
+
+function planConsumerIntegrations(
+  { change, repositoryRoot, targetRoot, operations, observe, block, task, addUpdate }: IntegrationPlanningContext,
+  model: RepositoryModel, managerRange: string, operationsList: ChangeOperation[],
+  externalCreates: (NonNullable<ChangePlan["packageCreation"]>["externalCreates"][number] & { workspaceId: string; ownerKind: string })[], addMissingParents: (path: string) => void,
+) {
+  const consumerWorkspaces = change.consumers.map((id) => model.workspaces[id] && [id, model.workspaces[id]] as const).filter(Boolean);
   for (const [consumerId, workspace] of consumerWorkspaces) {
-    const owner = managedConsumer(resolved.model, consumerId);
+    const owner = managedConsumer(model, consumerId);
     if (!owner) {
       block("consumer-workspace-unmanaged", consumerId, `Workspace ${consumerId} must belong to a managed application or package before it can consume this package.`);
       continue;
@@ -359,6 +243,158 @@ export function planPackageCreation({ root, change }: ChangeInput, operations: P
       task("add-package-project-reference", relative, `${(error instanceof Error ? error.message : String(error))} Add a project reference to ${targetRoot}/tsconfig.json after reviewing that TypeScript project.`);
     }
   }
+
+}
+
+function preparePackageContract(change: PackageRequest, targetContract: RepositoryDraft, parsed: RepositoryDraft,
+  rendered: ReturnType<typeof renderPackageBlueprint>, repositoryRoot: string,
+  block: (code: string, path: string | undefined, message: string) => unknown,
+  task: (code: string, path: string, message: string) => unknown) {
+  const targetRoot = change.root;
+  const manifestPath = `${targetRoot}/package.json`;
+  if (!Object.hasOwn(targetContract.workspaces, change.workspaceId)) {
+    targetContract.workspaces[change.workspaceId] = { root: targetRoot, manifest: manifestPath };
+  }
+  if (!Object.hasOwn(targetContract.packages, change.packageId)) {
+    targetContract.packages[change.packageId] = {
+      workspaceId: change.workspaceId,
+      name: change.name,
+      capabilities: rendered.capabilities,
+      policy: rendered.policy as RepositoryDraft["packages"][string]["policy"],
+      contract: rendered.contract as RepositoryDraft["packages"][string]["contract"],
+      ...(change.examples ? { scaffolding: { examples: true } } : {}),
+    };
+  }
+  addTestingOwnerScope(targetContract, { owner: `package:${change.packageId}` });
+  if (targetContract.testingSystem?.owners.some((entry) => entry.owner === `package:${change.packageId}`)) {
+    task("configure-testing-owner", `packages.${change.packageId}`,
+      `Declare a primary test suite for package:${change.packageId} before treating its testing as managed.`);
+  }
+  const tsconfigPath = `${targetRoot}/tsconfig.json`;
+  const projectPaths = targetContract.tooling.typescript.projects;
+  if (!projectPaths.includes(tsconfigPath)) projectPaths.push(tsconfigPath);
+  const typecheckProjects = targetContract.tooling.tools.typecheck.projects;
+  if (!typecheckProjects.includes(tsconfigPath)) typecheckProjects.push(tsconfigPath);
+  const sourceManifestPattern = `${targetRoot}/src/**/*.ts`;
+  if (!targetContract.tooling.typescript.manifest.includes(sourceManifestPattern)) {
+    targetContract.tooling.typescript.manifest.push(sourceManifestPattern);
+  }
+  try { resolveRepositoryConfig(targetContract, repositoryRoot); }
+  catch (error) { block("package-contract-invalid", "packages", (error instanceof Error ? error.message : String(error))); }
+
+  for (const consumer of change.consumers) {
+    if (!Object.hasOwn(parsed.workspaces, consumer)) block("consumer-workspace-unknown", consumer, `Workspace ${consumer} is not declared in the current repository configuration.`);
+  }
+
+}
+
+/** Plan a new declared package and its bounded workspace integrations. */
+export function planPackageCreation({ root, change }: ChangeInput, operations: PlanningServices): ChangePlan {
+  validateRequest(change);
+  const repositoryRoot = operations.resolveRepositoryRoot(root);
+  const configState = operations.observeChangePath(repositoryRoot, configPath);
+  if (configState.kind !== "file") throw new TypeError("Package creation requires .monoatlas/config.yaml as a regular file.");
+  const configuration = operations.loadConfigurationFiles(repositoryRoot);
+  const parsed = configuration.parsed as RepositoryDraft;
+  const authoredV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
+  const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
+  const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
+    Array.isArray((application.architecture as { fastify?: { openapiEvidence?: { importedRoutes?: unknown } } })?.fastify?.openapiEvidence?.importedRoutes));
+  const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection;
+  const resolved = resolveRepositoryConfig(parsed, repositoryRoot);
+  const rendered = renderPackageBlueprint({ ...change, architectureDefaults: authoredV4?.defaults.package });
+  const targetContract = structuredClone(parsed);
+  const blockers: ChangeWork["blockers"] = [];
+  const tasks: ChangeWork["tasks"] = [];
+  const operationsList: ChangeOperation[] = [];
+  const observed = new Map<string, PathState>();
+  const blockedObservations = new Map<string, PathState>();
+  const block = (code: string, path: string | undefined, message: string) => blockers.push({ code, path, message });
+  const observe = (relative: string) => {
+    if (!observed.has(relative) && !blockedObservations.has(relative)) {
+      try {
+        observed.set(relative, operations.observeChangePath(repositoryRoot, relative));
+      } catch (error) {
+        blockedObservations.set(relative, { path: relative, kind: "blocked" });
+        block("symlink-target", relative,
+          `Package creation cannot inspect this path without following an ancestor symlink: ${(error instanceof Error ? error.message : String(error))}`);
+      }
+    }
+    if (blockedObservations.has(relative)) return blockedObservations.get(relative)!;
+    return observed.get(relative)!;
+  };
+  observed.set(configPath, configState);
+  if (patchConfigurationFiles) {
+    for (const file of configuration.files.keys()) {
+      if (file !== configPath) observed.set(file, operations.observeChangePath(repositoryRoot, file));
+    }
+  }
+  const task = (code: string, path: string, message: string) => tasks.push({ code, path, message, automatic: false });
+  const targetRoot = change.root;
+
+  if (Object.hasOwn(parsed.packages, change.packageId)) block("package-id-exists", `packages.${change.packageId}`, "Preserve the declared package and choose an unused package ID.");
+  if (Object.hasOwn(parsed.workspaces, change.workspaceId)) block("workspace-id-exists", `workspaces.${change.workspaceId}`, "Preserve the existing workspace owner and choose an unused workspace ID.");
+  for (const [id, workspace] of Object.entries(parsed.workspaces)) {
+    if (workspace.root === targetRoot || inside(workspace.root, targetRoot) || inside(targetRoot, workspace.root)) {
+      block("workspace-root-conflict", targetRoot, `The requested package root overlaps workspace ${id} at ${workspace.root}.`);
+    }
+  }
+  for (const [id, pkg] of Object.entries(parsed.packages)) if (pkg.name === change.name) {
+    block("package-name-exists", `packages.${id}.name`, `Package name ${change.name} is already declared.`);
+  }
+
+  preparePackageContract(change, targetContract, parsed, rendered, repositoryRoot, block, task);
+
+  const desiredFiles = rendered.files.map(({ path, contents }) => ({ path: `${targetRoot}/${path}`, contents }));
+  const directories = new Set<string>();
+  const externalCreates: (NonNullable<ChangePlan["packageCreation"]>["externalCreates"][number] & { workspaceId: string; ownerKind: string })[] = [];
+  const addMissingParents = (relative: string) => {
+    let parent = operations.path.dirname(relative);
+    while (parent !== ".") {
+      const state = observe(parent);
+      if (state.kind === "directory") break;
+      if (state.kind !== "missing") {
+        block(state.kind === "symlink" ? "symlink-target" : "package-root-collision", parent,
+          `Package integration directory is ${state.kind}; preserve it and resolve the collision before planning.`);
+        break;
+      }
+      directories.add(parent);
+      parent = operations.path.dirname(parent);
+    }
+  };
+  for (const file of desiredFiles) addMissingParents(file.path);
+  for (const file of desiredFiles) {
+    const state = observe(file.path);
+    if (state.kind !== "missing") {
+      block(state.kind === "symlink" ? "symlink-target" : "package-file-collision", file.path,
+        `Generated package file target is ${state.kind}; preserve it and resolve the collision before planning.`);
+      continue;
+    }
+    operationsList.push({ kind: "create-file", path: file.path, contents: file.contents, automatic: true,
+      contentFingerprint: operations.contentFingerprint(file.contents),
+      reason: { code: "package-blueprint", message: `Create the reviewed ${change.blueprint} package blueprint file.` } });
+  }
+
+  const externalUpdates: NonNullable<ChangePlan["packageCreation"]>["externalUpdates"] = [];
+  const addUpdate = (relative: string, contents: string, kind: string, reasonCode: string) => {
+    const state = observe(relative);
+    if (state.kind !== "file") {
+      block(state.kind === "symlink" ? "symlink-target" : "required-input-missing", relative,
+        `The reviewed ${kind} must be an existing regular file; it is ${state.kind}.`);
+      return;
+    }
+    const before = operations.readText(repositoryRoot, relative);
+    const sourceFingerprint = state.fingerprint!;
+    if (before === contents) return;
+    const contentFingerprint = operations.contentFingerprint(contents);
+    operationsList.push({ kind: "update-file", path: relative, contents, sourceFingerprint, contentFingerprint, automatic: true,
+      reason: { code: reasonCode, message: `Apply the reviewed package integration update to the ${kind}.` } });
+    externalUpdates.push({ path: relative, kind, sourceFingerprint, contentFingerprint, reasonCode });
+  };
+
+  const managerRange = planWorkspaceRegistration({ change, repositoryRoot, targetRoot, parsed, operations, observe, block, task, addUpdate });
+  planConsumerIntegrations({ change, repositoryRoot, targetRoot, parsed, operations, observe, block, task, addUpdate },
+    resolved.model, managerRange, operationsList, externalCreates, addMissingParents);
 
   for (const directory of [...directories].sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))) {
     operationsList.push({ kind: "create-directory", path: directory, automatic: true,

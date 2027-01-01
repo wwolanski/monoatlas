@@ -12,7 +12,8 @@ import { dirname, join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { getRepositoryModelReference, inspectRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
+import { getRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
+import { inspectRepositoryModelReference } from "#src/features/architecture/composition/repository-path-inspection.js";
 import { authorRepositoryConfiguration } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
 import { evaluateWorkspaceGraph } from "#src/features/architecture/domain/workspace-graph.js";

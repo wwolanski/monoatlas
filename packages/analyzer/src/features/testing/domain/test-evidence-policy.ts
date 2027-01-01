@@ -139,36 +139,39 @@ function evaluateEnvironmentProof({ suite, variantId, shard, projectId, runs, pr
     return policyFinding({ ...base, status: observed === suite.environment ? "observed" : "violation", observed,
       reason: observed === suite.environment ? "environment-confirmed" : "environment-mismatch", runId });
   }
-  if (environment.observation !== "complete") return policyFinding({ ...base, status: "unavailable", observed: environment.observation,
-    reason: "incomplete-environment-observation", runId });
-  const moduleRecords = environment.modules;
-  const byModule = new Map<string, string | null>();
-  for (const record of moduleRecords) {
-    if (!isObject(record) || !text(record.moduleId) || !(record.environment === null || text(record.environment))) {
-      return policyFinding({ ...base, status: "execution-error", observed: record, reason: "invalid-module-environment-record", runId });
+  const evaluateModuleEnvironments = (): ExecutionPolicyFinding => {
+    if (environment.observation !== "complete") return policyFinding({ ...base, status: "unavailable", observed: environment.observation,
+      reason: "incomplete-environment-observation", runId });
+    const moduleRecords = environment.modules;
+    const byModule = new Map<string, string | null>();
+    for (const record of moduleRecords) {
+      if (!isObject(record) || !text(record.moduleId) || !(record.environment === null || text(record.environment))) {
+        return policyFinding({ ...base, status: "execution-error", observed: record, reason: "invalid-module-environment-record", runId });
+      }
+      if (byModule.has(record.moduleId)) return policyFinding({ ...base, status: "execution-error", observed: record.moduleId,
+        reason: "duplicate-module-environment-record", runId });
+      byModule.set(record.moduleId, record.environment);
     }
-    if (byModule.has(record.moduleId)) return policyFinding({ ...base, status: "execution-error", observed: record.moduleId,
-      reason: "duplicate-module-environment-record", runId });
-    byModule.set(record.moduleId, record.environment);
-  }
-  const selectedFiles = [...new Set(runs.flatMap((run) => (run.discovery?.selectedFiles ?? []).filter(text)))];
-  const projectByFile = new Map<string, Set<string | null>>();
-  for (const testCase of runs.flatMap((run) => run.discovery?.cases ?? [])) if (text(testCase.file)) {
-    const projects = projectByFile.get(testCase.file) ?? new Set<string | null>();
-    projects.add(testCase.project ?? null);
-    projectByFile.set(testCase.file, projects);
-  }
-  const expectedFiles = selectedFiles.filter((file) => {
-    const projects = projectByFile.get(file);
-    return !projects || projects.has(projectId);
-  });
-  if (!expectedFiles.length) return policyFinding({ ...base, status: "unavailable", observed: "no-selected-files", reason: "missing-module-scope", runId });
-  const missingFiles = expectedFiles.filter((file) => !byModule.has(file) || !text(byModule.get(file)));
-  if (missingFiles.length) return policyFinding({ ...base, status: "unavailable", observed: { missingFiles }, reason: "missing-module-environment", runId });
-  const mismatches = expectedFiles.filter((file) => byModule.get(file) !== suite.environment)
-    .map((file) => ({ moduleId: file, environment: byModule.get(file) }));
-  return policyFinding({ ...base, status: mismatches.length ? "violation" : "observed", observed: mismatches.length ? mismatches : suite.environment,
-    reason: mismatches.length ? "environment-mismatch" : "environment-confirmed", runId });
+    const selectedFiles = [...new Set(runs.flatMap((run) => (run.discovery?.selectedFiles ?? []).filter(text)))];
+    const projectByFile = new Map<string, Set<string | null>>();
+    for (const testCase of runs.flatMap((run) => run.discovery?.cases ?? [])) if (text(testCase.file)) {
+      const projects = projectByFile.get(testCase.file) ?? new Set<string | null>();
+      projects.add(testCase.project ?? null);
+      projectByFile.set(testCase.file, projects);
+    }
+    const expectedFiles = selectedFiles.filter((file) => {
+      const projects = projectByFile.get(file);
+      return !projects || projects.has(projectId);
+    });
+    if (!expectedFiles.length) return policyFinding({ ...base, status: "unavailable", observed: "no-selected-files", reason: "missing-module-scope", runId });
+    const missingFiles = expectedFiles.filter((file) => !byModule.has(file) || !text(byModule.get(file)));
+    if (missingFiles.length) return policyFinding({ ...base, status: "unavailable", observed: { missingFiles }, reason: "missing-module-environment", runId });
+    const mismatches = expectedFiles.filter((file) => byModule.get(file) !== suite.environment)
+      .map((file) => ({ moduleId: file, environment: byModule.get(file) }));
+    return policyFinding({ ...base, status: mismatches.length ? "violation" : "observed", observed: mismatches.length ? mismatches : suite.environment,
+      reason: mismatches.length ? "environment-mismatch" : "environment-confirmed", runId });
+  };
+  return evaluateModuleEnvironments();
 }
 
 function evaluateWorkerAndConcurrencyLimits({ suite, variantId, shard, projectId, runs, expectedFingerprint,
@@ -213,16 +216,20 @@ function evaluateWorkerAndConcurrencyLimits({ suite, variantId, shard, projectId
         observed: runError, reason: runError }));
       return;
     }
-    const declaredBudget = executionPolicy.budget;
-    const receiptBudget = receipt.budget;
-    const budgetMatches = declaredBudget === null ? receiptBudget === null : isObject(receiptBudget) &&
-      receiptBudget.reserveCpu === declaredBudget.reserveCpu && receiptBudget.reserveMiB === declaredBudget.reserveMiB &&
-      receiptBudget.workerMiB === declaredBudget.workerMiB;
-    if (receipt.schemaVersion !== 1 || !budgetMatches || !validBudgetDecision(receipt.decision) ||
-        receipt.decision.maxConcurrency !== executionPolicy.maxConcurrency || receipt.decision.limits.policy !== executionPolicy.maxWorkers || !isObject(receipt.applied)) {
-      findings.push(policyFinding({ ...base, status: "execution-error", observed: receipt, reason: "invalid-budget-receipt" }));
-      return;
-    }
+    const checkBudgetReceipt = (): boolean => {
+      const declaredBudget = executionPolicy.budget;
+      const receiptBudget = receipt.budget;
+      const budgetMatches = declaredBudget === null ? receiptBudget === null : isObject(receiptBudget) &&
+        receiptBudget.reserveCpu === declaredBudget.reserveCpu && receiptBudget.reserveMiB === declaredBudget.reserveMiB &&
+        receiptBudget.workerMiB === declaredBudget.workerMiB;
+      if (receipt.schemaVersion !== 1 || !budgetMatches || !validBudgetDecision(receipt.decision) ||
+          receipt.decision.maxConcurrency !== executionPolicy.maxConcurrency || receipt.decision.limits.policy !== executionPolicy.maxWorkers || !isObject(receipt.applied)) {
+        findings.push(policyFinding({ ...base, status: "execution-error", observed: receipt, reason: "invalid-budget-receipt" }));
+        return false;
+      }
+      return true;
+    };
+    if (!checkBudgetReceipt()) return;
     const expected = declaredLimit ?? (workerRule && executionPolicy.budget !== null ? receipt.decision.maxWorkers : null);
     const identifiedBase = { ...base, expected };
     const applied = workerRule ? receipt.applied.maxWorkers : receipt.applied.maxConcurrency;
@@ -242,72 +249,80 @@ function evaluateWorkerAndConcurrencyLimits({ suite, variantId, shard, projectId
       findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed, reason: "missing-applied-limit" }));
       return;
     }
-    if (declaredLimit !== null && (resolved > declaredLimit || applied > declaredLimit)) {
-      findings.push(policyFinding({ ...identifiedBase, status: "violation", observed, reason: workerRule ? "worker-limit-exceeded" : "concurrency-limit-exceeded" }));
-      return;
-    }
-    if (workerRule && Object.values(receipt.decision.limits).some((limit) => limit !== null && limit > 0 && resolved > limit)) {
-      findings.push(policyFinding({ ...identifiedBase, status: "violation", observed, reason: "worker-limit-exceeded" }));
-      return;
-    }
-    if (applied > resolved) {
-      findings.push(policyFinding({ ...identifiedBase, status: "violation", observed, reason: workerRule ? "worker-limit-exceeded" : "concurrency-limit-exceeded" }));
-      return;
-    }
-    if (suite.runner === "vitest") {
-      const field = workerRule ? "maxWorkers" : "maxConcurrency";
-      const profileCandidates = profiles.filter(({ identity }) => identity?.suiteId === suite.id && identity.variantId === variantId && identity.shard === shard);
-      if (!profileCandidates.length) {
-        findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed: undefined, reason: "missing-v2-execution-profile" }));
-        return;
+    const checkDeclaredLimits = (): boolean => {
+      if (declaredLimit !== null && (resolved > declaredLimit || applied > declaredLimit)) {
+        findings.push(policyFinding({ ...identifiedBase, status: "violation", observed, reason: workerRule ? "worker-limit-exceeded" : "concurrency-limit-exceeded" }));
+        return false;
       }
-      const profileValues: { projectId: unknown; value: number }[] = [];
-      for (const candidate of profileCandidates) {
-        const profileRunId = candidate.identity?.runId;
-        const profile = candidate.value;
-        if (!candidate.identity || !text(profileRunId) || candidate.run.runId !== profileRunId || !isObject(profile)) {
-          findings.push(policyFinding({ ...identifiedBase, status: "execution-error", observed: candidate.identity, reason: "profile-identity-mismatch" }));
-          return;
+      if (workerRule && Object.values(receipt.decision.limits).some((limit) => limit !== null && limit > 0 && resolved > limit)) {
+        findings.push(policyFinding({ ...identifiedBase, status: "violation", observed, reason: "worker-limit-exceeded" }));
+        return false;
+      }
+      if (applied > resolved) {
+        findings.push(policyFinding({ ...identifiedBase, status: "violation", observed, reason: workerRule ? "worker-limit-exceeded" : "concurrency-limit-exceeded" }));
+        return false;
+      }
+      return true;
+    };
+    if (!checkDeclaredLimits()) return;
+    const checkVitestProfileLimits = (): boolean => {
+      if (suite.runner === "vitest") {
+        const field = workerRule ? "maxWorkers" : "maxConcurrency";
+        const profileCandidates = profiles.filter(({ identity }) => identity?.suiteId === suite.id && identity.variantId === variantId && identity.shard === shard);
+        if (!profileCandidates.length) {
+          findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed: undefined, reason: "missing-v2-execution-profile" }));
+          return false;
         }
-        const profileRunError = evidenceCurrentAndTrusted(candidate.run, suite, expectedFingerprint);
-        if (profileRunError || profile.schemaVersion !== 2 || profile.runnerVersion !== suite.runnerVersion ||
-            !text(profile.adapterVersion) || profile.complete !== true ||
-            profile.inputFingerprint !== (candidate.run.fingerprint?.sha256 ?? candidate.run.fingerprint?.value)) {
-          findings.push(policyFinding({ ...identifiedBase, status: profileRunError === "stale-run" ? "stale" : "unavailable",
-            observed: profileRunError ?? { schemaVersion: profile.schemaVersion, runnerVersion: profile.runnerVersion, complete: profile.complete },
-            reason: profileRunError ?? "missing-v2-execution-profile", runId: profileRunId }));
-          return;
+        const profileValues: { projectId: unknown; value: number }[] = [];
+        for (const candidate of profileCandidates) {
+          const profileRunId = candidate.identity?.runId;
+          const profile = candidate.value;
+          if (!candidate.identity || !text(profileRunId) || candidate.run.runId !== profileRunId || !isObject(profile)) {
+            findings.push(policyFinding({ ...identifiedBase, status: "execution-error", observed: candidate.identity, reason: "profile-identity-mismatch" }));
+            return false;
+          }
+          const profileRunError = evidenceCurrentAndTrusted(candidate.run, suite, expectedFingerprint);
+          if (profileRunError || profile.schemaVersion !== 2 || profile.runnerVersion !== suite.runnerVersion ||
+              !text(profile.adapterVersion) || profile.complete !== true ||
+              profile.inputFingerprint !== (candidate.run.fingerprint?.sha256 ?? candidate.run.fingerprint?.value)) {
+            findings.push(policyFinding({ ...identifiedBase, status: profileRunError === "stale-run" ? "stale" : "unavailable",
+              observed: profileRunError ?? { schemaVersion: profile.schemaVersion, runnerVersion: profile.runnerVersion, complete: profile.complete },
+              reason: profileRunError ?? "missing-v2-execution-profile", runId: profileRunId }));
+            return false;
+          }
+          if (!isObject(profile.settings)) {
+            findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed: undefined, reason: `missing-profile-setting:${field}`, runId: profileRunId }));
+            return false;
+          }
+          const setting = profile.settings[field];
+          const normalized = typeof setting === "number" ? setting
+            : typeof setting === "string" && /^\d+$/.test(setting) ? Number(setting) : null;
+          if (normalized === null || !Number.isSafeInteger(normalized) || normalized <= 0) {
+            findings.push(policyFinding({ ...identifiedBase, status: setting === null || setting === undefined ? "unavailable" : "execution-error",
+              observed: setting, reason: setting === null || setting === undefined ? `missing-profile-setting:${field}` : `invalid-profile-setting:${field}`, runId: profileRunId }));
+            return false;
+          }
+          profileValues.push({ projectId: candidate.identity.projectId, value: normalized });
+          if (normalized > (declaredLimit ?? resolved)) {
+            findings.push(policyFinding({ ...identifiedBase, status: "violation", observed: { profileSetting: setting, projectId: candidate.identity.projectId },
+              reason: workerRule ? "worker-limit-exceeded" : "concurrency-limit-exceeded", runId: profileRunId }));
+            return false;
+          }
+          if (normalized !== applied || normalized !== resolved) {
+            findings.push(policyFinding({ ...identifiedBase, status: "execution-error", observed: { profileSetting: setting,
+              appliedLimit: applied, resolvedLimit: resolved, projectId: candidate.identity.projectId },
+              reason: `profile-setting-mismatch:${field}`, runId: profileRunId }));
+            return false;
+          }
         }
-        if (!isObject(profile.settings)) {
-          findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed: undefined, reason: `missing-profile-setting:${field}`, runId: profileRunId }));
-          return;
-        }
-        const setting = profile.settings[field];
-        const normalized = typeof setting === "number" ? setting
-          : typeof setting === "string" && /^\d+$/.test(setting) ? Number(setting) : null;
-        if (normalized === null || !Number.isSafeInteger(normalized) || normalized <= 0) {
-          findings.push(policyFinding({ ...identifiedBase, status: setting === null || setting === undefined ? "unavailable" : "execution-error",
-            observed: setting, reason: setting === null || setting === undefined ? `missing-profile-setting:${field}` : `invalid-profile-setting:${field}`, runId: profileRunId }));
-          return;
-        }
-        profileValues.push({ projectId: candidate.identity.projectId, value: normalized });
-        if (normalized > (declaredLimit ?? resolved)) {
-          findings.push(policyFinding({ ...identifiedBase, status: "violation", observed: { profileSetting: setting, projectId: candidate.identity.projectId },
-            reason: workerRule ? "worker-limit-exceeded" : "concurrency-limit-exceeded", runId: profileRunId }));
-          return;
-        }
-        if (normalized !== applied || normalized !== resolved) {
-          findings.push(policyFinding({ ...identifiedBase, status: "execution-error", observed: { profileSetting: setting,
-            appliedLimit: applied, resolvedLimit: resolved, projectId: candidate.identity.projectId },
-            reason: `profile-setting-mismatch:${field}`, runId: profileRunId }));
-          return;
+        if (!profileValues.length) {
+          findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed: undefined, reason: `missing-profile-setting:${field}` }));
+          return false;
         }
       }
-      if (!profileValues.length) {
-        findings.push(policyFinding({ ...identifiedBase, status: "unavailable", observed: undefined, reason: `missing-profile-setting:${field}` }));
-        return;
-      }
-    }
+      return true;
+    };
+    if (!checkVitestProfileLimits()) return;
     const measured = workerRule ? receipt.measurements?.activeWorkers : receipt.measurements?.activeConcurrency;
     if (measured !== undefined && measured !== null && (!Number.isSafeInteger(measured) || measured < 0)) {
       findings.push(policyFinding({ ...identifiedBase, status: "execution-error", observed, reason: "invalid-runtime-measurement" }));
@@ -398,72 +413,75 @@ export function evaluateVitestExecutionPolicy({ system, runs, expectedFingerprin
       findings.push(...evaluateWorkerAndConcurrencyLimits({ suite, variantId: variant.id, shard, projectId: variant.project ?? null,
         runs: runsForShard, expectedFingerprint, activeRuleIds: newRuleIds, profiles }));
       for (const projectId of expectedProjectIds) {
-        const base = { suiteId: suite.id, variantId: variant.id, shard, projectId, owner: suite.owner };
-        if (newRuleIds.includes("TEST-053")) {
-          const environmentFinding = evaluateEnvironmentProof({ suite, variantId: variant.id, shard, projectId, runs: runsForShard,
-            profiles, expectedFingerprint });
-          findings.push(environmentFinding);
-        }
-        if (!policy || !hasVitestSettingsChecks(suite.id)) continue;
-        const profileCandidates = profiles.filter(({ identity }) => identity && identity.suiteId === suite.id &&
-          identity.variantId === variant.id && identity.shard === shard && identity.projectId === projectId);
-        const failAll = (status: "unavailable" | "stale" | "execution-error", reason: string, runId?: string) => {
-          for (const check of VITEST_POLICY_CHECKS) if (enabledForSuite.includes(check.ruleId)) {
-            findings.push({ ...base, ruleId: check.ruleId, status, passed: null, expected: policy.execution[check.field],
-              reason, ...(runId ? { runId } : {}), message: profileDiagnosticMessage({ ...base, field: check.field,
-                expected: policy.execution[check.field], observed: undefined, reason }) });
+        const evaluateProject = () => {
+          const base = { suiteId: suite.id, variantId: variant.id, shard, projectId, owner: suite.owner };
+          if (newRuleIds.includes("TEST-053")) {
+            const environmentFinding = evaluateEnvironmentProof({ suite, variantId: variant.id, shard, projectId, runs: runsForShard,
+              profiles, expectedFingerprint });
+            findings.push(environmentFinding);
+          }
+          if (!policy || !hasVitestSettingsChecks(suite.id)) return;
+          const profileCandidates = profiles.filter(({ identity }) => identity && identity.suiteId === suite.id &&
+            identity.variantId === variant.id && identity.shard === shard && identity.projectId === projectId);
+          const failAll = (status: "unavailable" | "stale" | "execution-error", reason: string, runId?: string) => {
+            for (const check of VITEST_POLICY_CHECKS) if (enabledForSuite.includes(check.ruleId)) {
+              findings.push({ ...base, ruleId: check.ruleId, status, passed: null, expected: policy.execution[check.field],
+                reason, ...(runId ? { runId } : {}), message: profileDiagnosticMessage({ ...base, field: check.field,
+                  expected: policy.execution[check.field], observed: undefined, reason }) });
+            }
+          };
+          if (profileCandidates.length > 1) { failAll("execution-error", "duplicate-execution-profile"); return; }
+          if (!profileCandidates.length) {
+            const anyProfile = profiles.length > 0;
+            failAll(anyProfile ? "execution-error" : "unavailable", anyProfile ? "profile-identity-mismatch" : "missing-execution-profile");
+            return;
+          }
+          const candidate = profileCandidates[0];
+          if (!candidate?.identity) { failAll("execution-error", "profile-identity-mismatch"); return; }
+          const identity = candidate.identity;
+          const profileEvidence = candidate.value as Partial<VitestExecutionProfileEvidence>;
+          const runId = identity.runId;
+          if (typeof runId !== "string" || !runId || candidate.run.runId !== runId) {
+            failAll("execution-error", "run-identity-mismatch", typeof runId === "string" ? runId : undefined);
+            return;
+          }
+          if (profileEvidence.schemaVersion !== 1 && profileEvidence.schemaVersion !== 2) { failAll("execution-error", "unsupported-profile-version", runId); return; }
+          if (identity.projectId !== projectId) { failAll("execution-error", "project-identity-mismatch", runId); return; }
+          if (profileEvidence.runnerVersion !== suite.runnerVersion) { failAll("execution-error", "runner-version-mismatch", runId); return; }
+          const runHash = candidate.run.fingerprint?.value ?? candidate.run.fingerprint?.sha256;
+          const actualFingerprint = profileEvidence.inputFingerprint;
+          const expectedHash = expectedFingerprint?.value ?? expectedFingerprint?.sha256;
+          if (expectedHash && (actualFingerprint !== expectedHash || runHash !== expectedHash)) {
+            failAll("stale", "stale-execution-profile", runId);
+            return;
+          }
+          if (typeof actualFingerprint !== "string" || !/^[a-f0-9]{64}$/i.test(actualFingerprint) || actualFingerprint !== runHash) {
+            failAll("stale", "profile-fingerprint-mismatch", runId);
+            return;
+          }
+          const trusted = new Set(["local", "verified-ci"]).has(String(candidate.run.trust?.status));
+          if (!trusted || profileEvidence.complete !== true || !text(profileEvidence.adapterVersion)) {
+            const reason = !trusted ? "untrusted-execution-profile" : !text(profileEvidence.adapterVersion)
+              ? "missing-adapter-version" : "incomplete-execution-profile";
+            failAll("unavailable", reason, runId);
+            return;
+          }
+          for (const check of VITEST_POLICY_CHECKS) {
+            if (!enabledForSuite.includes(check.ruleId)) continue;
+            const expected = policy.execution[check.field];
+            const observed = profileEvidence.settings?.[check.field];
+            const missing = observed === null || observed === undefined;
+            const validType = check.field === "pool" ? typeof observed === "string" : typeof observed === "boolean";
+            const status = missing ? "unavailable" : !validType ? "execution-error" : observed === expected ? "observed" : "violation";
+            const reason = missing ? `missing-setting:${check.field}` : !validType ? `invalid-setting-type:${check.field}`
+              : observed === expected ? undefined : `setting-mismatch:${check.field}`;
+            findings.push({ ...base, ruleId: check.ruleId, expected, observed, status,
+              passed: status === "observed" ? true : status === "violation" ? false : null,
+              ...(reason ? { reason } : {}), runId,
+              message: profileDiagnosticMessage({ ...base, field: check.field, expected, observed, reason }) });
           }
         };
-        if (profileCandidates.length > 1) { failAll("execution-error", "duplicate-execution-profile"); continue; }
-        if (!profileCandidates.length) {
-          const anyProfile = profiles.length > 0;
-          failAll(anyProfile ? "execution-error" : "unavailable", anyProfile ? "profile-identity-mismatch" : "missing-execution-profile");
-          continue;
-        }
-        const candidate = profileCandidates[0];
-        if (!candidate?.identity) { failAll("execution-error", "profile-identity-mismatch"); continue; }
-        const identity = candidate.identity;
-        const profileEvidence = candidate.value as Partial<VitestExecutionProfileEvidence>;
-        const runId = identity.runId;
-        if (typeof runId !== "string" || !runId || candidate.run.runId !== runId) {
-          failAll("execution-error", "run-identity-mismatch", typeof runId === "string" ? runId : undefined);
-          continue;
-        }
-        if (profileEvidence.schemaVersion !== 1 && profileEvidence.schemaVersion !== 2) { failAll("execution-error", "unsupported-profile-version", runId); continue; }
-        if (identity.projectId !== projectId) { failAll("execution-error", "project-identity-mismatch", runId); continue; }
-        if (profileEvidence.runnerVersion !== suite.runnerVersion) { failAll("execution-error", "runner-version-mismatch", runId); continue; }
-        const runHash = candidate.run.fingerprint?.value ?? candidate.run.fingerprint?.sha256;
-        const actualFingerprint = profileEvidence.inputFingerprint;
-        const expectedHash = expectedFingerprint?.value ?? expectedFingerprint?.sha256;
-        if (expectedHash && (actualFingerprint !== expectedHash || runHash !== expectedHash)) {
-          failAll("stale", "stale-execution-profile", runId);
-          continue;
-        }
-        if (typeof actualFingerprint !== "string" || !/^[a-f0-9]{64}$/i.test(actualFingerprint) || actualFingerprint !== runHash) {
-          failAll("stale", "profile-fingerprint-mismatch", runId);
-          continue;
-        }
-        const trusted = new Set(["local", "verified-ci"]).has(String(candidate.run.trust?.status));
-        if (!trusted || profileEvidence.complete !== true || !text(profileEvidence.adapterVersion)) {
-          const reason = !trusted ? "untrusted-execution-profile" : !text(profileEvidence.adapterVersion)
-            ? "missing-adapter-version" : "incomplete-execution-profile";
-          failAll("unavailable", reason, runId);
-          continue;
-        }
-        for (const check of VITEST_POLICY_CHECKS) {
-          if (!enabledForSuite.includes(check.ruleId)) continue;
-          const expected = policy.execution[check.field];
-          const observed = profileEvidence.settings?.[check.field];
-          const missing = observed === null || observed === undefined;
-          const validType = check.field === "pool" ? typeof observed === "string" : typeof observed === "boolean";
-          const status = missing ? "unavailable" : !validType ? "execution-error" : observed === expected ? "observed" : "violation";
-          const reason = missing ? `missing-setting:${check.field}` : !validType ? `invalid-setting-type:${check.field}`
-            : observed === expected ? undefined : `setting-mismatch:${check.field}`;
-          findings.push({ ...base, ruleId: check.ruleId, expected, observed, status,
-            passed: status === "observed" ? true : status === "violation" ? false : null,
-            ...(reason ? { reason } : {}), runId,
-            message: profileDiagnosticMessage({ ...base, field: check.field, expected, observed, reason }) });
-        }
+        evaluateProject();
       }
     }
   }

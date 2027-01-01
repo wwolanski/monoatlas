@@ -151,27 +151,7 @@ function supportsRunnerVersion(runner: Exclude<TestingRunner, "external">, versi
   });
 }
 
-/** Semantic validation after schema validation. References always use the repository model's owner identities. */
-export function validateTestingSystemConfig(value: TestingSystemDeclaration, model?: RepositoryModel | RepositoryModelConfig): TestingSystemIssue[] {
-  const issues: TestingSystemIssue[] = [];
-  if (!value || typeof value !== "object" || !isTestingSystemVersion(value.apiVersion) || value.convention !== "owner-mirror/v1") {
-    issue(issues, "testingSystem", "unsupported-version", "Declare monoatlas.testing-system/v1, v2 or v3 with the owner-mirror/v1 convention.");
-    return issues;
-  }
-  if (value.apiVersion === "monoatlas.testing-system/v1" && Object.hasOwn(value, "vitestPolicy")) {
-    issue(issues, "testingSystem.vitestPolicy", "v1-policy-not-supported", "Vitest policy declarations require monoatlas.testing-system/v2.");
-  }
-  if (value.apiVersion === "monoatlas.testing-system/v2" && !Object.hasOwn(value, "vitestPolicy")) {
-    issue(issues, "testingSystem.vitestPolicy", "required", "Version 2 requires an explicit Vitest policy or null.");
-  }
-  if (value.apiVersion === "monoatlas.testing-system/v3" && !Object.hasOwn(value, "vitestPolicy")) {
-    issue(issues, "testingSystem.vitestPolicy", "required", "Version 3 requires an explicit Vitest policy or null.");
-  }
-  if ((value.apiVersion === "monoatlas.testing-system/v2" || value.apiVersion === "monoatlas.testing-system/v3") && value.vitestPolicy !== null && !isVitestPolicy(value.vitestPolicy)) {
-    issue(issues, "testingSystem.vitestPolicy", "invalid-vitest-policy", "Declare the supported all-managed-vitest profile with forks, isolation, file parallelism, sequential cases, and a positive nested analysis worker limit.");
-  }
-  if (![value.owners, value.suites, value.gates, value.requirements, value.quarantine, value.deviations].every(Array.isArray)) return issues;
-  const owners = new Map<string, number>();
+function validateOwners(value: TestingSystemDeclaration, model: RepositoryModel | RepositoryModelConfig | undefined, issues: TestingSystemIssue[], owners: Map<string, number>) {
   for (const [index, entry] of value.owners.entries()) {
     const field = `testingSystem.owners.${index}`;
     if (!entry || typeof entry.owner !== "string") continue;
@@ -211,36 +191,38 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
     if (resolved && resolved.kind === "repository" && entry.testRoot !== "tests") issue(issues, `${field}.testRoot`, "repository-test-root", "The repository owner uses the root tests directory.");
     if (resolved?.kind === "technical" && !resolved.value?.language) issue(issues, `${field}.owner`, "technical-language-required", "A technical owner must declare its language in the repository model.");
   }
-  if (model) for (const expected of allOwners(model).filter(({ id }) => id !== "repository")) if (!owners.has(expected.id)) {
-    issue(issues, "testingSystem.owners", "owner-not-declared", `Add an explicit testing owner declaration for ${expected.id}.`);
-  }
-  const suites = new Map<string, number>();
+}
+
+function validateSuites(value: TestingSystemDeclaration, model: RepositoryModel | RepositoryModelConfig | undefined, issues: TestingSystemIssue[], owners: Map<string, number>, suites: Map<string, number>) {
   for (const [index, suite] of value.suites.entries()) {
     const field = `testingSystem.suites.${index}`;
     if (!suite || typeof suite.id !== "string") continue;
     if (suites.has(suite.id)) issue(issues, `${field}.id`, "duplicate-suite", `Suite ${suite.id} is declared more than once.`, [`testingSystem.suites.${suites.get(suite.id)}.id`]);
     else suites.set(suite.id, index);
-    if (value.apiVersion === "monoatlas.testing-system/v3") {
-      if (!Object.hasOwn(suite, "executionPolicy")) {
-        issue(issues, `${field}.executionPolicy`, "required", "Version 3 requires an explicit executionPolicy or null for every suite.");
-      } else if (suite.executionPolicy !== null && !isTestingExecutionPolicy(suite.executionPolicy)) {
-        issue(issues, `${field}.executionPolicy`, "invalid-execution-policy", "Declare all executionPolicy fields with supported values and safe integer limits.");
-      } else if (suite.executionPolicy) {
-        const policy = suite.executionPolicy;
-        if (["node-test", "playwright", "external"].includes(suite.runner) && policy.environmentProof !== "none") {
-          issue(issues, `${field}.executionPolicy.environmentProof`, "runner-environment-proof", `${suite.runner} suites require environmentProof: none.`);
-        }
-        if (suite.runner !== "vitest" && policy.maxConcurrency !== null) {
-          issue(issues, `${field}.executionPolicy.maxConcurrency`, "runner-concurrency-not-supported", `The ${suite.runner} runner does not support a case-concurrency limit.`);
-        }
-        if (suite.runner === "external") {
-          issue(issues, `${field}.executionPolicy`, "external-policy-not-supported", "External suites in this release support only executionPolicy: null.");
-        }
-        if (suite.runner === "vitest" && value.vitestPolicy === null) {
-          issue(issues, `${field}.executionPolicy`, "vitest-profile-required", "Vitest executionPolicy requires an active vitestPolicy; otherwise set executionPolicy to null.");
+    const validateExecutionPolicy = () => {
+      if (value.apiVersion === "monoatlas.testing-system/v3") {
+        if (!Object.hasOwn(suite, "executionPolicy")) {
+          issue(issues, `${field}.executionPolicy`, "required", "Version 3 requires an explicit executionPolicy or null for every suite.");
+        } else if (suite.executionPolicy !== null && !isTestingExecutionPolicy(suite.executionPolicy)) {
+          issue(issues, `${field}.executionPolicy`, "invalid-execution-policy", "Declare all executionPolicy fields with supported values and safe integer limits.");
+        } else if (suite.executionPolicy) {
+          const policy = suite.executionPolicy;
+          if (["node-test", "playwright", "external"].includes(suite.runner) && policy.environmentProof !== "none") {
+            issue(issues, `${field}.executionPolicy.environmentProof`, "runner-environment-proof", `${suite.runner} suites require environmentProof: none.`);
+          }
+          if (suite.runner !== "vitest" && policy.maxConcurrency !== null) {
+            issue(issues, `${field}.executionPolicy.maxConcurrency`, "runner-concurrency-not-supported", `The ${suite.runner} runner does not support a case-concurrency limit.`);
+          }
+          if (suite.runner === "external") {
+            issue(issues, `${field}.executionPolicy`, "external-policy-not-supported", "External suites in this release support only executionPolicy: null.");
+          }
+          if (suite.runner === "vitest" && value.vitestPolicy === null) {
+            issue(issues, `${field}.executionPolicy`, "vitest-profile-required", "Vitest executionPolicy requires an active vitestPolicy; otherwise set executionPolicy to null.");
+          }
         }
       }
-    }
+    };
+    validateExecutionPolicy();
     if (!owners.has(suite.owner)) issue(issues, `${field}.owner`, "undeclared-owner", `Suite ${suite.id} must refer to a declared testing owner.`);
     if (suite.crossOwnerPlacement === "suite-owner") {
       const host = model ? ownerFor(model, suite.owner) : null;
@@ -268,17 +250,45 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
         issue(issues, `${field}.coverage.thresholds.${metric}`, "coverage-threshold-required", `Coverage enforcement requires a ${metric} threshold.`);
       }
     }
-    for (const [participantIndex, participant] of (suite.participants ?? []).entries()) {
-      const participantField = `${field}.participants.${participantIndex}`;
-      if (participant.kind === "resource" && (!participant.resource || participant.owner !== null)) issue(issues, participantField, "resource-identity-required", "A resource participant needs a resource ID and does not create an application owner.");
-      if (participant.kind !== "resource" && (!participant.owner || !owners.has(participant.owner))) issue(issues, `${participantField}.owner`, "undeclared-participant", `Real or mock participant ${participant.owner} must refer to a declared owner.`);
-      if (participant.deployment && !participant.deployment.immutable && (!participant.deployment.id || !participant.deployment.reason)) issue(issues, `${participantField}.deployment`, "deployment-limitation-required", "A mutable or unidentified deployment needs an ID and a limitation reason.");
-      if (participant.lifecycle?.start && (!participant.lifecycle.readiness || !participant.lifecycle.cleanup)) issue(issues, `${participantField}.lifecycle`, "lifecycle-incomplete", "A started participant needs explicit readiness and cleanup commands.");
-      const readiness = participant.lifecycle?.readiness;
-      if (readiness?.kind === "command" && (!readiness.command || readiness.target !== null)) issue(issues, `${participantField}.lifecycle.readiness`, "command-readiness-required", "Command readiness needs an explicit argv command and a null target.");
-      if (readiness && readiness.kind !== "command" && (!readiness.target || readiness.command !== null)) issue(issues, `${participantField}.lifecycle.readiness`, "endpoint-readiness-required", "HTTP/TCP readiness needs a target URL or host:port and no command.");
+    const validateParticipants = () => {
+      for (const [participantIndex, participant] of (suite.participants ?? []).entries()) {
+        const participantField = `${field}.participants.${participantIndex}`;
+        if (participant.kind === "resource" && (!participant.resource || participant.owner !== null)) issue(issues, participantField, "resource-identity-required", "A resource participant needs a resource ID and does not create an application owner.");
+        if (participant.kind !== "resource" && (!participant.owner || !owners.has(participant.owner))) issue(issues, `${participantField}.owner`, "undeclared-participant", `Real or mock participant ${participant.owner} must refer to a declared owner.`);
+        if (participant.deployment && !participant.deployment.immutable && (!participant.deployment.id || !participant.deployment.reason)) issue(issues, `${participantField}.deployment`, "deployment-limitation-required", "A mutable or unidentified deployment needs an ID and a limitation reason.");
+        if (participant.lifecycle?.start && (!participant.lifecycle.readiness || !participant.lifecycle.cleanup)) issue(issues, `${participantField}.lifecycle`, "lifecycle-incomplete", "A started participant needs explicit readiness and cleanup commands.");
+        const readiness = participant.lifecycle?.readiness;
+        if (readiness?.kind === "command" && (!readiness.command || readiness.target !== null)) issue(issues, `${participantField}.lifecycle.readiness`, "command-readiness-required", "Command readiness needs an explicit argv command and a null target.");
+        if (readiness && readiness.kind !== "command" && (!readiness.target || readiness.command !== null)) issue(issues, `${participantField}.lifecycle.readiness`, "endpoint-readiness-required", "HTTP/TCP readiness needs a target URL or host:port and no command.");
+      }
+    };
+    validateParticipants();
+  }
+}
+
+function validateGates(value: TestingSystemDeclaration, issues: TestingSystemIssue[], owners: Map<string, number>, suites: Map<string, number>) {
+  for (const [index, gate] of value.gates.entries()) for (const [suiteIndex, required] of (gate.requiredSuites ?? []).entries()) {
+    if (!suites.has(required.suite)) issue(issues, `testingSystem.gates.${index}.requiredSuites.${suiteIndex}.suite`, "unknown-suite", `Unknown required suite ${required.suite}.`);
+    else {
+      const suite = value.suites[suites.get(required.suite)!];
+      if (!gate.scopeOwners.includes(suite.owner)) issue(issues, `testingSystem.gates.${index}.requiredSuites.${suiteIndex}`, "suite-outside-gate-scope", `Suite ${suite.id} owner ${suite.owner} is absent from gate scopeOwners.`);
+      for (const variant of required.variants ?? []) if (!suite.variants.some(({ id }) => id === variant)) {
+        issue(issues, `testingSystem.gates.${index}.requiredSuites.${suiteIndex}.variants`, "unknown-variant", `Suite ${required.suite} has no variant ${variant}.`);
+      }
     }
   }
+  for (const [index, gate] of value.gates.entries()) for (const owner of gate.scopeOwners ?? []) if (!owners.has(owner)) {
+    issue(issues, `testingSystem.gates.${index}.scopeOwners`, "unknown-gate-owner", `Gate ${gate.id} must name an explicitly declared owner scope: ${owner}.`);
+  }
+  for (const [index, gate] of value.gates.entries()) for (const required of gate.requiredSuites ?? []) if (suites.has(required.suite)) {
+    const suite = value.suites[suites.get(required.suite)!];
+    for (const capability of gate.requiredCapabilities ?? []) if (!suite.requiredCapabilities.includes(capability)) {
+      issue(issues, `testingSystem.gates.${index}.requiredCapabilities`, "capability-not-required-by-suite", `Suite ${required.suite} does not declare required capability ${capability}.`);
+    }
+  }
+}
+
+function validateOwnerSuites(value: TestingSystemDeclaration, model: RepositoryModel | RepositoryModelConfig | undefined, issues: TestingSystemIssue[]) {
   for (const [index, entry] of value.owners.entries()) {
     if (entry.management === "managed" && entry.sourceRoots.length && !value.suites.some(({ owner }) => owner === entry.owner)) {
       issue(issues, `testingSystem.owners.${index}`, "suite-not-declared", `Managed owner ${entry.owner} has production source roots but no primary test suite.`);
@@ -305,25 +315,37 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
       issue(issues, `testingSystem.owners.${index}.testRoot`, "test-root-collision", `Owners ${left.owner} and ${other.owner} resolve to colliding test roots ${resolvedLeft} and ${resolvedOther}.`);
     }
   }
-  for (const [index, gate] of value.gates.entries()) for (const [suiteIndex, required] of (gate.requiredSuites ?? []).entries()) {
-    if (!suites.has(required.suite)) issue(issues, `testingSystem.gates.${index}.requiredSuites.${suiteIndex}.suite`, "unknown-suite", `Unknown required suite ${required.suite}.`);
-    else {
-      const suite = value.suites[suites.get(required.suite)!];
-      if (!gate.scopeOwners.includes(suite.owner)) issue(issues, `testingSystem.gates.${index}.requiredSuites.${suiteIndex}`, "suite-outside-gate-scope", `Suite ${suite.id} owner ${suite.owner} is absent from gate scopeOwners.`);
-      for (const variant of required.variants ?? []) if (!suite.variants.some(({ id }) => id === variant)) {
-        issue(issues, `testingSystem.gates.${index}.requiredSuites.${suiteIndex}.variants`, "unknown-variant", `Suite ${required.suite} has no variant ${variant}.`);
-      }
-    }
+}
+
+/** Semantic validation after schema validation. References always use the repository model's owner identities. */
+export function validateTestingSystemConfig(value: TestingSystemDeclaration, model?: RepositoryModel | RepositoryModelConfig): TestingSystemIssue[] {
+  const issues: TestingSystemIssue[] = [];
+  if (!value || typeof value !== "object" || !isTestingSystemVersion(value.apiVersion) || value.convention !== "owner-mirror/v1") {
+    issue(issues, "testingSystem", "unsupported-version", "Declare monoatlas.testing-system/v1, v2 or v3 with the owner-mirror/v1 convention.");
+    return issues;
   }
-  for (const [index, gate] of value.gates.entries()) for (const owner of gate.scopeOwners ?? []) if (!owners.has(owner)) {
-    issue(issues, `testingSystem.gates.${index}.scopeOwners`, "unknown-gate-owner", `Gate ${gate.id} must name an explicitly declared owner scope: ${owner}.`);
+  if (value.apiVersion === "monoatlas.testing-system/v1" && Object.hasOwn(value, "vitestPolicy")) {
+    issue(issues, "testingSystem.vitestPolicy", "v1-policy-not-supported", "Vitest policy declarations require monoatlas.testing-system/v2.");
   }
-  for (const [index, gate] of value.gates.entries()) for (const required of gate.requiredSuites ?? []) if (suites.has(required.suite)) {
-    const suite = value.suites[suites.get(required.suite)!];
-    for (const capability of gate.requiredCapabilities ?? []) if (!suite.requiredCapabilities.includes(capability)) {
-      issue(issues, `testingSystem.gates.${index}.requiredCapabilities`, "capability-not-required-by-suite", `Suite ${required.suite} does not declare required capability ${capability}.`);
-    }
+  if (value.apiVersion === "monoatlas.testing-system/v2" && !Object.hasOwn(value, "vitestPolicy")) {
+    issue(issues, "testingSystem.vitestPolicy", "required", "Version 2 requires an explicit Vitest policy or null.");
   }
+  if (value.apiVersion === "monoatlas.testing-system/v3" && !Object.hasOwn(value, "vitestPolicy")) {
+    issue(issues, "testingSystem.vitestPolicy", "required", "Version 3 requires an explicit Vitest policy or null.");
+  }
+  if ((value.apiVersion === "monoatlas.testing-system/v2" || value.apiVersion === "monoatlas.testing-system/v3") && value.vitestPolicy !== null && !isVitestPolicy(value.vitestPolicy)) {
+    issue(issues, "testingSystem.vitestPolicy", "invalid-vitest-policy", "Declare the supported all-managed-vitest profile with forks, isolation, file parallelism, sequential cases, and a positive nested analysis worker limit.");
+  }
+  if (![value.owners, value.suites, value.gates, value.requirements, value.quarantine, value.deviations].every(Array.isArray)) return issues;
+  const owners = new Map<string, number>();
+  validateOwners(value, model, issues, owners);
+  if (model) for (const expected of allOwners(model).filter(({ id }) => id !== "repository")) if (!owners.has(expected.id)) {
+    issue(issues, "testingSystem.owners", "owner-not-declared", `Add an explicit testing owner declaration for ${expected.id}.`);
+  }
+  const suites = new Map<string, number>();
+  validateSuites(value, model, issues, owners, suites);
+  validateOwnerSuites(value, model, issues);
+  validateGates(value, issues, owners, suites);
   const requirements = new Map<string, number>();
   for (const [index, requirement] of value.requirements.entries()) {
     if (requirements.has(requirement.id)) issue(issues, `testingSystem.requirements.${index}.id`, "duplicate-requirement", `Requirement ${requirement.id} is declared more than once.`);
@@ -560,29 +582,33 @@ export function inspectTestFile(system: TestingSystemModel, { path, owner: decla
     if (level === "e2e" || level === "integration") return join(targetOwner.testRoot, level === "e2e" ? "e2e" : "integration");
     return targetOwner.testRoot;
   };
-  let expectedPath = null;
-  let hostSuiteId = null;
-  if (targetOwnerIds.length > 1) {
-    const matchingSuites = ownership.owner === physicalOwner ? system.suites.filter((suite) =>
-      suite.owner === physicalOwner && suite.files.include.some((pattern) => matchesPathGlob(path, pattern)) &&
-      !suite.files.exclude.some((pattern) => matchesPathGlob(path, pattern))) : [];
-    const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
-    if (suite?.crossOwnerPlacement === "suite-owner" && suite.kind === level && (!suiteId || suiteId === suite.id)) hostSuiteId = suite.id;
-    const testRoot = hostSuiteId ? owner.testRoot : repositoryOwner?.testRoot ?? "tests";
-    expectedPath = join(testRoot, level === "e2e" ? "e2e" : "integration");
-  } else if (targetOwner && targetOwner.owner !== physicalOwner) {
-    expectedPath = pathForTarget(uniqueTargets[0], targetOwner);
-  } else if (uniqueTargets.length > 1 && targetOwner?.owner === physicalOwner) {
-    expectedPath = join(owner.testRoot, level === "e2e" ? "e2e" : "integration");
-  } else if (uniqueTargets.length === 1 && uniqueTargets[0].owner === physicalOwner && (responsibility || uniqueTargets[0].responsibility || owner.unitPaths?.[uniqueTargets[0].unit!])) {
-    expectedPath = join(owner.testRoot, responsibility ?? uniqueTargets[0].responsibility ?? owner.unitPaths[uniqueTargets[0].unit!]);
-  } else if (level === "e2e" || level === "integration") {
-    expectedPath = join(owner.testRoot, level === "e2e" ? "e2e" : "integration");
-  } else if (uniqueTargets.length === 1 && uniqueTargets[0].owner === physicalOwner) {
-    const targetResponsibility = uniqueTargets[0].responsibility ?? responsibility;
-    if (targetResponsibility) expectedPath = join(owner.testRoot, targetResponsibility);
-    else expectedPath = owner.testRoot;
-  }
+  const determineExpectedPath = () => {
+    let expectedPath: string | null = null;
+    let hostSuiteId: string | null = null;
+    if (targetOwnerIds.length > 1) {
+      const matchingSuites = ownership.owner === physicalOwner ? system.suites.filter((suite) =>
+        suite.owner === physicalOwner && suite.files.include.some((pattern) => matchesPathGlob(path, pattern)) &&
+        !suite.files.exclude.some((pattern) => matchesPathGlob(path, pattern))) : [];
+      const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
+      if (suite?.crossOwnerPlacement === "suite-owner" && suite.kind === level && (!suiteId || suiteId === suite.id)) hostSuiteId = suite.id;
+      const testRoot = hostSuiteId ? owner.testRoot : repositoryOwner?.testRoot ?? "tests";
+      expectedPath = join(testRoot, level === "e2e" ? "e2e" : "integration");
+    } else if (targetOwner && targetOwner.owner !== physicalOwner) {
+      expectedPath = pathForTarget(uniqueTargets[0], targetOwner);
+    } else if (uniqueTargets.length > 1 && targetOwner?.owner === physicalOwner) {
+      expectedPath = join(owner.testRoot, level === "e2e" ? "e2e" : "integration");
+    } else if (uniqueTargets.length === 1 && uniqueTargets[0].owner === physicalOwner && (responsibility || uniqueTargets[0].responsibility || owner.unitPaths?.[uniqueTargets[0].unit!])) {
+      expectedPath = join(owner.testRoot, responsibility ?? uniqueTargets[0].responsibility ?? owner.unitPaths[uniqueTargets[0].unit!]);
+    } else if (level === "e2e" || level === "integration") {
+      expectedPath = join(owner.testRoot, level === "e2e" ? "e2e" : "integration");
+    } else if (uniqueTargets.length === 1 && uniqueTargets[0].owner === physicalOwner) {
+      const targetResponsibility = uniqueTargets[0].responsibility ?? responsibility;
+      if (targetResponsibility) expectedPath = join(owner.testRoot, targetResponsibility);
+      else expectedPath = owner.testRoot;
+    }
+    return { expectedPath, hostSuiteId };
+  };
+  const { expectedPath, hostSuiteId } = determineExpectedPath();
   const expectedOwner = uniqueTargets.length === 1 && targetOwner && uniqueTargets[0].owner !== physicalOwner ? targetOwner : owner;
   const insideTestRoot = inside(expectedOwner.testRoot, path);
   const inReservedCategory = ["integration", "e2e"].some((category) => inside(join(expectedOwner.testRoot, category), path));
@@ -664,45 +690,48 @@ export function evaluateTestingSystemFile(system: TestingSystemModel, file: Test
   findings.push(finding("TEST-012", categoryMismatch ? "violation" : "passed", file,
     { category: categoryLevel, level }, "integration and e2e directories contain the same declared scenario level"));
 
-  const facts = scenarioFacts(file);
-  const scenarioRequired = level === "integration" || level === "e2e";
-  const check = (key: keyof typeof HEADER_RULES, applicable: boolean, value: boolean | string, expected: string, { needsHeader = false, needsSyntax = false } = {}) => {
-    const unavailable = !facts || needsHeader && facts.headerCount === 0 || needsSyntax && facts.syntaxValid !== true;
-    const status = value === "passed" || value === "violation" || value === "unknown" ? value : value ? "passed" : "violation";
-    findings.push(finding(HEADER_RULES[key], !applicable ? "not-applicable" : unavailable ? "unknown" : status,
-      file, facts ? value : "unobserved", expected));
+  const evaluateScenarioHeader = () => {
+    const facts = scenarioFacts(file);
+    const scenarioRequired = level === "integration" || level === "e2e";
+    const check = (key: keyof typeof HEADER_RULES, applicable: boolean, value: boolean | string, expected: string, { needsHeader = false, needsSyntax = false } = {}) => {
+      const unavailable = !facts || needsHeader && facts.headerCount === 0 || needsSyntax && facts.syntaxValid !== true;
+      const status = value === "passed" || value === "violation" || value === "unknown" ? value : value ? "passed" : "violation";
+      findings.push(finding(HEADER_RULES[key], !applicable ? "not-applicable" : unavailable ? "unknown" : status,
+        file, facts ? value : "unobserved", expected));
+    };
+    check("present", scenarioRequired, (facts?.headerCount ?? 0) > 0, "one scenario header");
+    check("single", scenarioRequired || (facts?.headerCount ?? 0) > 0, (facts?.headerCount ?? 0) <= 1, "at most one scenario header", { needsHeader: true });
+    check("position", scenarioRequired || (facts?.headerCount ?? 0) > 0, facts?.positionValid === true, "header before executable code", { needsHeader: true });
+    check("syntax", scenarioRequired || (facts?.headerCount ?? 0) > 0, facts?.syntaxValid === true, "valid scenario header grammar", { needsHeader: true });
+    for (const [key, tag] of [["scenarioId", "scenarioId"], ["targets", "targets"], ["description", "scenario"], ["flow", "flow"], ["expectation", "expectation"]] as const) {
+      check(key, scenarioRequired || (facts?.headerCount ?? 0) > 0, declared(facts, tag), `non-empty @${tag.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`, { needsHeader: true, needsSyntax: true });
+    }
+    const targetRefs = facts?.targetRefs ?? [];
+    const knownOwners = new Set(system.owners.map(({ owner }) => owner));
+    const targetResolutionStatuses = targetRefs.map((target) => {
+      const declaration = system.owners.find(({ owner }) => owner === target.owner);
+      const relativeSources = declaration?.sourceRoots.map((sourceRoot) => sourceRoot === declaration.root ? "." : sourceRoot.slice(declaration.root === "." ? 0 : declaration.root.length + 1)) ?? [];
+      const validReference = knownOwners.has(target.owner) && (!target.unit || declaration?.units.includes(target.unit)) &&
+        (!target.responsibility || normalizedPath(target.responsibility) && relativeSources.some((sourceRoot) => inside(sourceRoot, target.responsibility!)));
+      if (!validReference) return "violation";
+      if (!target.responsibility) return "passed";
+      if (target.resolution === "absent") return "violation";
+      if (target.resolution !== "present") return "unknown";
+      return "passed";
+    });
+    const targetsResolved = !declared(facts, "targets") || targetRefs.length === 0 ? "unknown" :
+      targetResolutionStatuses.includes("violation") ? "violation" : targetResolutionStatuses.includes("unknown") ? "unknown" : "passed";
+    check("targetResolves", scenarioRequired || (facts?.headerCount ?? 0) > 0, targetsResolved, "all @targets resolve to declared owners/units and existing responsibilities", { needsHeader: true, needsSyntax: true });
+    const requirementRefs = facts?.requirementRefs ?? [];
+    const knownRequirements = new Set(system.requirements.map(({ id }) => id));
+    const requirementsResolve = facts?.headerCount === 0 ? false : requirementRefs.every((id) => knownRequirements.has(id));
+    check("requirementResolves", scenarioRequired || (facts?.headerCount ?? 0) > 0, requirementsResolve, "all @covers IDs resolve to declared behavior requirements", { needsHeader: true, needsSyntax: true });
+    const scenarioId = facts?.scenarioId ?? facts?.values?.scenarioId ?? null;
+    const occurrences = scenarioId ? allFiles.filter((entry) => !nonTestScenarioRoles.has(entry.role) && isTestRole(entry) &&
+      (scenarioFacts(entry)?.scenarioId === scenarioId || scenarioFacts(entry)?.values?.scenarioId === scenarioId)).length : 0;
+    check("scenarioIdUnique", scenarioRequired || (facts?.headerCount ?? 0) > 0, declared(facts, "scenarioId") && scenarioId ? occurrences <= 1 : "unknown", "scenario ID unique across repository", { needsHeader: true, needsSyntax: true });
   };
-  check("present", scenarioRequired, (facts?.headerCount ?? 0) > 0, "one scenario header");
-  check("single", scenarioRequired || (facts?.headerCount ?? 0) > 0, (facts?.headerCount ?? 0) <= 1, "at most one scenario header", { needsHeader: true });
-  check("position", scenarioRequired || (facts?.headerCount ?? 0) > 0, facts?.positionValid === true, "header before executable code", { needsHeader: true });
-  check("syntax", scenarioRequired || (facts?.headerCount ?? 0) > 0, facts?.syntaxValid === true, "valid scenario header grammar", { needsHeader: true });
-  for (const [key, tag] of [["scenarioId", "scenarioId"], ["targets", "targets"], ["description", "scenario"], ["flow", "flow"], ["expectation", "expectation"]] as const) {
-    check(key, scenarioRequired || (facts?.headerCount ?? 0) > 0, declared(facts, tag), `non-empty @${tag.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`, { needsHeader: true, needsSyntax: true });
-  }
-  const targetRefs = facts?.targetRefs ?? [];
-  const knownOwners = new Set(system.owners.map(({ owner }) => owner));
-  const targetResolutionStatuses = targetRefs.map((target) => {
-    const declaration = system.owners.find(({ owner }) => owner === target.owner);
-    const relativeSources = declaration?.sourceRoots.map((sourceRoot) => sourceRoot === declaration.root ? "." : sourceRoot.slice(declaration.root === "." ? 0 : declaration.root.length + 1)) ?? [];
-    const validReference = knownOwners.has(target.owner) && (!target.unit || declaration?.units.includes(target.unit)) &&
-      (!target.responsibility || normalizedPath(target.responsibility) && relativeSources.some((sourceRoot) => inside(sourceRoot, target.responsibility!)));
-    if (!validReference) return "violation";
-    if (!target.responsibility) return "passed";
-    if (target.resolution === "absent") return "violation";
-    if (target.resolution !== "present") return "unknown";
-    return "passed";
-  });
-  const targetsResolved = !declared(facts, "targets") || targetRefs.length === 0 ? "unknown" :
-    targetResolutionStatuses.includes("violation") ? "violation" : targetResolutionStatuses.includes("unknown") ? "unknown" : "passed";
-  check("targetResolves", scenarioRequired || (facts?.headerCount ?? 0) > 0, targetsResolved, "all @targets resolve to declared owners/units and existing responsibilities", { needsHeader: true, needsSyntax: true });
-  const requirementRefs = facts?.requirementRefs ?? [];
-  const knownRequirements = new Set(system.requirements.map(({ id }) => id));
-  const requirementsResolve = facts?.headerCount === 0 ? false : requirementRefs.every((id) => knownRequirements.has(id));
-  check("requirementResolves", scenarioRequired || (facts?.headerCount ?? 0) > 0, requirementsResolve, "all @covers IDs resolve to declared behavior requirements", { needsHeader: true, needsSyntax: true });
-  const scenarioId = facts?.scenarioId ?? facts?.values?.scenarioId ?? null;
-  const occurrences = scenarioId ? allFiles.filter((entry) => !nonTestScenarioRoles.has(entry.role) && isTestRole(entry) &&
-    (scenarioFacts(entry)?.scenarioId === scenarioId || scenarioFacts(entry)?.values?.scenarioId === scenarioId)).length : 0;
-  check("scenarioIdUnique", scenarioRequired || (facts?.headerCount ?? 0) > 0, declared(facts, "scenarioId") && scenarioId ? occurrences <= 1 : "unknown", "scenario ID unique across repository", { needsHeader: true, needsSyntax: true });
+  evaluateScenarioHeader();
   return findings;
 }
 

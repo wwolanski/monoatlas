@@ -357,7 +357,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
     }
   }
   const edges: Edge[] = [];
-  const errors = [];
+  const errors: ContractFacts["errors"] = [];
   const assetPaths = inventory.assetFiles ?? [];
   const modulePaths = [...inventory.files.map(({ path: filename }) => filename), ...assetPaths];
   // Discovery chooses lint subjects, but a resolved import is still an input to
@@ -389,7 +389,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
         role: location?.role, toolingConfig: false, host, hosts: [host] });
     }
   };
-  for (const file of pending) {
+  const observeFile = (file: (typeof pending)[number]) => {
     // Test helper resolutions also depend on entrypoints that may have changed.
     const unchanged = helperPaths.has(file.path) ? undefined : previous?.edges.get(file.path);
     if (unchanged) {
@@ -399,7 +399,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
       if (feature) featureFiles.push(feature);
       const summaries = previous?.declarations?.[file.path];
       if (summaries) declarations[file.path] = summaries;
-      continue;
+      return;
     }
     let parsed;
     try {
@@ -419,9 +419,9 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
         if (cache && parsed.errors.length === 0) cache.set(cached.key, { imports: parsed.imports, declarations: parsed.declarations });
       }
     }
-    catch (error) { errors.push({ stage: "workspace-imports", code: "read-error", field: file.path, message: error instanceof Error ? error.message : String(error) }); continue; }
+    catch (error) { errors.push({ stage: "workspace-imports", code: "read-error", field: file.path, message: error instanceof Error ? error.message : String(error) }); return; }
     errors.push(...parsed.errors);
-    if (parsed.errors.length) continue;
+    if (parsed.errors.length) return;
     declarations[file.path] = parsed.declarations;
     const sourceProjects = resolver.projectsForFile(path.resolve(root, file.path));
     const unavailable = sourceProjects.length ? [] : projectErrors.filter((error) => error.workspaceId
@@ -431,7 +431,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
     const projectFailure = unavailable.length ? `TypeScript project discovery is incomplete for this owner: ${unavailable.map(({ project }) => project).join(", ")}. Import resolution is unknown, not evidence of a missing dependency.` : null;
     const imports = expandViteGlobFacts(parsed.imports, file.path, modulePaths, assetPaths);
     const firstEdge = edges.length;
-    for (const host of file.hosts ?? [file.host]) for (const fact of imports) {
+    const appendImportEdge = (host: typeof file.host, fact: (typeof imports)[number]) => {
       const runtime = fact.kind === "value" ? "value" : !fact.inlineTypes || typeDeclaration.test(file.path) ? "erased"
         : modes.size !== 1 ? "unknown" : modes.has(true) ? "value" : "erased";
       const resolution: Resolution = fact.unknown || projectFailure ? { status: "unknown", reason: fact.unknown ?? projectFailure, conditions: [] }
@@ -448,9 +448,11 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
         runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
         path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner,
         testOnly: file.testOnly, toolingConfig: file.toolingConfig === true });
-    }
+    };
+    for (const host of file.hosts ?? [file.host]) for (const fact of imports) appendImportEdge(host, fact);
     enqueueTargets(edges.slice(firstEdge), file);
-  }
+  };
+  for (const file of pending) observeFile(file);
   observeTestHelperResolution(edges, helperPaths, inventory, resolver);
   for (const edge of edges) {
     delete edge.targetDeclarations;

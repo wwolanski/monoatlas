@@ -56,15 +56,7 @@ export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: 
 
   const directories: string[] = [];
   const packages: PackageDirectory[] = [];
-  const visit = (directory: string, outputRestricted = false) => {
-    const relative = path.relative(root, directory).replaceAll(path.sep, "/") || ".";
-    if (relative !== "." && visiblePath && !visiblePath(relative)) return;
-    const directoryDecision = selected?.classify(relative, { directory: true, required: required && relative === (relativeScope || ".") });
-    if (directoryDecision && !directoryDecision.visible && !selected?.mayTraverse(relative)) return;
-    const unrestricted = directoryDecision?.reason === "reincluded" || (required && relative === (relativeScope || "."));
-    if (outputRestricted && directoryDecision && !unrestricted && !directoryDecision.tracked && !directoryDecision.reincludedBelow) return;
-    if (!directoryDecision || directoryDecision.visible) directories.push(relative);
-
+  const collectManifest = (directory: string, relative: string, outputRestricted: boolean, unrestricted: boolean) => {
     const manifestPath = path.join(directory, "package.json");
     const relativeManifest = path.posix.join(relative, "package.json");
     const manifestDecision = selected?.classify(relativeManifest, { required: required && relative === (relativeScope || ".") });
@@ -81,6 +73,18 @@ export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: 
         if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
       }
     }
+
+  };
+  const visit = (directory: string, outputRestricted = false) => {
+    const relative = path.relative(root, directory).replaceAll(path.sep, "/") || ".";
+    if (relative !== "." && visiblePath && !visiblePath(relative)) return;
+    const directoryDecision = selected?.classify(relative, { directory: true, required: required && relative === (relativeScope || ".") });
+    if (directoryDecision && !directoryDecision.visible && !selected?.mayTraverse(relative)) return;
+    const unrestricted = directoryDecision?.reason === "reincluded" || (required && relative === (relativeScope || "."));
+    if (outputRestricted && directoryDecision && !unrestricted && !directoryDecision.tracked && !directoryDecision.reincludedBelow) return;
+    if (!directoryDecision || directoryDecision.visible) directories.push(relative);
+
+    collectManifest(directory, relative, outputRestricted, unrestricted);
 
     const entries = filesystem.readdirSync(directory, { withFileTypes: true });
     entries.sort((left, right) => comparePaths(left.name, right.name));

@@ -25,6 +25,45 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
     else if (ownerPath && !inside(ownerPath, value)) add(field, "system-path-owner-mismatch", `Path must stay within declared owner root ${ownerPath}.`);
   };
 
+  const validateOperations = () => {
+    for (const [id, operation] of Object.entries(system.operations)) {
+      const field = `system.operations.${id}`;
+      const profile = applicationProfile(config, operation.owner);
+      if (!profile) add(`${field}.owner`, "unknown-operation-application", `Operation owner ${operation.owner} must name a declared application.`);
+      else if (!elementSupportsOwner("httpOperation", profile)) add(`${field}.owner`, "operation-owner-not-server", `Operation owner ${operation.owner} must use the node-server profile.`);
+      else if (!(config.applications[operation.owner].architecture as ServerArchitectureConfig | null)?.fastify) {
+        const ownerField = `applications.${operation.owner}.architecture.fastify`;
+        add(ownerField, "system-http-required", `Enable HTTP to serve declared operation ${id}.`, [`${field}.owner`]);
+      }
+      pathIssue(`${field}.source`, operation.source, ownerRoot(config, "applications", operation.owner));
+      if (operation.path.split("/").some((part) => part === "." || part === "..")) add(`${field}.path`, "invalid-operation-path", "Use a normalized absolute route path without dot segments.");
+      const responseStatuses = operation.contract.responseStatuses;
+      const hasResponseStatuses = Array.isArray(responseStatuses);
+      if (!hasResponseStatuses) {
+        add(`${field}.contract.responseStatuses`, "missing-response-status-selector", "Declare responseStatuses as an explicit array, including an empty array when no response schema is declared.");
+      }
+      const hasResponseSchema = Object.hasOwn(operation.contract.schemas, "response");
+      if (hasResponseSchema && hasResponseStatuses && responseStatuses.length === 0) {
+        add(`${field}.contract.responseStatuses`, "missing-response-status-selector", "Declare at least one exact response status when the operation declares a response schema.");
+      } else if (!hasResponseSchema && hasResponseStatuses && responseStatuses.length > 0) {
+        add(`${field}.contract.responseStatuses`, "unexpected-response-status-selector", "Use an empty responseStatuses array when the operation declares no response schema.");
+      }
+      for (const [index, status] of (hasResponseStatuses ? responseStatuses : []).entries()) {
+        if (!Number.isInteger(status) || status < 100 || status > 599) {
+          add(`${field}.contract.responseStatuses.${index}`, "invalid-response-status", "Use an explicit integer HTTP status from 100 through 599.");
+        }
+      }
+      const canonical = system.contracts[operation.contract.id];
+      if (!canonical) add(`${field}.contract.id`, "unknown-contract-reference", `Operation references undeclared contract ${operation.contract.id}.`);
+      else {
+        const exports = new Set(Object.values(canonical.schemas).map(({ export: exported }) => exported));
+        for (const [role, schemaExport] of Object.entries(operation.contract.schemas)) {
+          if (!exports.has(schemaExport)) add(`${field}.contract.schemas.${role}`, "unknown-contract-schema", `Contract ${operation.contract.id} does not declare schema export ${schemaExport}.`);
+        }
+      }
+    }
+  };
+
   for (const [id, contract] of Object.entries(system.contracts)) {
     const field = `system.contracts.${id}`;
     const pkg = config.packages[contract.owner];
@@ -43,42 +82,7 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
     }
   }
 
-  for (const [id, operation] of Object.entries(system.operations)) {
-    const field = `system.operations.${id}`;
-    const profile = applicationProfile(config, operation.owner);
-    if (!profile) add(`${field}.owner`, "unknown-operation-application", `Operation owner ${operation.owner} must name a declared application.`);
-    else if (!elementSupportsOwner("httpOperation", profile)) add(`${field}.owner`, "operation-owner-not-server", `Operation owner ${operation.owner} must use the node-server profile.`);
-    else if (!(config.applications[operation.owner].architecture as ServerArchitectureConfig | null)?.fastify) {
-      const ownerField = `applications.${operation.owner}.architecture.fastify`;
-      add(ownerField, "system-http-required", `Enable HTTP to serve declared operation ${id}.`, [`${field}.owner`]);
-    }
-    pathIssue(`${field}.source`, operation.source, ownerRoot(config, "applications", operation.owner));
-    if (operation.path.split("/").some((part) => part === "." || part === "..")) add(`${field}.path`, "invalid-operation-path", "Use a normalized absolute route path without dot segments.");
-    const responseStatuses = operation.contract.responseStatuses;
-    const hasResponseStatuses = Array.isArray(responseStatuses);
-    if (!hasResponseStatuses) {
-      add(`${field}.contract.responseStatuses`, "missing-response-status-selector", "Declare responseStatuses as an explicit array, including an empty array when no response schema is declared.");
-    }
-    const hasResponseSchema = Object.hasOwn(operation.contract.schemas, "response");
-    if (hasResponseSchema && hasResponseStatuses && responseStatuses.length === 0) {
-      add(`${field}.contract.responseStatuses`, "missing-response-status-selector", "Declare at least one exact response status when the operation declares a response schema.");
-    } else if (!hasResponseSchema && hasResponseStatuses && responseStatuses.length > 0) {
-      add(`${field}.contract.responseStatuses`, "unexpected-response-status-selector", "Use an empty responseStatuses array when the operation declares no response schema.");
-    }
-    for (const [index, status] of (hasResponseStatuses ? responseStatuses : []).entries()) {
-      if (!Number.isInteger(status) || status < 100 || status > 599) {
-        add(`${field}.contract.responseStatuses.${index}`, "invalid-response-status", "Use an explicit integer HTTP status from 100 through 599.");
-      }
-    }
-    const canonical = system.contracts[operation.contract.id];
-    if (!canonical) add(`${field}.contract.id`, "unknown-contract-reference", `Operation references undeclared contract ${operation.contract.id}.`);
-    else {
-      const exports = new Set(Object.values(canonical.schemas).map(({ export: exported }) => exported));
-      for (const [role, schemaExport] of Object.entries(operation.contract.schemas)) {
-        if (!exports.has(schemaExport)) add(`${field}.contract.schemas.${role}`, "unknown-contract-schema", `Contract ${operation.contract.id} does not declare schema export ${schemaExport}.`);
-      }
-    }
-  }
+  validateOperations();
 
   for (const [id, consumer] of Object.entries(system.consumers)) {
     const field = `system.consumers.${id}`;

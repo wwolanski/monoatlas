@@ -44,7 +44,6 @@ architecture:
           - inspection.ts
           - policies.ts
           - primitives.ts
-        portable: null
     changes:
       extensions:
         ports-and-adapters: false
@@ -54,7 +53,6 @@ architecture:
           - http.ts
           - preview.ts
           - workspace.ts
-        portable: null
     configuration:
       extensions:
         ports-and-adapters: false
@@ -64,12 +62,9 @@ architecture:
           - paths.ts
           - sources.ts
           - workspace.ts
-        portable: null
     diagnostics:
       extensions:
         ports-and-adapters: false
-      decisions:
-        portable: null
     inspection:
       extensions:
         ports-and-adapters: true
@@ -79,7 +74,6 @@ architecture:
           - node.ts
           - review.ts
           - rules.ts
-        portable: null
     repository:
       extensions:
         ports-and-adapters: false
@@ -93,7 +87,6 @@ architecture:
           - styles.ts
           - typescript.ts
           - workspace.ts
-        portable: null
     rules:
       extensions:
         ports-and-adapters: false
@@ -103,7 +96,6 @@ architecture:
           - controls.ts
           - executor-selectors.ts
           - validation.ts
-        portable: null
     seed:
       extensions:
         ports-and-adapters: true
@@ -114,7 +106,6 @@ architecture:
           - node.ts
           - presets.ts
           - workspace.ts
-        portable: null
     testing:
       extensions:
         ports-and-adapters: true
@@ -124,7 +115,6 @@ architecture:
           - node.ts
           - operations.ts
           - workspace.ts
-        portable: null
   decisions:
     layout: feature-layered
     layers:

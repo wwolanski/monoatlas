@@ -9,8 +9,10 @@ import type ts from "typescript";
 const geometry = /^(?:width|min-width|max-width|height|min-height|max-height|(?:padding|margin)-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end))$/;
 const dataName = (name: string) => `data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
-/** Parse bounded source facts without loading consumer configuration or code. */
-export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compiler, markup }: { css: typeof postcss; selectors: typeof selectorParser; values: typeof valueParser; compiler: typeof ts; markup: typeof parseHtml }, contents: Parameters<StyleIntegrityParser>[0], file: Parameters<StyleIntegrityParser>[1], resolveTarget: NonNullable<Parameters<StyleIntegrityParser>[2]> = () => null): StyleSourceFacts {
+type StyleDependencies = { css: typeof postcss; selectors: typeof selectorParser; values: typeof valueParser; compiler: typeof ts; markup: typeof parseHtml };
+type TargetResolver = NonNullable<Parameters<StyleIntegrityParser>[2]>;
+
+function createRecorder(file: string, values: typeof valueParser, resolveTarget: TargetResolver) {
   const facts: StyleSourceFacts = { file, imports: [], duplicateDeclarations: [], moduleExports: [], moduleReads: [], customProperties: [], domContracts: [], classGroups: [], declarations: [], unknown: [] };
   const unknown = (kind: string, reason: string, point: StylePosition) => facts.unknown.push({ kind, reason, ...point });
   const property = (name: string, operation: "read" | "write", fallback: boolean, point: StylePosition, supply = operation === "write") => {
@@ -26,113 +28,123 @@ export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compi
       else unknown("custom-property", "Unrecognized var() name", point);
     });
   };
-  if (/\.html$/i.test(file)) {
-    const document = markup(contents, { sourceCodeLocationInfo: true });
-    const visit = (node: DefaultTreeAdapterMap["node"]) => {
-      if (!("childNodes" in node)) return;
-      if ("tagName" in node && node.tagName.toLowerCase() === "link") {
-        const attrs = new Map(node.attrs.map(({ name, value }) => [name.toLowerCase(), value]));
-        if ((attrs.get("rel") ?? "").toLowerCase().split(/\s+/).includes("stylesheet")) {
-          const point = { line: node.sourceCodeLocation?.startTag?.startLine ?? 1, column: node.sourceCodeLocation?.startTag?.startCol ?? 1 };
-          const specifier = attrs.get("href");
-          if (specifier) { const target = resolveTarget(specifier); facts.imports.push({ kind: "html-link", specifier, target, ...point }); if (!target) unknown("stylesheet-import", `Unresolved stylesheet import ${specifier}`, point); }
-          else unknown("stylesheet-import", "Stylesheet link has no href", point);
-        }
+  return { facts, unknown, property, variables, resolveTarget };
+}
+type Recorder = ReturnType<typeof createRecorder>;
+
+function recognizeMarkup(markup: typeof parseHtml, contents: string, context: Recorder): StyleSourceFacts {
+  const { facts, unknown, resolveTarget } = context;
+  const document = markup(contents, { sourceCodeLocationInfo: true });
+  const visit = (node: DefaultTreeAdapterMap["node"]) => {
+    if (!("childNodes" in node)) return;
+    if ("tagName" in node && node.tagName.toLowerCase() === "link") {
+      const attrs = new Map(node.attrs.map(({ name, value }) => [name.toLowerCase(), value]));
+      if ((attrs.get("rel") ?? "").toLowerCase().split(/\s+/).includes("stylesheet")) {
+        const point = { line: node.sourceCodeLocation?.startTag?.startLine ?? 1, column: node.sourceCodeLocation?.startTag?.startCol ?? 1 };
+        const specifier = attrs.get("href");
+        if (specifier) { const target = resolveTarget(specifier); facts.imports.push({ kind: "html-link", specifier, target, ...point }); if (!target) unknown("stylesheet-import", `Unresolved stylesheet import ${specifier}`, point); }
+        else unknown("stylesheet-import", "Stylesheet link has no href", point);
       }
-      if ("tagName" in node && node.tagName.toLowerCase() === "style") unknown("stylesheet-profile", "Inline stylesheet is not inspected", { line: node.sourceCodeLocation?.startTag?.startLine ?? 1, column: node.sourceCodeLocation?.startTag?.startCol ?? 1 });
-      node.childNodes.forEach(visit);
-      if ("content" in node && node.content) visit(node.content);
-    };
-    visit(document); return facts;
-  }
-  if (/\.(?:css|scss|sass|less|styl)$/i.test(file)) {
-    if (!/\.css$/i.test(file)) { unknown("stylesheet-profile", "Preprocessor output and exports are not recognized", { line: 1, column: 1 }); return facts; }
-    const root = css.parse(contents, { from: file });
-    const pos = (node: postcss.Node) => ({ line: node.source?.start?.line ?? 1, column: node.source?.start?.column ?? 1 });
-    const declarationKeys = new Map<string, StylePosition>();
-    root.walkRules((rule) => {
-      const point = pos(rule);
-      const parsed = selectors().astSync(rule.selector);
-      rule.each((node) => {
-        if (node.type !== "decl") return;
-        const context: string[] = []; let parent = rule.parent;
-        while (parent && parent.type !== "root") { if (parent.type === "atrule") context.unshift(`@${parent.name} ${parent.params}`); else if (parent.type === "rule") context.unshift(parent.selector); parent = parent.parent; }
-        const key = JSON.stringify([context, rule.selector, node.prop, node.value, node.important]);
-        const first = declarationKeys.get(key);
-        if (first) facts.duplicateDeclarations.push({ selector: rule.selector, property: node.prop, value: node.value, firstLine: first.line, firstColumn: first.column, ...pos(node) });
-        else declarationKeys.set(key, pos(node));
+    }
+    if ("tagName" in node && node.tagName.toLowerCase() === "style") unknown("stylesheet-profile", "Inline stylesheet is not inspected", { line: node.sourceCodeLocation?.startTag?.startLine ?? 1, column: node.sourceCodeLocation?.startTag?.startCol ?? 1 });
+    node.childNodes.forEach(visit);
+    if ("content" in node && node.content) visit(node.content);
+  };
+  visit(document); return facts;
+}
+
+function recognizeStylesheet({ css, selectors, values }: StyleDependencies, contents: string, file: string, context: Recorder): StyleSourceFacts {
+  const { facts, unknown, property, variables, resolveTarget } = context;
+  if (!/\.css$/i.test(file)) { unknown("stylesheet-profile", "Preprocessor output and exports are not recognized", { line: 1, column: 1 }); return facts; }
+  const root = css.parse(contents, { from: file });
+  const pos = (node: postcss.Node) => ({ line: node.source?.start?.line ?? 1, column: node.source?.start?.column ?? 1 });
+  const declarationKeys = new Map<string, StylePosition>();
+  root.walkRules((rule) => {
+    const point = pos(rule);
+    const parsed = selectors().astSync(rule.selector);
+    rule.each((node) => {
+      if (node.type !== "decl") return;
+      const context: string[] = []; let parent = rule.parent;
+      while (parent && parent.type !== "root") { if (parent.type === "atrule") context.unshift(`@${parent.name} ${parent.params}`); else if (parent.type === "rule") context.unshift(parent.selector); parent = parent.parent; }
+      const key = JSON.stringify([context, rule.selector, node.prop, node.value, node.important]);
+      const first = declarationKeys.get(key);
+      if (first) facts.duplicateDeclarations.push({ selector: rule.selector, property: node.prop, value: node.value, firstLine: first.line, firstColumn: first.column, ...pos(node) });
+      else declarationKeys.set(key, pos(node));
+    });
+    parsed.walkAttributes((attribute) => { if (attribute.attribute.startsWith("data-")) facts.domContracts.push({ kind: "attribute", name: attribute.attribute, operation: "read", ...point }); });
+    if (/\.module\.css$/i.test(file)) {
+      if (/:global\b/.test(rule.selector)) unknown("module-exports", "Global selector mode may change module exports", point);
+      parsed.walkClasses((node) => {
+        let parent = node.parent; let global = false;
+        while (parent) { if (parent.type === "pseudo" && parent.value === ":global") global = true; parent = parent.parent; }
+        if (!global && !facts.moduleExports.some((entry) => entry.name === node.value)) facts.moduleExports.push({ name: node.value, ...point });
       });
-      parsed.walkAttributes((attribute) => { if (attribute.attribute.startsWith("data-")) facts.domContracts.push({ kind: "attribute", name: attribute.attribute, operation: "read", ...point }); });
-      if (/\.module\.css$/i.test(file)) {
-        if (/:global\b/.test(rule.selector)) unknown("module-exports", "Global selector mode may change module exports", point);
-        parsed.walkClasses((node) => {
-          let parent = node.parent; let global = false;
-          while (parent) { if (parent.type === "pseudo" && parent.value === ":global") global = true; parent = parent.parent; }
-          if (!global && !facts.moduleExports.some((entry) => entry.name === node.value)) facts.moduleExports.push({ name: node.value, ...point });
-        });
-        if (rule.selector.trim() === ":export") rule.walkDecls((decl) => { facts.moduleExports.push({ name: decl.prop, ...pos(decl) }); });
+      if (rule.selector.trim() === ":export") rule.walkDecls((decl) => { facts.moduleExports.push({ name: decl.prop, ...pos(decl) }); });
+    }
+    if (parsed.nodes.length !== 1 || parsed.nodes[0].nodes.length !== 1 || parsed.nodes[0].nodes[0].type !== "class" || rule.parent?.type === "rule") return;
+    const className = parsed.nodes[0].nodes[0].value;
+    const conditions: string[] = []; let layer: string | null = null; let valid = true;
+    let parent: postcss.Node | undefined = rule.parent;
+    while (parent && parent.type !== "root") {
+      if (parent.type !== "atrule") { valid = false; break; }
+      const atRule = parent as postcss.AtRule;
+      if (atRule.name === "layer" && atRule.params.trim() && layer === null) layer = atRule.params.trim();
+      else if (["media", "supports", "container"].includes(atRule.name)) conditions.unshift(`@${atRule.name} ${atRule.params.trim()}`);
+      else { valid = false; break; }
+      parent = parent.parent;
+    }
+    if (!valid) return;
+    rule.each((node) => { if (node.type === "decl" && geometry.test(node.prop)) facts.declarations.push({ className, property: node.prop, value: node.value, important: Boolean(node.important), layer, conditions, ...pos(node) }); });
+  });
+  root.walkAtRules((rule) => {
+    const point = pos(rule);
+    if (rule.name === "property" && /^--[\w-]+$/.test(rule.params.trim())) {
+      const descriptors = new Map<string, string>();
+      rule.each((node) => { if (node.type === "decl") descriptors.set(node.prop, node.value.trim()); });
+      const syntax = descriptors.get("syntax"); const inherits = descriptors.get("inherits"); const initial = descriptors.get("initial-value");
+      if ((syntax === "'*'" || syntax === '"*"') && (inherits === "true" || inherits === "false") ||
+          (syntax === "'<length>'" || syntax === '"<length>"') && /^(?:0|[+-]?(?:\d+\.?\d*|\.\d+)(?:px))$/i.test(initial ?? "") && (inherits === "true" || inherits === "false") ||
+          (syntax === "'<color>'" || syntax === '"<color>"') && /^(?:#[\da-f]{3}|#[\da-f]{4}|#[\da-f]{6}|#[\da-f]{8}|black|white|red|green|blue|transparent)$/i.test(initial ?? "") && (inherits === "true" || inherits === "false")) property(rule.params.trim(), "write", false, point);
+      else unknown("custom-property", "Unrecognized or invalid @property registration", point);
+    }
+    if (rule.name === "import") {
+      const parts = values(rule.params).nodes.filter((node) => node.type !== "space" && node.type !== "comment");
+      const first = parts[0];
+      const specifier = first?.type === "string" ? first.value : first?.type === "function" && first.value.toLowerCase() === "url" && first.nodes.length === 1 && (first.nodes[0].type === "word" || first.nodes[0].type === "string") ? first.nodes[0].value : null;
+      if (specifier) { const target = resolveTarget(specifier); facts.imports.push({ kind: "css-import", specifier, target, ...point }); if (!target) unknown("stylesheet-import", `Unresolved stylesheet import ${specifier}`, point); }
+      else unknown("stylesheet-import", `Unrecognized stylesheet import ${rule.params}`, point);
+    }
+    if (rule.name === "container") { const match = /^([\w-]+)\s+(?:\(|style\()/i.exec(rule.params.trim()); if (match) facts.domContracts.push({ kind: "container", name: match[1], operation: "read", ...point }); }
+  });
+  root.walkDecls((decl) => {
+    const point = pos(decl);
+    if (decl.prop.startsWith("--")) property(decl.prop, "write", false, point);
+    variables(decl.value, point);
+    if (decl.prop === "container-name" || decl.prop === "container") {
+      const names = decl.value.split("/")[0].trim().split(/\s+/);
+      for (const name of names) {
+        if (/^[a-z_][\w-]*$/i.test(name) && !["none", "normal"].includes(name)) facts.domContracts.push({ kind: "container", name, operation: "write", ...point });
+        else if (!["none", "normal"].includes(name)) unknown("container", "Dynamic or unrecognized container name", point);
       }
-      if (parsed.nodes.length !== 1 || parsed.nodes[0].nodes.length !== 1 || parsed.nodes[0].nodes[0].type !== "class" || rule.parent?.type === "rule") return;
-      const className = parsed.nodes[0].nodes[0].value;
-      const conditions: string[] = []; let layer: string | null = null; let valid = true;
-      let parent: postcss.Node | undefined = rule.parent;
-      while (parent && parent.type !== "root") {
-        if (parent.type !== "atrule") { valid = false; break; }
-        const atRule = parent as postcss.AtRule;
-        if (atRule.name === "layer" && atRule.params.trim() && layer === null) layer = atRule.params.trim();
-        else if (["media", "supports", "container"].includes(atRule.name)) conditions.unshift(`@${atRule.name} ${atRule.params.trim()}`);
-        else { valid = false; break; }
-        parent = parent.parent;
+    }
+    if (decl.prop === "composes") {
+      const match = /^\s*([\w\s-]+)\s+from\s+["']([^"']+)["']/.exec(decl.value);
+      if (match) {
+        const target = resolveTarget(match[2]);
+        facts.imports.push({ kind: "css-composes", specifier: match[2], target, ...point });
+        for (const key of match[1].trim().split(/\s+/)) facts.moduleReads.push({ binding: "composes", key, specifier: match[2], target, ...point });
+        if (!target) unknown("module-resolution", `Unresolved CSS composition ${match[2]}`, point);
+      } else if (/\bfrom\b/.test(decl.value) && !/\bfrom\s+global\s*$/.test(decl.value)) unknown("module-read", "Unrecognized composition", point);
+      else if (!/\bfrom\b/.test(decl.value) && /^(?:[\w-]+\s*)+$/.test(decl.value)) {
+        for (const key of decl.value.trim().split(/\s+/)) facts.moduleReads.push({ binding: "composes", key, specifier: "", target: file, ...point });
       }
-      if (!valid) return;
-      rule.each((node) => { if (node.type === "decl" && geometry.test(node.prop)) facts.declarations.push({ className, property: node.prop, value: node.value, important: Boolean(node.important), layer, conditions, ...pos(node) }); });
-    });
-    root.walkAtRules((rule) => {
-      const point = pos(rule);
-      if (rule.name === "property" && /^--[\w-]+$/.test(rule.params.trim())) {
-        const descriptors = new Map<string, string>();
-        rule.each((node) => { if (node.type === "decl") descriptors.set(node.prop, node.value.trim()); });
-        const syntax = descriptors.get("syntax"); const inherits = descriptors.get("inherits"); const initial = descriptors.get("initial-value");
-        if ((syntax === "'*'" || syntax === '"*"') && (inherits === "true" || inherits === "false") ||
-            (syntax === "'<length>'" || syntax === '"<length>"') && /^(?:0|[+-]?(?:\d+\.?\d*|\.\d+)(?:px))$/i.test(initial ?? "") && (inherits === "true" || inherits === "false") ||
-            (syntax === "'<color>'" || syntax === '"<color>"') && /^(?:#[\da-f]{3}|#[\da-f]{4}|#[\da-f]{6}|#[\da-f]{8}|black|white|red|green|blue|transparent)$/i.test(initial ?? "") && (inherits === "true" || inherits === "false")) property(rule.params.trim(), "write", false, point);
-        else unknown("custom-property", "Unrecognized or invalid @property registration", point);
-      }
-      if (rule.name === "import") {
-        const parts = values(rule.params).nodes.filter((node) => node.type !== "space" && node.type !== "comment");
-        const first = parts[0];
-        const specifier = first?.type === "string" ? first.value : first?.type === "function" && first.value.toLowerCase() === "url" && first.nodes.length === 1 && (first.nodes[0].type === "word" || first.nodes[0].type === "string") ? first.nodes[0].value : null;
-        if (specifier) { const target = resolveTarget(specifier); facts.imports.push({ kind: "css-import", specifier, target, ...point }); if (!target) unknown("stylesheet-import", `Unresolved stylesheet import ${specifier}`, point); }
-        else unknown("stylesheet-import", `Unrecognized stylesheet import ${rule.params}`, point);
-      }
-      if (rule.name === "container") { const match = /^([\w-]+)\s+(?:\(|style\()/i.exec(rule.params.trim()); if (match) facts.domContracts.push({ kind: "container", name: match[1], operation: "read", ...point }); }
-    });
-    root.walkDecls((decl) => {
-      const point = pos(decl);
-      if (decl.prop.startsWith("--")) property(decl.prop, "write", false, point);
-      variables(decl.value, point);
-      if (decl.prop === "container-name" || decl.prop === "container") {
-        const names = decl.value.split("/")[0].trim().split(/\s+/);
-        for (const name of names) {
-          if (/^[a-z_][\w-]*$/i.test(name) && !["none", "normal"].includes(name)) facts.domContracts.push({ kind: "container", name, operation: "write", ...point });
-          else if (!["none", "normal"].includes(name)) unknown("container", "Dynamic or unrecognized container name", point);
-        }
-      }
-      if (decl.prop === "composes") {
-        const match = /^\s*([\w\s-]+)\s+from\s+["']([^"']+)["']/.exec(decl.value);
-        if (match) {
-          const target = resolveTarget(match[2]);
-          facts.imports.push({ kind: "css-composes", specifier: match[2], target, ...point });
-          for (const key of match[1].trim().split(/\s+/)) facts.moduleReads.push({ binding: "composes", key, specifier: match[2], target, ...point });
-          if (!target) unknown("module-resolution", `Unresolved CSS composition ${match[2]}`, point);
-        } else if (/\bfrom\b/.test(decl.value) && !/\bfrom\s+global\s*$/.test(decl.value)) unknown("module-read", "Unrecognized composition", point);
-        else if (!/\bfrom\b/.test(decl.value) && /^(?:[\w-]+\s*)+$/.test(decl.value)) {
-          for (const key of decl.value.trim().split(/\s+/)) facts.moduleReads.push({ binding: "composes", key, specifier: "", target: file, ...point });
-        }
-      }
-    });
-    return facts;
-  }
+    }
+  });
+  return facts;
+}
+
+function recognizeScript(compiler: typeof ts, contents: string, file: string, context: Recorder): StyleSourceFacts {
+  const { facts, unknown, property, variables, resolveTarget } = context;
   const source = compiler.createSourceFile(file, contents, compiler.ScriptTarget.Latest, true, /\.[jt]sx$/i.test(file) ? compiler.ScriptKind.TSX : compiler.ScriptKind.TS);
   const diagnostic = (source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics?.[0];
   if (diagnostic) throw new SyntaxError(`${file}: ${compiler.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`);
@@ -184,8 +196,7 @@ export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compi
     const binding = bindings.get(node.expression.text); if (!binding || shadowed.has(node.expression.text)) return null;
     return { binding: node.expression.text, key: compiler.isPropertyAccessExpression(node) ? node.name.text : literal(node.argumentExpression), ...binding };
   };
-  const visit = (node: ts.Node) => {
-    const point = pos(node); const read = classRead(node);
+  const visitImports = (node: ts.Node, point: StylePosition) => {
     const recordImport = (specifier: string, kind: string) => {
       if (!/\.(?:css|scss|sass|less|styl)(?:[?#].*)?$/i.test(specifier)) return;
       const target = resolveTarget(specifier); facts.imports.push({ kind, specifier, target, ...point });
@@ -201,6 +212,9 @@ export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compi
       else if (specifier !== null) recordImport(specifier, "require");
       else unknown("stylesheet-import", "Dynamic CommonJS require target is unknown", point);
     }
+  };
+  const visitModuleReads = (node: ts.Node, point: StylePosition) => {
+    const read = classRead(node);
     if (compiler.isVariableDeclaration(node) && compiler.isObjectBindingPattern(node.name) && node.initializer && compiler.isIdentifier(node.initializer)) {
       const binding = bindings.get(node.initializer.text);
       if (binding) for (const element of node.name.elements) {
@@ -221,6 +235,8 @@ export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compi
         unknown("module-read", "CSS module binding escapes static analysis or is reassigned", point);
       }
     }
+  };
+  const visitJsx = (node: ts.Node, point: StylePosition) => {
     if (compiler.isJsxAttribute(node)) {
       const name = node.name.getText(source);
       if (name.startsWith("data-")) {
@@ -265,6 +281,8 @@ export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compi
         } else unknown("custom-property", "Dynamic inline style object", point);
       }
     }
+  };
+  const visitDomAccess = (node: ts.Node, point: StylePosition) => {
     if (compiler.isCallExpression(node) && compiler.isPropertyAccessExpression(node.expression)) {
       const method = node.expression.name.text; const name = literal(node.arguments[0]);
       if (["getAttribute", "hasAttribute", "setAttribute", "removeAttribute"].includes(method)) {
@@ -288,8 +306,23 @@ export function recognizeStyleIntegrityFactsWith({ css, selectors, values, compi
         facts.domContracts.push({ kind: "attribute", name: dataName(name), operation: write ? "write" : "read", ...point });
       } else unknown("attribute", "Dynamic dataset key", point);
     }
+  };
+  const visit = (node: ts.Node) => {
+    const point = pos(node);
+    visitImports(node, point);
+    visitModuleReads(node, point);
+    visitJsx(node, point);
+    visitDomAccess(node, point);
     compiler.forEachChild(node, visit);
   };
   visit(source);
   return facts;
+}
+
+/** Parse bounded source facts without loading consumer configuration or code. */
+export function recognizeStyleIntegrityFactsWith(dependencies: StyleDependencies, contents: Parameters<StyleIntegrityParser>[0], file: Parameters<StyleIntegrityParser>[1], resolveTarget: TargetResolver = () => null): StyleSourceFacts {
+  const context = createRecorder(file, dependencies.values, resolveTarget);
+  if (/\.html$/i.test(file)) return recognizeMarkup(dependencies.markup, contents, context);
+  if (/\.(?:css|scss|sass|less|styl)$/i.test(file)) return recognizeStylesheet(dependencies, contents, file, context);
+  return recognizeScript(dependencies.compiler, contents, file, context);
 }

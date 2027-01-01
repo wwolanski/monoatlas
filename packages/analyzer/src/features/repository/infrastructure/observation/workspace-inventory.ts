@@ -105,41 +105,53 @@ function readManifest(root: string, filename: string, issues: Issue[]): Manifest
   }
 }
 
+function omitWalkDirectory(entry: fs.Dirent, relative: string, options: WalkOptions, decision: ReturnType<RepositorySelection["classify"]> | undefined, ignored: boolean, requiredBelow: boolean): boolean {
+  const outputDecision = entry.isDirectory() && omittedDirectories.has(entry.name)
+    ? decision ?? options.fingerprintSelection?.classify(relative, { directory: true }) : undefined;
+  if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignored) &&
+      !options.declaredAncestors?.has(relative) && !requiredBelow && !(!ignored && (outputDecision?.tracked || outputDecision?.reason === "reincluded" || outputDecision?.reincludedBelow)) &&
+      !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) {
+    if (decision?.visible) options.excluded?.push({ path: relative, reason: ignored ? "configured-ignore" : "conventional-output", workspaceId: null });
+    return true;
+  }
+  return false;
+}
+
+function selectWalkEntry(entry: fs.Dirent, relative: string, options: WalkOptions, parentIgnored: boolean, outputRestricted: boolean) {
+  if (relative === ".monoatlas/.cache") return null;
+  if (options.visiblePath && !options.visiblePath(relative)) return null;
+  if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) return null;
+  const requiredBelow = options.requiredAncestors?.has(relative) ?? false;
+  const required = options.requiredPaths?.has(relative) ?? false;
+  const decision = options.selection?.classify(relative, { directory: entry.isDirectory(), required });
+  const explicitRoot = options.declaredRoots?.has(relative) ?? false;
+  const openedOutput = entry.isDirectory() && omittedDirectories.has(entry.name);
+  const unrestricted = explicitRoot || decision?.reason === "reincluded";
+  if (decision && !decision.visible) {
+    if (decision.reason === "technical-boundary") return null;
+    options.excluded?.push({ path: relative, reason: decision.reason, workspaceId: null, ...(decision.rule ? { rule: decision.rule } : {}) });
+    if (!entry.isDirectory() || (!requiredBelow && !options.declaredAncestors?.has(relative) && !options.selection?.mayTraverse(relative))) return null;
+  }
+  if (outputRestricted && decision && !unrestricted && !decision.tracked && !decision.reincludedBelow && !required && !requiredBelow && !options.declaredAncestors?.has(relative)) {
+    if (decision.visible) options.excluded?.push({ path: relative, reason: "conventional-output", workspaceId: null });
+    return null;
+  }
+  // A required descendant can force traversal of an ignored directory.
+  // Carry its status down instead of rematching every ancestor per file.
+  const ignored = parentIgnored || ((entry.isDirectory() || !!options.filterIgnoredFiles) &&
+    !!options.ignorePatterns?.length && (options.ignoredPaths?.get(relative) ?? matchesIgnore(relative, options.ignorePatterns)));
+  if (!parentIgnored) options.ignoredPaths?.set(relative, ignored);
+  if (omitWalkDirectory(entry, relative, options, decision, ignored, requiredBelow)) return null;
+  return { ignored, unrestricted, openedOutput, decision, requiredBelow };
+}
+
 /** Never traverse source symlinks or node_modules; installer links are resolved separately. */
 function walk(root: string, issues: Issue[], directory = ".", result: string[] = [], directories: string[] = [], options: WalkOptions = {}, parentIgnored = false, outputRestricted = false) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
-    if (relative === ".monoatlas/.cache") continue;
-    if (options.visiblePath && !options.visiblePath(relative)) continue;
-    if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
-    const requiredBelow = options.requiredAncestors?.has(relative) ?? false;
-    const required = options.requiredPaths?.has(relative) ?? false;
-    const decision = options.selection?.classify(relative, { directory: entry.isDirectory(), required });
-    const explicitRoot = options.declaredRoots?.has(relative) ?? false;
-    const openedOutput = entry.isDirectory() && omittedDirectories.has(entry.name);
-    const unrestricted = explicitRoot || decision?.reason === "reincluded";
-    if (decision && !decision.visible) {
-      if (decision.reason === "technical-boundary") continue;
-      options.excluded?.push({ path: relative, reason: decision.reason, workspaceId: null, ...(decision.rule ? { rule: decision.rule } : {}) });
-      if (!entry.isDirectory() || (!requiredBelow && !options.declaredAncestors?.has(relative) && !options.selection?.mayTraverse(relative))) continue;
-    }
-    if (outputRestricted && decision && !unrestricted && !decision.tracked && !decision.reincludedBelow && !required && !requiredBelow && !options.declaredAncestors?.has(relative)) {
-      if (decision.visible) options.excluded?.push({ path: relative, reason: "conventional-output", workspaceId: null });
-      continue;
-    }
-    // A required descendant can force traversal of an ignored directory.
-    // Carry its status down instead of rematching every ancestor per file.
-    const ignored = parentIgnored || ((entry.isDirectory() || !!options.filterIgnoredFiles) &&
-      !!options.ignorePatterns?.length && (options.ignoredPaths?.get(relative) ?? matchesIgnore(relative, options.ignorePatterns)));
-    if (!parentIgnored) options.ignoredPaths?.set(relative, ignored);
-    const outputDecision = entry.isDirectory() && omittedDirectories.has(entry.name)
-      ? decision ?? options.fingerprintSelection?.classify(relative, { directory: true }) : undefined;
-    if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignored) &&
-        !options.declaredAncestors?.has(relative) && !requiredBelow && !(!ignored && (outputDecision?.tracked || outputDecision?.reason === "reincluded" || outputDecision?.reincludedBelow)) &&
-        !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) {
-      if (decision?.visible) options.excluded?.push({ path: relative, reason: ignored ? "configured-ignore" : "conventional-output", workspaceId: null });
-      continue;
-    }
+    const selected = selectWalkEntry(entry, relative, options, parentIgnored, outputRestricted);
+    if (!selected) continue;
+    const { ignored, unrestricted, openedOutput, decision, requiredBelow } = selected;
     if (entry.isSymbolicLink()) {
       if (relative.split("/").includes("node_modules")) continue;
       const requiredSymlink = requiredBelow ||
@@ -213,48 +225,56 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
   const declaredManifests = new Set(["package.json", ...Object.values(config.workspaces).map((workspace) => workspace.manifest)]);
   const manifests = allFiles.filter((filename) => !auxiliaryManifests.has(filename) && filename !== ".monoatlas/package.json" && filename.endsWith("/package.json") &&
     (declaredManifests.has(filename) || !ignoredPath(filename, config.tooling.ignores)));
-  for (const [workspaceId, declaration] of Object.entries(config.workspaces).sort(([a], [b]) => a.localeCompare(b))) {
-    const app = model.applications.find((value) => value.workspaceId === workspaceId);
-    const pkg = model.packages.find((value) => value.workspaceId === workspaceId);
-    const unmanaged = model.unmanaged.find((value) => value.workspaceId === workspaceId);
-    const technical = (model.technical ?? []).find((value) => value.workspaceId === workspaceId);
-    const node = { id: workspaceId, workspaceId, ...declaration,
-      manifestPath: declaration.manifest, manifest: declaration.manifest === null ? {} : readManifest(root, declaration.manifest, issues),
-      owner: app?.owner ?? pkg?.owner ?? technical?.owner ?? null, managed: !unmanaged,
-      ...(technical ? { technical: true, language: technical.language } : {}),
-      profile: app?.profile ?? null, sourceRoot: app?.paths.source ?? null,
-      capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null,
-      ...(pkg?.policy.layout === "auto" ? { observedRoles: resolvePackageRoles(pkg, directories) } : {}),
-      packageContract: pkg?.contract ?? null };
-    if (pkg && node.manifest.name !== pkg.name) issues.push({ field: declaration.manifest, code: "package-name-mismatch", message: `Expected declared package name ${pkg.name}; found ${node.manifest.name ?? "no name"}.` });
-    if (declaration.root !== "." && !matchesWorkspace(declaration.root, patterns) && !unmanaged && !technical) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
-    nodes.push(node);
-  }
-  for (const filename of manifests) {
-    if (nodes.some((node) => node.manifestPath === filename)) continue;
-    if (nodes.some((node) => !node.managed && inside(node.root, filename))) continue;
-    const directory = path.posix.dirname(filename);
-    issues.push({ field: filename, code: matchesWorkspace(directory, patterns) ? "undeclared-workspace" : "nested-manifest",
-      message: "Declare this manifest as an application, package or unmanaged workspace before analysis." });
-  }
+  const collectDeclaredWorkspaces = () => {
+    for (const [workspaceId, declaration] of Object.entries(config.workspaces).sort(([a], [b]) => a.localeCompare(b))) {
+      const app = model.applications.find((value) => value.workspaceId === workspaceId);
+      const pkg = model.packages.find((value) => value.workspaceId === workspaceId);
+      const unmanaged = model.unmanaged.find((value) => value.workspaceId === workspaceId);
+      const technical = (model.technical ?? []).find((value) => value.workspaceId === workspaceId);
+      const node = { id: workspaceId, workspaceId, ...declaration,
+        manifestPath: declaration.manifest, manifest: declaration.manifest === null ? {} : readManifest(root, declaration.manifest, issues),
+        owner: app?.owner ?? pkg?.owner ?? technical?.owner ?? null, managed: !unmanaged,
+        ...(technical ? { technical: true, language: technical.language } : {}),
+        profile: app?.profile ?? null, sourceRoot: app?.paths.source ?? null,
+        capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null,
+        ...(pkg?.policy.layout === "auto" ? { observedRoles: resolvePackageRoles(pkg, directories) } : {}),
+        packageContract: pkg?.contract ?? null };
+      if (pkg && node.manifest.name !== pkg.name) issues.push({ field: declaration.manifest, code: "package-name-mismatch", message: `Expected declared package name ${pkg.name}; found ${node.manifest.name ?? "no name"}.` });
+      if (declaration.root !== "." && !matchesWorkspace(declaration.root, patterns) && !unmanaged && !technical) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
+      nodes.push(node);
+    }
+  };
+  collectDeclaredWorkspaces();
+  const checkUndeclaredManifests = () => {
+    for (const filename of manifests) {
+      if (nodes.some((node) => node.manifestPath === filename)) continue;
+      if (nodes.some((node) => !node.managed && inside(node.root, filename))) continue;
+      const directory = path.posix.dirname(filename);
+      issues.push({ field: filename, code: matchesWorkspace(directory, patterns) ? "undeclared-workspace" : "nested-manifest",
+        message: "Declare this manifest as an application, package or unmanaged workspace before analysis." });
+    }
+  };
+  checkUndeclaredManifests();
   const names = new Map<string, string | null>();
-  for (const node of nodes) {
-    const name = node.manifest.name;
-    if (typeof name !== "string" || !name) {
-      if (node.managed && !node.technical) issues.push({ field: node.manifestPath, code: "missing-package-name", message: "Every managed manifest needs an unambiguous package name." });
-      continue;
+  const checkWorkspaceNames = () => {
+    for (const node of nodes) {
+      const name = node.manifest.name;
+      if (typeof name !== "string" || !name) {
+        if (node.managed && !node.technical) issues.push({ field: node.manifestPath, code: "missing-package-name", message: "Every managed manifest needs an unambiguous package name." });
+        continue;
+      }
+      if (names.has(name)) issues.push({ field: node.manifestPath, code: "duplicate-package-name", message: `Package name ${name} is also owned by ${names.get(name)}.` });
+      names.set(name, node.manifestPath);
+      if (node.root !== "." && node.managed) {
+        const localManager = node.manifest.packageManager?.split("@")[0];
+        const nestedLocks = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"].filter((file) => fs.existsSync(path.resolve(root, node.root, file)));
+        if (localManager && localManager !== manager.name || nestedLocks.length) issues.push({ field: node.manifestPath, code: "nested-manager", message: "A managed workspace shares the repository package manager and lockfile; declare an independent nested project unmanaged." });
+      }
     }
-    if (names.has(name)) issues.push({ field: node.manifestPath, code: "duplicate-package-name", message: `Package name ${name} is also owned by ${names.get(name)}.` });
-    names.set(name, node.manifestPath);
-    if (node.root !== "." && node.managed) {
-      const localManager = node.manifest.packageManager?.split("@")[0];
-      const nestedLocks = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"].filter((file) => fs.existsSync(path.resolve(root, node.root, file)));
-      if (localManager && localManager !== manager.name || nestedLocks.length) issues.push({ field: node.manifestPath, code: "nested-manager", message: "A managed workspace shares the repository package manager and lockfile; declare an independent nested project unmanaged." });
-    }
-  }
-  for (const node of nodes.filter((entry) => entry.managed)) for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
-    for (const [name, range] of Object.entries(node.manifest[field] ?? {})) {
-      if (typeof range !== "string") { issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "dependency-specifier", message: "Dependency range must be a string." }); continue; }
+  };
+  checkWorkspaceNames();
+  const checkWorkspaceDependency = (node: WorkspaceNode, field: string, name: string, range: unknown) => {
+      if (typeof range !== "string") { issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "dependency-specifier", message: "Dependency range must be a string." }); return; }
       const target = nodes.find((entry) => entry.manifest.name === name);
       if (range.startsWith("workspace:")) {
         const version = range.slice(10);
@@ -271,29 +291,37 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
           }
           if (!isFile) issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "dependency-tarball",
             message: `Local package tarball must exist as a regular .tgz or .tar.gz file: ${localPath}.` });
-          continue;
+          return;
         }
         const location = repositoryPath(root, absolute);
         if (!target || location !== target.root) issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "workspace-link", message: "Local dependency must point to its declared workspace owner inside this repository." });
       }
+  };
+  const checkWorkspaceDependencies = () => {
+    for (const node of nodes.filter((entry) => entry.managed)) for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+      for (const [name, range] of Object.entries(node.manifest[field] ?? {})) checkWorkspaceDependency(node, field, name, range);
     }
-  }
+  };
+  checkWorkspaceDependencies();
   const inventory: WorkspaceInventory = { apiVersion: "monoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded, selection: selection.summary };
   Object.defineProperty(inventory, "repositorySelection", { value: selection });
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
   const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
-  if (!visiblePath && nodes.some((node) => node.managed && node.toolingEntries?.length)) {
-    const observed = new Set(sourceFiles);
-    for (const node of nodes.filter(({ managed }) => managed)) {
-      for (const entry of node.toolingEntries ?? []) {
-        const file = path.posix.join(node.root, entry);
-        if (!observed.has(file) || ignoredPath(file, config.tooling.ignores)) {
-          issues.push({ field: `workspaces.${node.id}.toolingEntries`, code: "unavailable-tooling-entry",
-            message: `Tooling entry ${file} must be an observed source file. Check its path and repository ignores.` });
+  const checkToolingEntries = () => {
+    if (!visiblePath && nodes.some((node) => node.managed && node.toolingEntries?.length)) {
+      const observed = new Set(sourceFiles);
+      for (const node of nodes.filter(({ managed }) => managed)) {
+        for (const entry of node.toolingEntries ?? []) {
+          const file = path.posix.join(node.root, entry);
+          if (!observed.has(file) || ignoredPath(file, config.tooling.ignores)) {
+            issues.push({ field: `workspaces.${node.id}.toolingEntries`, code: "unavailable-tooling-entry",
+              message: `Tooling entry ${file} must be an observed source file. Check its path and repository ignores.` });
+          }
         }
       }
     }
-  }
+  };
+  checkToolingEntries();
   // Keep the glob matching inputs out of serialized reports and provider payloads.
   Object.defineProperty(inventory, "assetFiles", {
     value: allFiles.filter((filename) => !sourcePattern.test(filename) &&

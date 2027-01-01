@@ -12,7 +12,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript.js";
+import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript-observations.js";
 import { parseScenarioHeader } from "#src/features/repository/infrastructure/observation/testing-system-scenario.js";
 
 describe("scenario header parser", () => {

@@ -83,6 +83,24 @@ export function validateFastifyConfig(architecture: ServerArchitectureConfig, un
   if (!config) return [];
   const issues = validateHttpRuntimeOptions(config.options);
   const issue = (field: string, message: string) => issues.push({ field: `architecture.fastify.${field}`, code: "invalid-fastify-policy", message, hint: "Update the Fastify declaration to satisfy the server architecture contract." });
+  const validateRoutePolicies = () => {
+    const keys = new Set();
+    for (const [index, route] of config.routes.entries()) {
+      if (!relative(route.file)) issue(`routes.${index}.file`, "Route files must be normalized application-relative source paths.");
+      if (!route.file.startsWith(`${architecture.directories.source}/`)) issue(`routes.${index}.file`, "A route declaration must belong to this application's source tree.");
+      const key = `${route.method}:${route.url}`;
+      if (keys.has(key)) issue(`routes.${index}`, "Declare each method/full URL policy once; duplicate implementation routes are checked separately.");
+      keys.add(key);
+      for (const group of ["success", "errors"] as const) {
+        const responses = new Set();
+        for (const response of route[group]) {
+          const responseKey = `${response.status}:${response.contentType}`;
+          if (responses.has(responseKey)) issue(`routes.${index}.${group}`, "Response status and content type must be unique within this route policy.");
+          responses.add(responseKey);
+        }
+      }
+    }
+  };
   if (!relative(config.entry.file) || !config.entry.file.startsWith(`${architecture.directories.source}/`) || !/\.[cm]?[jt]s$/.test(config.entry.file)) issue("entry.file", "Declare a concrete application-relative source file for the app factory.");
   if (!/^(?:default|[A-Za-z_$][\w$]*)$/.test(config.entry.export)) issue("entry.export", "Declare the exported app factory name.");
   const exportEntry = config.options.openapiExport?.entry;
@@ -122,22 +140,7 @@ export function validateFastifyConfig(architecture: ServerArchitectureConfig, un
       (!config.openapi.prefix.startsWith("/") || config.openapi.prefix.endsWith("/") || /[:*{}]/.test(config.openapi.prefix)))) {
     issue("openapi.prefix", "Declare an explicit absolute route prefix without a trailing slash or dynamic segments.");
   }
-  const keys = new Set();
-  for (const [index, route] of config.routes.entries()) {
-    if (!relative(route.file)) issue(`routes.${index}.file`, "Route files must be normalized application-relative source paths.");
-    if (!route.file.startsWith(`${architecture.directories.source}/`)) issue(`routes.${index}.file`, "A route declaration must belong to this application's source tree.");
-    const key = `${route.method}:${route.url}`;
-    if (keys.has(key)) issue(`routes.${index}`, "Declare each method/full URL policy once; duplicate implementation routes are checked separately.");
-    keys.add(key);
-    for (const group of ["success", "errors"] as const) {
-      const responses = new Set();
-      for (const response of route[group]) {
-        const responseKey = `${response.status}:${response.contentType}`;
-        if (responses.has(responseKey)) issue(`routes.${index}.${group}`, "Response status and content type must be unique within this route policy.");
-        responses.add(responseKey);
-      }
-    }
-  }
+  validateRoutePolicies();
   const publication = config.options?.openapiPublication;
   if (publication && config.routes.some(({ method, url, kind, file }) =>
     method === "GET" && url === publication.route && (kind !== "technical" || file !== config.entry.file))) {

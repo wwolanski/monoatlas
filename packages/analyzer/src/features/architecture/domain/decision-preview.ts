@@ -37,8 +37,55 @@ interface ArchitectureDecisionCandidate {
   readonly changes: readonly DecisionConfigurationChange[];
   readonly conflicts: readonly DecisionPreviewConflict[];
 }
+interface DecisionState {
+  owner: string | undefined;
+  values: Record<string, string>;
+  enabled: Record<string, boolean>;
+  required: Set<string>;
+}
 
 const equal = (left: unknown, right: unknown) => canonicalJson(left) === canonicalJson(right);
+
+function activateRequiredExtensions(
+  id: string, selected: string, state: DecisionState,
+  store: (id: string, selected: string | boolean, owner: string | undefined, field: "decisions" | "extensions", reason: string) => void,
+) {
+  const definition = architectureDecisionCatalog.decisions[id];
+  const pending = [...extensionRequirements(definition), ...extensionRequirements(definition.options[selected])];
+  let changed = false;
+  while (pending.length) {
+    const extension = pending.shift()!;
+    if (state.enabled[extension]) continue;
+    store(extension, true, state.owner, "extensions", `${id}=${selected} requires extension ${extension}.`);
+    pending.push(...extensionRequirements(architectureDecisionCatalog.extensions[extension]));
+    changed = true;
+  }
+  return changed;
+}
+
+function satisfyDecisionRequirements(
+  state: DecisionState, id: string, root: ArchitectureInput,
+  store: (id: string, selected: string | boolean, owner: string | undefined, field: "decisions" | "extensions", reason: string) => void,
+  fail: (code: string, message: string, extra?: Partial<DecisionPreviewConflict>) => void,
+): boolean {
+  const selected = state.values[id];
+  let changed = activateRequiredExtensions(id, selected, state, store);
+  const requirements = architectureDecisionCatalog.decisions[id].options[selected].requiresDecisions ?? {};
+  for (const [required, allowed] of Object.entries(requirements)) {
+    if (!allowed.includes(state.values[required])) {
+      const fallback = root.decisions?.[required];
+      const replacement = fallback && allowed.includes(fallback) ? fallback : allowed.length === 1 ? allowed[0] : null;
+      if (!replacement || state.required.has(required)) {
+        fail("decision-conflict", `${id}=${selected} requires a compatible ${required} choice.`, { owner: state.owner ?? "feature-template", decision: required, choices: allowed });
+        continue;
+      }
+      store(required, replacement, state.owner, "decisions", `${id}=${selected} requires ${required}=${replacement}.`);
+      changed = true;
+    }
+    if (!state.required.has(required)) { state.required.add(required); changed = true; }
+  }
+  return changed;
+}
 
 /** Identify the exact data used by a preview; it is never an authorization to write. */
 export function decisionPreviewFingerprint(input: unknown): string {
@@ -120,28 +167,7 @@ export function reconcileArchitectureDecision(
         else { store(id, replacement, state.owner, "decisions", `The activated capability requires a value for ${id}.`); changed = true; }
       }
       for (const id of state.required) {
-        const selected = state.values[id];
-        const requirements = [...extensionRequirements(architectureDecisionCatalog.decisions[id]), ...extensionRequirements(architectureDecisionCatalog.decisions[id].options[selected])];
-        const pending = [...requirements];
-        while (pending.length) {
-          const extension = pending.shift()!;
-          if (state.enabled[extension]) continue;
-          store(extension, true, state.owner, "extensions", `${id}=${selected} requires extension ${extension}.`);
-          pending.push(...extensionRequirements(architectureDecisionCatalog.extensions[extension]));
-          changed = true;
-        }
-        for (const [required, allowed] of Object.entries(architectureDecisionCatalog.decisions[id].options[selected].requiresDecisions ?? {})) {
-          if (!allowed.includes(state.values[required])) {
-            const replacement = select(allowed, root.decisions[required]);
-            if (!replacement || state.required.has(required)) {
-              fail("decision-conflict", `${id}=${selected} requires a compatible ${required} choice.`, { owner: state.owner ?? "feature-template", decision: required, choices: allowed });
-              continue;
-            }
-            store(required, replacement, state.owner, "decisions", `${id}=${selected} requires ${required}=${replacement}.`);
-            changed = true;
-          }
-          if (!state.required.has(required)) { state.required.add(required); changed = true; }
-        }
+        changed = satisfyDecisionRequirements(state, id, root, store, fail) || changed;
       }
       for (const [id, selected] of Object.entries(state.values)) {
         if (!active(state, id, selected) || compatible(state, id, selected) || state.required.has(id)) continue;

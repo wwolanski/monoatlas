@@ -125,6 +125,106 @@ function sharedLayerPolicy(value: unknown, field: string, layout: Layout): Share
   return result;
 }
 
+function applyOptionalPackagePolicies(item: PackagePolicyEntry, entry: Record<string, unknown>, prefix: string) {
+  if (entry.sourceLint !== undefined && typeof entry.sourceLint !== "boolean") throw new TypeError(`${prefix}.sourceLint must be boolean`);
+  item.sourceLint = entry.sourceLint ?? item.enabled;
+  if (entry.facade !== undefined) item.facade = facadePolicy(entry.facade, `${prefix}.facade`);
+  if (entry.sharedLayers !== undefined) item.sharedLayers = sharedLayerPolicy(entry.sharedLayers, `${prefix}.sharedLayers`, item.layout);
+  if (entry.portable !== undefined) {
+    if (entry.portable !== null && (!entry.portable || typeof entry.portable !== "object" || Array.isArray(entry.portable))) {
+      throw new TypeError(`${prefix}.portable must be an object or null`);
+    }
+    if (entry.portable) {
+      if (!item.enabled) throw new TypeError(`${prefix}.portable requires enabled package policy`);
+      const problem = portableArchitectureIssue(entry.portable as PortableArchitecture, "package", item.layout);
+      if (problem) throw new TypeError(`${prefix}.portable: ${problem}`);
+    }
+    item.portable = entry.portable as PortableArchitecture | null;
+  }
+  if (entry.portsAndAdapters !== undefined && typeof entry.portsAndAdapters !== "boolean") {
+    throw new TypeError(`${prefix}.portsAndAdapters must be boolean`);
+  }
+  if (entry.portsAndAdapters === true && (item.enabled !== true || item.layout !== "layered")) {
+    throw new TypeError(`${prefix}.portsAndAdapters requires enabled package policy with layout layered`);
+  }
+  if (entry.portsAndAdapters === true && entry.portsAndAdaptersLayout !== "flat" && entry.portsAndAdaptersLayout !== "directional") {
+    throw new TypeError(`${prefix}.portsAndAdaptersLayout must be flat or directional when portsAndAdapters is enabled`);
+  }
+  if (entry.portsAndAdapters !== true && entry.portsAndAdaptersLayout !== undefined && entry.portsAndAdaptersLayout !== null) {
+    throw new TypeError(`${prefix}.portsAndAdaptersLayout must be null when portsAndAdapters is disabled`);
+  }
+  if (entry.portsAndAdapters !== undefined) item.portsAndAdapters = entry.portsAndAdapters;
+  const portLayout = entry.portsAndAdaptersLayout;
+  if (portLayout === "flat" || portLayout === "directional" || portLayout === null) item.portsAndAdaptersLayout = portLayout;
+}
+
+function normalizePackageEntry(rawPath: string, entry: unknown, packagesRoot: string | null, defaultLayout: Layout) {
+  const packagePath = relativePath(rawPath, `packagePolicy.packages[${JSON.stringify(rawPath)}]`);
+  if (packagesRoot && packagePath !== packagesRoot && !packagePath.startsWith(`${packagesRoot}/`)) {
+    throw new TypeError(`packagePolicy.packages.${packagePath} must be inside paths.packages (${packagesRoot})`);
+  }
+  mapping(entry, `packagePolicy.packages.${packagePath}`);
+  for (const key of Object.keys(entry)) {
+    if (!ENTRY_KEYS.has(key)) {
+      throw new TypeError(`packagePolicy.packages.${packagePath} has unknown key "${key}"`);
+    }
+  }
+  const prefix = `packagePolicy.packages.${packagePath}`;
+  const options = {
+    enabled: entry.enabled ?? true,
+    layout: entry.layout ?? defaultLayout,
+    enforcePublicImports: entry.enforcePublicImports ?? true,
+    sourceEntrypoints: strings(entry.sourceEntrypoints ?? [], `${prefix}.sourceEntrypoints`, relativePath),
+    allowedDependencies: entry.allowedDependencies === undefined || entry.allowedDependencies === null
+      ? null
+      : strings(entry.allowedDependencies, `${prefix}.allowedDependencies`, dependencyName),
+    layers: {},
+  };
+  if (typeof options.enabled !== "boolean" || typeof options.enforcePublicImports !== "boolean") {
+    throw new TypeError(`${prefix}.enabled and enforcePublicImports must be boolean`);
+  }
+  if (!layout(options.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, layered, or feature-layered`);
+  const item: PackagePolicyEntry = { ...options, enabled: options.enabled, layout: options.layout,
+    enforcePublicImports: options.enforcePublicImports };
+  applyOptionalPackagePolicies(item, entry, prefix);
+  if (entry.layers !== undefined) {
+    mapping(entry.layers, `${prefix}.layers`);
+    for (const [layer, layerPath] of Object.entries(entry.layers)) {
+      if (!layerName(layer)) throw new TypeError(`${prefix}.layers has unknown layer "${layer}"`);
+      item.layers[layer] = relativePath(layerPath, `${prefix}.layers.${layer}`, item.layout);
+    }
+  }
+  const layers = resolvePackageLayers(item.layers);
+  if (item.sharedLayers && !Object.values(item.sharedLayers).every((sharedPath) => sharedPath === null ||
+      Object.values(layers).every((layerPath) => !packageLayersOverlap(sharedPath, layerPath)))) {
+    throw new TypeError(`${prefix}.sharedLayers paths must not overlap package layers`);
+  }
+  const repeated = packageFeatureRoot(layers) !== null;
+  if (item.portable && repeated) throw new TypeError(`${prefix}.portable must be declared per feature when layers repeat`);
+  if (entry.features !== undefined) {
+    validateFeatures(entry.features, `${prefix}.features`);
+    item.features = structuredClone(entry.features);
+    for (const [featureName, feature] of Object.entries(item.features)) {
+      if (feature.portable) {
+        if (!repeated) throw new TypeError(`${prefix}.features.${featureName}.portable requires repeated feature layers`);
+        if (!item.enabled) throw new TypeError(`${prefix}.features.${featureName}.portable requires enabled package policy`);
+        const problem = portableArchitectureIssue(feature.portable, "package", "feature-layered");
+        if (problem) throw new TypeError(`${prefix}.features.${featureName}.portable: ${problem}`);
+      }
+    }
+  }
+  const featureIssue = packageFeatureIssue({ ...item, layers });
+  if (featureIssue) throw new TypeError(`${prefix}.features: ${featureIssue}`);
+  const layerPaths = Object.values(layers);
+  for (const [index, left] of layerPaths.entries()) {
+    if (layerPaths.some((right, otherIndex) => otherIndex !== index &&
+        packageLayersOverlap(left, right))) {
+      throw new TypeError(`${prefix}.layers paths must not overlap`);
+    }
+  }
+  return { packagePath, item };
+  }
+
 /** Validate and normalize the optional policy for package workspaces. */
 export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string | null = null): PackagePolicy {
   mapping(value, "packagePolicy");
@@ -146,99 +246,8 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
   }
   const packages: Record<string, PackagePolicyEntry> = {};
   for (const [rawPath, entry] of Object.entries(configured)) {
-    const packagePath = relativePath(rawPath, `packagePolicy.packages[${JSON.stringify(rawPath)}]`);
-    if (packagesRoot && packagePath !== packagesRoot && !packagePath.startsWith(`${packagesRoot}/`)) {
-      throw new TypeError(`packagePolicy.packages.${packagePath} must be inside paths.packages (${packagesRoot})`);
-    }
-    mapping(entry, `packagePolicy.packages.${packagePath}`);
-    for (const key of Object.keys(entry)) {
-      if (!ENTRY_KEYS.has(key)) {
-        throw new TypeError(`packagePolicy.packages.${packagePath} has unknown key "${key}"`);
-      }
-    }
-    const prefix = `packagePolicy.packages.${packagePath}`;
-    const options = {
-      enabled: entry.enabled ?? true,
-      layout: entry.layout ?? defaultLayout,
-      enforcePublicImports: entry.enforcePublicImports ?? true,
-      sourceEntrypoints: strings(entry.sourceEntrypoints ?? [], `${prefix}.sourceEntrypoints`, relativePath),
-      allowedDependencies: entry.allowedDependencies === undefined || entry.allowedDependencies === null
-        ? null
-        : strings(entry.allowedDependencies, `${prefix}.allowedDependencies`, dependencyName),
-      layers: {},
-    };
-    if (typeof options.enabled !== "boolean" || typeof options.enforcePublicImports !== "boolean") {
-      throw new TypeError(`${prefix}.enabled and enforcePublicImports must be boolean`);
-    }
-    if (!layout(options.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, layered, or feature-layered`);
-    const item: PackagePolicyEntry = { ...options, enabled: options.enabled, layout: options.layout,
-      enforcePublicImports: options.enforcePublicImports };
-    if (entry.sourceLint !== undefined && typeof entry.sourceLint !== "boolean") throw new TypeError(`${prefix}.sourceLint must be boolean`);
-    item.sourceLint = entry.sourceLint ?? options.enabled;
-    if (entry.facade !== undefined) item.facade = facadePolicy(entry.facade, `${prefix}.facade`);
-    if (entry.sharedLayers !== undefined) item.sharedLayers = sharedLayerPolicy(entry.sharedLayers, `${prefix}.sharedLayers`, item.layout);
-    if (entry.portable !== undefined) {
-      if (entry.portable !== null && (!entry.portable || typeof entry.portable !== "object" || Array.isArray(entry.portable))) {
-        throw new TypeError(`${prefix}.portable must be an object or null`);
-      }
-      if (entry.portable) {
-        if (!item.enabled) throw new TypeError(`${prefix}.portable requires enabled package policy`);
-        const problem = portableArchitectureIssue(entry.portable as PortableArchitecture, "package", item.layout);
-        if (problem) throw new TypeError(`${prefix}.portable: ${problem}`);
-      }
-      item.portable = entry.portable as PortableArchitecture | null;
-    }
-    if (entry.portsAndAdapters !== undefined && typeof entry.portsAndAdapters !== "boolean") {
-      throw new TypeError(`${prefix}.portsAndAdapters must be boolean`);
-    }
-    if (entry.portsAndAdapters === true && (item.enabled !== true || item.layout !== "layered")) {
-      throw new TypeError(`${prefix}.portsAndAdapters requires enabled package policy with layout layered`);
-    }
-    if (entry.portsAndAdapters === true && entry.portsAndAdaptersLayout !== "flat" && entry.portsAndAdaptersLayout !== "directional") {
-      throw new TypeError(`${prefix}.portsAndAdaptersLayout must be flat or directional when portsAndAdapters is enabled`);
-    }
-    if (entry.portsAndAdapters !== true && entry.portsAndAdaptersLayout !== undefined && entry.portsAndAdaptersLayout !== null) {
-      throw new TypeError(`${prefix}.portsAndAdaptersLayout must be null when portsAndAdapters is disabled`);
-    }
-    if (entry.portsAndAdapters !== undefined) item.portsAndAdapters = entry.portsAndAdapters;
-    const portLayout = entry.portsAndAdaptersLayout;
-    if (portLayout === "flat" || portLayout === "directional" || portLayout === null) item.portsAndAdaptersLayout = portLayout;
-    if (entry.layers !== undefined) {
-      mapping(entry.layers, `${prefix}.layers`);
-      for (const [layer, layerPath] of Object.entries(entry.layers)) {
-        if (!layerName(layer)) throw new TypeError(`${prefix}.layers has unknown layer "${layer}"`);
-        item.layers[layer] = relativePath(layerPath, `${prefix}.layers.${layer}`, item.layout);
-      }
-    }
-    const layers = resolvePackageLayers(item.layers);
-    if (item.sharedLayers && !Object.values(item.sharedLayers).every((sharedPath) => sharedPath === null ||
-        Object.values(layers).every((layerPath) => !packageLayersOverlap(sharedPath, layerPath)))) {
-      throw new TypeError(`${prefix}.sharedLayers paths must not overlap package layers`);
-    }
-    const repeated = packageFeatureRoot(layers) !== null;
-    if (item.portable && repeated) throw new TypeError(`${prefix}.portable must be declared per feature when layers repeat`);
-    if (entry.features !== undefined) {
-      validateFeatures(entry.features, `${prefix}.features`);
-      item.features = structuredClone(entry.features);
-      for (const [featureName, feature] of Object.entries(item.features)) {
-        if (feature.portable) {
-          if (!repeated) throw new TypeError(`${prefix}.features.${featureName}.portable requires repeated feature layers`);
-          if (!item.enabled) throw new TypeError(`${prefix}.features.${featureName}.portable requires enabled package policy`);
-          const problem = portableArchitectureIssue(feature.portable, "package", "feature-layered");
-          if (problem) throw new TypeError(`${prefix}.features.${featureName}.portable: ${problem}`);
-        }
-      }
-    }
-    const featureIssue = packageFeatureIssue({ ...item, layers });
-    if (featureIssue) throw new TypeError(`${prefix}.features: ${featureIssue}`);
-    const layerPaths = Object.values(layers);
-    for (const [index, left] of layerPaths.entries()) {
-      if (layerPaths.some((right, otherIndex) => otherIndex !== index &&
-          packageLayersOverlap(left, right))) {
-        throw new TypeError(`${prefix}.layers paths must not overlap`);
-      }
-    }
-    packages[packagePath] = item;
+    const normalized = normalizePackageEntry(rawPath, entry, packagesRoot, defaultLayout);
+    packages[normalized.packagePath] = normalized.item;
   }
   return { enabled, defaultLayout, packages };
 }

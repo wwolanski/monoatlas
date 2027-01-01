@@ -3,24 +3,18 @@ import path from "node:path";
 
 import js from "@eslint/js";
 import globals from "globals";
-import tseslint from "typescript-eslint";
 
 import type { ExecutionRecord } from "#src/features/analysis/domain/execution-evidence.types.js";
 import type { SourceLintInput } from "#src/features/analysis/domain/source-lint.types.js";
-import { createCommonTypeScriptConfig } from "#src/features/analysis/infrastructure/eslint/base-eslint-config.js";
-import { doubleAssertionRule } from "#src/features/analysis/infrastructure/eslint/double-assertion-config.js";
 import { applyRuleControls } from "#src/features/analysis/infrastructure/eslint/eslint-rule-controls.js";
-import { explicitExtensionOptions, noRelativeInternalImportsConfig } from "#src/features/analysis/infrastructure/eslint/eslint-rule-options.js";
+import { noRelativeInternalImportsConfig } from "#src/features/analysis/infrastructure/eslint/eslint-rule-options.js";
 import { ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE, drainRuleObservations } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { createExtensionPlugin } from "#src/features/analysis/infrastructure/eslint/extension-config.js";
 import type { FileResult } from "#src/features/analysis/infrastructure/eslint/lint-diagnostics.types.js";
-import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { lintOwnerFiles } from "#src/features/analysis/infrastructure/eslint/oxlint-runner.js";
-import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
-import relativeImportExtensionRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { sourceSyntaxConfig } from "#src/features/analysis/infrastructure/eslint/source-syntax-config.js";
+import { workspaceApplicationConfigs } from "#src/features/analysis/infrastructure/eslint/workspace-application-eslint-config.js";
 import { loadExtensionAt, workspaceCustomizationEntry } from "#src/features/analysis/infrastructure/extensions/load-extension.js";
-import { extensionExecutor, moduleEntryRules, moduleSourceRules, productionTypeRules } from "#src/features/architecture/contracts.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { normalizeRuleControls } from "#src/features/rules/controls.js";
@@ -76,25 +70,8 @@ async function createConfig({ root, patterns, typedPatterns, ignored, ruleContro
     { files: patterns, languageOptions: { globals: environment === "client" ? globals.browser : globals.node,
       parserOptions: { ecmaFeatures: { jsx: true } } }, settings },
   ];
-  if (typedPatterns.length) {
-    if (application && project) configs.push(...createCommonTypeScriptConfig({ files: typedPatterns, root, project, ruleControls }).config);
-    else configs.push({ files: typedPatterns, languageOptions: { parser: tseslint.parser },
-      rules: { ...Object.fromEntries(Object.entries(tseslint.configs.eslintRecommended.rules ?? {})
-        .filter(([, value]) => value === "off")), "no-unused-vars": "off" } });
-    configs.push({ files: typedPatterns, rules: { "no-restricted-syntax": doubleAssertionRule } });
-  }
-  if (application) {
-    configs.push({ files: patterns,
-      plugins: { local: localArchitectureRules,
-        "relative-import-extension": { rules: { "require-extension": relativeImportExtensionRule } } },
-      rules: { [extensionExecutor]: ["error", explicitExtensionOptions(ruleControls)] } });
-    if (sourceRoot && importSourceFiles) configs.push({
-      files: [importSourceFiles],
-      ignores: ["**/{__tests__,__mocks__,fixtures,mocks,test,tests,testing}/**"],
-      rules: { ...moduleEntryRules, ...moduleSourceRules, ...productionTypeRules },
-    });
-    configs.push(...createPortableEslintConfigs({ root, application, ruleControls, manifest: typedPatterns, ignores: ignored, respectGitignore }));
-  }
+  configs.push(...workspaceApplicationConfigs({ typedPatterns, application, project, root, ruleControls, patterns, sourceRoot,
+    importSourceFiles, ignored, respectGitignore }));
   for (const policy of uiPolicyApplications) {
     if (policy.ruleId !== "TYPESCRIPT-008" || policy.target.owner !== `application:${application?.id}` || !policy.target.paths.length) continue;
     const files = policy.target.paths.flatMap((entry) => {

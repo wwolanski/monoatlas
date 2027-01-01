@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { deserialize, serialize } from "node:v8";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
@@ -113,6 +113,18 @@ function publish(db: DatabaseSync, pending: Pending, used: Set<string>) {
   }
 }
 
+function restoreAssetDigests(read: StatementSync, memoKey: string,
+  integrity: (key: string, payload: Uint8Array) => string, memo: Map<string, string>) {
+  const row = read.get(memoKey, "asset-digests", MAX_ENTRY + 1);
+  if (!row?.payload || !(row.payload instanceof Uint8Array) || integrity(memoKey, row.payload) !== row.digest) return;
+  const stored = unpack(row.payload).value;
+  if (!(stored instanceof Map) || stored.size > 100000) return;
+  for (const [key, value] of stored) {
+    if (typeof key !== "string" || typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) continue;
+    memo.set(key, value);
+  }
+}
+
 /** Short WAL transactions only at publication. No DB lock is held during analysis. */
 export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapshot, { root, config, cacheDirectory, providers = false, selection }: Parameters<typeof analysisSnapshot>[0] & { cacheDirectory?: string | null }): AnalysisCache | null {
   const override = cacheDirectory ?? process.env.MONOATLAS_ANALYSIS_CACHE;
@@ -141,17 +153,8 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
     const memoKey = cacheDigest(JSON.stringify(["asset-digests-v1", root]));
     const memo = new Map<string, string>();
     if (providers) {
-      try {
-        const row = read.get(memoKey, "asset-digests", MAX_ENTRY + 1);
-        if (row?.payload instanceof Uint8Array && integrity(memoKey, row.payload) === row.digest) {
-          const stored = unpack(row.payload).value;
-          if (stored instanceof Map && stored.size <= 100000) {
-            for (const [key, value] of stored) {
-              if (typeof key === "string" && typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) memo.set(key, value);
-            }
-          }
-        }
-      } catch { /* Missing or corrupt digests are rebuilt from bytes. */ }
+      try { restoreAssetDigests(read, memoKey, integrity, memo); }
+      catch { /* Missing or corrupt digests are rebuilt from bytes. */ }
     }
     const used = new Set<string>();
     if (memo.size) used.add(memoKey);

@@ -19,7 +19,7 @@ import { seedContentFingerprint } from "#src/features/architecture/domain/seed-f
 import { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
 import { repositorySystemSchema } from "#src/features/architecture/domain/system-model-schema.js";
 import { validateRepositorySystemConfig } from "#src/features/architecture/domain/system-model.js";
-import { collectRepositorySystemFacts } from "#src/features/repository/composition/operations/typescript.js";
+import { collectRepositorySystemFacts } from "#src/features/repository/composition/operations/typescript-observations.js";
 import { composeSystemRuleApplications } from "#src/features/rules/composition/system-rule-applications.js";
 
 type Mutable<T> = { -readonly [Key in keyof T]: Mutable<T[Key]> };

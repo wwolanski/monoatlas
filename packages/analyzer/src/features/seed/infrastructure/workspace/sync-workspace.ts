@@ -33,6 +33,37 @@ function patterns(value: unknown, field: string): string[] {
   return value;
 }
 
+function preserveAggregateTooling(
+  layout: SeedScaffoldLayout, selectedProject: string | null | undefined, managedWorkspaceRoots: readonly string[],
+  sourceProjects: readonly string[], checkProjects: readonly string[],
+): SeedScaffoldLayout {
+  if (selectedProject !== "tsconfig.json" || layout.frontendRoot === "." || !managedWorkspaceRoots.includes(layout.frontendRoot) ||
+      sourceProjects.includes(selectedProject) || checkProjects.includes(selectedProject) ||
+      !layout.typescriptProjects.some((project) => project.startsWith(layout.frontendRoot + "/"))) return layout;
+  return { ...layout, frontendProjects: layout.frontendProjects.filter((project) => project !== selectedProject),
+    typescriptProjects: layout.typescriptProjects.filter((project) => project !== selectedProject) };
+}
+
+function findExcludedKnipWorkspaces(
+  layout: SeedScaffoldLayout, currentKnip: Mapping, previous: ReturnType<typeof readState>, toolingIgnores: readonly string[],
+): string[] {
+  const detectedKnipIgnores = layout.unmanagedScopes.length ? layout.unmanagedScopes : undefined;
+  const knipIgnores = reconcile(currentKnip.ignoreWorkspaces, getValue(previous.files["knip.json"], ["ignoreWorkspaces"]), detectedKnipIgnores);
+  const ignorePatterns = patterns(knipIgnores, "knip.json ignoreWorkspaces");
+  return layout.workspaceDirectories.filter((workspace) =>
+    ignorePatterns.some((pattern) => minimatch(workspace, pattern)) ||
+    toolingIgnores.some((pattern) =>
+      minimatch(`${workspace}/`, pattern) && minimatch(`${workspace}/src/index.ts`, pattern)));
+}
+
+function reconcileManagedValue(name: string, keys: string[], value: unknown, prior: unknown, generated: unknown): unknown {
+  if (name === "knip.json" && keys[0] === "workspaces") return reconcileWorkspaces(value, prior, generated);
+  const replacedProjectList = name === "config.yaml" && keys.join(".") === "tooling.tools.typecheck.projects" &&
+    Array.isArray(value) && Array.isArray(prior) && !equal(value, prior) && value.every((project) => !prior.includes(project));
+  // A wholly replaced project list is an authored scope, not a discovery list.
+  return replacedProjectList ? value : reconcile(value, prior, generated);
+}
+
 const INITIAL_SYNC_TARGETS = [
   ".monoatlas/config.yaml",
   ".monoatlas/knip.json",
@@ -208,19 +239,13 @@ export function prepareWorkspaceSync(
     ...resolvedConfig.model.applications,
     ...resolvedConfig.model.packages,
   ].map(({ root: workspaceRoot }) => workspaceRoot);
-  const selectedProject = configuredPaths.tsconfig;
+  const selectedProject = typeof configuredPaths.tsconfig === "string" ? configuredPaths.tsconfig : null;
   const sourceProjects = patterns(getValue(currentConfig, ["tooling", "typescript", "projects"]), "tooling.typescript.projects");
   const checkProjects = patterns(getValue(currentConfig, ["tooling", "tools", "typecheck", "projects"]), "tooling.tools.typecheck.projects");
   // A root project can configure aggregate tooling for a nested application.
   // Keep the explicit selection of owned compiler projects during discovery.
-  function preserveAggregateTooling(layout: SeedScaffoldLayout): SeedScaffoldLayout {
-    if (selectedProject !== "tsconfig.json" || layout.frontendRoot === "." || !managedWorkspaceRoots.includes(layout.frontendRoot) ||
-      sourceProjects.includes(selectedProject) || checkProjects.includes(selectedProject) ||
-      !layout.typescriptProjects.some((project) => project.startsWith(layout.frontendRoot + "/"))) return layout;
-    return { ...layout, frontendProjects: layout.frontendProjects.filter((project) => project !== selectedProject),
-      typescriptProjects: layout.typescriptProjects.filter((project) => project !== selectedProject) };
-  }
-  const detected = preserveAggregateTooling(detectRepositoryLayout(repositoryRoot, {
+  const preserve = (layout: SeedScaffoldLayout) => preserveAggregateTooling(layout, selectedProject, managedWorkspaceRoots, sourceProjects, checkProjects);
+  const detected = preserve(detectRepositoryLayout(repositoryRoot, {
     paths: detectedPaths,
     managedWorkspaceRoots,
     selection,
@@ -232,7 +257,7 @@ export function prepareWorkspaceSync(
   const initialPaths = getValue(initialState.files["config.yaml"], pathKeys);
   const effectivePaths = reconcile(getValue(currentConfig, pathKeys), getValue(baseline, pathKeys), initialPaths);
   if (!isObject(effectivePaths)) throw new Error("Expected a tooling.paths mapping.");
-  const layout = preserveAggregateTooling(detectRepositoryLayout(repositoryRoot, {
+  const layout = preserve(detectRepositoryLayout(repositoryRoot, {
     paths: { ...detectedPaths, ...effectivePaths },
     managedWorkspaceRoots,
     selection,
@@ -244,13 +269,7 @@ export function prepareWorkspaceSync(
     ...layout.unmanagedScopes,
     ...resolvedConfig.model.unmanaged.map(({ root: workspaceRoot }) => workspaceRoot),
   ])];
-  const detectedKnipIgnores = layout.unmanagedScopes.length ? layout.unmanagedScopes : undefined;
-  const knipIgnores = reconcile(currentKnip.ignoreWorkspaces, getValue(previous.files["knip.json"], ["ignoreWorkspaces"]), detectedKnipIgnores);
-  const ignorePatterns = patterns(knipIgnores, "knip.json ignoreWorkspaces");
-  const excludedKnipWorkspaces = layout.workspaceDirectories.filter((workspace) =>
-    ignorePatterns.some((pattern) => minimatch(workspace, pattern)) ||
-    toolingIgnores.some((pattern) =>
-      minimatch(`${workspace}/`, pattern) && minimatch(`${workspace}/src/index.ts`, pattern)));
+  const excludedKnipWorkspaces = findExcludedKnipWorkspaces(layout, currentKnip, previous, toolingIgnores);
   const files = getScaffoldFiles(repositoryRoot, { ...layout, excludedKnipWorkspaces }, selection);
   const state = createScaffoldState(files);
   assertSafeWriteTargets(repositoryRoot, [
@@ -282,15 +301,7 @@ export function prepareWorkspaceSync(
       const value = getValue(current, keys);
       const generated = getValue(next, keys);
       const prior = getValue(before, keys);
-      const after = name === "knip.json" && keys[0] === "workspaces"
-        ? reconcileWorkspaces(value, prior, generated)
-        : name === "config.yaml" && keys.join(".") === "tooling.tools.typecheck.projects" &&
-            Array.isArray(value) && Array.isArray(prior) &&
-            !equal(value, prior) &&
-            value.every((project) => !prior.includes(project))
-          // A wholly replaced project list is an authored scope, not a discovery list.
-          ? value
-          : reconcile(value, prior, generated);
+      const after = reconcileManagedValue(name, keys, value, prior, generated);
       if (name === "knip.json" && keys.join(".") === "workspaces" && isObject(value) && isObject(prior) && isObject(after)) {
         for (const [workspace, configured] of Object.entries(value)) {
           if (!Object.hasOwn(prior, workspace) ||

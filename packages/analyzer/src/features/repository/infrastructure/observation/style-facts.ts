@@ -1,9 +1,9 @@
-import { type DefaultTreeAdapterMap } from "parse5";
 import postcss from "postcss";
 import selectorParser from "postcss-selector-parser";
 import valueParser from "postcss-value-parser";
 import ts from "typescript";
 
+import type { DefaultTreeAdapterMap } from "parse5";
 import type { parse as parseHtml } from "parse5";
 
 interface Position { line: number; column: number }

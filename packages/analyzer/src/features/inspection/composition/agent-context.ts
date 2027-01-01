@@ -4,7 +4,7 @@ import {
   createReferenceArchitecture, packageFeatureEntries, packagePortReference, resolveRepositoryOwner, resolveTestingSystem,
   serverPortBoundaryContexts,
 } from "#src/features/architecture/index.js";
-import { isIgnoredPath, resolveRepositoryConfig } from "#src/features/configuration/index.js";
+import { isIgnoredPath, type resolveRepositoryConfig } from "#src/features/configuration/index.js";
 import type { ContextImporter } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { queryAgentContext } from "#src/features/inspection/application/query-agent-context.js";
 import { inspectResolvedPath } from "#src/features/inspection/composition/inspection.js";
@@ -195,7 +195,7 @@ export async function getAgentContext({ root = process.cwd(), target, symbol, re
     const initial = observeConfiguredInspectionTarget({ root, target: target ?? ".", fullSelection: true });
     const repositoryRoot = initial.repositoryRoot;
     const targetPath = target === undefined ? null : initial.relativePath;
-    const config = resolveRepositoryConfig(initial.parsed, initial.directory) as Config;
+    const config = initial.config as Config;
     const selection = initial.selection;
     const selectionOptions = { ignores: config.tooling.ignores ?? [] };
     const fileSelection = selection.classify(initial.relativePath, { directory: initial.existence.kind === "directory", ...selectionOptions });
@@ -223,7 +223,7 @@ export async function getAgentContext({ root = process.cwd(), target, symbol, re
         const published = await warmWorkspaceIndex(repositoryRoot, config, cache.inventorySnapshot, warmAnalysis.signal);
         warmAnalysis.onComplete(published);
       }
-      return Promise.resolve(result);
+      return result;
     } finally { cache?.close(); }
   }
   throw Object.assign(new Error("Repository inputs changed during context indexing. Retry after editing stops."),

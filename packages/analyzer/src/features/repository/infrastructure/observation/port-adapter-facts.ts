@@ -7,10 +7,10 @@ import { serverOwnerIdentity, serverPortAdapterReferences } from "#src/features/
 import type { ServerContext } from "#src/features/repository/domain/server-port-references.types.js";
 import { PortAdapterFactCollector } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
 import type { CollectedSymbol, CollectorOptions, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
+import { collectCompositionRelations } from "#src/features/repository/infrastructure/observation/port-adapter/composition-relations.js";
 import { collectInboundContracts, collectPublicPortSignatures } from "#src/features/repository/infrastructure/observation/port-adapter/contracts.js";
 import {
   collectApplicationUses,
-  collectCompositionRelations,
   collectUiBindings,
 } from "#src/features/repository/infrastructure/observation/port-adapter/relations.js";
 import {

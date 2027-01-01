@@ -62,73 +62,77 @@ export function planTestingSystemChange(input: ChangeInput, operations: Planning
   const candidates = inventory.files.filter((file) => file.candidate || file.discovered);
   const seenIds = new Set();
   const seenPaths = new Set();
-  const moves = [];
-  const classifications = [];
+  const moves: { id: string; from: string; to: string; suite: string; owner: ReturnType<typeof resolveTestingFileOwner>["owner"] }[] = [];
+  const classifications: (TestingChange["classifications"][number] & { physicalOwner: ReturnType<typeof resolveTestingFileOwner>["owner"]; expectedPath: string;
+    suite?: string; move: { from: string; to: string } | null })[] = [];
 
-  if (!Array.isArray(change.classifications)) throw new TypeError("classifications must be an array of explicit test classifications.");
-  for (const classification of change.classifications) {
-    assertChangeFields(classification, ["id", "path", "level", "targets", "responsibility"] , ["id", "path", "level", "targets"]);
-    if (!/^[a-z][a-z0-9-]*$/.test(classification.id) || seenIds.has(classification.id)) throw new TypeError("Classification ids must be unique lowercase identifiers.");
-    if (!LEVELS.has(classification.level)) throw new TypeError(`Classification ${classification.id} needs a unit, integration, or e2e level.`);
-    assertRepositoryPath(classification.path);
-    if (seenPaths.has(classification.path)) throw new TypeError(`Path ${classification.path} is classified more than once.`);
-    seenIds.add(classification.id); seenPaths.add(classification.path);
-    const candidate = candidates.find((file) => file.path === classification.path);
-    if (!candidate) { context.block("classification-not-in-inventory", classification.path, "Classifications must reference an inventoried test candidate."); continue; }
-    if (!Array.isArray(classification.targets) || !classification.targets.length || classification.targets.some((target) =>
-      !target || typeof target.owner !== "string" || Object.keys(target).some((key) => !["owner", "unit", "responsibility"].includes(key)))) {
-      context.block("classification-targets-invalid", classification.path, "Declare one or more typed target owner references before planning a move."); continue;
+  function classifyCandidates() {
+    if (!Array.isArray(change.classifications)) throw new TypeError("classifications must be an array of explicit test classifications.");
+    for (const classification of change.classifications) {
+      assertChangeFields(classification, ["id", "path", "level", "targets", "responsibility"] , ["id", "path", "level", "targets"]);
+      if (!/^[a-z][a-z0-9-]*$/.test(classification.id) || seenIds.has(classification.id)) throw new TypeError("Classification ids must be unique lowercase identifiers.");
+      if (!LEVELS.has(classification.level)) throw new TypeError(`Classification ${classification.id} needs a unit, integration, or e2e level.`);
+      assertRepositoryPath(classification.path);
+      if (seenPaths.has(classification.path)) throw new TypeError(`Path ${classification.path} is classified more than once.`);
+      seenIds.add(classification.id); seenPaths.add(classification.path);
+      const candidate = candidates.find((file) => file.path === classification.path);
+      if (!candidate) { context.block("classification-not-in-inventory", classification.path, "Classifications must reference an inventoried test candidate."); continue; }
+      if (!Array.isArray(classification.targets) || !classification.targets.length || classification.targets.some((target) =>
+        !target || typeof target.owner !== "string" || Object.keys(target).some((key) => !["owner", "unit", "responsibility"].includes(key)))) {
+        context.block("classification-targets-invalid", classification.path, "Declare one or more typed target owner references before planning a move."); continue;
+      }
+      if (classification.targets.some((target) => {
+        const owner = system.owners.find((entry) => entry.owner === target.owner);
+        return !owner || (target.unit !== undefined && (typeof target.unit !== "string" || !owner.units.includes(target.unit))) ||
+          (target.responsibility !== undefined && !normalizedResponsibility(target.responsibility));
+      })) {
+        context.block("classification-targets-invalid", classification.path, "Target owners, unit ids, and responsibility paths must resolve within the declared testing system."); continue;
+      }
+      const ownership = resolveTestingFileOwner(system, classification.path);
+      if (ownership.status !== "resolved") {
+        context.block("classification-owner-unresolved", classification.path, "The physical owner cannot be resolved uniquely from the declared owner roots."); continue;
+      }
+      const placement = inspectTestFile(system, { path: classification.path, owner: ownership.owner, level: classification.level,
+        targets: classification.targets, responsibility: classification.responsibility ?? null });
+      if (!placement.expectedPath || placement.location.status === "unknown-subject") {
+        context.block("classification-placement-unresolved", classification.path, "The explicit targets do not resolve to a declared test location."); continue;
+      }
+      const filename = destinationFor(classification.path, classification.level, candidate.language);
+      const destinationDir = "hostSuiteId" in placement.location && placement.location.hostSuiteId && placement.location.status === "matched"
+        ? operations.path.dirname(classification.path) : placement.expectedPath;
+      const destinationPath = filename ? `${destinationDir}/${filename}` : null;
+      const destinationOwnership = destinationPath ? resolveTestingFileOwner(system, destinationPath) : { status: "unmanaged", owner: null };
+      const suites = system.suites.filter((suite) => suite.owner === destinationOwnership.owner && suite.kind === classification.level);
+      const selectedSuite = destinationOwnership.status === "resolved" ? suites.find((suite) => selectedBySuite(destinationPath!, suite)) : null;
+      if (!filename || !selectedSuite) {
+        context.task("review-suite-selector", classification.path, "Choose or update the suite selector explicitly; this classification has no matching declared suite destination.");
+        classifications.push({ ...classification, physicalOwner: ownership.owner, expectedPath: placement.expectedPath, move: null });
+        continue;
+      }
+      const to = destinationPath!;
+      if (to === classification.path) {
+        classifications.push({ ...classification, physicalOwner: ownership.owner, expectedPath: placement.expectedPath, move: null });
+        continue;
+      }
+      assertRepositoryPath(to);
+      if (to.toLocaleLowerCase("en-US") === classification.path.toLocaleLowerCase("en-US")) {
+        context.block("case-only-migration", to, "Case-only moves are refused; choose a distinct destination in a separate reviewed change."); continue;
+      }
+      const caseVariant = caseVariantPath(context.root, to, operations);
+      if (caseVariant) {
+        context.block("case-collision", to, `A path differs only by case already exists at ${caseVariant}. Resolve the spelling collision before moving files.`); continue;
+      }
+      const source = context.observe(classification.path);
+      const target = context.observe(to);
+      if (source.kind !== "file" || target.kind !== "missing") {
+        context.block("migration-path-conflict", to, "A safe move requires an inventoried regular source and an absent destination."); continue;
+      }
+      context.mkdir(operations.path.dirname(to));
+      moves.push({ id: classification.id, from: classification.path, to, suite: selectedSuite.id, owner: ownership.owner });
+      classifications.push({ ...classification, physicalOwner: ownership.owner, expectedPath: placement.expectedPath, suite: selectedSuite.id, move: { from: classification.path, to } });
     }
-    if (classification.targets.some((target) => {
-      const owner = system.owners.find((entry) => entry.owner === target.owner);
-      return !owner || (target.unit !== undefined && (typeof target.unit !== "string" || !owner.units.includes(target.unit))) ||
-        (target.responsibility !== undefined && !normalizedResponsibility(target.responsibility));
-    })) {
-      context.block("classification-targets-invalid", classification.path, "Target owners, unit ids, and responsibility paths must resolve within the declared testing system."); continue;
-    }
-    const ownership = resolveTestingFileOwner(system, classification.path);
-    if (ownership.status !== "resolved") {
-      context.block("classification-owner-unresolved", classification.path, "The physical owner cannot be resolved uniquely from the declared owner roots."); continue;
-    }
-    const placement = inspectTestFile(system, { path: classification.path, owner: ownership.owner, level: classification.level,
-      targets: classification.targets, responsibility: classification.responsibility ?? null });
-    if (!placement.expectedPath || placement.location.status === "unknown-subject") {
-      context.block("classification-placement-unresolved", classification.path, "The explicit targets do not resolve to a declared test location."); continue;
-    }
-    const filename = destinationFor(classification.path, classification.level, candidate.language);
-    const destinationDir = "hostSuiteId" in placement.location && placement.location.hostSuiteId && placement.location.status === "matched"
-      ? operations.path.dirname(classification.path) : placement.expectedPath;
-    const destinationPath = filename ? `${destinationDir}/${filename}` : null;
-    const destinationOwnership = destinationPath ? resolveTestingFileOwner(system, destinationPath) : { status: "unmanaged", owner: null };
-    const suites = system.suites.filter((suite) => suite.owner === destinationOwnership.owner && suite.kind === classification.level);
-    const selectedSuite = destinationOwnership.status === "resolved" ? suites.find((suite) => selectedBySuite(destinationPath!, suite)) : null;
-    if (!filename || !selectedSuite) {
-      context.task("review-suite-selector", classification.path, "Choose or update the suite selector explicitly; this classification has no matching declared suite destination.");
-      classifications.push({ ...classification, physicalOwner: ownership.owner, expectedPath: placement.expectedPath, move: null });
-      continue;
-    }
-    const to = destinationPath!;
-    if (to === classification.path) {
-      classifications.push({ ...classification, physicalOwner: ownership.owner, expectedPath: placement.expectedPath, move: null });
-      continue;
-    }
-    assertRepositoryPath(to);
-    if (to.toLocaleLowerCase("en-US") === classification.path.toLocaleLowerCase("en-US")) {
-      context.block("case-only-migration", to, "Case-only moves are refused; choose a distinct destination in a separate reviewed change."); continue;
-    }
-    const caseVariant = caseVariantPath(context.root, to, operations);
-    if (caseVariant) {
-      context.block("case-collision", to, `A path differs only by case already exists at ${caseVariant}. Resolve the spelling collision before moving files.`); continue;
-    }
-    const source = context.observe(classification.path);
-    const target = context.observe(to);
-    if (source.kind !== "file" || target.kind !== "missing") {
-      context.block("migration-path-conflict", to, "A safe move requires an inventoried regular source and an absent destination."); continue;
-    }
-    context.mkdir(operations.path.dirname(to));
-    moves.push({ id: classification.id, from: classification.path, to, suite: selectedSuite.id, owner: ownership.owner });
-    classifications.push({ ...classification, physicalOwner: ownership.owner, expectedPath: placement.expectedPath, suite: selectedSuite.id, move: { from: classification.path, to } });
   }
+  classifyCandidates();
 
   for (const file of candidates) if (!seenPaths.has(file.path)) {
     context.task("classify-test-candidate", file.path, "Assign an explicit level, typed targets, and optional responsibility before this candidate can be relocated.");

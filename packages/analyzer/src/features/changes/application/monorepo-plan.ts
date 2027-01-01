@@ -133,30 +133,49 @@ function authoredApplicationReview(review: Review, application: string) {
   };
 }
 
+function reviewFields(review: Review | undefined, clientTesting: ChangePlan["clientTesting"] | null | undefined) {
+  return {
+    choices: review?.choices ?? { effective: [] },
+    boundaries: review?.boundaries ?? [],
+    moduleBoundaries: review?.moduleBoundaries ?? { before: [], after: [] },
+    ...(review?.comparison ? { comparison: review.comparison } : {}),
+    ...(review?.stateChange ? { stateChange: review.stateChange } : {}),
+    ...(review?.contractTransition ? { contractTransition: review.contractTransition } : {}),
+    ...(review?.portTransition ? { portTransition: review.portTransition } : {}),
+    ...(review?.libraryIntegration ? { libraryIntegration: review.libraryIntegration } : {}),
+    ...(review ? { architectureReview: review } : {}),
+    ...(clientTesting ? { clientTesting } : {}),
+  };
+}
+
 export function finishMonorepoPlan<S extends object>(context: PlanContext, { change, scope, summary, impact, limitations = [], verification = {},
   observation: observedChange, architectureReview, clientTesting, policies, configurationAutomatic = true, limitationsRequireReview = true,
   configurationFirst = false, forceConfigurationFilePatch = false, targetDeclaration }: PlanDetails<S>): MonorepoPlan<S> {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
   const { adapter, parsed, configuration, target, root, operations, tasks, blockers, observed } = context;
-  const authoredV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
-  const canonicalOrigin = authoredV4 !== undefined || hasAuthoredArchitecture(configuration.authored ?? parsed);
-  const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
-    Array.isArray((application.architecture as { fastify?: { openapiEvidence?: { importedRoutes?: unknown } } })?.fastify?.openapiEvidence?.importedRoutes));
-  const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection || forceConfigurationFilePatch;
-  if (patchConfigurationFiles) {
-    for (const file of configuration.files.keys()) {
-      if (!observed.has(file)) observed.set(file, adapter.observeChangePath(root, file));
+  function prepareTargetContract() {
+    const authoredV4 = isArchitectureDefaultsConfig(configuration.authored) ? configuration.authored : undefined;
+    const canonicalOrigin = authoredV4 !== undefined || hasAuthoredArchitecture(configuration.authored ?? parsed);
+    const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
+      Array.isArray((application.architecture as { fastify?: { openapiEvidence?: { importedRoutes?: unknown } } })?.fastify?.openapiEvidence?.importedRoutes));
+    const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection || forceConfigurationFilePatch;
+    if (patchConfigurationFiles) {
+      for (const file of configuration.files.keys()) {
+        if (!observed.has(file)) observed.set(file, adapter.observeChangePath(root, file));
+      }
     }
+    try { resolveRepositoryConfig(target, root); }
+    catch (error) { context.block("target-contract-invalid", ".monoatlas/config.yaml", (error instanceof Error ? error.message : String(error))); }
+    // Legacy architecture is projected for validation, but migrating tests must preserve its authored form.
+    const testingMigration = change.kind === "migrate-testing-system";
+    const targetContract = targetDeclaration ?? (authoredV4
+      ? updateArchitectureDefaultsConfiguration(authoredV4, target, parsed)
+      : testingMigration && hasAuthoredArchitecture(configuration.authored)
+        ? { ...configuration.authored, testingSystem: target.testingSystem }
+        : canonicalOrigin ? authorRepositoryConfiguration(target) : target);
+    return { targetContract, canonicalOrigin, patchConfigurationFiles, testingMigration };
   }
-  try { resolveRepositoryConfig(target, root); }
-  catch (error) { context.block("target-contract-invalid", ".monoatlas/config.yaml", (error instanceof Error ? error.message : String(error))); }
-  // Legacy architecture is projected for validation, but migrating tests must preserve its authored form.
-  const testingMigration = change.kind === "migrate-testing-system";
-  const targetContract = targetDeclaration ?? (authoredV4
-    ? updateArchitectureDefaultsConfiguration(authoredV4, target, parsed)
-    : testingMigration && hasAuthoredArchitecture(configuration.authored)
-      ? { ...configuration.authored, testingSystem: target.testingSystem }
-      : canonicalOrigin ? authorRepositoryConfiguration(target) : target);
+  const { targetContract, canonicalOrigin, patchConfigurationFiles, testingMigration } = prepareTargetContract();
   const review = canonicalOrigin && architectureReview ? authoredApplicationReview(architectureReview, scope.application!) : architectureReview;
   const configurationPaths = canonicalOrigin
     ? configurationChanges(configuration.authored, targetContract)
@@ -201,16 +220,7 @@ export function finishMonorepoPlan<S extends object>(context: PlanContext, { cha
     status: blockers.length ? "blocked" : operations.some((operation) => operation.automatic !== true) ? "manual"
       : tasks.length ? operations.length ? "requires-work" : "manual" : "reviewable",
     operations, tasks, blockers,
-    choices: review?.choices ?? { effective: [] },
-    boundaries: review?.boundaries ?? [],
-    moduleBoundaries: review?.moduleBoundaries ?? { before: [], after: [] },
-    ...(review?.comparison ? { comparison: review.comparison } : {}),
-    ...(review?.stateChange ? { stateChange: review.stateChange } : {}),
-    ...(review?.contractTransition ? { contractTransition: review.contractTransition } : {}),
-    ...(review?.portTransition ? { portTransition: review.portTransition } : {}),
-    ...(review?.libraryIntegration ? { libraryIntegration: review.libraryIntegration } : {}),
-    ...(review ? { architectureReview: review } : {}),
-    ...(clientTesting ? { clientTesting } : {}),
+    ...reviewFields(review, clientTesting),
     policies: policies ?? { controls: [], requiresSeparateReview: false },
     impact: { ...impact, publicEntrypoints: impact?.publicEntrypoints ?? [], imports: observation.imports, consumers, analysis: "not-run" },
     limitations: allLimitations,

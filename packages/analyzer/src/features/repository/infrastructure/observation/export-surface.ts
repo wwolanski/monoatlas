@@ -7,6 +7,69 @@ import { requestOperations } from "#src/features/repository/infrastructure/obser
 type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | ts.MethodDeclaration;
 type Definition = ts.Expression | ts.FunctionDeclaration | ts.MethodDeclaration;
 type Relation = SurfaceBinding["relation"];
+type Visit = (node: Definition, relation: Relation | "root", hidden: ReadonlySet<string>, extra?: Partial<SurfaceBinding>) => void;
+
+function visitFunctionNode(node: FunctionNode, relation: Relation | "root", hidden: ReadonlySet<string>,
+  signature: (node: ts.Node | undefined, hidden?: Set<string>) => void, visit: Visit,
+  unwrap: (node: ts.Expression) => ts.Expression, returned: (fn: FunctionNode) => ts.Expression | undefined): void {
+  const names = new Set(hidden);
+  const hide = (name: ts.BindingName) => {
+    if (ts.isIdentifier(name)) names.add(name.text);
+    else for (const element of name.elements) if (ts.isBindingElement(element)) hide(element.name);
+  };
+  for (const parameter of node.parameters) hide(parameter.name);
+  if (ts.isFunctionExpression(node) && node.name) names.add(node.name.text);
+  const typeNames = new Set(node.typeParameters?.map(item => item.name.text));
+  for (const parameter of node.parameters) signature(parameter.type, typeNames);
+  signature(node.type, typeNames);
+  const calls = requestOperations(node);
+  if (calls.length > 1) for (const callee of calls) visit(callee, "operation", names, { call: callee.pos });
+  const result = returned(node);
+  if (!result) return;
+  const expression = unwrap(result);
+  if (!ts.isCallExpression(expression)) {
+    if (relation !== "operation") visit(expression, "property", names);
+    return;
+  }
+  const matches = expression.arguments.length === node.parameters.length && expression.arguments.every((arg, index) => {
+    const parameter = node.parameters[index];
+    const value = unwrap(ts.isSpreadElement(arg) ? arg.expression : arg);
+    return !parameter.initializer && Boolean(parameter.dotDotDotToken) === ts.isSpreadElement(arg) &&
+      ts.isIdentifier(parameter.name) && ts.isIdentifier(value) && parameter.name.text === value.text;
+  });
+  const method = expression.expression;
+  if (matches && !(ts.isPropertyAccessExpression(method) && method.name.text === "freeze")) visit(method, "delegate", names);
+  else if (ts.isPropertyAccessExpression(method) && ["freeze", "bind"].includes(method.name.text) ||
+      !expression.arguments.some(arg => ts.isIdentifier(arg) && names.has(arg.text))) visit(expression, "factory", names);
+}
+
+function visitCall(value: ts.CallExpression, hidden: ReadonlySet<string>, visit: Visit,
+  bindings: ReturnType<typeof exportBindings>, values: ReadonlyMap<string, Definition>,
+  functionNode: (node: Definition) => node is FunctionNode,
+  unwrap: (node: ts.Expression) => ts.Expression, returned: (fn: FunctionNode) => ts.Expression | undefined,
+  partial: (call: ts.CallExpression) => boolean): void {
+  const callee = unwrap(value.expression);
+  if (ts.isPropertyAccessExpression(callee) && callee.name.text === "freeze" && ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "Object" && !bindings.declared.has("Object") && !hidden.has("Object") && value.arguments.length === 1) {
+    visit(value.arguments[0], "property", hidden);
+  } else if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind") {
+    if (!partial(value)) visit(callee.expression, "property", hidden);
+  } else {
+    const local = ts.isIdentifier(callee) && !hidden.has(callee.text) && values.get(callee.text);
+    if (local && functionNode(local)) {
+      const result = returned(local);
+      const slot = result && local.parameters.findIndex(parameter => ts.isIdentifier(parameter.name) &&
+        ts.isIdentifier(result) && result.text === parameter.name.text);
+      if (slot !== undefined && slot >= 0 && value.arguments[slot]) visit(value.arguments[slot], "property", hidden);
+      else visit(local, "factory", hidden);
+    } else {
+      visit(callee, "factory", hidden, { call: value.pos });
+      value.arguments.forEach((arg, parameter) => {
+        if (ts.isIdentifier(arg) || ts.isPropertyAccessExpression(arg)) visit(arg, "argument", hidden, { call: value.pos, parameter });
+      });
+    }
+  }
+}
 
 /** Record evidence on the original import. Policy and role resolution belong to the graph. */
 export function exportSurface(file: ts.SourceFile, bindings: ReturnType<typeof exportBindings>) {
@@ -109,39 +172,13 @@ export function exportSurface(file: ts.SourceFile, bindings: ReturnType<typeof e
 
     const visiting = new Set<ts.Node>();
     let budget = 256;
-    const visit = (node: Definition, relation: Relation | "root", hidden: ReadonlySet<string>,
+    const visit: Visit = (node, relation, hidden,
       extra: Partial<SurfaceBinding> = {}) => {
       if (visiting.size >= 48 || visiting.has(node) || --budget < 0) return;
       visiting.add(node);
       try {
         if (functionNode(node)) {
-          const names = new Set(hidden);
-          const hide = (name: ts.BindingName) => {
-            if (ts.isIdentifier(name)) names.add(name.text);
-            else for (const element of name.elements) if (ts.isBindingElement(element)) hide(element.name);
-          };
-          for (const parameter of node.parameters) hide(parameter.name);
-          if (ts.isFunctionExpression(node) && node.name) names.add(node.name.text);
-          const typeNames = new Set(node.typeParameters?.map(item => item.name.text));
-          for (const parameter of node.parameters) signature(parameter.type, typeNames);
-          signature(node.type, typeNames);
-          const calls = requestOperations(node);
-          if (calls.length > 1) for (const callee of calls) visit(callee, "operation", names, { call: callee.pos });
-          const result = returned(node);
-          if (!result) return;
-          const expression = unwrap(result);
-          if (ts.isCallExpression(expression)) {
-            const matches = expression.arguments.length === node.parameters.length && expression.arguments.every((arg, index) => {
-              const parameter = node.parameters[index];
-              const value = unwrap(ts.isSpreadElement(arg) ? arg.expression : arg);
-              return !parameter.initializer && Boolean(parameter.dotDotDotToken) === ts.isSpreadElement(arg) &&
-                ts.isIdentifier(parameter.name) && ts.isIdentifier(value) && parameter.name.text === value.text;
-            });
-            const method = expression.expression;
-            if (matches && !(ts.isPropertyAccessExpression(method) && method.name.text === "freeze")) visit(method, "delegate", names);
-            else if (ts.isPropertyAccessExpression(method) && ["freeze", "bind"].includes(method.name.text) ||
-                !expression.arguments.some(arg => ts.isIdentifier(arg) && names.has(arg.text))) visit(expression, "factory", names);
-          } else if (relation !== "operation") visit(expression, "property", names);
+          visitFunctionNode(node, relation, hidden, signature, visit, unwrap, returned);
           return;
         }
         const value = unwrap(node);
@@ -182,27 +219,7 @@ export function exportSurface(file: ts.SourceFile, bindings: ReturnType<typeof e
             { ...extra, member: extra.member ? key + "." + extra.member : key });
         } else if (ts.isNewExpression(value)) visit(value.expression, "instance", hidden);
         else if (ts.isCallExpression(value)) {
-          const callee = unwrap(value.expression);
-          if (ts.isPropertyAccessExpression(callee) && callee.name.text === "freeze" && ts.isIdentifier(callee.expression) &&
-              callee.expression.text === "Object" && !bindings.declared.has("Object") && !hidden.has("Object") && value.arguments.length === 1) {
-            visit(value.arguments[0], "property", hidden);
-          } else if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind") {
-            if (!partial(value)) visit(callee.expression, "property", hidden);
-          } else {
-            const local = ts.isIdentifier(callee) && !hidden.has(callee.text) && values.get(callee.text);
-            if (local && functionNode(local)) {
-              const result = returned(local);
-              const slot = result && local.parameters.findIndex(parameter => ts.isIdentifier(parameter.name) &&
-                ts.isIdentifier(result) && result.text === parameter.name.text);
-              if (slot !== undefined && slot >= 0 && value.arguments[slot]) visit(value.arguments[slot], "property", hidden);
-              else visit(local, "factory", hidden);
-            } else {
-              visit(callee, "factory", hidden, { call: value.pos });
-              value.arguments.forEach((arg, parameter) => {
-                if (ts.isIdentifier(arg) || ts.isPropertyAccessExpression(arg)) visit(arg, "argument", hidden, { call: value.pos, parameter });
-              });
-            }
-          }
+          visitCall(value, hidden, visit, bindings, values, functionNode, unwrap, returned, partial);
         } else if (functionNode(value)) visit(value, relation, hidden, extra);
       } finally { visiting.delete(node); }
     };

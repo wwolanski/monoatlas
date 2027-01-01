@@ -19,7 +19,7 @@ import { analyzeRepository, getAgentContext } from "@monoatlas/analyzer";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { openAnalysisCache } from "../../../src/features/repository/composition/operations/cache.js";
-import { collectTestingInventory, observeSemanticPortTypes } from "../../../src/features/repository/composition/operations/typescript.js";
+import { collectTestingInventory, observeSemanticPortTypes } from "../../../src/features/repository/composition/operations/typescript-observations.js";
 import { workspaceInputFingerprint } from "../../../src/features/repository/composition/operations/workspace.js";
 
 const roots: string[] = [];

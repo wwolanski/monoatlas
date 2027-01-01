@@ -9730,8 +9730,8 @@ export interface VitestPolicy {
 // dist/features/architecture/domain/model.types.d.ts:379:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/model.types.d.ts:801:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/portable-options.types.d.ts:20:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/public-contract.d.ts:47:5 - (ae-forgotten-export) The symbol "PackageBlueprintOptions" needs to be exported by the entry point architecture.d.ts
-// dist/features/architecture/domain/public-contract.d.ts:47:5 - (ae-forgotten-export) The symbol "PackageBlueprintResult" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/public-contract.d.ts:45:5 - (ae-forgotten-export) The symbol "PackageBlueprintOptions" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/public-contract.d.ts:45:5 - (ae-forgotten-export) The symbol "PackageBlueprintResult" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/repository-model.types.d.ts:31:9 - (ae-forgotten-export) The symbol "ServerStorageBinding" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:19:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.types.d.ts:77:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts

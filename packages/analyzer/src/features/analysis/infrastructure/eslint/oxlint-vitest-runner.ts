@@ -202,7 +202,7 @@ async function lintGroup({ root, group, signal, timeoutMs }: {
       signal?.throwIfAborted();
       if (error.code !== 1 || !error.stdout?.trimStart().startsWith("{")) {
         throw new Error(error.stderr?.trim() || error.stdout?.trim() ||
-          (error.killed ? "Oxlint Vitest execution was interrupted or timed out." : `Oxlint Vitest exited with status ${error.code ?? "unknown"}.`));
+          (error.killed ? "Oxlint Vitest execution was interrupted or timed out." : `Oxlint Vitest exited with status ${error.code ?? "unknown"}.`), { cause: failure });
       }
       stdout = error.stdout;
     }

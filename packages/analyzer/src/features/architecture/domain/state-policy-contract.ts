@@ -136,23 +136,8 @@ export function evaluateStatePolicyEffect(
   if (target && (target.owner !== effect.owner || target.statePolicy?.module !== effect.module)) return result("out-of-scope", "This operation targets another state contract.");
   const store = reference.nodes.find((entry) => entry.owner === effect.owner && entry.statePolicy?.module === effect.module && entry.stateRole === "store");
   const operationTarget = hasTarget ? target : store;
-  if (family === "engine") {
-    if (!owned || node.stateRole === "selector") return result("out-of-scope", "Engine compatibility applies to declared definitions, actions, bindings and runtimes; separated selectors have their own control.");
-    if (facts.api && typeof facts.api !== "string") return result(stateEngineApiConflicts(node.statePolicy, facts.api) ? "forbidden" : "allowed", "The recognized API follows the selected state responsibility and engine.");
-    if (facts.dependencies) {
-      const forbidden = node.statePolicy.responsibility === "runtime"
-        ? stateRuntimeConflicts(node, facts.dependencies, architectureDecisionCatalog.stateApis)
-        : facts.dependencies.some(({ node: target }) => globalStateDependencyConflicts(node, target));
-      return result(forbidden ? "forbidden" : "allowed", "Resolved dependencies preserve the selected state owner and runtime contract.");
-    }
-    return result("conditional", "Recognized state APIs and runtime dependencies must match this responsibility's selected engine.", effect.conditions);
-  }
-  if (family === "selectors") {
-    if (node.statePolicy?.responsibility === "selector") return evaluateStateSelector(node, facts);
-    if (owned && node.statePolicy?.responsibility === "binding") return evaluateStateSelectorUse(node, operationTarget,
-      { separated: effect.parameters.placement === "directory", ownSelector: facts.ownSelector });
-    return result("out-of-scope", "This is neither the separated selector nor its owning subscription binding.");
-  }
+  if (family === "engine") return evaluateEngineEffect(effect, node, owned, facts);
+  if (family === "selectors") return evaluateSelectorEffect(effect, node, operationTarget, owned, facts);
   if (family === "selector-binding") {
     if (node.statePolicy?.responsibility !== "binding") return result("out-of-scope", "Owned selector use is assessed at the state owner's UI binding.");
     return evaluateStateSelectorUse(node, operationTarget, {
@@ -184,4 +169,25 @@ export function evaluateStatePolicyEffect(
         : "Recognized direct writes to this owner's store are permitted subject to independent access constraints.", conditions);
   }
   return result("unsupported", "This state effect has no evaluator.");
+}
+
+function evaluateEngineEffect(effect: Effect, node: PolicyModelBoundary, owned: boolean, facts: StateFacts): PolicyEffectEvaluation {
+  const policy = node.statePolicy;
+  if (!owned || !policy || node.stateRole === "selector") return result("out-of-scope", "Engine compatibility applies to declared definitions, actions, bindings and runtimes; separated selectors have their own control.");
+  if (facts.api && typeof facts.api !== "string") return result(stateEngineApiConflicts(policy, facts.api) ? "forbidden" : "allowed", "The recognized API follows the selected state responsibility and engine.");
+  if (facts.dependencies) {
+    const forbidden = policy.responsibility === "runtime"
+      ? stateRuntimeConflicts(node, facts.dependencies, architectureDecisionCatalog.stateApis)
+      : facts.dependencies.some(({ node: target }) => globalStateDependencyConflicts(node, target));
+    return result(forbidden ? "forbidden" : "allowed", "Resolved dependencies preserve the selected state owner and runtime contract.");
+  }
+  return result("conditional", "Recognized state APIs and runtime dependencies must match this responsibility's selected engine.", effect.conditions);
+}
+
+function evaluateSelectorEffect(effect: Effect, node: PolicyModelBoundary, target: Endpoint, owned: boolean, facts: StateFacts): PolicyEffectEvaluation {
+  if (node.statePolicy?.responsibility === "selector") return evaluateStateSelector(node, facts);
+  if (owned && node.statePolicy?.responsibility === "binding") {
+    return evaluateStateSelectorUse(node, target, { separated: effect.parameters.placement === "directory", ownSelector: facts.ownSelector });
+  }
+  return result("out-of-scope", "This is neither the separated selector nor its owning subscription binding.");
 }

@@ -27,6 +27,37 @@ function entries(owner: ArchitectureDefaultsOwner, scope: ArchitectureChoiceTarg
   return [[unit, owner.units[unit ?? ""] ?? []]] as const;
 }
 
+function recipients(
+  prior: NonNullable<ReturnType<typeof expandArchitectureDefaults>["provenance"]>,
+  next: NonNullable<ReturnType<typeof expandArchitectureDefaults>["provenance"]>,
+  target: ArchitectureChoiceTarget, choice: "extensions" | "decisions", id: string, editKeys: string[],
+) {
+  const changed: ArchitectureChoiceRecipient[] = [];
+  const overridden: ArchitectureChoiceRecipient[] = [];
+  for (const [collection, owners] of Object.entries(prior) as [keyof typeof next, typeof next.applications][]) {
+    const kind = collection === "applications" ? "application" : "package";
+    for (const owner of Object.values(owners)) {
+      if ("profile" in target ? owner.profile !== target.profile : owner.id !== target.owner.id || kind !== target.owner.kind) continue;
+      const afterOwner = next[collection][owner.id];
+      const unit = "unit" in target ? target.unit : undefined;
+      const afterByScope = new Map(entries(afterOwner, target.scope, unit));
+      for (const [name, beforeChoices] of entries(owner, target.scope, unit)) {
+        const match = (entry: ResolvedArchitectureChoice) => entry.kind === choice && entry.id === id;
+        const before = beforeChoices.find(match);
+        const after = afterByScope.get(name)?.find(match);
+        if (!before && !after) continue;
+        const recipient: ArchitectureChoiceRecipient = {
+          owner: { kind, id: owner.id }, scope: name !== undefined ? "unit" : target.scope === "template" ? "template" : "owner",
+          ...(name === undefined ? {} : { unit: name }), ...(before ? { before } : {}), ...(after ? { after } : {}),
+        };
+        if (!equal(before, after)) changed.push(recipient);
+        else if (after?.source && !equal(after.source.keys, editKeys)) overridden.push(recipient);
+      }
+    }
+  }
+  return { changed, overridden };
+}
+
 /** Edit a declared choice without materializing its siblings, then validate the complete result. */
 export function editRepositoryArchitectureChoice(config: AuthoredRepositoryConfigV4, edit: ArchitectureChoiceEdit): ArchitectureChoiceEditResult {
   const prior = expandArchitectureDefaults(config);
@@ -86,31 +117,8 @@ export function editRepositoryArchitectureChoice(config: AuthoredRepositoryConfi
   const declaration = "profile" in target && edit.action === "inherit" && !missingArchitectureProfileDefaults(config.defaults).length
     ? completeArchitectureProfileDefaults(result) : result;
   const next = expandArchitectureDefaults(declaration).provenance!;
-  const changed: ArchitectureChoiceRecipient[] = [];
-  const overridden: ArchitectureChoiceRecipient[] = [];
   const editKeys = [...scopeKeys, choice, id];
-  for (const [collection, owners] of Object.entries(prior.provenance) as [keyof typeof next, typeof next.applications][]) {
-    const kind = collection === "applications" ? "application" : "package";
-    for (const owner of Object.values(owners)) {
-      if ("profile" in target ? owner.profile !== target.profile : owner.id !== target.owner.id || kind !== target.owner.kind) continue;
-      const afterOwner = next[collection][owner.id];
-      const unit = "unit" in target ? target.unit : undefined;
-      const afterByScope = new Map(entries(afterOwner, target.scope, unit));
-      for (const [name, beforeChoices] of entries(owner, target.scope, unit)) {
-        const match = (entry: ResolvedArchitectureChoice) => entry.kind === choice && entry.id === id;
-        const before = beforeChoices.find(match);
-        const after = afterByScope.get(name)?.find(match);
-        if (!before && !after) continue;
-        const recipient: ArchitectureChoiceRecipient = {
-          owner: { kind, id: owner.id }, scope: name !== undefined ? "unit" : target.scope === "template" ? "template" : "owner",
-          ...(name === undefined ? {} : { unit: name }), ...(before ? { before } : {}), ...(after ? { after } : {}),
-        };
-        if (!equal(before, after)) changed.push(recipient);
-        else if (after?.source && !equal(after.source.keys, editKeys)) overridden.push(recipient);
-      }
-    }
-  }
-  return { config: declaration, editKeys, changed, overridden };
+  return { config: declaration, editKeys, ...recipients(prior.provenance, next, target, choice, id, editKeys) };
 }
 
 /** Historical active server modules without a saved layout use the flat contract. */

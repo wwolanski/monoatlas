@@ -253,7 +253,7 @@ export function writeFilesAtomicallyWith(useWriteExclusiveFile: typeof writeExcl
       ...rollbackFailures.map((failure) => `Rollback failed for ${failure}`),
       ...cleanupFailures.map((failure) => `Could not remove temporary file ${failure}`),
     ];
-    throw new Error(details.join("\n"));
+    throw new Error(details.join("\n"), { cause: error });
   }
 
   const cleanupFailures = cleanup(temporaryPaths);

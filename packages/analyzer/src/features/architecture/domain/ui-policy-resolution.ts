@@ -13,39 +13,8 @@ export function resolveUiPolicyDeclarations(model: RepositoryModel): ReturnType<
 }
 
 function resolveUiPolicyDeclarationsImpl(model: RepositoryModel) {
-  const selected = (value: unknown) => {
-    const decisions = record(value);
-    return ["ui-style-integrity", "ui-dom-contracts", "ui-presentation-policy", "ui-host-preferences"].some((id) => decisions[id] != null) || decisions["typed-switch-exhaustiveness"] === true;
-  };
-  const active = model.applications.some((app) => {
-    const architecture = record(app.architecture);
-    return architecture.typedSwitchExhaustiveness === true || selected(architecture.decisions) ||
-      Object.values(record(architecture.features)).some((feature) => selected(record(feature).decisions));
-  }) || model.packages.some((pkg) => pkg.policy.typedSwitchExhaustiveness === true || selected(pkg.policy.portable?.decisions) ||
-    Object.values(pkg.policy.features ?? {}).some((feature) => feature.typedSwitchExhaustiveness === true || selected(feature.portable?.decisions)));
-  if (!active) return { groups: [], catalog: [], audits: [], ownerScopes: [] };
-  const owners: Owner[] = [];
-  for (const app of model.applications) {
-    if (!app.architecture) continue;
-    const architecture = record(app.architecture);
-    const features = record(architecture.features);
-    if (app.profile.id === "node-server") {
-      owners.push({ id: `application:${app.id}`, root: app.root, paths: [app.paths.source], owner: app.owner, scope: { kind: "application", applicationId: app.id }, decisions: { "typed-switch-exhaustiveness": architecture.typedSwitchExhaustiveness }, rules: { ...record(model.tooling.rules), ...app.rules }, ui: false });
-      continue;
-    }
-    const rules = { ...record(model.tooling.rules), ...app.rules };
-    owners.push({ id: `application:${app.id}`, root: app.root, paths: [app.paths.source], owner: app.owner, scope: { kind: "application", applicationId: app.id }, decisions: record(architecture.decisions), rules, ui: true });
-    for (const unit of app.units) owners.push({ id: `business-unit:${app.id}:${unit.id}`, root: unit.path, paths: [unit.path], owner: unit.owner, scope: { kind: "business-unit", applicationId: app.id, unitId: unit.id }, decisions: record(record(features[unit.id]).decisions), rules, ui: true });
-  }
-  for (const pkg of model.packages) {
-    const scopes = pkg.policy.enabled ? portableScopes({ pkg }) : [];
-    const parent = pkg.policy.portable;
-    owners.push({ id: `package:${pkg.id}`, root: pkg.root, paths: parent?.sourceRoots.length ? parent.sourceRoots.map((p) => join(pkg.root, p)) : [pkg.root], owner: pkg.owner, scope: { kind: "package", packageId: pkg.id }, decisions: { ...record(parent?.decisions), "typed-switch-exhaustiveness": record(pkg.policy).typedSwitchExhaustiveness }, rules: record(model.tooling.rules), ui: Boolean(pkg.policy.enabled && parent?.extensions.ui) });
-    for (const s of scopes) {
-      if (!pkg.policy.features || !Object.hasOwn(pkg.policy.features, s.name)) continue;
-      owners.push({ id: `package:${pkg.id}:${s.name}`, root: s.root, paths: [s.root], owner: { kind: "package", packageId: pkg.id, workspaceId: pkg.workspaceId, feature: s.name }, scope: { kind: "package", packageId: pkg.id, feature: s.name }, decisions: { ...record(s.portable?.decisions), "typed-switch-exhaustiveness": record(pkg.policy.features[s.name]).typedSwitchExhaustiveness }, rules: record(model.tooling.rules), ui: Boolean(s.portable?.extensions.ui) });
-    }
-  }
+  if (!hasUiPolicyDeclarations(model)) return { groups: [], catalog: [], audits: [], ownerScopes: [] };
+  const owners = collectUiPolicyOwners(model);
   const byId = new Map(owners.map((owner) => [owner.id, owner]));
   const exclusions = (target: Owner) => owners.filter((entry) => entry.id !== target.id && entry.root !== target.root && entry.root.startsWith(`${target.root === "." ? "" : `${target.root}/`}`)).map((entry) => entry.root);
   const resolvePaths = (root: string, paths: readonly string[]) => paths.map((p) => {
@@ -71,6 +40,40 @@ function resolveUiPolicyDeclarationsImpl(model: RepositoryModel) {
     if (typeof obj.owner === "string" && Array.isArray(obj.paths) && obj.paths.every((part): part is string => typeof part === "string")) return resolveScope({ owner: obj.owner, paths: obj.paths });
     return Object.fromEntries(Object.entries(obj).map(([key, item]) => [key, normalize(item)]));
   };
+  return resolveUiPolicyOwners({ owners, byId, exclusions, resolvePaths, resolveScope, normalize });
+}
+
+function collectUiPolicyOwners(model: RepositoryModel): Owner[] {
+  const owners: Owner[] = [];
+  for (const app of model.applications) {
+    if (!app.architecture) continue;
+    const architecture = record(app.architecture);
+    const features = record(architecture.features);
+    if (app.profile.id === "node-server") {
+      owners.push({ id: `application:${app.id}`, root: app.root, paths: [app.paths.source], owner: app.owner, scope: { kind: "application", applicationId: app.id }, decisions: { "typed-switch-exhaustiveness": architecture.typedSwitchExhaustiveness }, rules: { ...record(model.tooling.rules), ...app.rules }, ui: false });
+      continue;
+    }
+    const rules = { ...record(model.tooling.rules), ...app.rules };
+    owners.push({ id: `application:${app.id}`, root: app.root, paths: [app.paths.source], owner: app.owner, scope: { kind: "application", applicationId: app.id }, decisions: record(architecture.decisions), rules, ui: true });
+    for (const unit of app.units) owners.push({ id: `business-unit:${app.id}:${unit.id}`, root: unit.path, paths: [unit.path], owner: unit.owner, scope: { kind: "business-unit", applicationId: app.id, unitId: unit.id }, decisions: record(record(features[unit.id]).decisions), rules, ui: true });
+  }
+  for (const pkg of model.packages) {
+    const scopes = pkg.policy.enabled ? portableScopes({ pkg }) : [];
+    const parent = pkg.policy.portable;
+    owners.push({ id: `package:${pkg.id}`, root: pkg.root, paths: parent?.sourceRoots.length ? parent.sourceRoots.map((p) => join(pkg.root, p)) : [pkg.root], owner: pkg.owner, scope: { kind: "package", packageId: pkg.id }, decisions: { ...record(parent?.decisions), "typed-switch-exhaustiveness": record(pkg.policy).typedSwitchExhaustiveness }, rules: record(model.tooling.rules), ui: Boolean(pkg.policy.enabled && parent?.extensions.ui) });
+    for (const s of scopes) {
+      if (!pkg.policy.features || !Object.hasOwn(pkg.policy.features, s.name)) continue;
+      owners.push({ id: `package:${pkg.id}:${s.name}`, root: s.root, paths: [s.root], owner: { kind: "package", packageId: pkg.id, workspaceId: pkg.workspaceId, feature: s.name }, scope: { kind: "package", packageId: pkg.id, feature: s.name }, decisions: { ...record(s.portable?.decisions), "typed-switch-exhaustiveness": record(pkg.policy.features[s.name]).typedSwitchExhaustiveness }, rules: record(model.tooling.rules), ui: Boolean(s.portable?.extensions.ui) });
+    }
+  }
+  return owners;
+}
+
+function resolveUiPolicyOwners({ owners, byId, exclusions, resolvePaths, resolveScope, normalize }: {
+  owners: Owner[]; byId: Map<string, Owner>; exclusions: (owner: Owner) => string[];
+  resolvePaths: (root: string, paths: readonly string[]) => string[];
+  resolveScope: (scope: UiPolicyScope) => StyleIntegrityScope; normalize: (value: unknown) => unknown;
+}) {
   const catalog: StyleIntegrityContract[] = [];
   const audits: Array<{ owner: string; paths: readonly string[]; excludedPaths: readonly string[]; workspaceId: string }> = [];
   const pending: Array<{ owner: Owner; target: Owner; source: Source }> = [];
@@ -140,4 +143,19 @@ function resolveUiPolicyDeclarationsImpl(model: RepositoryModel) {
   }
   const ownerScopes = owners.filter((owner) => owner.ui).map((owner) => ({ owner: owner.id, paths: owner.paths, excludedPaths: exclusions(owner), workspaceId: "workspaceId" in owner.owner ? owner.owner.workspaceId : "" }));
   return { groups: [...groups.values()], catalog, audits, ownerScopes };
+}
+
+function hasUiPolicyDeclarations(model: RepositoryModel) {
+  const selected = (value: unknown) => {
+    const decisions = record(value);
+    return ["ui-style-integrity", "ui-dom-contracts", "ui-presentation-policy", "ui-host-preferences"].some((id) => decisions[id] != null) || decisions["typed-switch-exhaustiveness"] === true;
+  };
+  const applicationSelected = model.applications.some((app) => {
+    const architecture = record(app.architecture);
+    return architecture.typedSwitchExhaustiveness === true || selected(architecture.decisions) ||
+      Object.values(record(architecture.features)).some((feature) => selected(record(feature).decisions));
+  });
+  const packageSelected = model.packages.some((pkg) => pkg.policy.typedSwitchExhaustiveness === true || selected(pkg.policy.portable?.decisions) ||
+    Object.values(pkg.policy.features ?? {}).some((feature) => feature.typedSwitchExhaustiveness === true || selected(feature.portable?.decisions)));
+  return applicationSelected || packageSelected;
 }

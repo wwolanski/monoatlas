@@ -198,7 +198,11 @@ export function applyConfigurationMigration(root: string, writes: readonly Migra
     cleanup(root);
   } catch (error) {
     try { rollback(root, journal); cleanup(root); }
-    catch (conflict) { throw new Error(`${(error as Error).message}\nRecovery blocked: ${(conflict as Error).message}`, { cause: error }); }
+    catch (conflict) {
+      const failure = error instanceof Error ? error.message : String(error);
+      const recovery = conflict instanceof Error ? conflict.message : String(conflict);
+      throw new AggregateError([error, conflict], `${failure}\nRecovery blocked: ${recovery}`, { cause: conflict });
+    }
     throw error;
   }
 }

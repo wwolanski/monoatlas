@@ -160,25 +160,28 @@ export function observeMonorepoChange(root: string, parsedConfig: unknown, { sco
   const relevantImports = graph.edges.filter((edge) => selectedFiles.has(edge.path) ||
     referencesSelection(edge, selectedFiles, selectedRoots, packageNames));
   const consumers = new Set((change?.consumers ?? []).filter((value) => typeof value === "string"));
-  for (const manifest of graph.manifests) {
-    if (manifest.toWorkspaceId && (ids.has(manifest.toWorkspaceId) || ownerNodes.some((node) => node.id === manifest.toWorkspaceId)) &&
-        manifest.fromWorkspaceId !== "$root" && !ids.has(manifest.fromWorkspaceId)) consumers.add(manifest.fromWorkspaceId);
-  }
-  for (const edge of relevantImports) {
-    if (edge.fromWorkspaceId && !ids.has(edge.fromWorkspaceId) && edge.fromWorkspaceId !== "$root") consumers.add(edge.fromWorkspaceId);
-  }
-  for (const edge of graph.edges) if (edge.status === "unknown" || edge.unknown || edge.runtime === "unknown") {
-    const relevantOwner = ids.has(edge.fromWorkspaceId) || consumers.has(edge.fromWorkspaceId);
-    const maybeSelected = relevantOwner || referencesSelection(edge, selectedFiles, selectedRoots, packageNames);
-    if (maybeSelected) addLimitation(limitations, "dynamic-or-unresolved-import",
-      edge.reason ?? edge.runtimeReason ?? "An import could not be resolved to a stable repository target.",
-      { path: edge.path, specifier: edge.specifier });
-  }
-  for (const edge of relevantImports) if (edge.status === "unknown" || edge.unknown || edge.runtime === "unknown") {
-    addLimitation(limitations, "dynamic-or-unresolved-import",
-      edge.reason ?? edge.runtimeReason ?? "An import could not be resolved to a stable repository target.",
-      { path: edge.path, specifier: edge.specifier });
-  }
+  const collectConsumersAndLimitations = () => {
+    for (const manifest of graph.manifests) {
+      if (manifest.toWorkspaceId && (ids.has(manifest.toWorkspaceId) || ownerNodes.some((node) => node.id === manifest.toWorkspaceId)) &&
+          manifest.fromWorkspaceId !== "$root" && !ids.has(manifest.fromWorkspaceId)) consumers.add(manifest.fromWorkspaceId);
+    }
+    for (const edge of relevantImports) {
+      if (edge.fromWorkspaceId && !ids.has(edge.fromWorkspaceId) && edge.fromWorkspaceId !== "$root") consumers.add(edge.fromWorkspaceId);
+    }
+    for (const edge of graph.edges) if (edge.status === "unknown" || edge.unknown || edge.runtime === "unknown") {
+      const relevantOwner = ids.has(edge.fromWorkspaceId) || consumers.has(edge.fromWorkspaceId);
+      const maybeSelected = relevantOwner || referencesSelection(edge, selectedFiles, selectedRoots, packageNames);
+      if (maybeSelected) addLimitation(limitations, "dynamic-or-unresolved-import",
+        edge.reason ?? edge.runtimeReason ?? "An import could not be resolved to a stable repository target.",
+        { path: edge.path, specifier: edge.specifier });
+    }
+    for (const edge of relevantImports) if (edge.status === "unknown" || edge.unknown || edge.runtime === "unknown") {
+      addLimitation(limitations, "dynamic-or-unresolved-import",
+        edge.reason ?? edge.runtimeReason ?? "An import could not be resolved to a stable repository target.",
+        { path: edge.path, specifier: edge.specifier });
+    }
+  };
+  collectConsumersAndLimitations();
 
   const affectedIds = new Set([...ids, ...consumers]);
   const relatedUnknownImports = graph.edges.filter((edge) => affectedIds.has(edge.fromWorkspaceId) &&
@@ -200,37 +203,43 @@ export function observeMonorepoChange(root: string, parsedConfig: unknown, { sco
     }
   };
 
-  // Root metadata and manager declarations affect package identity, exports,
-  // workspace registration, lockfile state, and tool versions.
-  for (const relative of ["package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", ...lockfiles]) observe(relative);
-  for (const node of affectedNodes) {
-    observe(node.manifestPath);
-    for (const filename of lockfiles) observe(path.posix.join(node.root, filename));
-  }
+  const observeAffectedPaths = () => {
+    // Root metadata and manager declarations affect package identity, exports,
+    // workspace registration, lockfile state, and tool versions.
+    for (const relative of ["package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", ...lockfiles]) observe(relative);
+    for (const node of affectedNodes) {
+      observe(node.manifestPath);
+      for (const filename of lockfiles) observe(path.posix.join(node.root, filename));
+    }
 
-  const toolingPaths = configuredPaths(config, affectedNodes, inventory);
-  for (const relative of toolingPaths) observe(relative);
-  for (const relative of selectedPathsToObserve) observe(relative);
-  for (const relative of selectedRoots) {
-    if (inventory.directories?.includes(relative)) observe(relative);
-    for (const directory of inventory.directories ?? []) if (within(relative, directory)) observe(directory);
-  }
-  for (const file of selectedSourceFiles) observe(file);
-  for (const edge of observedImports) observe(edge.path);
+    const toolingPaths = configuredPaths(config, affectedNodes, inventory);
+    for (const relative of toolingPaths) observe(relative);
+    for (const relative of selectedPathsToObserve) observe(relative);
+    for (const relative of selectedRoots) {
+      if (inventory.directories?.includes(relative)) observe(relative);
+      for (const directory of inventory.directories ?? []) if (within(relative, directory)) observe(directory);
+    }
+    for (const file of selectedSourceFiles) observe(file);
+    for (const edge of observedImports) observe(edge.path);
+  };
+  observeAffectedPaths();
 
   const installRequired = ["add-package", "add-server", "add-module", "extract-package"].includes(change?.kind ?? "") ||
     change?.dependency !== undefined || Array.isArray(change?.dependencies) || change?.install === true || change?.codegen === true || change?.migration === true;
   const verificationCommands = installRequired ? managerCommands(inventory.manager) : [];
   const commandWorkspaces = new Set([...affectedNodes].filter((node) => node.id !== "$root" && node.managed).map((node) => node.id));
-  for (const workspaceId of [...commandWorkspaces].sort()) {
-    const node = inventory.nodes.find((entry) => entry.id === workspaceId);
-    const scripts = node?.manifest?.scripts ?? {};
-    for (const script of ["build", "test"]) if (typeof scripts[script] === "string") {
-      verificationCommands.push(inventory.manager?.name === "pnpm"
-        ? `pnpm --filter ${node?.manifest.name ?? workspaceId} run ${script}`
-        : `npm run ${script} --workspace ${node?.manifest.name ?? workspaceId}`);
+  const appendWorkspaceVerification = () => {
+    for (const workspaceId of [...commandWorkspaces].sort()) {
+      const node = inventory.nodes.find((entry) => entry.id === workspaceId);
+      const scripts = node?.manifest?.scripts ?? {};
+      for (const script of ["build", "test"]) if (typeof scripts[script] === "string") {
+        verificationCommands.push(inventory.manager?.name === "pnpm"
+          ? `pnpm --filter ${node?.manifest.name ?? workspaceId} run ${script}`
+          : `npm run ${script} --workspace ${node?.manifest.name ?? workspaceId}`);
+      }
     }
-  }
+  };
+  appendWorkspaceVerification();
   if (!inventory.manager?.name) addLimitation(limitations, "package-manager-unknown",
     "The repository package manager is not declared; installation and verification commands cannot be selected safely.");
 

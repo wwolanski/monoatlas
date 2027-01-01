@@ -89,6 +89,109 @@ interface LintOptions {
   includeOutput?: boolean;
   executors?: readonly Executor[];
 }
+
+function forwardedLintArgs(eslintArgs: readonly string[]) {
+  const checksOnly = eslintArgs.includes("--checks-only");
+  const eslintOnly = eslintArgs.includes("--eslint-only");
+  if (checksOnly && eslintOnly) throw new Error("--checks-only and --eslint-only cannot be used together");
+  const forwarded = eslintArgs.filter((argument) => !["--checks-only", "--eslint-only"].includes(argument));
+  const flags = new Set(["--fix", "--fix-dry-run", "--cache", "--no-inline-config"]);
+  const valuedOptions = new Set(["--fix-type", "--cache-location", "--cache-strategy"]);
+  for (let index = 0; index < forwarded.length; index += 1) {
+    const argument = forwarded[index];
+    if (flags.has(argument)) continue;
+    const equals = argument.indexOf("=");
+    if (valuedOptions.has(equals === -1 ? argument : argument.slice(0, equals))) {
+      if (equals !== -1 && argument.slice(equals + 1)) continue;
+      if (equals === -1 && forwarded[index + 1] && !forwarded[index + 1].startsWith("-")) { index += 1; continue; }
+    }
+    throw new Error("MonoAtlas owns the ESLint configuration, scope, diagnostic format and failure policy; configure rules through .monoatlas. Only --fix, --fix-dry-run, --fix-type, --cache, --cache-location and --cache-strategy can be forwarded.");
+  }
+  return { checksOnly, eslintOnly, forwarded };
+}
+
+type CommandInspection = {
+  found: ReturnType<typeof lintDiagnostics>;
+  failure?: { stage: string; message: string };
+  formatterExecution: ExecutionRecord[];
+};
+
+function inspectCommandResult({
+  name, kind, result, root, registry, ruleControls, write,
+}: {
+  name: string;
+  kind: string;
+  result: ReturnType<NonNullable<LintOptions["execute"]>>;
+  root: string;
+  registry: Registry;
+  ruleControls: Record<string, unknown>;
+  write: NonNullable<LintOptions["write"]>;
+}): CommandInspection {
+  let found: ReturnType<typeof lintDiagnostics> = [];
+  let failure: CommandInspection["failure"];
+  let formatterExecution: ExecutionRecord[] = [];
+  try {
+    if (result.error) throw result.error;
+    if (result.signal || result.status === null || (kind !== "eslint" && result.status > 1)) {
+      throw new Error(result.stderr?.trim() || `${name} terminated (${result.signal ?? result.status})`);
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(result.stdout);
+    } catch (error) {
+      throw new Error(result.stderr?.trim() || (error instanceof Error ? error.message : String(error)), { cause: error });
+    }
+    let eslintResults: FileResult[] = [];
+    if (kind !== "eslint") {
+      const checker = payload as { notices?: string[]; errors?: {message: string}[] };
+      for (const notice of checker.notices ?? []) write(notice);
+      if (checker.errors?.length) throw new Error(checker.errors.map((error) => error.message).join("\n"));
+    } else if (Array.isArray(payload)) {
+      eslintResults = payload as FileResult[];
+    } else {
+      const formatter = payload as {results: FileResult[]; execution: ExecutionRecord[]};
+      if (!Array.isArray(formatter?.results)) throw new TypeError("ESLint evidence formatter must return a results array");
+      eslintResults = formatter.results;
+      formatterExecution = normalizeExecutionRecords(formatter.execution);
+      formatterExecution = excludeSuppressedEslintEvidence(eslintResults, formatterExecution, root);
+    }
+    const parserErrors = kind === "eslint" ? fatalParserErrors(eslintResults) : [];
+    const businessResults = parserErrors.length
+      ? eslintResults.map((file) => ({ ...file, messages: (file.messages ?? []).filter((message) => message.fatal !== true) }))
+      : eslintResults;
+    found = lintDiagnostics(kind === "eslint" ? businessResults : payload as Parameters<typeof lintDiagnostics>[0], {
+      kind: kind === "eslint" ? "eslint" : name, root, registry, ruleControls,
+    });
+    const suppressedErrors = kind === "eslint" ? eslintSuppressionErrors(eslintResults, root) : [];
+    const reportedError = kind === "eslint"
+      ? businessResults.some((file) => file.messages.some((message) => message.severity === 2))
+      : found.some((diagnostic) => diagnostic.severity === "error");
+    failure = commandFailure({ name, kind, result, parserErrors, suppressedErrors, formatterExecution, reportedError });
+  } catch (error) {
+    failure = { stage: name, message: error instanceof Error ? error.message : String(error) };
+  }
+  return { found, failure, formatterExecution };
+}
+
+function commandFailure({ name, kind, result, parserErrors, suppressedErrors, formatterExecution, reportedError }: {
+  name: string;
+  kind: string;
+  result: ReturnType<NonNullable<LintOptions["execute"]>>;
+  parserErrors: string[];
+  suppressedErrors: string[];
+  formatterExecution: ExecutionRecord[];
+  reportedError: boolean;
+}) {
+  if (parserErrors.length || suppressedErrors.length) return { stage: name, message: [...parserErrors, ...suppressedErrors].join("\n") };
+  if (kind === "eslint" && formatterExecution.some((record) => record.status === "failed")) {
+    const failed = formatterExecution.filter((record) => record.status === "failed");
+    return { stage: name, message: failed.map((record) => `${record.ruleId ?? record.executor.rule}: ${typeof record.error === "object" ? record.error.message : record.error ?? "rule execution did not complete"}`).join("\n") };
+  }
+  if (kind === "eslint" && result.status !== null && result.status > 1) return { stage: name, message: result.stderr?.trim() || `eslint terminated (${result.status})` };
+  if (result.status !== 0 && !reportedError) return { stage: name, message: result.stderr?.trim() || `${name} failed without error diagnostics (exit ${result.status})` };
+  return undefined;
+}
+
 export function runLint({
   root = process.cwd(),
   eslintArgs = [],
@@ -115,26 +218,7 @@ export function runLint({
 } {
   validateRuleConfiguration(registry, ruleControls);
   const repositoryRoot = resolveRepositoryRoot(root);
-  const checksOnly = eslintArgs.includes("--checks-only");
-  const eslintOnly = eslintArgs.includes("--eslint-only");
-  if (checksOnly && eslintOnly) {
-    throw new Error("--checks-only and --eslint-only cannot be used together");
-  }
-  const forwardedEslintArgs = eslintArgs.filter(
-    (argument) => !["--checks-only", "--eslint-only"].includes(argument),
-  );
-  const flags = new Set(["--fix", "--fix-dry-run", "--cache", "--no-inline-config"]);
-  const valuedOptions = new Set(["--fix-type", "--cache-location", "--cache-strategy"]);
-  for (let index = 0; index < forwardedEslintArgs.length; index += 1) {
-    const argument = forwardedEslintArgs[index];
-    if (flags.has(argument)) continue;
-    const equals = argument.indexOf("=");
-    if (valuedOptions.has(equals === -1 ? argument : argument.slice(0, equals))) {
-      if (equals !== -1 && argument.slice(equals + 1)) continue;
-      if (equals === -1 && forwardedEslintArgs[index + 1] && !forwardedEslintArgs[index + 1].startsWith("-")) { index += 1; continue; }
-    }
-    throw new Error("MonoAtlas owns the ESLint configuration, scope, diagnostic format and failure policy; configure rules through .monoatlas. Only --fix, --fix-dry-run, --fix-type, --cache, --cache-location and --cache-strategy can be forwarded.");
-  }
+  const { checksOnly, eslintOnly, forwarded: forwardedEslintArgs } = forwardedLintArgs(eslintArgs);
   const extensionChecker = createRequire(import.meta.url).resolve("#src/features/analysis/infrastructure/extensions/run-extension-check.mjs");
   const validatedExtensionChecks = validateExtensionChecks(extensionChecks);
   const commands = [
@@ -184,64 +268,8 @@ export function runLint({
       stdio: ["inherit", "pipe", "pipe"],
     });
     writeOutput(result.stderr ?? "", "stderr");
-    let found: ReturnType<typeof lintDiagnostics> = [];
-    let failure;
-    let formatterExecution: ExecutionRecord[] = [];
-    try {
-      if (result.error) throw result.error;
-      if (result.signal || result.status === null || (command.kind !== "eslint" && result.status > 1)) {
-        throw new Error(result.stderr?.trim() || `${command.name} terminated (${result.signal ?? result.status})`);
-      }
-      let payload: unknown;
-      try {
-        payload = JSON.parse(result.stdout);
-      } catch (error) {
-        throw new Error(result.stderr?.trim() || (error instanceof Error ? error.message : String(error)));
-      }
-      let eslintResults: FileResult[] = [];
-      if (command.kind !== "eslint") {
-        const checker = payload as { notices?: string[]; errors?: {message: string}[] };
-        for (const notice of checker.notices ?? []) write(notice);
-        if (checker.errors?.length) throw new Error(checker.errors.map((error) => error.message).join("\n"));
-      } else if (Array.isArray(payload)) {
-        eslintResults = payload as FileResult[];
-      } else {
-        const formatter = payload as {results: FileResult[]; execution: ExecutionRecord[]};
-        if (!Array.isArray(formatter?.results)) {
-          throw new TypeError("ESLint evidence formatter must return a results array");
-        }
-        eslintResults = formatter.results;
-        formatterExecution = normalizeExecutionRecords(formatter.execution);
-        formatterExecution = excludeSuppressedEslintEvidence(eslintResults, formatterExecution, repositoryRoot);
-      }
-      const parserErrors = command.kind === "eslint" ? fatalParserErrors(eslintResults) : [];
-      const businessResults = parserErrors.length
-        ? eslintResults.map((file) => ({
-          ...file,
-          messages: (file.messages ?? []).filter((message) => message.fatal !== true),
-        }))
-        : eslintResults;
-      found = lintDiagnostics(command.kind === "eslint" ? businessResults : payload as Parameters<typeof lintDiagnostics>[0], { kind: command.kind === "eslint" ? "eslint" : command.name, root: repositoryRoot, registry, ruleControls });
-      const suppressedErrors = command.kind === "eslint" ? eslintSuppressionErrors(eslintResults, repositoryRoot) : [];
-      const reportedError = command.kind === "eslint"
-        ? businessResults.some((file) => file.messages.some((message) => message.severity === 2))
-        : found.some((diagnostic) => diagnostic.severity === "error");
-      if (parserErrors.length || suppressedErrors.length) {
-        failure = { stage: command.name, message: [...parserErrors, ...suppressedErrors].join("\n") };
-      } else if (command.kind === "eslint" && formatterExecution.some((record) => record.status === "failed")) {
-        const failed = formatterExecution.filter((record) => record.status === "failed");
-        failure = {
-          stage: command.name,
-          message: failed.map((record) => `${record.ruleId ?? record.executor.rule}: ${typeof record.error === "object" ? record.error.message : record.error ?? "rule execution did not complete"}`).join("\n"),
-        };
-      } else if (command.kind === "eslint" && result.status > 1) {
-        failure = { stage: command.name, message: result.stderr?.trim() || `eslint terminated (${result.status})` };
-      } else if (result.status !== 0 && !reportedError) {
-        failure = { stage: command.name, message: result.stderr?.trim() || `${command.name} failed without error diagnostics (exit ${result.status})` };
-      }
-    } catch (error) {
-      failure = { stage: command.name, message: error instanceof Error ? error.message : String(error) };
-    }
+    const { found, failure, formatterExecution } = inspectCommandResult({ name: command.name, kind: command.kind, result,
+      root: repositoryRoot, registry, ruleControls, write });
     if (failure) errors.push(failure);
     diagnostics.push(...found);
     execution.push(...formatterExecution);

@@ -187,6 +187,12 @@ export function browserValueClosure(edges: readonly RuntimeLink[]) {
   };
 }
 
+function externalBoundaryRule(ruleId: string, entry: Pick<ObservedEntry, "capabilities" | "kind">) {
+  return ruleId === RULES.browserNode && entry.capabilities.includes("node") && !entry.capabilities.includes("browser")
+    ? RULES.browserNode : ruleId === RULES.productionTooling && entry.kind === "tooling" ? RULES.productionTooling
+      : ruleId === RULES.productionTooling && entry.kind === "test-support" ? "BOUNDARY-010" : null;
+}
+
 function graphWalk({ root, workspaceId, owner, host, graph, nodes, edgesByHost, testOnlyPaths, stopAt, ruleId }: Walk) {
   const edgesBySource = edgesByHost.get(host);
   const queue: { path: string; chain: Step[] }[] = [{ path: root, chain: [] }];
@@ -218,9 +224,7 @@ function graphWalk({ root, workspaceId, owner, host, graph, nodes, edgesByHost, 
           continue;
         }
         step.externalContract = external.provenance;
-        const externalRule = ruleId === RULES.browserNode && external.entry.capabilities.includes("node") && !external.entry.capabilities.includes("browser")
-          ? RULES.browserNode : ruleId === RULES.productionTooling && external.entry.kind === "tooling" ? RULES.productionTooling
-            : ruleId === RULES.productionTooling && external.entry.kind === "test-support" ? "BOUNDARY-010" : null;
+        const externalRule = externalBoundaryRule(ruleId, external.entry);
         if (externalRule) findings.push(finding(externalRule, edge,
           externalRule === RULES.browserNode
             ? `Browser value graph reaches external package "${external.name}" through a declared Node-only entry. Add a browser-capable target entry or remove the value dependency.`
@@ -309,20 +313,20 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
     if (!object(contract)) continue;
     const entries = object(contract.entries) ? Object.entries(contract.entries) : [];
     for (const [key, entry] of entries) {
-      for (const host of entry.capabilities ?? []) {
-        if (!['browser', 'node', 'tooling'].includes(host)) continue;
+      const evaluateEntryHost = (host: string) => {
+        if (!['browser', 'node', 'tooling'].includes(host)) return;
         const fact = factByOwnerEntry.get(`${node.id}\0${key}\0${host}`);
         if (!fact) {
           unknown.push({ rule: "package-contract-graph", workspaceId: node.id, entry: key, host, reason: "The declared public entry was not resolved by the package-contract adapter." });
-          continue;
+          return;
         }
         if (fact.status === "unknown" || fact.status === "unresolved" || fact.status === "blocked") {
           unknown.push({ rule: "package-contract-graph", workspaceId: node.id, entry: key, host, reason: fact.reason ?? `Public entry resolution is ${fact.status}.` });
-          continue;
+          return;
         }
-        if (fact.status === "missing-artifact") continue; // A prerequisite, not a source-level rule violation.
+        if (fact.status === "missing-artifact") return; // A prerequisite, not a source-level rule violation.
         const root = sourceFor(fact);
-        if (!text(root)) continue;
+        if (!text(root)) return;
         const graphHost = fact.resolverHost ?? (host === "tooling" ? "node" : host);
         if (host === "browser" && entry.kind === "runtime") {
           const result = graphWalk({ ...traversal, root, workspaceId: node.id, owner: node.owner, host: graphHost,
@@ -370,7 +374,8 @@ export function evaluatePackageContractGraph(graph: ContractGraph): { findings: 
               `Published public declaration depends on "${dependency}", which is missing from dependencies, peerDependencies, and optionalDependencies in the declaration's owning workspace. Declare it in one of those sections.`, edge.chain ?? []));
           }
         }
-      }
+      };
+      for (const host of entry.capabilities ?? []) evaluateEntryHost(host);
     }
   }
   findings.push(...(graph.packageContractFacts?.findings ?? []));

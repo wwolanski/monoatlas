@@ -271,6 +271,57 @@ function isWorkspaceGraph(input: unknown): input is Graph {
   return object(input) && Array.isArray(input.nodes) && Array.isArray(input.edges);
 }
 
+function evaluateManifestDependencies(edge: Edge, from: Node | undefined, toolingUsedAtRuntime: Set<string>, findings: Finding[]) {
+  const importerIsManaged = from && from.managed !== false && (edge.fromWorkspaceId === "$root" || managedOwner(from.owner));
+  const sameWorkspaceReference = edge.fromWorkspaceId === edge.toWorkspaceId;
+  if (text(edge.packageName) && importerIsManaged && !sameWorkspaceReference && object(from.manifest) &&
+      !declaredIn(from.manifest, dependencySections, edge.packageName) && !hasDeclaredTypeProvider(edge, from.manifest)) {
+    findings.push(finding(RULE.unlisted, edge, `Package "${edge.packageName}" is imported but is not declared in the importing workspace manifest. Declare it in the manifest section appropriate to its use.`));
+  }
+
+  if (text(edge.packageName) && !sameWorkspaceReference && from?.managed === true && managedOwner(from.owner) &&
+      (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true &&
+      (edge.toolingConfig !== true || toolingUsedAtRuntime.has(edge.path)) && object(from.manifest) &&
+      declaredIn(from.manifest, ["devDependencies"], edge.packageName) &&
+      !declaredIn(from.manifest, productionSections, edge.packageName)) {
+    findings.push(finding(RULE.productionDependency, edge, `Production value import "${edge.packageName}" is declared only as a devDependency. Declare the runtime contract in dependencies, or use a role-appropriate peerDependencies or optionalDependencies entry.`));
+  }
+
+}
+
+function evaluatePackageImport(edge: Edge, from: Node | undefined, to: Node | undefined, findings: Finding[]) {
+  const sameWorkspaceReference = edge.fromWorkspaceId === edge.toWorkspaceId;
+  const targetPackageName = text(edge.packageName) ? edge.packageName : text(to?.manifest?.name) ? to.manifest.name : null;
+  if ((edge.status === "resolved" || edge.status === "blocked") && edge.fromWorkspaceId !== edge.toWorkspaceId &&
+      to?.managed === true && to.owner?.kind === "package" && packagePolicyEnabled(to) &&
+      packagePolicy(to)?.enforcePublicImports !== false && edge.public === false) {
+    findings.push(finding(RULE.privatePackageImport, edge, `Import "${edge.specifier ?? targetPackageName ?? to.owner.packageId ?? edge.toWorkspaceId}" resolves to private source of package "${targetPackageName ?? to.owner.packageId ?? edge.toWorkspaceId}". Use a declared public package entry.`));
+  }
+
+  if (edge.status === "resolved" && targetPackageName && !sameWorkspaceReference && from?.managed === true && from.owner?.kind === "package" &&
+      packagePolicyEnabled(from) && to?.managed === true && to.owner?.kind === "package") {
+    const allowed = packageAllowedDependencies(from);
+    if (allowed && !allowed.includes(targetPackageName)) {
+      findings.push(finding(RULE.forbiddenPackageDependency, edge, `Package "${from.owner.packageId ?? from.manifest?.name ?? edge.fromWorkspaceId}" depends on "${targetPackageName}", which is outside its allowed package dependencies.`));
+    }
+  }
+
+}
+
+function evaluateApplicationImport(edge: Edge, from: Node | undefined, to: Node | undefined, findings: Finding[]) {
+  const fromApp = from?.managed === true && (from.owner?.kind === "application" || from.owner?.kind === "business-unit");
+  const toApp = to?.managed === true && (to.owner?.kind === "application" || to.owner?.kind === "business-unit");
+  const fromApplicationId = from?.owner?.applicationId ?? edge.fromOwner?.applicationId;
+  const toApplicationId = to?.owner?.applicationId ?? edge.toOwner?.applicationId;
+  if (knownOwnedTarget(edge) && fromApp && toApp && fromApplicationId !== toApplicationId) {
+    findings.push(finding(RULE.applicationDependency, edge, `Application source must not depend on source owned by another application (${edge.fromOwner?.applicationId ?? from.owner?.applicationId} → ${edge.toOwner?.applicationId ?? to.owner?.applicationId}). Move shared contracts into a package consumed by both applications.`));
+  }
+
+  if (knownOwnedTarget(edge) && from?.managed === true && from.owner?.kind === "package" && toApp) {
+    findings.push(finding(RULE.packageApplicationDependency, edge, `Package source must not depend on application source (${edge.fromOwner?.packageId ?? from.owner.packageId ?? edge.fromWorkspaceId} → ${edge.toOwner?.applicationId ?? to.owner?.applicationId}). Move reusable contracts or behavior into a package.`));
+  }
+}
+
 /** Evaluate fixed workspace contracts from an already-resolved dependency graph. Unknown facts stay unknown. */
 export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Finding[]; unknown: ReturnType<typeof evaluatePackageContractGraph>["unknown"] } {
   if (!isWorkspaceGraph(graph)) return { findings: [], unknown: [] };
@@ -279,52 +330,15 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
   const toolingUsedAtRuntime = runtimeToolingPaths(edges);
   const findings: Finding[] = [];
 
-  for (const edge of edges) {
-    if (!knownManifestEdge(edge)) continue;
+  const evaluateManifestEdge = (edge: Edge) => {
+    if (!knownManifestEdge(edge)) return;
     const from = nodes.get(edge.fromWorkspaceId);
     const to = edge.toWorkspaceId ? nodes.get(edge.toWorkspaceId) : undefined;
-    const importerIsManaged = from && from.managed !== false && (edge.fromWorkspaceId === "$root" || managedOwner(from.owner));
-    const sameWorkspaceReference = edge.fromWorkspaceId === edge.toWorkspaceId;
-    if (text(edge.packageName) && importerIsManaged && !sameWorkspaceReference && object(from.manifest) &&
-        !declaredIn(from.manifest, dependencySections, edge.packageName) && !hasDeclaredTypeProvider(edge, from.manifest)) {
-      findings.push(finding(RULE.unlisted, edge, `Package "${edge.packageName}" is imported but is not declared in the importing workspace manifest. Declare it in the manifest section appropriate to its use.`));
-    }
-
-    if (text(edge.packageName) && !sameWorkspaceReference && from?.managed === true && managedOwner(from.owner) &&
-        (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true &&
-        (edge.toolingConfig !== true || toolingUsedAtRuntime.has(edge.path)) && object(from.manifest) &&
-        declaredIn(from.manifest, ["devDependencies"], edge.packageName) &&
-        !declaredIn(from.manifest, productionSections, edge.packageName)) {
-      findings.push(finding(RULE.productionDependency, edge, `Production value import "${edge.packageName}" is declared only as a devDependency. Declare the runtime contract in dependencies, or use a role-appropriate peerDependencies or optionalDependencies entry.`));
-    }
-
-    const targetPackageName = text(edge.packageName) ? edge.packageName : text(to?.manifest?.name) ? to.manifest.name : null;
-    if ((edge.status === "resolved" || edge.status === "blocked") && edge.fromWorkspaceId !== edge.toWorkspaceId &&
-        to?.managed === true && to.owner?.kind === "package" && packagePolicyEnabled(to) &&
-        packagePolicy(to)?.enforcePublicImports !== false && edge.public === false) {
-      findings.push(finding(RULE.privatePackageImport, edge, `Import "${edge.specifier ?? targetPackageName ?? to.owner.packageId ?? edge.toWorkspaceId}" resolves to private source of package "${targetPackageName ?? to.owner.packageId ?? edge.toWorkspaceId}". Use a declared public package entry.`));
-    }
-
-    if (edge.status === "resolved" && targetPackageName && !sameWorkspaceReference && from?.managed === true && from.owner?.kind === "package" &&
-        packagePolicyEnabled(from) && to?.managed === true && to.owner?.kind === "package") {
-      const allowed = packageAllowedDependencies(from);
-      if (allowed && !allowed.includes(targetPackageName)) {
-        findings.push(finding(RULE.forbiddenPackageDependency, edge, `Package "${from.owner.packageId ?? from.manifest?.name ?? edge.fromWorkspaceId}" depends on "${targetPackageName}", which is outside its allowed package dependencies.`));
-      }
-    }
-
-    const fromApp = from?.managed === true && (from.owner?.kind === "application" || from.owner?.kind === "business-unit");
-    const toApp = to?.managed === true && (to.owner?.kind === "application" || to.owner?.kind === "business-unit");
-    const fromApplicationId = from?.owner?.applicationId ?? edge.fromOwner?.applicationId;
-    const toApplicationId = to?.owner?.applicationId ?? edge.toOwner?.applicationId;
-    if (knownOwnedTarget(edge) && fromApp && toApp && fromApplicationId !== toApplicationId) {
-      findings.push(finding(RULE.applicationDependency, edge, `Application source must not depend on source owned by another application (${edge.fromOwner?.applicationId ?? from.owner?.applicationId} → ${edge.toOwner?.applicationId ?? to.owner?.applicationId}). Move shared contracts into a package consumed by both applications.`));
-    }
-
-    if (knownOwnedTarget(edge) && from?.managed === true && from.owner?.kind === "package" && toApp) {
-      findings.push(finding(RULE.packageApplicationDependency, edge, `Package source must not depend on application source (${edge.fromOwner?.packageId ?? from.owner.packageId ?? edge.fromWorkspaceId} → ${edge.toOwner?.applicationId ?? to.owner?.applicationId}). Move reusable contracts or behavior into a package.`));
-    }
-  }
+    evaluateManifestDependencies(edge, from, toolingUsedAtRuntime, findings);
+    evaluatePackageImport(edge, from, to, findings);
+    evaluateApplicationImport(edge, from, to, findings);
+  };
+  for (const edge of edges) evaluateManifestEdge(edge);
 
   const packageContracts = evaluatePackageContractGraph(graph);
   for (const node of nodes.values()) {
@@ -347,9 +361,9 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
           composition: edge => edge.composition === true,
           unknown: ({ path, host }, rule, reason) => packageContracts.unknown.push({ path, host, rule, reason, workspaceId: node.id }),
         }));
-        for (const edge of local) {
+        const evaluateLocalEdge = (edge: Edge) => {
           const target = edge.sourceTarget ?? edge.target;
-          if (!target) continue;
+          if (!target) return;
           const uncertain = (rule: string) => (reason: string) => packageContracts.unknown.push({
             rule, reason, workspaceId: node.id, host: edge.host, path: edge.path,
           });
@@ -363,7 +377,7 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
               }
             }
           }
-          if (infrastructure.has(target) || !edge.fromOwner?.unitId) continue;
+          if (infrastructure.has(target) || !edge.fromOwner?.unitId) return;
           for (const name of edge.importedNames ?? ["*"]) {
             for (const origin of origins(edge, name, uncertain("BOUNDARY-008"))) {
               const owner = infrastructure.get(origin.path);
@@ -371,7 +385,8 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
                 `"${name}" exposes the private infrastructure of "${owner}" through "${target}".`));
             }
           }
-        }
+        };
+        for (const edge of local) evaluateLocalEdge(edge);
       }
       continue;
     }

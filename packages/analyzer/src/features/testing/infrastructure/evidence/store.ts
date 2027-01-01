@@ -21,30 +21,26 @@ const safeName = (value: string) => /^[a-zA-Z0-9._-]+$/.test(value) && !value.in
 const canonical = (evidence: object) => JSON.stringify(Object.fromEntries(Object.entries(evidence).filter(([key]) => !["trust", "provenance"].includes(key))));
 
 async function resolvedPathWithMissingTail(value: string) {
-  const visitedLinks = new Set();
-  async function resolve(candidate: string): Promise<string> {
-    const tail = [];
-    let current = path.resolve(candidate);
-    while (true) {
-      try {
-        const entry = await lstat(current);
-        if (entry.isSymbolicLink()) {
-          if (visitedLinks.has(current)) throw Object.assign(new Error(`Symbolic link cycle at ${current}.`), { code: "ELOOP" });
-          visitedLinks.add(current);
-          const target = await readlink(current);
-          return resolve(path.resolve(path.dirname(current), target, ...tail.reverse()));
-        }
-        return path.resolve(await realpath(current), ...tail.reverse());
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code !== "ENOENT" && (error as NodeJS.ErrnoException)?.code !== "ENOTDIR") throw error;
-        const parent = path.dirname(current);
-        if (parent === current) throw error;
-        tail.push(path.basename(current));
-        current = parent;
-      }
+  const visitedLinks = new Set<string>();
+  const tail: string[] = [];
+  let current = path.resolve(value);
+  while (true) {
+    try {
+      const entry = await lstat(current);
+      if (!entry.isSymbolicLink()) return path.resolve(await realpath(current), ...tail.reverse());
+      if (visitedLinks.has(current)) throw Object.assign(new Error(`Symbolic link cycle at ${current}.`), { code: "ELOOP" });
+      visitedLinks.add(current);
+      const target = await readlink(current);
+      current = path.resolve(path.dirname(current), target, ...tail.reverse());
+      tail.length = 0;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR"))) throw error;
+      const parent = path.dirname(current);
+      if (parent === current) throw error;
+      tail.push(path.basename(current));
+      current = parent;
     }
   }
-  return resolve(path.resolve(value));
 }
 
 function assertExternalDirectory(output: string, repository: string) {

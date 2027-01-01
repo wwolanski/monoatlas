@@ -1,0 +1,37 @@
+import fs from "node:fs";
+
+import { testingSystemCatalog } from "#src/features/architecture/index.js";
+import type { StateContextWiringInput } from "#src/features/repository/application/ports/in/types/state-context-wiring-port.js";
+import type { BoundOperation } from "#src/features/repository/composition/operations/operation.types.js";
+import { resolveModuleSpecifier } from "#src/features/repository/composition/operations/typescript.js";
+import { collectFastifyFactsWith } from "#src/features/repository/infrastructure/observation/fastify-facts.js";
+import { createFileFactsCache } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
+import { observeSemanticPortTypesWith } from "#src/features/repository/infrastructure/observation/semantic-port-types.js";
+import { collectServerRuntimeFactsWith } from "#src/features/repository/infrastructure/observation/server-runtime-facts.js";
+import { collectServerStorageFactsWith, notesRepositoryFact } from "#src/features/repository/infrastructure/observation/server-storage-facts.js";
+import { observeStateContextWiringWith } from "#src/features/repository/infrastructure/observation/state-context-wiring.js";
+import { observeContextHookWith, observeContextProviderWith, observeReactContextNamesWith, observeReactContextWith, observeSelectorWrapperWith, observeZustandFactoryWith } from "#src/features/repository/infrastructure/observation/state-origin-summaries.js";
+import { collectRepositorySystemFactsWith, consumerFacts } from "#src/features/repository/infrastructure/observation/system-facts.js";
+import { collectTestingInventoryWith, testingSuiteRunnerWith } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
+import { resolveLocalRunnerBindingsWith, resolveLocalScript } from "#src/features/repository/infrastructure/observation/testing-system-runner-bindings.js";
+import { analyzeTypeLocalityWith, isIsolatedLintModuleWith, observeProjectConsumersWith, readLocalityProject } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
+import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
+
+export const collectFastifyFacts: BoundOperation<typeof collectFastifyFactsWith> = collectFastifyFactsWith.bind(undefined, resolveModuleSpecifier);
+export const collectServerRuntimeFacts: BoundOperation<typeof collectServerRuntimeFactsWith> = collectServerRuntimeFactsWith.bind(undefined, resolveModuleSpecifier);
+export const collectServerStorageFacts: BoundOperation<typeof collectServerStorageFactsWith> = collectServerStorageFactsWith.bind(undefined, notesRepositoryFact);
+export const collectRepositorySystemFacts: BoundOperation<typeof collectRepositorySystemFactsWith> = collectRepositorySystemFactsWith.bind(undefined, consumerFacts);
+export const collectTestingInventory: BoundOperation<typeof collectTestingInventoryWith> = collectTestingInventoryWith.bind(undefined, createFileFactsCache);
+export const resolveLocalRunnerBindings: BoundOperation<typeof resolveLocalRunnerBindingsWith> = resolveLocalRunnerBindingsWith.bind(undefined, resolveLocalScript);
+export const testingSuiteRunner = testingSuiteRunnerWith.bind(undefined, testingSystemCatalog);
+export const analyzeTypeLocality: BoundOperation<typeof analyzeTypeLocalityWith> = analyzeTypeLocalityWith.bind(undefined, readLocalityProject);
+export const isIsolatedLintModule: BoundOperation<typeof isIsolatedLintModuleWith> = isIsolatedLintModuleWith.bind(undefined, fs.readFileSync);
+export const observeProjectConsumers: BoundOperation<typeof observeProjectConsumersWith> = observeProjectConsumersWith.bind(undefined, readLocalityProject);
+export const observeSemanticPortTypes: BoundOperation<typeof observeSemanticPortTypesWith> = observeSemanticPortTypesWith.bind(undefined, typeScriptProjectMembership);
+export const observeContextHook: BoundOperation<typeof observeContextHookWith> = observeContextHookWith.bind(undefined, fs.readFileSync);
+export const observeReactContext: BoundOperation<typeof observeReactContextWith> = observeReactContextWith.bind(undefined, fs.readFileSync);
+export const observeReactContextNames: BoundOperation<typeof observeReactContextNamesWith> = observeReactContextNamesWith.bind(undefined, fs.readFileSync);
+export const observeContextProvider: BoundOperation<typeof observeContextProviderWith> = observeContextProviderWith.bind(undefined, fs.readFileSync);
+export const observeSelectorWrapper: BoundOperation<typeof observeSelectorWrapperWith> = observeSelectorWrapperWith.bind(undefined, fs.readFileSync);
+export const observeZustandFactory: BoundOperation<typeof observeZustandFactoryWith> = observeZustandFactoryWith.bind(undefined, fs.readFileSync);
+export const observeStateContextWiring: (input: StateContextWiringInput) => { file: string; name: string; field?: string } | null = observeStateContextWiringWith.bind(undefined, fs, resolveModuleSpecifier);

@@ -168,8 +168,7 @@ interface TestingUseCases {
   importEvidence(input: UseCaseInput): Promise<OperationResult>;
 }
 
-/** Compose read-only inspection and explicit discovery/run/verify ports. No operation executes during construction. */
-export function createTestingUseCases({ resolveSystem, repository, runner, evidenceStore, verifyImported, createRunGroupId, readBudgetInputs }: TestingDependencies): TestingUseCases {
+function createTestingSession({ resolveSystem, repository, runner, evidenceStore, createRunGroupId }: TestingDependencies) {
   if (typeof resolveSystem !== "function" || !repository || !runner) throw new TypeError("Testing use cases require system, repository, and runner adapters.");
   let sequence = 0;
   const newRunGroupId = createRunGroupId ?? (() => `local-${Date.now()}-${++sequence}`);
@@ -333,7 +332,15 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       ...(inputChanges ? { inputChanges } : {}), exitCode: exitCodeFor(status) };
   }
 
-  async function verifyPrepared({ root, config, gateId, evidence, scope = "all", signal, onProgress }: UseCaseInput, prepared?: Prepared) {
+  return { context, fingerprint, variantFor, inventory, normalizeRun, newRunGroupId, requestKey, gateRequests, checkpoint,
+    sameGeneration, checkSignal, generationChanges, staleResult, prepare, runPrepared };
+}
+
+type TestingSession = ReturnType<typeof createTestingSession>;
+
+function createGateVerifier({ repository, evidenceStore, verifyImported }: TestingDependencies, session: TestingSession) {
+  const { context, inventory, gateRequests, prepare, staleResult, checkSignal } = session;
+  async function verifyPrepared({ root, config, gateId, evidence, scope = "all", signal, onProgress }: UseCaseInput, prepared?: Awaited<ReturnType<TestingSession["prepare"]>>) {
     const { model, system } = prepared ?? await context({ root, config });
     const gate = system.gates.find((entry) => entry.id === gateId);
     if (!gate || !gateId) return { apiVersion: "monoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
@@ -361,30 +368,34 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const status = statusWithPolicy(entry.status, suitePolicy);
       return { ...entry, status, passed: entry.passed && suitePolicy.passed, vitestExecutionPolicy: suitePolicy };
     });
-    const coverage = [];
-    for (const requirement of gate.requiredSuites) for (const variantId of requirement.variants) {
-      const suite = findSuite(system, requirement.suite);
-      if (!suite || suite.coverage?.mode === "none") continue;
-      const shardRuns = selectedRuns.filter((run) => run.scope?.suiteId === suite.id && run.scope?.variantId === variantId);
-      const reports = shardRuns.map((run) => {
-        const coverage = run.coverage?.data ?? run.coverage;
-        const files = (coverage?.files ?? []).filter((file): file is TestCoverageReport["files"][number] =>
-          "path" in file && typeof file.path === "string");
-        return { ...coverage, files, fingerprint: run.fingerprint ?? undefined, tool: run.tool ? {...run.tool} : undefined,
-          format: run.coverage?.format ?? run.coverage?.data?.format };
-      });
-      const report = mergeTestCoverageReports(reports);
-      const preflight = shardRuns.flatMap((run) => (run.errors ?? [])
-        .filter((error) => error.phase === "preflight").map((error) => error.code || "TEST_RUNNER_PREFLIGHT"));
-      const evaluated = preflight.length || !shardRuns.length || shardRuns.some((run) => !run.coverage) ||
-        report.status === "unavailable" || report.status === "missing"
-        ? unavailableTestCoverage(preflight)
-        : evaluateTestCoverage({ policy: suite.coverage,
-          sources: inventoryFiles.filter((entry) => entry.owner === suite.owner && entry.role === "production"), report,
-          expectedFingerprint: expectedFingerprints[`${suite.id}:${variantId}`] });
-      coverage.push({ ...evaluated, suiteId: suite.id, variantId, owner: suite.owner,
-        findings: (evaluated.findings ?? []).map((finding) => ({ ...finding, suiteId: suite.id, variantId, owner: suite.owner })) });
-    }
+    const evaluateCoverage = () => {
+      const coverage = [];
+      for (const requirement of gate.requiredSuites) for (const variantId of requirement.variants) {
+        const suite = findSuite(system, requirement.suite);
+        if (!suite || suite.coverage?.mode === "none") continue;
+        const shardRuns = selectedRuns.filter((run) => run.scope?.suiteId === suite.id && run.scope?.variantId === variantId);
+        const reports = shardRuns.map((run) => {
+          const coverage = run.coverage?.data ?? run.coverage;
+          const files = (coverage?.files ?? []).filter((file): file is TestCoverageReport["files"][number] =>
+            "path" in file && typeof file.path === "string");
+          return { ...coverage, files, fingerprint: run.fingerprint ?? undefined, tool: run.tool ? {...run.tool} : undefined,
+            format: run.coverage?.format ?? run.coverage?.data?.format };
+        });
+        const report = mergeTestCoverageReports(reports);
+        const preflight = shardRuns.flatMap((run) => (run.errors ?? [])
+          .filter((error) => error.phase === "preflight").map((error) => error.code || "TEST_RUNNER_PREFLIGHT"));
+        const evaluated = preflight.length || !shardRuns.length || shardRuns.some((run) => !run.coverage) ||
+          report.status === "unavailable" || report.status === "missing"
+          ? unavailableTestCoverage(preflight)
+          : evaluateTestCoverage({ policy: suite.coverage,
+            sources: inventoryFiles.filter((entry) => entry.owner === suite.owner && entry.role === "production"), report,
+            expectedFingerprint: expectedFingerprints[`${suite.id}:${variantId}`] });
+        coverage.push({ ...evaluated, suiteId: suite.id, variantId, owner: suite.owner,
+          findings: (evaluated.findings ?? []).map((finding) => ({ ...finding, suiteId: suite.id, variantId, owner: suite.owner })) });
+      }
+      return coverage;
+    };
+    const coverage = evaluateCoverage();
     const tests = inventoryFiles.filter((entry) => entry.role === "test").map((entry) => ({ id: repositoryRelativePath(entry.path, root) ?? entry.path,
       path: repositoryRelativePath(entry.path, root) ?? entry.path,
       covers: entry.scenario?.facts?.requirementRefs ?? entry.scenarioFacts?.requirementRefs ?? [], status: "active" }));
@@ -462,6 +473,16 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       exitCode: exitCodeFor(status) };
   }
 
+  return verifyPrepared;
+}
+
+/** Compose read-only inspection and explicit discovery/run/verify ports. No operation executes during construction. */
+export function createTestingUseCases(dependencies: TestingDependencies): TestingUseCases {
+  const { repository, runner, evidenceStore, verifyImported, readBudgetInputs } = dependencies;
+  const session = createTestingSession(dependencies);
+  const { context, fingerprint, variantFor, inventory, normalizeRun, newRunGroupId, requestKey, gateRequests, checkpoint,
+    sameGeneration, checkSignal, generationChanges, staleResult, prepare, runPrepared } = session;
+  const verifyPrepared = createGateVerifier(dependencies, session);
   return {
     async inspect({ root, config, filename, signal }: UseCaseInput) {
       const { model, system } = await context({ root, config });

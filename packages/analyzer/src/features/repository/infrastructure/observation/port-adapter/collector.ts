@@ -9,17 +9,13 @@ import { normalizeRepositoryTarget } from "#src/features/repository/infrastructu
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 import { createSourceLoader, sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
 import type { SourceModule } from "#src/features/repository/infrastructure/observation/port-adapter/ast.types.js";
-import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, PortContract, Reference, References, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
+import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, PortContract, Reference, References, TypeTarget, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { moduleRecords, resolveExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
 import type { ExportResolution, ImportedName, ModuleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 import { isZodTypeComputation } from "#src/features/repository/infrastructure/observation/port-adapter/zod-type-computation.js";
 import { semanticDigest } from "#src/features/repository/infrastructure/observation/semantic-inputs.js";
 
 type Substitutions = Map<ts.TypeParameterDeclaration, { file: string; type: ts.TypeNode }>;
-interface TypeTarget {
-  symbol: CollectedSymbol | null; file: string; name: string; owner: string | null;
-  direction?: Direction | null; isPort: boolean; sameOwner: boolean;
-}
 
 const PORT_NODE = "feature.ports-dir";
 const PORT_IN_NODE = "feature.ports-in-dir";
@@ -228,6 +224,41 @@ function semanticIndex(node: ts.TypeNode): SemanticIndex | null {
     return { kind: "literal", name: node.literal.text };
   }
   return null;
+}
+
+function visitSemanticType(
+  { fact, definitions }: ComputedType,
+  expectedOwner: string,
+  adapterMode: boolean,
+  markUnknown: (reason: string) => void,
+  semanticPortOrigins: (fact: SemanticTypeFact, expectedOwner: string, unknown: (reason: string) => void) => ExportResolution[],
+  visitOrigin: (origin: ExportResolution) => void,
+): void {
+  const visited = new Set<SemanticTypeFact>();
+  const visitFact = (entry: SemanticTypeFact, adapterRoot = true) => {
+    const value = semanticDefinition(entry, definitions);
+    if (visited.has(value)) return;
+    visited.add(value);
+    if (value.reason) {
+      markUnknown(value.reason);
+      return;
+    }
+    const origins = semanticPortOrigins(value, expectedOwner, markUnknown);
+    if (origins.length) {
+      if (adapterMode && !adapterRoot) markUnknown("unsupported-semantic-adapter-wrapper");
+      else for (const origin of origins) visitOrigin(origin);
+      return;
+    }
+    if (value.callable) {
+      markUnknown("unresolved-semantic-callable-owner");
+      return;
+    }
+    for (const part of value.parts ?? []) visitFact(part, adapterRoot && (value.container === "Promise" || value.intersection === true));
+    if (value.intersection || value.container === "tuple") return;
+    for (const member of Object.values(value.members ?? {})) visitFact(member, false);
+    for (const index of value.index ?? []) visitFact(index.type, false);
+  };
+  visitFact(fact);
 }
 
 export class PortAdapterFactCollector {
@@ -670,33 +701,6 @@ export class PortAdapterFactCollector {
         }
       }
     };
-    const visitSemantic = ({ fact, definitions }: ComputedType) => {
-      const visited = new Set<SemanticTypeFact>();
-      const visitFact = (entry: SemanticTypeFact, adapterRoot = true) => {
-        const value = semanticDefinition(entry, definitions);
-        if (visited.has(value)) return;
-        visited.add(value);
-        if (value.reason) {
-          markUnknown(value.reason);
-          return;
-        }
-        const origins = this.semanticPortOrigins(value, expectedOwner, markUnknown);
-        if (origins.length) {
-          if (adapterMode && !adapterRoot) markUnknown("unsupported-semantic-adapter-wrapper");
-          else for (const origin of origins) visitOrigin(origin);
-          return;
-        }
-        if (value.callable) {
-          markUnknown("unresolved-semantic-callable-owner");
-          return;
-        }
-        for (const part of value.parts ?? []) visitFact(part, adapterRoot && (value.container === "Promise" || value.intersection === true));
-        if (value.intersection || value.container === "tuple") return;
-        for (const member of Object.values(value.members ?? {})) visitFact(member, false);
-        for (const index of value.index ?? []) visitFact(index.type, false);
-      };
-      visitFact(fact);
-    };
     const visitAdapterNode = (node: ts.Node, currentModule: SourceModule): boolean => {
       if (!adapterMode) return false;
       if (ts.isIntersectionTypeNode(node)) {
@@ -819,7 +823,8 @@ export class PortAdapterFactCollector {
       if (isZodTypeComputation(currentModule, node) || ts.isIndexedAccessTypeNode(node)) {
         const computed = this.computedType(currentModule, node);
         if (computed) {
-          visitSemantic(computed);
+          visitSemanticType(computed, expectedOwner, adapterMode, markUnknown,
+            this.semanticPortOrigins.bind(this), visitOrigin);
           return;
         }
       }

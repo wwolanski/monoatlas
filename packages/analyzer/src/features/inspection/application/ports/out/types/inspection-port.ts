@@ -12,7 +12,7 @@ export interface InspectionRequest {
 
 export interface InspectionConfigurationObservation {
   readonly directory: string;
-  readonly parsed: RepositoryModelConfig;
+  readonly parsed: unknown;
   readonly ownerConfigurationVersion?: number;
   readonly authoredConfiguration?: unknown;
   readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
@@ -32,14 +32,13 @@ export interface PathObservation {
   readonly selectionLimitations?: readonly string[];
 }
 
-export interface InspectionTargetObservation extends PathObservation {
+export interface SelectedPathObservation extends PathObservation {
   /** One live observation for this operation. It is intentionally not returned by the public DTO. */
   readonly selection: RepositorySelection;
-  readonly directory: string;
+}
+
+export interface InspectionTargetObservation extends SelectedPathObservation, InspectionConfigurationObservation {
   readonly parsed: RepositoryModelConfig;
-  readonly ownerConfigurationVersion?: number;
-  readonly authoredConfiguration?: unknown;
-  readonly configurationMounts?: readonly { readonly file: string; readonly keys: readonly (string | number)[] }[];
 }
 
 export interface InspectionTargetRequest {
@@ -47,7 +46,6 @@ export interface InspectionTargetRequest {
   readonly target: string;
   readonly selectionOptions?: RepositorySelectionOptions;
   readonly selection?: RepositorySelection;
-  readonly configuration?: InspectionConfigurationObservation;
   readonly requiredPaths?: readonly string[];
   readonly roleDirectoryPaths?: readonly string[];
   /** Context indexing needs a full selector; direct inspection uses focused observations. */
@@ -55,7 +53,7 @@ export interface InspectionTargetRequest {
 }
 
 export type InspectPathPort = (input: InspectionRequest) => PathObservation;
-export type InspectTargetPort = (input: InspectionTargetRequest) => InspectionTargetObservation;
+export type InspectTargetPort = (input: InspectionTargetRequest) => SelectedPathObservation;
 export type InspectConfigurationPort = (input: InspectionConfigurationRequest) => InspectionConfigurationObservation;
 export type PackageDirectoryConfig = RepositoryModelConfig;
 export type PackageDirectoriesPort = (repositoryRoot: string, config: PackageDirectoryConfig, selection?: RepositorySelection) => string[];

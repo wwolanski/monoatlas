@@ -306,6 +306,24 @@ function testSubjectAllowsPrivateEdge(system: System, model: Model, testFile: Ca
   return Boolean(localUnit && (!target.unit || target.unit === localUnit) && localUnit === edge.toOwner.unitId);
 }
 
+function reportPrivateImportEdge({ testFile, edge, root, controls, reported, findings, diagnostics }: {
+  testFile: Candidate; edge: Edge; root: string; controls: Controls; reported: Set<string>;
+  findings: (Finding & { enabled: boolean; excepted: boolean; severity: string })[]; diagnostics: Diagnostic[];
+}): void {
+  const key = `${testFile.path}\0${edge.path}\0${edge.line}\0${edge.sourceTarget}`;
+  if (reported.has(key)) return;
+  reported.add(key);
+  const relative = slash(path.relative(root, path.resolve(root, edge.path)));
+  const control = getRuleControl(controls, "TEST-001");
+  findings.push({ ruleId: "TEST-001", status: "violation", file: edge.path, observed: edge.sourceTarget,
+    expected: testFile.targets ?? [], reason: "Private implementation is outside the declared test subject.",
+    enabled: control.enabled, excepted: isRuleExcepted(controls, "TEST-001", relative), severity: control.severity ?? "error" });
+  const result = diagnostic("TEST-001", edge.path, root, controls,
+    `Test import reaches private implementation at "${edge.sourceTarget}" outside its declared test subject. Import the subject's public entrypoint or keep a white-box test under the matching local responsibility.`,
+    { test: testFile.path, importer: edge.path, target: edge.sourceTarget, subject: testFile.targets ?? [], line: edge.line ?? null });
+  if (result) diagnostics.push(result);
+}
+
 function testImportFindings(system: System, model: Model, testFiles: Candidate[], graph: Input["graph"], root: string, controlsForOwner: ControlsForOwner) {
   const diagnostics: Diagnostic[] = [];
   const unknown: UnknownFact[] = [];
@@ -353,20 +371,7 @@ function testImportFindings(system: System, model: Model, testFiles: Candidate[]
         }
         const isPrivateBusinessUnit = edge.toOwner?.kind === "business-unit" && edge.public !== true;
         if (isPrivateBusinessUnit && !testSubjectAllowsPrivateEdge(system, model, testFile, edge, root, controlsForOwner)) {
-          const key = `${testFile.path}\0${edge.path}\0${edge.line}\0${edge.sourceTarget}`;
-          if (!reported.has(key)) {
-            reported.add(key);
-            const relative = slash(path.relative(root, path.resolve(root, edge.path)));
-            const control = getRuleControl(controls, "TEST-001");
-            findings.push({ ruleId: "TEST-001", status: "violation", file: edge.path, observed: edge.sourceTarget,
-              expected: testFile.targets ?? [], reason: "Private implementation is outside the declared test subject.",
-              enabled: control.enabled, excepted: isRuleExcepted(controls, "TEST-001", relative), severity: control.severity ?? "error" });
-            const result = diagnostic("TEST-001", edge.path, root, controls,
-              `Test import reaches private implementation at "${edge.sourceTarget}" outside its declared test subject. Import the subject's public entrypoint or keep a white-box test under the matching local responsibility.`,
-              { test: testFile.path, importer: edge.path, target: edge.sourceTarget,
-                subject: testFile.targets ?? [], line: edge.line ?? null });
-            if (result) diagnostics.push(result);
-          }
+          reportPrivateImportEdge({ testFile, edge, root, controls, reported, findings, diagnostics });
         }
         // Carry test context only through helpers owned by the declared test roots.
         if (system.owners.some((owner) => inside(owner.testRoot, edge.sourceTarget!))) queue.push(edge.sourceTarget);
@@ -378,48 +383,104 @@ function testImportFindings(system: System, model: Model, testFiles: Candidate[]
 }
 
 /** Static test convention checks. No runner is started and declarations never count as run evidence. */
-export function checkTestingSystem({ root = process.cwd(), config, inventory: workspaceInventory, graph, cacheDirectory }: Input = {}): TestSystemCheck {
-  const declaration = config?.testingSystem ?? config?.model?.testingSystem;
-  if (!config || !declaration) return { diagnostics: [], unknown: [], records: [], inventory: null, capabilities: { status: "not-declared" } };
-  const system = resolveTestingSystem(config.model as Parameters<typeof resolveTestingSystem>[0], declaration as Parameters<typeof resolveTestingSystem>[1]);
-  const vitestPolicy = resolveVitestPolicy(system);
-  const suitesByOwner = compileSuites(system);
-  const ownerPathCache = new Map<string, Owner | null>();
-  const runnerModuleCache: NonNullable<Parameters<typeof analyzeTestQuality>[0]["runnerModuleCache"]> = new Map();
-  const assignedTestFiles = [...new Set([
-    ...(workspaceInventory?.files ?? []).map(({ path: filename }) => filename),
-    ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter((file): file is string => Boolean(file)),
-  ])].filter((filename) => matchingSuitesForFile(suitesByOwner, ownerForPath(system, filename, ownerPathCache)?.owner, filename).length > 0);
-  const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles,
-    ignorePatterns: config?.tooling?.ignores ?? [],
-    ...(workspaceInventory?.selection ? { selectionSummary: workspaceInventory.selection } : {}),
-    selection: workspaceInventory?.repositorySelection ?? observeRepositorySelection(root, {
-      respectGitignore: config.tooling?.respectGitignore,
-    }), cacheDirectory: cacheDirectory ?? undefined });
-  const diagnostics: Diagnostic[] = [];
-  const unknown: UnknownFact[] = [];
-  const limitations = [];
-  const findings: (Finding & { enabled: boolean; excepted: boolean; severity: string })[] = [];
-  const executionPolicyChecks: Record<string, PathCheck[]> = Object.fromEntries(TEST_EXECUTION_POLICY_RULES.map((ruleId) => [ruleId, []]));
-  const productionDirectories = new Set<string>();
-  for (const file of inventory.files) if (file.role === "production") {
-    let directory = path.posix.dirname(file.path);
-    while (directory !== ".") { productionDirectories.add(directory); directory = path.posix.dirname(directory); }
-  }
+type EmitFinding = (finding: Finding, controls: Controls, sourceRoot?: SourceRoot, recognitionLimit?: boolean) => void;
+interface FileInspectionContext {
+  root: string; system: System; vitestPolicy: ReturnType<typeof resolveVitestPolicy>; inventory: Inventory;
+  allFiles: Candidate[]; sourceTestPaths: Set<string>; controlsForFile: ControlsForOwner;
+  diagnostics: Diagnostic[]; unknown: UnknownFact[]; limitations: NonNullable<TestSystemCheck["limitations"]>;
+  findings: (Finding & { enabled: boolean; excepted: boolean; severity: string })[];
+  executionPolicyChecks: Record<string, PathCheck[]>; suitesByOwner: Suites; productionDirectories: Set<string>;
+  runnerModuleCache: NonNullable<Parameters<typeof analyzeTestQuality>[0]["runnerModuleCache"]>;
+}
+function inspectVitestPolicyFile({ root, system, policy, file, owner, matchingSuites, controls, emitFinding, limitations,
+  executionPolicyChecks }: {
+  root: string; system: System; policy: NonNullable<ReturnType<typeof resolveVitestPolicy>>; file: Candidate; owner: Owner | undefined;
+  matchingSuites: readonly System["suites"][number][]; controls: Controls; emitFinding: EmitFinding;
+  limitations: NonNullable<TestSystemCheck["limitations"]>; executionPolicyChecks: Record<string, PathCheck[]>;
+}): void {
+    if (policy && file.owner && (file.executable || file.candidate) &&
+        ["javascript", "typescript"].includes(file.language ?? "") && (!file.runner || file.runner === "vitest") &&
+        owner?.management === "managed" && matchingSuites.some((suite) => testingSuiteRunner(suite) === "vitest")) {
+      const source = readSource(root, file.path);
+      const uniqueVitestSuite = matchingSuites.length === 1 && testingSuiteRunner(matchingSuites[0]) === "vitest"
+        ? matchingSuites[0] : null;
+      const stateIsolationActive = matchingSuites.some((suite) => STATE_ISOLATION_RULES.some((ruleId) =>
+        resolveTestingExecutionPolicyRuleIds(system, suite.id).includes(ruleId)));
+      const activePolicyRules = [...BASE_TEST_EXECUTION_POLICY_RULES,
+        ...(stateIsolationActive ? STATE_ISOLATION_RULES : [])];
+      const unknownReason = !uniqueVitestSuite
+        ? "This file does not resolve to exactly one managed Vitest suite, so its execution-policy facts are not attributed to a unique run context."
+        : source === null ? "Test source could not be read for static execution-policy recognition." : null;
+      const recognized = source === null || !uniqueVitestSuite
+        ? { facts: activePolicyRules.map((ruleId) => ({ kind: "recognition-unknown" as const,
+          ruleId, file: file.path, line: 1, column: 1,
+          reason: unknownReason ?? "Test source or suite attribution is unresolved." })) }
+        : recognizeTestExecutionPolicy({ root, file: file.path, source, sourceRoots: system.owners.flatMap(({ sourceRoots }) => sourceRoots),
+          cwd: path.resolve(root, uniqueVitestSuite.cwd ?? ".") });
+      const activeFacts = recognized.facts.filter((fact) => activePolicyRules.includes(fact.kind === "recognition-unknown" ? fact.ruleId :
+        fact.kind === "state-isolation" ? fact.ruleId : fact.kind === "listen" ? "TEST-038" : fact.kind === "write" ? "TEST-039" :
+          fact.kind === "environment-mutation" ? "TEST-040" : "TEST-044"));
+      // Dynamic operands limit recognition of one operation. Missing source, parse failures
+      // and ambiguous attribution prevent inspection of the file and remain blocking unknowns.
+      const inspected = !activeFacts.some(({ kind }) => kind === "recognition-unknown");
+      const assessed = assessTestExecutionPolicy(activeFacts, policy.nestedAnalysis.matlasCheckMaxWorkers);
+      const unknownRules = new Set<string>();
+      const byOperation = new Map<string, { capability: string; path: string; line: number; column: number; reason: string; ruleIds: string[] }>();
+      for (const finding of assessed) {
+        emitFinding({ ...finding, message: finding.reason }, controls, undefined, inspected);
+        if (finding.status !== "unknown") continue;
+        unknownRules.add(finding.ruleId);
+        if (!inspected || !getRuleControl(controls, finding.ruleId).enabled || isRuleExcepted(controls, finding.ruleId, file.path)) continue;
+        const { line, column, reason } = finding;
+        const key = JSON.stringify([line, column, reason]);
+        const limitation = byOperation.get(key) ?? { capability: "test-execution-policy", path: file.path, line, column, reason, ruleIds: [] };
+        limitation.ruleIds.push(finding.ruleId);
+        byOperation.set(key, limitation);
+      }
+      limitations.push(...byOperation.values());
+      for (const ruleId of activePolicyRules) executionPolicyChecks[ruleId].push({
+        file: file.path, owner: file.owner, status: unknownRules.has(ruleId) ? "unknown" : "completed",
+      });
+    }
+}
 
-  const allFiles = inventory.files.map((file) => {
-    const owner = ownerForPath(system, file.path, ownerPathCache);
-    return candidateForEvaluator(system, file, owner, productionDirectories, inventory.issues.length === 0);
-  });
-  const testFiles = allFiles.filter((file) => (file.executable || file.candidate) && !PAYLOAD_ROLES.has(file.role));
-  const sourceTestPaths = new Set(inventory.files.filter((file) => file.candidate && file.sourceRoot && !PAYLOAD_ROLES.has(file.role) &&
-    !system.owners.some((owner) => inside(owner.testRoot, file.path))).map((file) => file.path));
-  const controlsByOwner = new Map<OwnerId, Controls>();
-  const controlsForFile = (ownerId: OwnerId) => {
-    if (!controlsByOwner.has(ownerId)) controlsByOwner.set(ownerId, controlsFor(config, ownerId));
-    return controlsByOwner.get(ownerId)!;
-  };
+function inspectRunnerQualityFile({ root, file, matchingSuites, controls, runnerModuleCache, diagnostics, unknown, limitations }: {
+  root: string; file: Candidate; matchingSuites: readonly System["suites"][number][]; controls: Controls;
+  runnerModuleCache: NonNullable<Parameters<typeof analyzeTestQuality>[0]["runnerModuleCache"]>;
+  diagnostics: Diagnostic[]; unknown: UnknownFact[]; limitations: NonNullable<TestSystemCheck["limitations"]>;
+}): boolean {
+  if (!( ["javascript", "typescript"].includes(file.language ?? "") && file.executable && file.runner && file.runner !== "vitest")) return false;
+  const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
+      if (!suite || testingSuiteRunner(suite) !== file.runner) {
+        limitations.push({ capability: "test-quality", path: file.path,
+          reason: "A unique declared suite does not resolve this recognized test API to a matching runner; runner-specific quality remains unavailable." });
+        if (suite && ["node-test", "playwright"].includes(testingSuiteRunner(suite) ?? "")) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
+          reason: `The recognized ${file.runner} test API conflicts with the suite's declared ${testingSuiteRunner(suite) ?? suite.runner} runner.` });
+        return true;
+      }
+      const source = readSource(root, file.path);
+      if (source === null) {
+        limitations.push({ capability: "test-quality", path: file.path, reason: "Test source could not be read for runner quality analysis." });
+        return true;
+      }
+      const result = analyzeTestQuality({ source, file: file.path, runner: file.runner, root,
+        ruleControls: controls, controlPath: file.path, runnerModuleCache });
+      for (const finding of result.diagnostics) {
+        const mapped = diagnostic(finding.ruleId, finding.location?.file ?? file.path, root, controls,
+          finding.message, finding.evidence, finding.location, file.runner);
+        if (mapped) diagnostics.push(mapped);
+      }
+      for (const error of result.errors ?? []) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
+        reason: error.message, line: error.line, column: error.column });
+      if (!(result.errors?.length) && result.tests?.staticallyRecognized === 0) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
+        reason: "The runner call is recognized, but no test declaration body was recognized for static quality inspection." });
+      if (result.capabilities?.limitations?.length) limitations.push({ capability: "test-quality", path: file.path,
+        reason: `Runner quality recognition is partial: ${result.capabilities.limitations.join(", ")}.` });
+  return true;
+}
 
+function inspectTestingFiles({ root, system, vitestPolicy, inventory, allFiles, sourceTestPaths, controlsForFile,
+  diagnostics, unknown, limitations, findings, executionPolicyChecks, suitesByOwner, productionDirectories, runnerModuleCache }: FileInspectionContext): EmitFinding {
   const emitFinding = (finding: Finding, controls: Controls, sourceRoot?: SourceRoot, recognitionLimit = false) => {
     const relative = slash(path.relative(root, path.resolve(root, finding.file ?? "")));
     const control = getRuleControl(controls, finding.ruleId);
@@ -481,50 +542,8 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
     }
 
     const matchingSuites = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
-    if (vitestPolicy && file.owner && (file.executable || file.candidate) &&
-        ["javascript", "typescript"].includes(file.language ?? "") && (!file.runner || file.runner === "vitest") &&
-        owner?.management === "managed" && matchingSuites.some((suite) => testingSuiteRunner(suite) === "vitest")) {
-      const source = readSource(root, file.path);
-      const uniqueVitestSuite = matchingSuites.length === 1 && testingSuiteRunner(matchingSuites[0]) === "vitest"
-        ? matchingSuites[0] : null;
-      const stateIsolationActive = matchingSuites.some((suite) => STATE_ISOLATION_RULES.some((ruleId) =>
-        resolveTestingExecutionPolicyRuleIds(system, suite.id).includes(ruleId)));
-      const activePolicyRules = [...BASE_TEST_EXECUTION_POLICY_RULES,
-        ...(stateIsolationActive ? STATE_ISOLATION_RULES : [])];
-      const unknownReason = !uniqueVitestSuite
-        ? "This file does not resolve to exactly one managed Vitest suite, so its execution-policy facts are not attributed to a unique run context."
-        : source === null ? "Test source could not be read for static execution-policy recognition." : null;
-      const recognized = source === null || !uniqueVitestSuite
-        ? { facts: activePolicyRules.map((ruleId) => ({ kind: "recognition-unknown" as const,
-          ruleId, file: file.path, line: 1, column: 1,
-          reason: unknownReason ?? "Test source or suite attribution is unresolved." })) }
-        : recognizeTestExecutionPolicy({ root, file: file.path, source, sourceRoots: system.owners.flatMap(({ sourceRoots }) => sourceRoots),
-          cwd: path.resolve(root, uniqueVitestSuite.cwd ?? ".") });
-      const activeFacts = recognized.facts.filter((fact) => activePolicyRules.includes(fact.kind === "recognition-unknown" ? fact.ruleId :
-        fact.kind === "state-isolation" ? fact.ruleId : fact.kind === "listen" ? "TEST-038" : fact.kind === "write" ? "TEST-039" :
-          fact.kind === "environment-mutation" ? "TEST-040" : "TEST-044"));
-      // Dynamic operands limit recognition of one operation. Missing source, parse failures
-      // and ambiguous attribution prevent inspection of the file and remain blocking unknowns.
-      const inspected = !activeFacts.some(({ kind }) => kind === "recognition-unknown");
-      const assessed = assessTestExecutionPolicy(activeFacts, vitestPolicy.nestedAnalysis.matlasCheckMaxWorkers);
-      const unknownRules = new Set<string>();
-      const byOperation = new Map<string, { capability: string; path: string; line: number; column: number; reason: string; ruleIds: string[] }>();
-      for (const finding of assessed) {
-        emitFinding({ ...finding, message: finding.reason }, controls, undefined, inspected);
-        if (finding.status !== "unknown") continue;
-        unknownRules.add(finding.ruleId);
-        if (!inspected || !getRuleControl(controls, finding.ruleId).enabled || isRuleExcepted(controls, finding.ruleId, file.path)) continue;
-        const { line, column, reason } = finding;
-        const key = JSON.stringify([line, column, reason]);
-        const limitation = byOperation.get(key) ?? { capability: "test-execution-policy", path: file.path, line, column, reason, ruleIds: [] };
-        limitation.ruleIds.push(finding.ruleId);
-        byOperation.set(key, limitation);
-      }
-      limitations.push(...byOperation.values());
-      for (const ruleId of activePolicyRules) executionPolicyChecks[ruleId].push({
-        file: file.path, owner: file.owner, status: unknownRules.has(ruleId) ? "unknown" : "completed",
-      });
-    }
+    if (vitestPolicy) inspectVitestPolicyFile({ root, system, policy: vitestPolicy, file, owner, matchingSuites, controls, emitFinding, limitations, executionPolicyChecks });
+
     if (matchingSuites.length !== 1) {
       const ruleId = matchingSuites.length > 1 ? "TEST-027" : "TEST-026";
       const result = diagnostic(ruleId, file.path, root, controls,
@@ -535,34 +554,8 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
       if (result) diagnostics.push(result);
     }
 
-    if (["javascript", "typescript"].includes(file.language ?? "") && file.executable && file.runner && file.runner !== "vitest") {
-      const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
-      if (!suite || testingSuiteRunner(suite) !== file.runner) {
-        limitations.push({ capability: "test-quality", path: file.path,
-          reason: "A unique declared suite does not resolve this recognized test API to a matching runner; runner-specific quality remains unavailable." });
-        if (suite && ["node-test", "playwright"].includes(testingSuiteRunner(suite) ?? "")) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
-          reason: `The recognized ${file.runner} test API conflicts with the suite's declared ${testingSuiteRunner(suite) ?? suite.runner} runner.` });
-        continue;
-      }
-      const source = readSource(root, file.path);
-      if (source === null) {
-        limitations.push({ capability: "test-quality", path: file.path, reason: "Test source could not be read for runner quality analysis." });
-        continue;
-      }
-      const result = analyzeTestQuality({ source, file: file.path, runner: file.runner, root,
-        ruleControls: controls, controlPath: file.path, runnerModuleCache });
-      for (const finding of result.diagnostics) {
-        const mapped = diagnostic(finding.ruleId, finding.location?.file ?? file.path, root, controls,
-          finding.message, finding.evidence, finding.location, file.runner);
-        if (mapped) diagnostics.push(mapped);
-      }
-      for (const error of result.errors ?? []) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
-        reason: error.message, line: error.line, column: error.column });
-      if (!(result.errors?.length) && result.tests?.staticallyRecognized === 0) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
-        reason: "The runner call is recognized, but no test declaration body was recognized for static quality inspection." });
-      if (result.capabilities?.limitations?.length) limitations.push({ capability: "test-quality", path: file.path,
-        reason: `Runner quality recognition is partial: ${result.capabilities.limitations.join(", ")}.` });
-    }
+    if (inspectRunnerQualityFile({ root, file, matchingSuites, controls, runnerModuleCache, diagnostics, unknown, limitations })) continue;
+
     if (file.candidate && !file.runner && ["javascript", "typescript"].includes(file.language ?? "")) {
       const assigned = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
       if (assigned.length === 1 && ["node-test", "playwright"].includes(testingSuiteRunner(assigned[0]) ?? "")) {
@@ -574,23 +567,18 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
     }
   }
 
-  const participantInspection = inspectTestingParticipants({ root, system, files: testFiles, graph });
-  const participantEvaluation = evaluateTestingParticipants(system, { files: testFiles,
-    observations: participantInspection.observations, limitations: participantInspection.limitations });
-  for (const finding of participantEvaluation.findings) {
-    const file = allFiles.find((entry) => entry.path === finding.file);
-    emitFinding(finding, controlsForFile(file?.owner ?? ownerForPath(system, finding.file)?.owner));
-  }
-  limitations.push(...participantInspection.limitations);
+  return emitFinding;
+}
 
-  // The workspace graph is authoritative for import resolution; test context follows only into declared test roots.
-  const importFindings = testImportFindings(system, config.model, testFiles, graph, root, controlsForFile);
-  diagnostics.push(...importFindings.diagnostics);
-  unknown.push(...importFindings.unknown);
-  findings.push(...importFindings.findings);
-
+function buildTestingRecords({ system, vitestPolicy, inventory, allFiles, testFiles, sourceTestPaths, diagnostics, unknown,
+  executionPolicyChecks, controlsForFile, importChecks, participantChecks, suitesByOwner }: {
+  system: System; vitestPolicy: ReturnType<typeof resolveVitestPolicy>; inventory: Inventory; allFiles: Candidate[];
+  testFiles: Candidate[]; sourceTestPaths: Set<string>; diagnostics: Diagnostic[]; unknown: UnknownFact[];
+  executionPolicyChecks: Record<string, PathCheck[]>; controlsForFile: ControlsForOwner;
+  importChecks: PathCheck[]; participantChecks: PathCheck[]; suitesByOwner: Suites;
+}): InspectionRecord[] {
   const records = [];
-  const checksByRule: Record<string, PathCheck[]> = { "TEST-001": importFindings.checks, "TEST-025": participantEvaluation.checks,
+  const checksByRule: Record<string, PathCheck[]> = { "TEST-001": importChecks, "TEST-025": participantChecks,
     "TEST-037": inventory.sourceRoots.map(({ owner, path: file, status }) => ({ file, owner, status: status === "unknown" ? "unknown" : "completed" })),
     ...executionPolicyChecks };
   const inventoryKnown = !inventory.issues.length && inventory.capabilities.javascriptAst.status === "observed";
@@ -649,6 +637,73 @@ export function checkTestingSystem({ root = process.cwd(), config, inventory: wo
           description: `${count} finding(s) emitted; bounded runner AST recognition does not prove all wrapper semantics.` } });
     }
   }
+  return records;
+}
+
+export function checkTestingSystem({ root = process.cwd(), config, inventory: workspaceInventory, graph, cacheDirectory }: Input = {}): TestSystemCheck {
+  const declaration = config?.testingSystem ?? config?.model?.testingSystem;
+  if (!config || !declaration) return { diagnostics: [], unknown: [], records: [], inventory: null, capabilities: { status: "not-declared" } };
+  const system = resolveTestingSystem(config.model as Parameters<typeof resolveTestingSystem>[0], declaration as Parameters<typeof resolveTestingSystem>[1]);
+  const vitestPolicy = resolveVitestPolicy(system);
+  const suitesByOwner = compileSuites(system);
+  const ownerPathCache = new Map<string, Owner | null>();
+  const runnerModuleCache: NonNullable<Parameters<typeof analyzeTestQuality>[0]["runnerModuleCache"]> = new Map();
+  const assignedTestFiles = [...new Set([
+    ...(workspaceInventory?.files ?? []).map(({ path: filename }) => filename),
+    ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter((file): file is string => Boolean(file)),
+  ])].filter((filename) => matchingSuitesForFile(suitesByOwner, ownerForPath(system, filename, ownerPathCache)?.owner, filename).length > 0);
+  const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles,
+    ignorePatterns: config?.tooling?.ignores ?? [],
+    ...(workspaceInventory?.selection ? { selectionSummary: workspaceInventory.selection } : {}),
+    selection: workspaceInventory?.repositorySelection ?? observeRepositorySelection(root, {
+      respectGitignore: config.tooling?.respectGitignore,
+    }), cacheDirectory: cacheDirectory ?? undefined });
+  const diagnostics: Diagnostic[] = [];
+  const unknown: UnknownFact[] = [];
+  const limitations: NonNullable<TestSystemCheck["limitations"]> = [];
+  const findings: (Finding & { enabled: boolean; excepted: boolean; severity: string })[] = [];
+  const executionPolicyChecks: Record<string, PathCheck[]> = Object.fromEntries(TEST_EXECUTION_POLICY_RULES.map((ruleId) => [ruleId, []]));
+  const productionDirectories = new Set<string>();
+  for (const file of inventory.files) if (file.role === "production") {
+    let directory = path.posix.dirname(file.path);
+    while (directory !== ".") { productionDirectories.add(directory); directory = path.posix.dirname(directory); }
+  }
+
+  const allFiles = inventory.files.map((file) => {
+    const owner = ownerForPath(system, file.path, ownerPathCache);
+    return candidateForEvaluator(system, file, owner, productionDirectories, inventory.issues.length === 0);
+  });
+  const testFiles = allFiles.filter((file) => (file.executable || file.candidate) && !PAYLOAD_ROLES.has(file.role));
+  const sourceTestPaths = new Set(inventory.files.filter((file) => file.candidate && file.sourceRoot && !PAYLOAD_ROLES.has(file.role) &&
+    !system.owners.some((owner) => inside(owner.testRoot, file.path))).map((file) => file.path));
+  const controlsByOwner = new Map<OwnerId, Controls>();
+  const controlsForFile = (ownerId: OwnerId) => {
+    if (!controlsByOwner.has(ownerId)) controlsByOwner.set(ownerId, controlsFor(config, ownerId));
+    return controlsByOwner.get(ownerId)!;
+  };
+
+  const emitFinding = inspectTestingFiles({ root, system, vitestPolicy, inventory, allFiles, sourceTestPaths,
+    controlsForFile, diagnostics, unknown, limitations, findings, executionPolicyChecks, suitesByOwner, productionDirectories,
+    runnerModuleCache });
+
+  const participantInspection = inspectTestingParticipants({ root, system, files: testFiles, graph });
+  const participantEvaluation = evaluateTestingParticipants(system, { files: testFiles,
+    observations: participantInspection.observations, limitations: participantInspection.limitations });
+  for (const finding of participantEvaluation.findings) {
+    const file = allFiles.find((entry) => entry.path === finding.file);
+    emitFinding(finding, controlsForFile(file?.owner ?? ownerForPath(system, finding.file)?.owner));
+  }
+  limitations.push(...participantInspection.limitations);
+
+  // The workspace graph is authoritative for import resolution; test context follows only into declared test roots.
+  const importFindings = testImportFindings(system, config.model, testFiles, graph, root, controlsForFile);
+  diagnostics.push(...importFindings.diagnostics);
+  unknown.push(...importFindings.unknown);
+  findings.push(...importFindings.findings);
+
+  const records = buildTestingRecords({ system, vitestPolicy, inventory, allFiles, testFiles, sourceTestPaths, diagnostics, unknown,
+    executionPolicyChecks, controlsForFile, importChecks: importFindings.checks, participantChecks: participantEvaluation.checks, suitesByOwner });
+
   return { diagnostics: diagnostics.sort((left, right) =>
     `${left.location?.file ?? ""}:${left.ruleId}`.localeCompare(`${right.location?.file ?? ""}:${right.ruleId}`)),
     findings, observedParticipants: participantInspection.observations, unknown, limitations, records, inventory,

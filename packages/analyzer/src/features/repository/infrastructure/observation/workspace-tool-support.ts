@@ -1,11 +1,10 @@
-import { type SpawnSyncReturns } from "node:child_process";
 import path from "node:path";
 
 import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import type { WorkspaceOwnerLookup } from "#src/features/repository/domain/workspace-owner-contract.types.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS } from "#src/features/repository/domain/workspace-tool-contract.js";
 
-import type { spawnSync } from "node:child_process";
+import type { SpawnSyncReturns, spawnSync } from "node:child_process";
 import type fs from "node:fs";
 
 interface Workspace { root?: string; managed?: boolean }

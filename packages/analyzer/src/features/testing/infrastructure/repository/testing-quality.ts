@@ -4,6 +4,8 @@ import { isRuleEnabled, repositoryRelativeRulePath } from "#src/features/reposit
 import { resolveLocalRunnerBindings } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 import { bindNamedImports } from "#src/features/testing/infrastructure/repository/runner-imports.js";
+import { staticObjectKey, staticPrimitive, unwrapStaticExpression } from "#src/features/testing/infrastructure/repository/static-evaluation.js";
+import type { StaticValue } from "#src/features/testing/infrastructure/repository/static-evaluation.types.js";
 
 const RUNNERS = {
   vitest: { modules: new Set(["vitest"]), testIds: ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"] },
@@ -19,7 +21,6 @@ type HelperDeclaration = { fn: Helper; alias: null } | { fn: null; alias: string
 type CallbackBindings = Map<string, { target: Callback; name: string }>;
 type Imports = ReturnType<typeof bindNamedImports>;
 type Registration = NonNullable<ReturnType<typeof playwrightRegistrationVariants>>;
-type StaticValue = { known: false } | { known: true; value: string | number | boolean | bigint | null };
 type Flag = StaticValue & { present: boolean };
 type RunnerBindings = Map<string, { runner: Runner; importedName: string }>;
 
@@ -274,66 +275,6 @@ function objectFlag(call: ts.CallExpression, key: string, sourceFile: ts.SourceF
     ts.isPropertyAssignment(property) && property.name.getText(sourceFile) === key && property.initializer.kind !== ts.SyntaxKind.FalseKeyword));
 }
 
-function unwrapStaticExpression(node: ts.Expression) {
-  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node))) {
-    node = node.expression;
-  }
-  return node;
-}
-
-function staticPrimitive(node: ts.Expression, resolveIdentifier?: (node: ts.Identifier) => StaticValue): StaticValue {
-  node = unwrapStaticExpression(node);
-  if (!node) return { known: false };
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return { known: true, value: true };
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return { known: true, value: false };
-  if (node.kind === ts.SyntaxKind.NullKeyword) return { known: true, value: null };
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { known: true, value: node.text };
-  if (ts.isNumericLiteral(node)) return { known: true, value: Number(node.text) };
-  if (ts.isBigIntLiteral(node)) {
-    try { return { known: true, value: BigInt(node.text.replace(/n$/u, "")) }; } catch { return { known: false }; }
-  }
-  if (ts.isIdentifier(node) && resolveIdentifier) return resolveIdentifier(node);
-  if (ts.isPrefixUnaryExpression(node)) {
-    const operand = staticPrimitive(node.operand, resolveIdentifier);
-    if (!operand.known) return operand;
-    if (node.operator === ts.SyntaxKind.ExclamationToken) return { known: true, value: !operand.value };
-    if (node.operator === ts.SyntaxKind.PlusToken && typeof operand.value !== "bigint") return { known: true, value: +(operand.value ?? 0) };
-    if (node.operator === ts.SyntaxKind.MinusToken) return { known: true, value: typeof operand.value === "bigint" ? -operand.value : -Number(operand.value) };
-    return { known: false };
-  }
-  if (ts.isConditionalExpression(node)) {
-    const condition = staticPrimitive(node.condition, resolveIdentifier);
-    return condition.known ? staticPrimitive(condition.value ? node.whenTrue : node.whenFalse, resolveIdentifier) : { known: false };
-  }
-  if (!ts.isBinaryExpression(node)) return { known: false };
-  const left = staticPrimitive(node.left, resolveIdentifier);
-  if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && left.known && !left.value) return left;
-  if (node.operatorToken.kind === ts.SyntaxKind.BarBarToken && left.known && left.value) return left;
-  if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken && left.known && left.value != null) return left;
-  const right = staticPrimitive(node.right, resolveIdentifier);
-  if (!left.known || !right.known) return { known: false };
-  switch (node.operatorToken.kind) {
-    case ts.SyntaxKind.AmpersandAmpersandToken: return { known: true, value: left.value && right.value };
-    case ts.SyntaxKind.BarBarToken: return { known: true, value: left.value || right.value };
-    case ts.SyntaxKind.QuestionQuestionToken: return { known: true, value: left.value ?? right.value };
-    case ts.SyntaxKind.EqualsEqualsEqualsToken: return { known: true, value: left.value === right.value };
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken: return { known: true, value: left.value !== right.value };
-    case ts.SyntaxKind.GreaterThanToken: return { known: true, value: (left.value ?? 0) > (right.value ?? 0) };
-    case ts.SyntaxKind.GreaterThanEqualsToken: return { known: true, value: (left.value ?? 0) >= (right.value ?? 0) };
-    case ts.SyntaxKind.LessThanToken: return { known: true, value: (left.value ?? 0) < (right.value ?? 0) };
-    case ts.SyntaxKind.LessThanEqualsToken: return { known: true, value: (left.value ?? 0) <= (right.value ?? 0) };
-    default: return { known: false };
-  }
-}
-
-function staticObjectKey(name: ts.PropertyName) {
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name) || ts.isNumericLiteral(name)) {
-    return name.text;
-  }
-  if (!ts.isComputedPropertyName(name)) return null;
-  const expression = unwrapStaticExpression(name.expression);
-  return ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression) ? expression.text : null;
-}
 
 function nodeTestOptionsArgument(call: ts.CallExpression) {
   const first = unwrapStaticExpression(call.arguments[0]);
@@ -804,6 +745,41 @@ function helperHasAssertion(fn: Helper, helpers: Helpers, assertBinding: Imports
   return visit(fn.body);
 }
 
+function recordAssertionEvidence({ node, callback, registration, variantsWithAssertions, assertionName, nodeAssertion,
+  isVitestExpect, isPlaywrightExpect, found }: {
+  node: ts.CallExpression; callback: Callback;
+  registration: ReturnType<typeof playwrightRegistrationVariants>;
+  variantsWithAssertions: Set<number>; assertionName: string | null; nodeAssertion: boolean;
+  isVitestExpect: boolean; isPlaywrightExpect: boolean; found: Finding[];
+}): void {
+  const matcher = (isVitestExpect || isPlaywrightExpect) && EXPECT_MATCHER.test(calleePath(node.expression).at(-1) ?? "");
+  if (!matcher && !nodeAssertion) return;
+  const { conditional, excluded } = assertionBranches(node, callback, registration);
+  const variantCount = registration?.variants.length ?? 1;
+  for (let index = 0; index < variantCount; index += 1) if (!excluded.has(index)) variantsWithAssertions.add(index);
+  if (conditional) found.push({ ruleId: "VITEST-003", node, callback, kind: "conditional-assertion" });
+  const path = calleePath(node.expression);
+  const asyncPlaywrightAssertion = isPlaywrightExpect &&
+    (PLAYWRIGHT_ASYNC_MATCHERS.has(path.at(-1) ?? "") || path.some((part) => ["poll", "resolves", "rejects"].includes(part)));
+  const asyncNodeAssertion = nodeAssertion && ["rejects", "doesNotReject"].includes(assertionName ?? path.at(-1) ?? "");
+  if ((asyncPlaywrightAssertion || asyncNodeAssertion) && !hasObservedPromise(node, callback) &&
+      !(asyncNodeAssertion && hasObservedStoredNodeAssertion(node, callback))) {
+    found.push({ ruleId: "TEST-035", node, callback, kind: "unawaited-assertion" });
+  }
+}
+
+function isRuntimeSkipCall(node: ts.CallExpression, path: readonly string[], root: string, runner: Runner,
+  testBinding: Imports, contextNames: ReadonlySet<string | undefined>, callback: Callback, test: ts.CallExpression, tests: readonly ts.CallExpression[]): boolean {
+  const runnerSkip = ["skip", "todo", "fixme"].includes(path[1]) &&
+    (["test", "it"].includes(testBinding.bindings.get(root) ?? "") || testBinding.namespaces.has(root) || testBinding.moduleBindings.has(root)) ||
+    contextNames.has(root) && runner === "node-test" && ["skip", "todo"].includes(path[1]);
+  const playwrightRuntimeSkip = runner === "playwright" && isPlaywrightRuntimeSkipCall(node, testBinding, callback);
+  const shadowedPlaywrightSkip = runner === "playwright" && isBoundPlaywrightSkip(node, testBinding) && bindingShadowedAt(node, callback, root);
+  if (playwrightRuntimeSkip) return !isAllowedPlaywrightSkipAnnotation(node, testBinding, callback);
+  return !shadowedPlaywrightSkip && runnerSkip && node !== test && !tests.includes(node);
+}
+
+
 function assertCalls(sourceFile: ts.SourceFile, runner: Runner, testBinding: Imports, assertBinding: Imports) {
   const found: Finding[] = [];
   const tests = testCalls(sourceFile, testBinding, runner);
@@ -854,31 +830,9 @@ function assertCalls(sourceFile: ts.SourceFile, runner: Runner, testBinding: Imp
         const isVitestExpect = runner === "vitest" && expectBinding;
         const isPlaywrightExpect = runner === "playwright" && expectBinding;
         const nodeAssertion = callbackAssert || assertionName !== null && !bindingShadowedInFunction(node, callback, root);
-        const matcher = (isVitestExpect || isPlaywrightExpect) && EXPECT_MATCHER.test(path.at(-1) ?? "");
-        if (matcher || nodeAssertion) {
-          const { conditional, excluded } = assertionBranches(node, callback, registration);
-          const variantCount = registration?.variants.length ?? 1;
-          for (let index = 0; index < variantCount; index += 1) {
-            if (!excluded.has(index)) variantsWithAssertions.add(index);
-          }
-          if (conditional) found.push({ ruleId: "VITEST-003", node, callback, kind: "conditional-assertion" });
-          const asyncPlaywrightAssertion = isPlaywrightExpect &&
-            (PLAYWRIGHT_ASYNC_MATCHERS.has(path.at(-1) ?? "") || path.some((part) => ["poll", "resolves", "rejects"].includes(part)));
-          const asyncNodeAssertion = nodeAssertion && ["rejects", "doesNotReject"].includes(assertionName ?? path.at(-1) ?? "");
-          if ((asyncPlaywrightAssertion || asyncNodeAssertion) && !hasObservedPromise(node, callback) &&
-              !(asyncNodeAssertion && hasObservedStoredNodeAssertion(node, callback))) {
-            found.push({ ruleId: "TEST-035", node, callback, kind: "unawaited-assertion" });
-          }
-        }
-        const runnerSkip = ["skip", "todo", "fixme"].includes(path[1]) &&
-          (["test", "it"].includes(testBinding.bindings.get(root) ?? "") || testBinding.namespaces.has(root) || testBinding.moduleBindings.has(root)) ||
-          contextNames.has(root) && runner === "node-test" && ["skip", "todo"].includes(path[1]);
-        const playwrightRuntimeSkip = runner === "playwright" && isPlaywrightRuntimeSkipCall(node, testBinding, callback);
-        const shadowedPlaywrightSkip = runner === "playwright" && isBoundPlaywrightSkip(node, testBinding) &&
-          bindingShadowedAt(node, callback, root);
-        if (playwrightRuntimeSkip && !isAllowedPlaywrightSkipAnnotation(node, testBinding, callback)) {
-          found.push({ ruleId: "VITEST-019", node, callback, kind: "runtime-skip" });
-        } else if (!playwrightRuntimeSkip && !shadowedPlaywrightSkip && runnerSkip && node !== test && !tests.includes(node)) {
+        recordAssertionEvidence({ node, callback, registration, variantsWithAssertions, assertionName, nodeAssertion,
+          isVitestExpect, isPlaywrightExpect, found });
+        if (isRuntimeSkipCall(node, path, root, runner, testBinding, contextNames, callback, test, tests)) {
           found.push({ ruleId: "VITEST-019", node, callback, kind: "runtime-skip" });
         }
         if (runner === "playwright" && LOCATION_METHODS.has(path.at(-1) ?? "") && (contextNames.has(root) || rootNames.has(root)) &&

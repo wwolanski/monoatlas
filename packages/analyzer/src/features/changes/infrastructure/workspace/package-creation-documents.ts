@@ -83,7 +83,7 @@ function workspacePatternMatches(pattern: string, target: string) {
   try {
     return minimatch(target, pattern, { dot: true, nocomment: true, nonegate: true });
   } catch (error) {
-    throw new TypeError(`Workspace pattern ${JSON.stringify(pattern)} cannot be matched safely: ${(error instanceof Error ? error.message : String(error))}`);
+    throw new TypeError(`Workspace pattern ${JSON.stringify(pattern)} cannot be matched safely: ${(error instanceof Error ? error.message : String(error))}`, { cause: error });
   }
 }
 
@@ -101,7 +101,9 @@ function addWorkspaceTarget(entries: unknown, target: string, file: string) {
 /** Add one package to the root npm workspace declarations using npm glob semantics. */
 export function addNpmWorkspaceTarget(source: string, target: string): { contents: string; changed: boolean; excluded: boolean; } {
   let manifest: { workspaces?: string[] | { packages?: string[] } };
-  try { manifest = JSON.parse(source) as typeof manifest; } catch (error) { throw new TypeError(`package.json is not valid JSON: ${(error instanceof Error ? error.message : String(error))}`); }
+  try { manifest = JSON.parse(source) as typeof manifest; } catch (error) {
+    throw new TypeError(`package.json is not valid JSON: ${(error instanceof Error ? error.message : String(error))}`, { cause: error });
+  }
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new TypeError("package.json must contain a root manifest object.");
   }
@@ -129,7 +131,9 @@ export function addNpmWorkspaceTarget(source: string, target: string): { content
 /** Add a package to a static pnpm workspace list without rewriting unrelated YAML. */
 export function addPnpmWorkspaceTarget(source: string, target: string): { contents: string; changed: boolean; excluded: boolean; } {
   let document;
-  try { document = parseDocument(source); } catch (error) { throw new TypeError(`pnpm-workspace.yaml is invalid: ${(error instanceof Error ? error.message : String(error))}`); }
+  try { document = parseDocument(source); } catch (error) {
+    throw new TypeError(`pnpm-workspace.yaml is invalid: ${(error instanceof Error ? error.message : String(error))}`, { cause: error });
+  }
   const config = document.toJS() as { packages?: string[] } | null;
   const result = addWorkspaceTarget(config?.packages, target, "pnpm-workspace.yaml packages");
   if (result.excluded || !result.changed) return { contents: source, changed: false, excluded: result.excluded };

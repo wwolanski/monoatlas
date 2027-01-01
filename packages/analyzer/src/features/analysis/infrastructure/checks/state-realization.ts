@@ -282,6 +282,28 @@ function collectStateDefinitions(context: Observation): void {
 
 function createStateResolver(context: Observation) {
   const { checker, canonical, symbolAt, identities, factories, unwrap, callNamed } = context;
+  const resolveMemoProperty = (expression: ts.PropertyAccessExpression, seen: Set<ts.Node>): Definition | undefined => {
+    if (!ts.isIdentifier(expression.expression)) return undefined;
+    const owner = symbolAt(expression.expression);
+    for (const declaration of owner?.declarations ?? []) if (ts.isVariableDeclaration(declaration) && declaration.initializer && ts.isCallExpression(declaration.initializer) && callNamed(declaration.initializer, ["react"], ["useMemo"])) {
+      const callback = declaration.initializer.arguments[0];
+      if (!callback || !ts.isArrowFunction(callback)) continue;
+      let value: ts.Expression | undefined = ts.isBlock(callback.body) ? undefined : unwrap(callback.body);
+      if (ts.isBlock(callback.body)) {
+        const returns = callback.body.statements.filter(ts.isReturnStatement);
+        if (returns.length === 1 && returns[0].expression) value = unwrap(returns[0].expression);
+      }
+      if (!value || !ts.isObjectLiteralExpression(value)) continue;
+      const property = value.properties.find((item) => item.name && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) && item.name.text === expression.name.text);
+      if (property && ts.isPropertyAssignment(property)) return resolve(property.initializer, seen);
+      if (property && ts.isShorthandPropertyAssignment(property)) {
+        const target = canonical(checker.getShorthandAssignmentValueSymbol(property));
+        const item = target?.declarations?.find((entry) => ts.isVariableDeclaration(entry) && entry.initializer);
+        if (item && ts.isVariableDeclaration(item) && item.initializer) return resolve(item.initializer, seen);
+      }
+    }
+    return undefined;
+  };
   // Resolve aliases and factory results to their underlying definition, including local bindings.
   const resolve = (expression: ts.Expression, seen = new Set<ts.Node>()): Definition | undefined => {
     expression = unwrap(expression);
@@ -314,25 +336,9 @@ function createStateResolver(context: Observation) {
         if (result) return result;
       }
     }
-    if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
-      const owner = symbolAt(expression.expression);
-      for (const declaration of owner?.declarations ?? []) if (ts.isVariableDeclaration(declaration) && declaration.initializer && ts.isCallExpression(declaration.initializer) && callNamed(declaration.initializer, ["react"], ["useMemo"])) {
-        const callback = declaration.initializer.arguments[0];
-        if (!callback || !ts.isArrowFunction(callback)) continue;
-        let value: ts.Expression | undefined = ts.isBlock(callback.body) ? undefined : unwrap(callback.body);
-        if (ts.isBlock(callback.body)) {
-          const returns = callback.body.statements.filter(ts.isReturnStatement);
-          if (returns.length === 1 && returns[0].expression) value = unwrap(returns[0].expression);
-        }
-        if (!value || !ts.isObjectLiteralExpression(value)) continue;
-        const property = value.properties.find((item) => item.name && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) && item.name.text === expression.name.text);
-        if (property && ts.isPropertyAssignment(property)) return resolve(property.initializer, seen);
-        if (property && ts.isShorthandPropertyAssignment(property)) {
-          const target = canonical(checker.getShorthandAssignmentValueSymbol(property));
-          const item = target?.declarations?.find((entry) => ts.isVariableDeclaration(entry) && entry.initializer);
-          if (item && ts.isVariableDeclaration(item) && item.initializer) return resolve(item.initializer, seen);
-        }
-      }
+    if (ts.isPropertyAccessExpression(expression)) {
+      const result = resolveMemoProperty(expression, seen);
+      if (result) return result;
     }
     if (ts.isCallExpression(expression)) {
       const factory = symbolAt(expression.expression);

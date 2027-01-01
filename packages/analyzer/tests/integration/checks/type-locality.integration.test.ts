@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeTypeLocality, observeProjectConsumers } from "#src/features/repository/composition/operations/typescript.js";
+import { analyzeTypeLocality, observeProjectConsumers } from "#src/features/repository/composition/operations/typescript-observations.js";
 import { discoverPublicApiFiles, formatTypeLocalityDiagnostic, formatTypeLocalityReport, shouldUseColor } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 
 const temporaryRoots: string[] = [];

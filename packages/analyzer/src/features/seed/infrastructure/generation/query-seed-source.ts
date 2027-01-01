@@ -23,19 +23,14 @@ const quote = JSON.stringify;
 
 const decisionValue = (reference: ReferenceArchitecture, id: string) => reference.decisionRecord.find((record) => record.id === id)?.value;
 
-/** Generate the selected integration's provider and any explicitly selected examples. */
-export function createQuerySeedSource(
-  design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
-  integrations: readonly ResolvedLibraryIntegration[], selectedExamples: readonly Example[] = [],
-  startersEnabled = true,
-): RuntimeContribution & { entries: SourceEntry[]; features: QueryFeature[] } {
+function createQuerySeedContext(design: ClientDesign, sourceEntries: readonly SourceEntry[]) {
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const output: SourceEntry[] = [];
-  const features = [];
-  const bindings = [];
-  const setupInitializers = [];
+  const features: QueryFeature[] = [];
+  const bindings: NonNullable<RuntimeContribution["bindings"]>[number][] = [];
+  const setupInitializers: { owner: string; entryPath: string }[] = [];
   const transportPaths = new Map<string, string>();
-  let activeExample: Example | null = null;
+  const state: { activeExample: Example | null } = { activeExample: null };
   const alias = (name: string) => {
     if (!name.startsWith(`${design.paths.source}/`)) {
       throw new TypeError("react-vite requires query integration paths inside paths.source.");
@@ -51,7 +46,7 @@ export function createQuerySeedSource(
   };
   const add = (node: SeedNode, filename: string, content: string, metadata: Partial<ArchitectureSeedEntry> & { example?: Example | null } = {}) => {
     const isBase = metadata.contentKind === "base";
-    const example = Object.hasOwn(metadata, "example") ? metadata.example : activeExample;
+    const example = Object.hasOwn(metadata, "example") ? metadata.example : state.activeExample;
     const sourceFilename = example && !isBase ? exampleFilename(filename) : filename;
     const name = metadata.path ?? `${node.path}/${sourceFilename}`;
     const entryMetadata = { ...metadata };
@@ -77,64 +72,16 @@ export function createQuerySeedSource(
     return node;
   };
 
-  for (const reference of references) {
-    const owner = reference.nodes.find((entry) => entry.role === "feature")?.owner;
-    const integration = integrations.find((entry) => entry.owner === owner);
-    if (!integration) continue;
-    activeExample = selectedExamples.find((entry) => entry.id === integration.seed!.example && entry.owner === owner) ?? null;
-    if (!activeExample) continue;
-    const resolvedExample = resolveQueryExamplePaths(reference);
-    const feature = getNode(reference, "feature.boundary");
-    const domain = getNode(reference, "feature.domain");
-    const api = getNode(reference, "feature.backend-integration.infrastructure.api");
-    const cache = getNode(reference, "feature.server-cache.infrastructure.api.cache");
-    const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
-    const adapters = resolvedExample.directories.adapters;
-    const ui = getNode(reference, "feature.ui-components");
-    const composition = getNode(reference, "feature.composition");
-    getNode(reference, "feature.public-entry");
-
-    const httpClient = decisionValue(reference, "http-client") ?? "shared";
-    const transportId = httpClient === "shared"
-      ? "transport.shared-http"
-      : httpClient === "feature" ? "feature.http-client.feature.infrastructure-http" : null;
-    if (!transportId) throw new TypeError(`TanStack Query does not recognize the resolved HTTP client choice "${httpClient}".`);
-    const transport = getNode(reference, transportId);
-    const transportKey = `${transport.path}\0${activeExample.id}`;
-    let transportClient = transportPaths.get(transportKey);
-    if (transportClient === undefined) {
-      transportClient = add(transport, "fetch-json.ts", `export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers);
-  if (options.body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json");
-  const response = await fetch(path, { ...options, headers });
-  if (!response.ok) throw new Error("Request failed with status " + response.status + ".");
-  return response.json() as Promise<T>;
+  return { entries, output, features, bindings, setupInitializers, transportPaths, state, alias, getNode, add, operationDirectory };
 }
-`);
-      transportPaths.set(transportKey, transportClient);
-    }
+type QuerySeedContext = ReturnType<typeof createQuerySeedContext>;
+type QueryExamplePaths = ReturnType<typeof resolveQueryExamplePaths>;
 
-    const applicationLayout = decisionValue(reference, "use-case-organization") ?? "flat";
-    if (!new Set(["flat", "read-write"]).has(applicationLayout)) {
-      throw new TypeError(`TanStack Query does not recognize the resolved use-case organization "${applicationLayout}".`);
-    }
-    const readOperation = applicationLayout === "read-write"
-      ? operationDirectory(reference, "feature.use-case-organization.read-write.application-read")
-      : operationDirectory(reference, "feature.use-case-organization.flat.application-use-cases");
-    const writeOperation = applicationLayout === "read-write"
-      ? operationDirectory(reference, "feature.use-case-organization.read-write.application-write")
-      : readOperation;
-    const ports = portsAndAdapters ? resolvedExample.directories.applicationPorts : null;
-    const contractDirectory = ports ?? readOperation;
-
-    const apiLayout = decisionValue(reference, "api-operations") ?? "flat";
-    const contracts = decisionValue(reference, "api-contracts") ?? "colocated";
-    const invalidation = decisionValue(reference, "cache-invalidation") ?? "colocated";
-    if (!new Set(["flat", "read-write"]).has(apiLayout) || !new Set(["colocated", "dto"]).has(contracts) ||
-        !new Set(["colocated", "events"]).has(invalidation)) {
-      throw new TypeError("TanStack Query needs supported resolved API, contract, and invalidation choices.");
-    }
-
+function renderOrderApplication({ context, domain, contractDirectory, readOperation, writeOperation, reference, resolvedExample, invalidation }: {
+  context: QuerySeedContext; domain: SeedNode; contractDirectory: SeedNode; readOperation: SeedNode; writeOperation: SeedNode;
+  reference: ReferenceArchitecture; resolvedExample: QueryExamplePaths; invalidation: string;
+}) {
+  const { add, alias, getNode } = context;
     const model = add(domain, "order.types.ts", `export type OrderStatus = "pending" | "ready";
 
 export interface Order {
@@ -196,6 +143,14 @@ export async function changeOrderStatus(orders: OrdersPort, order: Order${eventP
 }
 `, { path: resolvedExample.paths.changeUseCase });
 
+    return { model, port, listUseCase, changeUseCase, eventMode, events };
+}
+
+function renderOrdersApi({ context, contracts, reference, model, port, feature, api, apiLayout, transportClient, portsAndAdapters, adapters, resolvedExample }: {
+  context: QuerySeedContext; contracts: string; reference: ReferenceArchitecture; model: string; port: string; feature: SeedNode; api: SeedNode;
+  apiLayout: string; transportClient: string; portsAndAdapters: boolean; adapters: SeedNode; resolvedExample: QueryExamplePaths;
+}) {
+  const { add, alias, getNode } = context;
     let dtoTypes = null;
     let dtoMapper = null;
     if (contracts === "dto") {
@@ -270,6 +225,113 @@ export const ordersApi: OrdersPort = {
     const apiGateway = add(portsAndAdapters ? adapters : api, "orders-api.ts", adapterContents,
       { path: resolvedExample.paths.adapter });
 
+    return apiGateway;
+}
+
+function renderOrderEventWiring(context: QuerySeedContext, reference: ReferenceArchitecture, events: string | null, invalidateFile: string) {
+  const { getNode, add, alias } = context;
+    let eventWire = null;
+    if (events) {
+      const compositionCache = getNode(reference, "feature.cache-invalidation.events.composition-cache");
+      const invalidationAdapter = getNode(reference, "feature.cache-invalidation.events.cache-invalidation");
+      const bus = add(compositionCache, "order-event-bus.ts", `import type { OrderEventListener, OrderEventPublisher, OrderEventSubscriber, OrderStatusChangedEvent } from ${quote(alias(events))};
+
+export function createOrderEventBus(): OrderEventPublisher & OrderEventSubscriber {
+  const listeners = new Set<OrderEventListener>();
+  return {
+    async publish(event: OrderStatusChangedEvent): Promise<void> {
+      await Promise.all([...listeners].map((listener) => listener(event)));
+    },
+    subscribe(listener: OrderEventListener): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+`);
+      const adapter = add(invalidationAdapter, "invalidate-orders-on-event.ts", `${renderSeedImportBlock([
+        [alias(invalidateFile), `import { invalidateOrders } from ${quote(alias(invalidateFile))};`],
+      ], [
+        [alias(events), `import type { OrderEventListener, OrderEventSubscriber, OrderStatusChangedEvent } from ${quote(alias(events))};`],
+        ["@tanstack/query-core", `import type { QueryClient } from "@tanstack/query-core";`],
+      ])}
+
+export function connectOrderCacheInvalidation(events: OrderEventSubscriber, queryClient: Pick<QueryClient, "invalidateQueries">): () => void {
+  const invalidateOrderCache: OrderEventListener = async (event: OrderStatusChangedEvent) => {
+    if (event.type === "order.status-changed") await invalidateOrders(queryClient);
+  };
+  return events.subscribe(invalidateOrderCache);
+}
+`);
+      eventWire = { bus, adapter };
+    }
+
+  return eventWire;
+}
+
+function renderQueryFeature(reference: ReferenceArchitecture, integrations: readonly ResolvedLibraryIntegration[], selectedExamples: readonly Example[], context: QuerySeedContext) {
+  const { state, transportPaths, getNode, add, operationDirectory, alias, bindings, features, setupInitializers } = context;
+    const owner = reference.nodes.find((entry) => entry.role === "feature")?.owner;
+    const integration = integrations.find((entry) => entry.owner === owner);
+    if (!integration) return;
+    state.activeExample = selectedExamples.find((entry) => entry.id === integration.seed!.example && entry.owner === owner) ?? null;
+    if (!state.activeExample) return;
+    const resolvedExample = resolveQueryExamplePaths(reference);
+    const feature = getNode(reference, "feature.boundary");
+    const domain = getNode(reference, "feature.domain");
+    const api = getNode(reference, "feature.backend-integration.infrastructure.api");
+    const cache = getNode(reference, "feature.server-cache.infrastructure.api.cache");
+    const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
+    const adapters = resolvedExample.directories.adapters;
+    const ui = getNode(reference, "feature.ui-components");
+    const composition = getNode(reference, "feature.composition");
+    getNode(reference, "feature.public-entry");
+
+    const httpClient = decisionValue(reference, "http-client") ?? "shared";
+    const transportId = httpClient === "shared"
+      ? "transport.shared-http"
+      : httpClient === "feature" ? "feature.http-client.feature.infrastructure-http" : null;
+    if (!transportId) throw new TypeError(`TanStack Query does not recognize the resolved HTTP client choice "${httpClient}".`);
+    const transport = getNode(reference, transportId);
+    const transportKey = `${transport.path}\0${state.activeExample.id}`;
+    let transportClient = transportPaths.get(transportKey);
+    if (transportClient === undefined) {
+      transportClient = add(transport, "fetch-json.ts", `export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json");
+  const response = await fetch(path, { ...options, headers });
+  if (!response.ok) throw new Error("Request failed with status " + response.status + ".");
+  return response.json() as Promise<T>;
+}
+`);
+      transportPaths.set(transportKey, transportClient);
+    }
+
+    const applicationLayout = decisionValue(reference, "use-case-organization") ?? "flat";
+    if (!new Set(["flat", "read-write"]).has(applicationLayout)) {
+      throw new TypeError(`TanStack Query does not recognize the resolved use-case organization "${applicationLayout}".`);
+    }
+    const readOperation = applicationLayout === "read-write"
+      ? operationDirectory(reference, "feature.use-case-organization.read-write.application-read")
+      : operationDirectory(reference, "feature.use-case-organization.flat.application-use-cases");
+    const writeOperation = applicationLayout === "read-write"
+      ? operationDirectory(reference, "feature.use-case-organization.read-write.application-write")
+      : readOperation;
+    const ports = portsAndAdapters ? resolvedExample.directories.applicationPorts : null;
+    const contractDirectory = ports ?? readOperation;
+
+    const apiLayout = decisionValue(reference, "api-operations") ?? "flat";
+    const contracts = decisionValue(reference, "api-contracts") ?? "colocated";
+    const invalidation = decisionValue(reference, "cache-invalidation") ?? "colocated";
+    if (!new Set(["flat", "read-write"]).has(apiLayout) || !new Set(["colocated", "dto"]).has(contracts) ||
+        !new Set(["colocated", "events"]).has(invalidation)) {
+      throw new TypeError("TanStack Query needs supported resolved API, contract, and invalidation choices.");
+    }
+
+    const { model, port, listUseCase, changeUseCase, eventMode, events } = renderOrderApplication({ context, domain, contractDirectory, readOperation, writeOperation, reference, resolvedExample, invalidation });
+
+    const apiGateway = renderOrdersApi({ context, contracts, reference, model, port, feature, api, apiLayout, transportClient, portsAndAdapters, adapters, resolvedExample });
+
     const cacheQueries = add(cache, "orders-queries.ts", `export const ordersQueryKey = ["orders", ${quote(feature.owner)}] as const;
 `);
 
@@ -331,41 +393,7 @@ export function OrderList({ orders, loading, error, saving, mutationError, saved
 }
 `);
 
-    let eventWire = null;
-    if (events) {
-      const compositionCache = getNode(reference, "feature.cache-invalidation.events.composition-cache");
-      const invalidationAdapter = getNode(reference, "feature.cache-invalidation.events.cache-invalidation");
-      const bus = add(compositionCache, "order-event-bus.ts", `import type { OrderEventListener, OrderEventPublisher, OrderEventSubscriber, OrderStatusChangedEvent } from ${quote(alias(events))};
-
-export function createOrderEventBus(): OrderEventPublisher & OrderEventSubscriber {
-  const listeners = new Set<OrderEventListener>();
-  return {
-    async publish(event: OrderStatusChangedEvent): Promise<void> {
-      await Promise.all([...listeners].map((listener) => listener(event)));
-    },
-    subscribe(listener: OrderEventListener): () => void {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-  };
-}
-`);
-      const adapter = add(invalidationAdapter, "invalidate-orders-on-event.ts", `${renderSeedImportBlock([
-        [alias(invalidateFile), `import { invalidateOrders } from ${quote(alias(invalidateFile))};`],
-      ], [
-        [alias(events), `import type { OrderEventListener, OrderEventSubscriber, OrderStatusChangedEvent } from ${quote(alias(events))};`],
-        ["@tanstack/query-core", `import type { QueryClient } from "@tanstack/query-core";`],
-      ])}
-
-export function connectOrderCacheInvalidation(events: OrderEventSubscriber, queryClient: Pick<QueryClient, "invalidateQueries">): () => void {
-  const invalidateOrderCache: OrderEventListener = async (event: OrderStatusChangedEvent) => {
-    if (event.type === "order.status-changed") await invalidateOrders(queryClient);
-  };
-  return events.subscribe(invalidateOrderCache);
-}
-`);
-      eventWire = { bus, adapter };
-    }
+    const eventWire = renderOrderEventWiring(context, reference, events, invalidateFile);
 
     const compositionScope = eventWire ? add(composition, "order-composition-scope.ts", `${renderSeedImportBlock([
       [alias(eventWire.adapter), `import { connectOrderCacheInvalidation } from ${quote(alias(eventWire.adapter))};`],
@@ -447,7 +475,17 @@ export function OrdersFeature(): ReactElement {
     features.push({ owner: feature.owner, bindingPath: featureComponent, entryPath,
       apiPath: api.path, cachePath: cache.path, cacheQueriesPath: cacheQueries, componentPath: component,
       listUseCasePath: listUseCase, changeUseCasePath: changeUseCase, transportPath: transportClient, eventMode });
-  }
+}
+
+/** Generate the selected integration's provider and any explicitly selected examples. */
+export function createQuerySeedSource(
+  design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
+  integrations: readonly ResolvedLibraryIntegration[], selectedExamples: readonly Example[] = [],
+  startersEnabled = true,
+): RuntimeContribution & { entries: SourceEntry[]; features: QueryFeature[] } {
+  const context = createQuerySeedContext(design, sourceEntries);
+  const { output, features, bindings, setupInitializers, getNode, alias, add } = context;
+  for (const reference of references) renderQueryFeature(reference, integrations, selectedExamples, context);
 
   const providers = [];
   const collisionFiles: string[] = [];

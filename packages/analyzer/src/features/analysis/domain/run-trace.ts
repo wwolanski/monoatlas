@@ -6,6 +6,64 @@ interface RunSequence {
   finish(final: RunFinal): boolean;
 }
 
+type SequenceState = {
+  attempts: Map<string, number>;
+  cached: Set<string>;
+  evidence: Map<string, Pick<RunEvent, "applicationId" | "freshness" | "bindingIds">>;
+};
+
+function acceptWorkAttempt(event: RunEvent, gap: boolean, state: SequenceState): boolean {
+  const { workId, attempt } = event;
+  if (!workId) return true;
+  const current = state.attempts.get(workId) ?? 0;
+  if (event.type === "CACHE_HIT") {
+    if (current) return false;
+    state.cached.add(workId);
+  }
+  if (event.type === "ATTEMPT_STARTED" && attempt !== undefined) {
+    if (state.cached.has(workId) || attempt <= current || (!gap && attempt !== current + 1)) return false;
+    state.attempts.set(workId, attempt);
+  } else if (attempt !== undefined && event.type !== "REPLY_IGNORED" &&
+    (state.cached.has(workId) || attempt < current || (!gap && current !== attempt))) return false;
+  return true;
+}
+
+function acceptEvidence(event: RunEvent, gap: boolean,
+  evidence: SequenceState["evidence"]): boolean {
+  const { applicationId } = event;
+  if (event.type === "EVIDENCE_COMMITTED" && applicationId) {
+    const ids = event.evidenceIds ?? [];
+    if (ids.some((id) => evidence.has(id))) return false;
+    const source = { applicationId, freshness: event.freshness, bindingIds: event.bindingIds };
+    for (const id of ids) evidence.set(id, source);
+  }
+  if (event.type === "ASSESSMENT_RECORDED" && applicationId && event.verdict) {
+    for (const id of event.evidenceIds ?? []) {
+      const source = evidence.get(id);
+      if (!source) {
+        if (!gap) return false;
+        continue;
+      }
+      if (source.applicationId !== applicationId || source.freshness !== event.freshness) return false;
+      if (!event.referencesOmitted && !source.bindingIds?.some((binding) => event.bindingIds?.includes(binding))) return false;
+    }
+  }
+  return true;
+}
+
+function evictOldSequenceFacts(state: SequenceState, capacity: number): boolean {
+  let incomplete = false;
+  for (const entries of [state.attempts, state.cached, state.evidence]) {
+    while (entries.size > Math.max(0, capacity)) {
+      const first = entries.keys().next();
+      if (first.done) break;
+      entries.delete(first.value);
+      incomplete = true;
+    }
+  }
+  return incomplete;
+}
+
 /** Consume already decoded events in order. The transport handles duplicates and explicit losses. */
 export function createRunSequence(runId: string, capacity = Infinity): RunSequence {
   let previous: RunEvent | undefined;
@@ -13,9 +71,11 @@ export function createRunSequence(runId: string, capacity = Infinity): RunSequen
   let committed: RunFinal | undefined;
   let plan = false;
   let incomplete = false;
-  const attempts = new Map<string, number>();
-  const cached = new Set<string>();
-  const evidence = new Map<string, Pick<RunEvent, "applicationId" | "freshness" | "bindingIds">>();
+  const state: SequenceState = {
+    attempts: new Map(),
+    cached: new Set(),
+    evidence: new Map(),
+  };
 
   function accept(event: RunEvent): boolean {
     const last = previous?.seq ?? 0;
@@ -25,48 +85,11 @@ export function createRunSequence(runId: string, capacity = Infinity): RunSequen
     if (event.type === "PLAN_READY" && plan) return false;
     if (event.type === "RUN_OPENED") command = event.command;
     if (event.type === "PLAN_READY") plan = true;
-    const { workId, attempt, applicationId } = event;
-    if (workId) {
-      const current = attempts.get(workId) ?? 0;
-      if (event.type === "CACHE_HIT") {
-        if (current) return false;
-        cached.add(workId);
-      }
-      if (event.type === "ATTEMPT_STARTED" && attempt !== undefined) {
-        if (cached.has(workId) || attempt <= current || (!gap && attempt !== current + 1)) return false;
-        attempts.set(workId, attempt);
-      } else if (attempt !== undefined && event.type !== "REPLY_IGNORED" &&
-        (cached.has(workId) || attempt < current || (!gap && current !== attempt))) return false;
-    }
-    if (event.type === "EVIDENCE_COMMITTED" && applicationId) {
-      const ids = event.evidenceIds ?? [];
-      if (ids.some(id => evidence.has(id))) return false;
-      const source = { applicationId, freshness: event.freshness, bindingIds: event.bindingIds };
-      for (const id of ids) evidence.set(id, source);
-    }
-    if (event.type === "ASSESSMENT_RECORDED" && applicationId && event.verdict) {
-      for (const id of event.evidenceIds ?? []) {
-        const source = evidence.get(id);
-        if (!source) {
-          if (!gap) return false;
-          continue;
-        }
-        // A missing reference may belong to a gap. A known foreign one never does.
-        if (source.applicationId !== applicationId || source.freshness !== event.freshness) return false;
-        if (!event.referencesOmitted && !source.bindingIds?.some(binding => event.bindingIds?.includes(binding))) return false;
-      }
-    }
+    if (!acceptWorkAttempt(event, gap, state) || !acceptEvidence(event, gap, state.evidence)) return false;
     incomplete = gap;
     // After eviction we can still reject impossible ordering and identity, but
     // missing prior evidence or attempts may have fallen outside the window.
-    for (const entries of [attempts, cached, evidence]) {
-      while (entries.size > Math.max(0, capacity)) {
-        const first = entries.keys().next();
-        if (first.done) break;
-        entries.delete(first.value);
-        incomplete = true;
-      }
-    }
+    incomplete ||= evictOldSequenceFacts(state, capacity);
     previous = event;
     return true;
   }

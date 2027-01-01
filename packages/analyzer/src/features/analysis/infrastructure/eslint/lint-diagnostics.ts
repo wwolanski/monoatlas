@@ -11,7 +11,20 @@ import { collectRuleDefinitions, validateRuleData } from "#src/features/rules/va
 type CheckerRecord = Position & Record<string, unknown> & {
   code: string; file?: string; consumers?: string[]; message?: string; severity?: "info" | "warning" | "error";
 };
+type EslintMessage = FileResult["messages"][number];
 type Certainty = Parameters<typeof createDiagnostic>[0]["certainty"];
+type Definition = Registry[string][string];
+
+function matchingEslintDefinitions(definitions: Definition[], executorRule: string | undefined, sourceApplication: unknown) {
+  return definitions.filter((definition) => definition.executors.some((executor) =>
+    executor.rule === executorRule && isSourceLintExecutor(executor) === Boolean(sourceApplication)));
+}
+
+function matchingEslintMessages(definitions: Definition[], executorRule: string | undefined, messageId: string | undefined) {
+  return definitions.filter((definition) => definition.executors.some((executor) =>
+    executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(messageId ?? ""))));
+}
+
 function location(root: string, file: string | undefined, message: Position) {
   if (!file) return undefined;
   return {
@@ -26,58 +39,7 @@ function location(root: string, file: string | undefined, message: Position) {
 export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRecord[] }, { kind, root, registry, ruleControls }: { kind: string; root: string; registry: Registry; ruleControls?: unknown }): ReturnType<typeof createDiagnostic>[] {
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
   const byCode = new Map(definitions.map((definition) => [definition.code, definition]));
-  if (kind === "eslint") {
-    if (!Array.isArray(payload)) throw new TypeError("ESLint must return a JSON array of file results");
-    return payload.flatMap((file) => {
-      if (typeof file.filePath !== "string" || !Array.isArray(file.messages)) throw new TypeError("Invalid ESLint file result");
-      return file.messages.map((message) => {
-        if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) throw new TypeError("Invalid ESLint message");
-        const fatal = message.fatal === true;
-        const executorRule = ["monoatlas-boundaries/dependencies", "monoatlas-boundaries/dependencies-warning"].includes(message.ruleId ?? "")
-          ? "boundaries/dependencies" : message.ruleId?.replace(/--monoatlas-(?:error|warning)$/, "");
-        const matching = definitions.filter(definition => definition.executors.some(executor =>
-          executor.rule === executorRule && isSourceLintExecutor(executor) === Boolean(message.sourceApplication)));
-        const candidates = matching.filter(definition => definition.executors.some(executor =>
-          executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId ?? ""))));
-        if (!fatal && candidates.length === 0 && matching.length) {
-          throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
-        }
-        if (!fatal && candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
-        if (!fatal && candidates.length === 0 && isMonoAtlasEslintRule(message.ruleId)) {
-          throw new TypeError(`Unmapped MonoAtlas ESLint executor ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
-        }
-        if (!fatal && candidates.length === 0 && !isInstalledEslintRule(message.ruleId)) {
-          throw new TypeError(`Unknown ESLint provider rule ${message.ruleId ?? "<missing ruleId>"}`);
-        }
-        const definition = candidates[0];
-        if (message.sourceApplication && (!definition || message.oxlintRule !== executorRule)) {
-          throw new TypeError("Unregistered native source diagnostic " + executorRule);
-        }
-        const registered = definition?.executors.find((executor) => executor.rule === executorRule &&
-          (!executor.messageIds || executor.messageIds.includes(message.messageId ?? "")));
-        const logicalExecutor = registered && { provider: registered.provider, integration: registered.integration, rule: registered.rule };
-        const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
-        const providerMessageId = message.messageId?.startsWith(`${ruleId}::`)
-          ? message.messageId.slice(ruleId.length + 2) : undefined;
-        const configured = getRuleControl(ruleControls, ruleId).severity
-          ?? (definition?.defaultSeverity === "info" ? "info" : null);
-        return createDiagnostic({
-          ruleId,
-          capability: definition?.capability ?? `eslint.${message.ruleId ?? "parsing"}`,
-          provider: message.oxlintRule ? { id: "oxlint", rule: message.oxlintRule }
-            : { ...(definition?.provider ? { id: definition.provider } : eslintProviderIdentity(message.ruleId)), rule: message.ruleId ?? "parsing" },
-          severity: configured ?? (message.severity === 2 ? "error" : "warning"),
-          certainty: (definition?.certainty ?? "deterministic") as Certainty,
-          location: location(root, file.filePath, message),
-          message: message.sourceApplication ? sourceLintMessage(definition, message.message, message.measurement) : message.message,
-          evidence: { fatal, ...(message.sourceApplication ? { ruleApplicationId: message.sourceApplication, providerMessage: message.message, ...(message.measurement ? { measurement: message.measurement } : {}) } : {}), ...(logicalExecutor ? { logicalExecutor } : {}), ...(message.engine ? { engine: message.engine } : {}),
-            ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}),
-            ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
-          fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },
-        });
-      });
-    });
-  }
+  if (kind === "eslint") return eslintDiagnostics(payload, { root, ruleControls, definitions });
   if (!payload || Array.isArray(payload) || !Array.isArray(payload.diagnostics)) throw new TypeError("Checker must return a diagnostics array");
   return payload.diagnostics.map((record) => {
     const definition = byCode.get(record.code);
@@ -97,4 +59,61 @@ export function lintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRe
       fix: { available: false, automatic: false },
     });
   });
+}
+
+function eslintDiagnostics(payload: FileResult[] | { diagnostics: CheckerRecord[] }, {
+  root, ruleControls, definitions,
+}: { root: string; ruleControls?: unknown; definitions: Definition[] }): ReturnType<typeof createDiagnostic>[] {
+  if (!Array.isArray(payload)) throw new TypeError("ESLint must return a JSON array of file results");
+  return payload.flatMap((file) => {
+    if (typeof file.filePath !== "string" || !Array.isArray(file.messages)) throw new TypeError("Invalid ESLint file result");
+    return file.messages.map((message) => eslintMessageDiagnostic(message, file.filePath, { root, ruleControls, definitions }));
+  });
+}
+
+function eslintMessageDiagnostic(message: EslintMessage, file: string, {
+  root, ruleControls, definitions,
+}: { root: string; ruleControls?: unknown; definitions: Definition[] }) {
+  if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) throw new TypeError("Invalid ESLint message");
+  const executorRule = ["monoatlas-boundaries/dependencies", "monoatlas-boundaries/dependencies-warning"].includes(message.ruleId ?? "")
+    ? "boundaries/dependencies" : message.ruleId?.replace(/--monoatlas-(?:error|warning)$/, "");
+  const definition = resolveEslintDefinition(message, executorRule, definitions);
+  if (message.sourceApplication && (!definition || message.oxlintRule !== executorRule)) throw new TypeError("Unregistered native source diagnostic " + executorRule);
+  const registered = definition?.executors.find((executor) => executor.rule === executorRule &&
+    (!executor.messageIds || executor.messageIds.includes(message.messageId ?? "")));
+  const logicalExecutor = registered && { provider: registered.provider, integration: registered.integration, rule: registered.rule };
+  const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
+  const providerMessageId = message.messageId?.startsWith(`${ruleId}::`) ? message.messageId.slice(ruleId.length + 2) : undefined;
+  const configured = getRuleControl(ruleControls, ruleId).severity ?? (definition?.defaultSeverity === "info" ? "info" : null);
+  return createDiagnostic({
+    ruleId,
+    capability: definition?.capability ?? `eslint.${message.ruleId ?? "parsing"}`,
+    provider: message.oxlintRule ? { id: "oxlint", rule: message.oxlintRule }
+      : { ...(definition?.provider ? { id: definition.provider } : eslintProviderIdentity(message.ruleId)), rule: message.ruleId ?? "parsing" },
+    severity: configured ?? (message.severity === 2 ? "error" : "warning"),
+    certainty: (definition?.certainty ?? "deterministic") as Certainty,
+    location: location(root, file, message),
+    message: message.sourceApplication ? sourceLintMessage(definition, message.message, message.measurement) : message.message,
+    evidence: { fatal: message.fatal === true, ...(message.sourceApplication ? { ruleApplicationId: message.sourceApplication, providerMessage: message.message, ...(message.measurement ? { measurement: message.measurement } : {}) } : {}), ...(logicalExecutor ? { logicalExecutor } : {}), ...(message.engine ? { engine: message.engine } : {}),
+      ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}),
+      ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
+    fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },
+  });
+}
+
+function resolveEslintDefinition(message: EslintMessage, executorRule: string | undefined, definitions: Definition[]) {
+  const fatal = message.fatal === true;
+  const matching = matchingEslintDefinitions(definitions, executorRule, message.sourceApplication);
+  const candidates = matchingEslintMessages(matching, executorRule, message.messageId);
+  if (!fatal && candidates.length === 0 && matching.length) {
+    throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+  }
+  if (!fatal && candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+  if (!fatal && candidates.length === 0 && isMonoAtlasEslintRule(message.ruleId)) {
+    throw new TypeError(`Unmapped MonoAtlas ESLint executor ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+  }
+  if (!fatal && candidates.length === 0 && !isInstalledEslintRule(message.ruleId)) {
+    throw new TypeError(`Unknown ESLint provider rule ${message.ruleId ?? "<missing ruleId>"}`);
+  }
+  return candidates[0];
 }

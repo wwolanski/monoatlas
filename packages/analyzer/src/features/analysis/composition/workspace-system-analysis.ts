@@ -64,6 +64,50 @@ interface SystemAnalysis {
   observedPaths: readonly string[];
 }
 
+function systemFactScopes(root: string, activeApplications: Application[], graph: Pick<ProviderContext["graph"], "edges"> | undefined) {
+  const originId = (application: Application) => {
+    const origin = application.origins?.[0];
+    return origin && typeof origin === "object" && "id" in origin && typeof origin.id === "string" ? origin.id : undefined;
+  };
+  const idsFor = (ruleId: string) => new Set(activeApplications.filter((application) => application.ruleId === ruleId)
+    .map((application) => originId(application)).filter((id): id is string => !!id));
+  const environmentApplications = new Set(activeApplications.filter((application) => application.ruleId === "ENV-002")
+    .map((application) => application.target.owner));
+  const applicationForFact = (ruleId: string, id: string) => activeApplications.find((application) => application.ruleId === ruleId &&
+    originId(application) === id);
+  return {
+    operations: new Set([...idsFor("API-008"), ...idsFor("AUTH-002")]),
+    authenticationOperations: idsFor("AUTH-002"),
+    consumers: idsFor("API-009"),
+    artifacts: idsFor("ARTIFACT-001"),
+    environmentApplications, browserEdges: graph?.edges,
+    shouldReadPath: (ruleId: string, id: string, _owner: unknown, filename: string) => {
+      const application = applicationForFact(ruleId, id) ?? (ruleId === "ENV-002"
+        ? activeApplications.find((entry) => entry.ruleId === ruleId && entry.target.owner === id) : null);
+      return !application || !isRuleExcepted({ [ruleId]: application.controls }, ruleId, filename, { root });
+    },
+  };
+}
+
+function recordSystemFindings(root: string, application: Application, evaluation: Evaluation, diagnostics: SystemAnalysis["diagnostics"], unknown: SystemAnalysis["unknown"]): "violations" | "unknown" | "excepted" | "passed" {
+  let suppressed = false;
+  const { findings: appFindings, unknown: appUnknown } = evaluation;
+  for (const finding of appFindings) {
+    if (!isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, finding.path ?? undefined, { root })) { suppressed = true; continue; }
+    diagnostics.push(diagnosticFor(finding, application));
+  }
+  for (const item of appUnknown) {
+    if (item.path && !isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, item.path, { root })) { suppressed = true; continue; }
+    unknown.push({ ...item, ruleApplicationId: application.id, owner: application.repositoryOwner });
+  }
+  return appFindings.some((finding) => isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, finding.path ?? undefined, { root }))
+    ? "violations" : unknown.some((item) => item.ruleApplicationId === application.id) ? "unknown" : suppressed ? "excepted" : "passed";
+}
+
+function systemAnalysisStatus(selected: boolean, errors: SystemAnalysis["errors"], unknown: SystemAnalysis["unknown"], diagnostics: SystemAnalysis["diagnostics"]): SystemAnalysis["status"] {
+  return errors.length ? "error" : selected ? unknown.length ? "unknown" : diagnostics.length ? "violations" : "passed" : "not-run";
+}
+
 /** Execute explicit system declarations over static facts; this never runs repository code.
  */
 export function runWorkspaceSystemAnalysis({ root, config, inventory, graph, command = "check", eslintArgs = [] }: Pick<ProviderContext, "root" | "config" | "inventory" | "command" | "eslintArgs"> & { graph?: Pick<ProviderContext["graph"], "edges"> }): SystemAnalysis {
@@ -87,28 +131,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, graph, com
   ));
   const activeApplications = selected ? applications.filter((application) => application.controls.enabled &&
     (!(application.target.paths?.length) || eligiblePathsFor(application).length > 0)) : [];
-  const originId = (application: Application) => {
-    const origin = application.origins?.[0];
-    return origin && typeof origin === "object" && "id" in origin && typeof origin.id === "string" ? origin.id : undefined;
-  };
-  const idsFor = (ruleId: string) => new Set(activeApplications.filter((application) => application.ruleId === ruleId)
-    .map((application) => originId(application)).filter((id): id is string => !!id));
-  const environmentApplications = new Set(activeApplications.filter((application) => application.ruleId === "ENV-002")
-    .map((application) => application.target.owner));
-  const applicationForFact = (ruleId: string, id: string) => activeApplications.find((application) => application.ruleId === ruleId &&
-    originId(application) === id);
-  const scopes = {
-    operations: new Set([...idsFor("API-008"), ...idsFor("AUTH-002")]),
-    authenticationOperations: idsFor("AUTH-002"),
-    consumers: idsFor("API-009"),
-    artifacts: idsFor("ARTIFACT-001"),
-    environmentApplications, browserEdges: graph?.edges,
-    shouldReadPath: (ruleId: string, id: string, _owner: unknown, filename: string) => {
-      const application = applicationForFact(ruleId, id) ?? (ruleId === "ENV-002"
-        ? activeApplications.find((entry) => entry.ruleId === ruleId && entry.target.owner === id) : null);
-      return !application || !isRuleExcepted({ [ruleId]: application.controls }, ruleId, filename, { root });
-    },
-  };
+  const scopes = systemFactScopes(root, activeApplications, graph);
 
   let facts;
   let globalErrors: Issue[] = [];
@@ -142,18 +165,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, graph, com
     else if (fullyExcepted) status = "excepted";
     else if (globalErrors.length || appErrors.length) status = "failed";
     else {
-      let suppressed = false;
-      const { findings: appFindings, unknown: appUnknown } = evaluation;
-      for (const finding of appFindings) {
-        if (!isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, finding.path ?? undefined, { root })) { suppressed = true; continue; }
-        diagnostics.push(diagnosticFor(finding, application));
-      }
-      for (const item of appUnknown) {
-        if (item.path && !isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, item.path, { root })) { suppressed = true; continue; }
-        unknown.push({ ...item, ruleApplicationId: application.id, owner: application.repositoryOwner });
-      }
-      status = appFindings.some((finding) => isRuleEnabled({ [application.ruleId]: application.controls }, application.ruleId, finding.path ?? undefined, { root }))
-        ? "violations" : unknown.some((item) => item.ruleApplicationId === application.id) ? "unknown" : suppressed ? "excepted" : "passed";
+      status = recordSystemFindings(root, application, evaluation, diagnostics, unknown);
     }
     executionStates.set(application.id, status);
     const partial = unknown.some((item) => item.ruleApplicationId === application.id);
@@ -175,7 +187,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, graph, com
 
   return {
     apiVersion: "monoatlas.system-analysis/v1",
-    status: errors.length ? "error" : selected ? unknown.length ? "unknown" : diagnostics.length ? "violations" : "passed" : "not-run",
+    status: systemAnalysisStatus(selected, errors, unknown, diagnostics),
     diagnostics, errors, unknown, execution, limitations,
     ruleApplications: applications.map((application) => ({ ...application, execution: { status: executionStates.get(application.id) ?? "not-run" } })),
     observedPaths: facts?.observedPaths ?? [],

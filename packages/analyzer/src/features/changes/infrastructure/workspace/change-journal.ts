@@ -161,6 +161,51 @@ function restoreRemovedFile(root: string, state: JournalState, step: JournalStep
   }
 }
 
+function rollbackOwnedPath(root: string, state: JournalState, step: JournalStep, dryRun: boolean) {
+  const actual = observeChangePath(root, step.path);
+  if (actual.kind === "missing") {
+    if (step.before !== null) throw new Error("The updated file is missing; restore it explicitly before recovery.");
+    return;
+  }
+  const target = path.join(root, step.path);
+  const stat = fs.lstatSync(target);
+  const unchangedOriginal = step.before !== null && actual.kind === "file" &&
+    (sameIdentity(stat, step.beforeIdentity) || sameIdentity(stat, step.restoreIdentity)) &&
+    fs.readFileSync(target, "utf8") === step.before &&
+    (step.mode === undefined || (stat.mode & 0o7777) === step.mode);
+  if (unchangedOriginal) {
+    removeStage(root, step, { dryRun });
+    if (!dryRun) { step.state = "reverted"; saveChangeJournal(root, state); }
+    return;
+  }
+  if (!sameIdentity(stat, step.identity)) throw new Error("Path identity changed or its creation was interrupted before ownership was recorded.");
+  if (step.kind === "create-directory") {
+    removeOwnedDirectory(state, step, target, dryRun);
+    return;
+  }
+  removeOwnedFile(root, state, step, actual.kind, target, dryRun);
+}
+
+function removeOwnedDirectory(state: JournalState, step: JournalStep, target: string, dryRun: boolean) {
+  if (dryRun) {
+    const owned = new Set(state.journal.steps.filter((item) => item.state !== "pending" && item.state !== "reverted").map((item) => item.path));
+    if (fs.readdirSync(target).some((name) => !owned.has(`${step.path}/${name}`))) {
+      throw new Error("Directory contains later files; preserve them before reconciling recovery.");
+    }
+  } else fs.rmdirSync(target);
+}
+
+function removeOwnedFile(root: string, state: JournalState, step: JournalStep, kind: string, target: string, dryRun: boolean) {
+  const stat = fs.lstatSync(target);
+  if (kind !== "file" || fs.readFileSync(target, "utf8") !== step.after ||
+      (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) {
+    throw new Error("File has later edits; preserve it and reconcile the change explicitly.");
+  }
+  if (dryRun) return;
+  if (step.before === null) fs.unlinkSync(target);
+  else restoreOriginalFile(root, state, step);
+}
+
 function inspectRestoreStage(root: string, step: JournalStep) {
   if (!step.restoreStage) return;
   assertSafeWriteTargets(root, [step.restoreStage]);
@@ -300,35 +345,7 @@ export function rollbackChangeJournal(root: string, state: JournalState, { dryRu
         }
       }
       if (step.state !== "pending" && step.state !== "reverted") {
-        const actual = observeChangePath(root, step.path);
-        if (actual.kind !== "missing") {
-          const target = path.join(root, step.path);
-          const unchangedOriginal = step.before !== null && actual.kind === "file" &&
-            (sameIdentity(fs.lstatSync(target), step.beforeIdentity) || sameIdentity(fs.lstatSync(target), step.restoreIdentity)) &&
-            fs.readFileSync(target, "utf8") === step.before &&
-            (step.mode === undefined || (fs.lstatSync(target).mode & 0o7777) === step.mode);
-          if (unchangedOriginal) {
-            // A failed publication may leave the original config in place.
-            removeStage(root, step, { dryRun });
-            if (!dryRun) { step.state = "reverted"; saveChangeJournal(root, state); }
-            continue;
-          }
-          if (!sameIdentity(fs.lstatSync(target), step.identity)) throw new Error("Path identity changed or its creation was interrupted before ownership was recorded.");
-          if (step.kind === "create-directory") {
-            if (dryRun) {
-              const owned = new Set(state.journal.steps.filter((item) => item.state !== "pending" && item.state !== "reverted").map((item) => item.path));
-              if (fs.readdirSync(target).some((name) => !owned.has(`${step.path}/${name}`))) throw new Error("Directory contains later files; preserve them before reconciling recovery.");
-            } else fs.rmdirSync(target);
-          } else {
-            const stat = fs.lstatSync(target);
-            if (actual.kind !== "file" || fs.readFileSync(target, "utf8") !== step.after ||
-                (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) throw new Error("File has later edits; preserve it and reconcile the change explicitly.");
-            if (!dryRun) {
-              if (step.before === null) fs.unlinkSync(target);
-              else restoreOriginalFile(root, state, step);
-            }
-          }
-        } else if (step.before !== null) throw new Error("The updated file is missing; restore it explicitly before recovery.");
+        rollbackOwnedPath(root, state, step, dryRun);
       }
       removeStage(root, step, { dryRun });
       if (!dryRun) {

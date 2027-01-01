@@ -95,7 +95,8 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
   const issue = (field: string, code: string, message: string, relatedFields: string[] = []) => issues.push({ field, code, message, relatedFields,
     hint: "Correct the declarations at their owning workspace/application; configuration readers never infer or rewrite them." });
   const workspaces = Object.entries(config.workspaces);
-  for (const [id, workspace] of workspaces) {
+  function validateWorkspaces() {
+    for (const [id, workspace] of workspaces) {
     const metadataWorkspace = isRepositoryMetadataWorkspace(config, id, workspace);
     if (workspace.root !== "." && !normalizedPath(workspace.root) && !metadataWorkspace) issue(`workspaces.${id}.root`, "invalid-path", "Use a normalized repository-relative workspace directory or . for an explicitly owned root workspace.");
     const technical = Object.values(config.technical ?? {}).some((entry) => entry.workspaceId === id);
@@ -115,12 +116,14 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
         inside(workspace.root, other.root) && inside(other.root, file));
       if (nested) issue(field, "tooling-entry-owner-mismatch", "Declare tooling entries in their owning workspace.", [`workspaces.${nested[0]}.root`]);
     }
+    }
+    for (let index = 0; index < workspaces.length; index += 1) for (const [otherId, other] of workspaces.slice(index + 1)) {
+      const [id, workspace] = workspaces[index];
+      if (workspace.root.toLocaleLowerCase("en-US") === other.root.toLocaleLowerCase("en-US")) issue(`workspaces.${id}.root`, "overlapping-roots", `Workspace roots conflict: ${workspace.root} and ${other.root}.`, [`workspaces.${otherId}.root`]);
+      if (workspace.manifest !== null && workspace.manifest === other.manifest) issue(`workspaces.${id}.manifest`, "duplicate-manifest", `Manifest is already declared by workspace ${otherId}.`, [`workspaces.${otherId}.manifest`]);
+    }
   }
-  for (let index = 0; index < workspaces.length; index += 1) for (const [otherId, other] of workspaces.slice(index + 1)) {
-    const [id, workspace] = workspaces[index];
-    if (workspace.root.toLocaleLowerCase("en-US") === other.root.toLocaleLowerCase("en-US")) issue(`workspaces.${id}.root`, "overlapping-roots", `Workspace roots conflict: ${workspace.root} and ${other.root}.`, [`workspaces.${otherId}.root`]);
-    if (workspace.manifest !== null && workspace.manifest === other.manifest) issue(`workspaces.${id}.manifest`, "duplicate-manifest", `Manifest is already declared by workspace ${otherId}.`, [`workspaces.${otherId}.manifest`]);
-  }
+  validateWorkspaces();
   const assignments = new Map<string, string>();
   for (const kind of ["applications", "packages", "technical", "unmanaged"] as const) for (const [id, entry] of Object.entries<{ workspaceId: string }>(config[kind] ?? {})) {
     const field = `${kind}.${id}.workspaceId`;
@@ -129,19 +132,10 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
     assignments.set(entry.workspaceId, field);
   }
   for (const [id] of workspaces) if (!assignments.has(id)) issue(`workspaces.${id}`, "unassigned-workspace", "Assign this workspace to an application, package, technical owner, or an explicit unmanaged declaration.");
-  for (const [id, app] of Object.entries(config.applications)) {
+  function validateApplications() {
+    for (const [id, app] of Object.entries(config.applications)) {
     const field = `applications.${id}`;
-    if (app.transport) {
-      const { api, mode } = app.transport;
-      const apiArchitecture = config.applications[api]?.architecture;
-      const apiHttp = apiArchitecture?.profile === "module-layered" ? apiArchitecture.fastify : undefined;
-      if (app.profile.id !== "react-client") issue(`${field}.transport`, "invalid-transport-owner", "Client transport belongs to a react-client application.");
-      else if (config.applications[api]?.profile.id !== "node-server" || !apiHttp) {
-        issue(`${field}.transport.api`, "transport-http-required", "Choose a node-server application with HTTP enabled.", [`applications.${api}.architecture.fastify`]);
-      } else if (mode === "cors" && !apiHttp.options.cors) {
-        issue(`${field}.transport.mode`, "transport-cors-required", "Enable CORS on the selected API to use direct client transport.", [`applications.${api}.architecture.fastify.options.cors`]);
-      }
-    }
+    validateApplicationTransport(app, field);
     if (app.profile.id === "node-server") {
       issues.push(...validateServerArchitecture(app.architecture as ServerArchitectureConfig, app.units).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
       const server = app.architecture as ServerArchitectureConfig | null;
@@ -177,9 +171,24 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
         for (const name of Object.keys(app.architecture.features)) if (!app.units.includes(name)) issue(`${field}.architecture.features.${name}`, "unknown-unit", "Architecture choices must belong to a declared business unit in this application.");
       }
     }
+    }
   }
+  function validateApplicationTransport(app: RepositoryModelConfig["applications"][string], field: string) {
+    if (!app.transport) return;
+    const { api, mode } = app.transport;
+    const apiArchitecture = config.applications[api]?.architecture;
+    const apiHttp = apiArchitecture?.profile === "module-layered" ? apiArchitecture.fastify : undefined;
+    if (app.profile.id !== "react-client") issue(`${field}.transport`, "invalid-transport-owner", "Client transport belongs to a react-client application.");
+    else if (config.applications[api]?.profile.id !== "node-server" || !apiHttp) {
+      issue(`${field}.transport.api`, "transport-http-required", "Choose a node-server application with HTTP enabled.", [`applications.${api}.architecture.fastify`]);
+    } else if (mode === "cors" && !apiHttp.options.cors) {
+      issue(`${field}.transport.mode`, "transport-cors-required", "Enable CORS on the selected API to use direct client transport.", [`applications.${api}.architecture.fastify.options.cors`]);
+    }
+  }
+  validateApplications();
   const names = new Map<string, string>();
-  for (const [id, pkg] of Object.entries(config.packages)) {
+  function validatePackages() {
+    for (const [id, pkg] of Object.entries(config.packages)) {
     const field = `packages.${id}`;
     if (names.has(pkg.name)) issue(`${field}.name`, "duplicate-package-name", `Package name ${pkg.name} is already declared.`, [names.get(pkg.name)!]);
     names.set(pkg.name, `${field}.name`);
@@ -250,7 +259,9 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
         }
       }
     }
+    }
   }
+  validatePackages();
   if (!["text", "json"].includes(config.tooling.tools.output.format)) issue("tooling.tools.output.format", "invalid-format", "Choose text or json.");
   for (const [field, value] of Object.entries(config.tooling.paths)) {
     if (value !== null && !repositoryPath(value)) issue(`tooling.paths.${field}`, "invalid-path", "Tool paths must stay inside the repository.");

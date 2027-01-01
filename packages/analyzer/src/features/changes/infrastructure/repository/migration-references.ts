@@ -219,19 +219,19 @@ export function planMigrationReferences({ root, config = {}, moves = [], observa
     blockers.push(...pathSensitiveReferences(file, text, moveSources.has(file)));
   }
 
-  for (const edge of imports.values()) {
+  const planReference = (edge: Edge) => {
     const edgeKey = `${edge.path}\0${edge.position}\0${edge.specifier}`;
     const importer = edge.path;
     const movedImporter = moveMap.get(importer) ?? importer;
     const text = observeFile(importer);
-    if (text === null) continue;
+    if (text === null) return;
     const importerMoves = moveSources.has(importer);
     if (typeof edge.specifier !== "string") {
       if (importerMoves || observedReferences.has(edgeKey) || edge.referenceKind === "path-sensitive") {
         blockers.push(blocker("computed-dependency", importer,
           "This moved file contains a dependency that cannot be rewritten from a static string literal.", { position: edge.position }));
       }
-      continue;
+      return;
     }
     const resolved = resolveModuleSpecifier({ importerPath: path.resolve(absoluteRoot, importer), specifier: edge.specifier, settings: config, resolverContext, cwd: absoluteRoot });
     const target = resolved?.target
@@ -239,7 +239,7 @@ export function planMigrationReferences({ root, config = {}, moves = [], observa
       : edge.referenceKind === "unsupported-path" ? edge.target : null;
     const targetMove = target ? moveMap.get(target) : null;
     const observed = observedReferences.has(edgeKey);
-    if (!importerMoves && !targetMove && !observed) continue;
+    if (!importerMoves && !targetMove && !observed) return;
     const parsedImporter = dependencyLiterals(importer, text);
     if (importerMoves || targetMove || observed || edge.referenceKind === "path-sensitive") {
       for (const unknown of parsedImporter.unknown) blockers.push(blocker(unknown.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", importer, "This relevant file also contains a dependency or path reference that cannot be resolved statically.", { position: unknown.position }));
@@ -247,42 +247,46 @@ export function planMigrationReferences({ root, config = {}, moves = [], observa
     if (resolved?.kind !== "relative" && resolved?.kind !== "alias") {
       const unsupportedLocalPath = edge.specifier.startsWith("/") || edge.specifier.startsWith("file:");
       const unsupportedAlias = /^(?:#|~|@\/)/.test(edge.specifier);
-      if (!unsupportedLocalPath && !unsupportedAlias) continue; // Bare dependencies are intentionally outside the local rewrite scope.
-      if (!importerMoves && !targetMove && !(observed && unsupportedAlias)) continue;
+      if (!unsupportedLocalPath && !unsupportedAlias) return; // Bare dependencies are intentionally outside the local rewrite scope.
+      if (!importerMoves && !targetMove && !(observed && unsupportedAlias)) return;
       blockers.push(blocker("unsupported-reference", importer, "This relevant reference uses a resolver form that cannot be rewritten safely.", { specifier: edge.specifier }));
-      continue;
+      return;
     }
     if (!target || !resolved?.target) {
       if (importerMoves || observed) blockers.push(blocker("unresolved-reference", importer, "The local module reference has no unique existing target; review it before moving files.", { specifier: edge.specifier, position: edge.position }));
-      continue;
+      return;
     }
     const nextTarget = targetMove ?? target;
-    if (!targetMove && !importerMoves) continue;
+    if (!targetMove && !importerMoves) return;
     if (edge.referenceKind === "path-sensitive") {
       blockers.push(blocker("path-sensitive-reference", importer, "This mock, URL, or resolver reference may depend on a file's location and needs manual review.", { specifier: edge.specifier, position: edge.position, target: nextTarget }));
-      continue;
+      return;
     }
     if (edge.sourceKind === "require" && hasRequireBinding(text, importer)) {
       blockers.push(blocker("shadowed-require", importer, "A local binding named require makes this call ambiguous; review it before rewriting.", { specifier: edge.specifier, position: edge.position }));
-      continue;
+      return;
     }
-    let nextSpecifier = resolved.aliasSource === "typescript-paths" &&
-      checkProjectedResolution(absoluteRoot, config, movedImporter, edge.specifier, nextTarget, projectedFileExists)
-      ? edge.specifier : generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, resolved.kind, resolved.aliasSource, target);
-    if (resolved.aliasSource === "typescript-paths" &&
-        !checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
-      nextSpecifier = generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, "relative");
-    }
-    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
-      const clean = cleanSpecifier(nextSpecifier);
-      if (!path.posix.extname(cleanSpecifier(edge.specifier)) && path.posix.basename(nextTarget).startsWith("index.")) {
-        const suffix = nextSpecifier.slice(clean.length);
-        nextSpecifier = `${clean.replace(/\/$/, "")}/index${suffix}`;
+    const proposeSpecifier = () => {
+      let nextSpecifier = resolved.aliasSource === "typescript-paths" &&
+        checkProjectedResolution(absoluteRoot, config, movedImporter, edge.specifier, nextTarget, projectedFileExists)
+        ? edge.specifier : generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, resolved.kind, resolved.aliasSource, target);
+      if (resolved.aliasSource === "typescript-paths" &&
+          !checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
+        nextSpecifier = generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, "relative");
       }
-    }
+      if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
+        const clean = cleanSpecifier(nextSpecifier);
+        if (!path.posix.extname(cleanSpecifier(edge.specifier)) && path.posix.basename(nextTarget).startsWith("index.")) {
+          const suffix = nextSpecifier.slice(clean.length);
+          nextSpecifier = `${clean.replace(/\/$/, "")}/index${suffix}`;
+        }
+      }
+      return nextSpecifier;
+    };
+    const nextSpecifier = proposeSpecifier();
     if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
       blockers.push(blocker("projected-resolution-ambiguous", importer, "The rewritten specifier would not resolve uniquely to the intended file in the projected layout.", { specifier: edge.specifier, proposedSpecifier: nextSpecifier, target: nextTarget }));
-      continue;
+      return;
     }
     const key = importer;
     const current = updatesByPath.get(key) ?? { path: importer, original: text, edits: [] };
@@ -300,16 +304,17 @@ export function planMigrationReferences({ root, config = {}, moves = [], observa
       literal = onObservedLine ?? candidates[0];
     }
     if (!literal) {
-      if (parsedReferences.some((entry) => entry.specifier === edge.specifier)) continue;
+      if (parsedReferences.some((entry) => entry.specifier === edge.specifier)) return;
       blockers.push(blocker("reference-range-missing", importer, "The dependency literal could not be matched to its source range.", { specifier: edge.specifier, position: edge.position }));
-      continue;
+      return;
     }
     matchedPositions.add(literal.position);
     matchedLiteralPositions.set(importer, matchedPositions);
     const raw = text.slice(literal.position, literal.end);
     current.edits.push({ start: literal.position, end: literal.end, value: quoteLiteral(nextSpecifier, raw) });
     updatesByPath.set(key, current);
-  }
+  };
+  for (const edge of imports.values()) planReference(edge);
 
   const updates = [...updatesByPath.values()].map(({ path: file, original, edits }) => {
     let contents = original;

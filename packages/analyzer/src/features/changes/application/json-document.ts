@@ -8,7 +8,7 @@ export function jsonObject(source: string, label: string): Record<string, unknow
   try {
     value = JSON.parse(source);
   } catch (error) {
-    throw new TypeError(`${label} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new TypeError(`${label} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
   if (!isJsonObject(value)) throw new TypeError(`${label} must contain a JSON object.`);
   return value;

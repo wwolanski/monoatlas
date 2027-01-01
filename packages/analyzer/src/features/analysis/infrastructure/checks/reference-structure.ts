@@ -87,52 +87,58 @@ export function checkPortableStructure({
   const observedPaths = new Set(visited.keys());
   const portableNodes = portableScopeNodes(scope);
 
-  if (selection?.status === "git") {
-    const trackedPaths = new Set(selection.trackedPaths.map((tracked) => relativePath(absoluteRoot, path.resolve(absoluteRoot, tracked))));
-    const closedDirectories = portableNodes.filter((node) => node.kind === "directory" && node.open === false).map(({ path }) => path);
-    const declarations = portableNodes.filter((node) => node.kind === "directory" && node.open !== false &&
-      (node.required || node.presence === "required" || node.presence === "optional"))
-      .map(({ path, role, presence, required }) => ({ path, role, kind: "directory" as const, presence, required }));
-    const findings = auditTrackedArchitectureMarkers({
-      targetRoots: [scope.root], declaredPaths: declarations,
-      entries: [...visited].map(([entryPath, entry]) => ({ path: entryPath, kind: entry.kind })), trackedPaths,
-    });
-    for (const finding of findings) {
-      if (closedDirectories.some((closed) => finding.directory === closed || finding.directory.startsWith(`${closed}/`))) continue;
-      report({ ruleId: "STRUCTURE-014", relative: finding.path,
-        message: `Tracked architecture marker "${finding.path}" is redundant for declared ${finding.role ?? "directory"} path "${finding.directory}". Remove the marker after confirming the directory is preserved by its tracked contents or is optional.`,
-        evidence: { path: finding.path, directory: finding.directory, role: finding.role, reason: finding.reason, tracked: true } });
-    }
-    const templateNodes = portableNodes.filter((node) => node.kind === "file" && node.contentKind === "starter" &&
-      node.presence === "optional" && node.open !== false && (scope.root === "." || node.path === scope.root || node.path.startsWith(`${scope.root}/`)));
-    const templateEntries = templateNodes.flatMap(({ path: file }) => {
-      const current = visited.get(file);
-      if (current?.kind !== "file" || !trackedPaths.has(file)) return [];
-      try { return [{ path: file, kind: "file" as const, content: fs.readFileSync(current.absolute, "utf8") }]; }
-      catch { return []; }
-    });
-    for (const finding of isUntouchedTemplate ? auditUntouchedOptionalSeedTemplates({ declaredPaths: templateNodes, entries: templateEntries, trackedPaths, isUntouchedTemplate }) : []) {
-      report({ ruleId: "DEAD-006", relative: finding.path,
-        message: `Optional ${finding.role} starter "${finding.path}" still matches versioned template "${finding.templateId}" exactly. Replace it with intended work or remove it after review; MonoAtlas does not delete files.`,
-        evidence: { path: finding.path, role: finding.role, templateId: finding.templateId, templateVersion: finding.templateVersion, tracked: true, exactContent: true } });
+  function auditPortableDeclarations() {
+    if (selection?.status === "git") {
+      const trackedPaths = new Set(selection.trackedPaths.map((tracked) => relativePath(absoluteRoot, path.resolve(absoluteRoot, tracked))));
+      const closedDirectories = portableNodes.filter((node) => node.kind === "directory" && node.open === false).map(({ path }) => path);
+      const declarations = portableNodes.filter((node) => node.kind === "directory" && node.open !== false &&
+        (node.required || node.presence === "required" || node.presence === "optional"))
+        .map(({ path, role, presence, required }) => ({ path, role, kind: "directory" as const, presence, required }));
+      const findings = auditTrackedArchitectureMarkers({
+        targetRoots: [scope.root], declaredPaths: declarations,
+        entries: [...visited].map(([entryPath, entry]) => ({ path: entryPath, kind: entry.kind })), trackedPaths,
+      });
+      for (const finding of findings) {
+        if (closedDirectories.some((closed) => finding.directory === closed || finding.directory.startsWith(`${closed}/`))) continue;
+        report({ ruleId: "STRUCTURE-014", relative: finding.path,
+          message: `Tracked architecture marker "${finding.path}" is redundant for declared ${finding.role ?? "directory"} path "${finding.directory}". Remove the marker after confirming the directory is preserved by its tracked contents or is optional.`,
+          evidence: { path: finding.path, directory: finding.directory, role: finding.role, reason: finding.reason, tracked: true } });
+      }
+      const templateNodes = portableNodes.filter((node) => node.kind === "file" && node.contentKind === "starter" &&
+        node.presence === "optional" && node.open !== false && (scope.root === "." || node.path === scope.root || node.path.startsWith(`${scope.root}/`)));
+      const templateEntries = templateNodes.flatMap(({ path: file }) => {
+        const current = visited.get(file);
+        if (current?.kind !== "file" || !trackedPaths.has(file)) return [];
+        try { return [{ path: file, kind: "file" as const, content: fs.readFileSync(current.absolute, "utf8") }]; }
+        catch { return []; }
+      });
+      for (const finding of isUntouchedTemplate ? auditUntouchedOptionalSeedTemplates({ declaredPaths: templateNodes, entries: templateEntries, trackedPaths, isUntouchedTemplate }) : []) {
+        report({ ruleId: "DEAD-006", relative: finding.path,
+          message: `Optional ${finding.role} starter "${finding.path}" still matches versioned template "${finding.templateId}" exactly. Replace it with intended work or remove it after review; MonoAtlas does not delete files.`,
+          evidence: { path: finding.path, role: finding.role, templateId: finding.templateId, templateVersion: finding.templateVersion, tracked: true, exactContent: true } });
+      }
     }
   }
+  auditPortableDeclarations();
 
-  for (const node of portableNodes) {
-    if (!requiredNode(node) || ignored(node.path, ignores) || !(scope.root === "." || node.path === scope.root || node.path.startsWith(scope.root + "/"))) continue;
-    if (!enabled("STRUCTURE-004", node.path) && !enabled("STRUCTURE-003", node.path)) continue;
-    const parent = path.posix.dirname(node.path);
-    if (node.path !== scope.root && (ignored(parent, ignores) || !hasRealDirectory(absoluteRoot, parent, visited))) continue;
-    observedPaths.add(node.path);
-    const current = visited.get(node.path) ?? inspectEntry(absoluteRoot, node.path);
-    if (current?.kind === "symlink") continue; // STRUCTURE-003 already reports this path.
-    if (current?.kind === node.kind) continue;
-    report({ ruleId: "STRUCTURE-004", relative: node.path,
-      message: current
-        ? `Required architecture ${node.kind} "${node.path}" exists as a ${current.kind}. Replace it with the declared ${node.kind} so this responsibility occupies its configured path.`
-        : `Required architecture ${node.kind} "${node.path}" is missing. Create the declared ${node.kind} under its existing owner.`,
-      evidence: { path: node.path, expected: node.kind, ...(current ? { actual: current.kind } : {}), role: node.role, owner: scope.name } });
+  function checkPortableRequiredNodes() {
+    for (const node of portableNodes) {
+      if (!requiredNode(node) || ignored(node.path, ignores) || !(scope.root === "." || node.path === scope.root || node.path.startsWith(scope.root + "/"))) continue;
+      if (!enabled("STRUCTURE-004", node.path) && !enabled("STRUCTURE-003", node.path)) continue;
+      const parent = path.posix.dirname(node.path);
+      if (node.path !== scope.root && (ignored(parent, ignores) || !hasRealDirectory(absoluteRoot, parent, visited))) continue;
+      observedPaths.add(node.path);
+      const current = visited.get(node.path) ?? inspectEntry(absoluteRoot, node.path);
+      if (current?.kind === "symlink") continue; // STRUCTURE-003 already reports this path.
+      if (current?.kind === node.kind) continue;
+      report({ ruleId: "STRUCTURE-004", relative: node.path,
+        message: current
+          ? `Required architecture ${node.kind} "${node.path}" exists as a ${current.kind}. Replace it with the declared ${node.kind} so this responsibility occupies its configured path.`
+          : `Required architecture ${node.kind} "${node.path}" is missing. Create the declared ${node.kind} under its existing owner.`,
+        evidence: { path: node.path, expected: node.kind, ...(current ? { actual: current.kind } : {}), role: node.role, owner: scope.name } });
+    }
   }
+  checkPortableRequiredNodes();
 
   if (scope.publicEntry && visited.get(scope.root)?.kind === "directory" &&
       (visited.get(scope.publicEntry) ?? inspectEntry(absoluteRoot, scope.publicEntry))?.kind !== "file") {
@@ -504,6 +510,30 @@ function structureMessage(node: ModelNode, child: Entry & { relative: string }, 
     "Place the code in the declared child whose responsibility matches it."));
 }
 
+function checkAssetsPlacement(modelNodes: readonly ModelNode[], entries: Entries, absoluteRoot: string,
+paths: Required<ReferenceSettings>["paths"], testing: Required<ReferenceSettings>["testing"],
+observe: Context["observe"], report: Context["report"]) {
+  const assetsNode = modelNodes.find((node) => node.role === "assets");
+  if (assetsNode && entries.get(assetsNode.path)?.kind === "directory") {
+    observe(assetsNode.path);
+    for (const [relative, entry] of entries) {
+      if (
+        entry.kind !== "file" ||
+        !relative.startsWith(assetsNode.path + "/") ||
+        !EXECUTABLE_EXTENSIONS.has(path.extname(relative).toLowerCase()) ||
+        testFile(entry.absolute, { root: absoluteRoot, paths, testing }, absoluteRoot)
+      ) continue;
+      observe(relative);
+      report({
+        ruleId: "PLACEMENT-003",
+        relative,
+        message: 'Executable source file "' + relative + '" is inside the static assets tree. Keep assets limited to media and presentation resources; place application behavior in app or in the feature layer that owns it.',
+        evidence: { path: relative, owner: assetsNode.path, extensions: [...EXECUTABLE_EXTENSIONS] },
+      });
+    }
+  }
+}
+
 export function inspectReferenceStructure({ architecture, paths, testing, ignores, rules, root: absoluteRoot,
   observe, report, reportSymlink, isEnabled, selection, isUntouchedTemplate }: Required<Omit<ReferenceSettings, "architecture">> & {
     architecture: NonNullable<ReferenceSettings["architecture"]>;
@@ -564,25 +594,7 @@ export function inspectReferenceStructure({ architecture, paths, testing, ignore
     return;
   }
 
-  const assetsNode = modelNodes.find((node) => node.role === "assets");
-  if (assetsNode && entries.get(assetsNode.path)?.kind === "directory") {
-    observe(assetsNode.path);
-    for (const [relative, entry] of entries) {
-      if (
-        entry.kind !== "file" ||
-        !relative.startsWith(assetsNode.path + "/") ||
-        !EXECUTABLE_EXTENSIONS.has(path.extname(relative).toLowerCase()) ||
-        testFile(entry.absolute, { root: absoluteRoot, paths, testing }, absoluteRoot)
-      ) continue;
-      observe(relative);
-      report({
-        ruleId: "PLACEMENT-003",
-        relative,
-        message: 'Executable source file "' + relative + '" is inside the static assets tree. Keep assets limited to media and presentation resources; place application behavior in app or in the feature layer that owns it.',
-        evidence: { path: relative, owner: assetsNode.path, extensions: [...EXECUTABLE_EXTENSIONS] },
-      });
-    }
-  }
+  checkAssetsPlacement(modelNodes, entries, absoluteRoot, paths, testing, observe, report);
 
   const settings = { root: absoluteRoot, paths, testing };
   const allNodes = new Map<string, ModelNode>(baseNodes.map((node) => [node.path, node]));
@@ -663,57 +675,60 @@ export function inspectReferenceStructure({ architecture, paths, testing, ignore
     }
   }
 
-  for (const node of allNodes.values()) {
-    if (node.kind !== "directory" || node.open) continue;
-    if (ignored(node.path, ignores) || entries.get(node.path)?.kind !== "directory") continue;
-    observe(node.path);
-    const expected = expectedChildren(node, allNodes);
-    const expectedByName = new Map(expected.map((child) => [path.posix.basename(child.path), child]));
-    const expectedNames = [...expectedByName.keys()].sort();
+  function checkClosedBoundaries(source: string, features: string) {
+    for (const node of allNodes.values()) {
+      if (node.kind !== "directory" || node.open) continue;
+      if (ignored(node.path, ignores) || entries.get(node.path)?.kind !== "directory") continue;
+      observe(node.path);
+      const expected = expectedChildren(node, allNodes);
+      const expectedByName = new Map(expected.map((child) => [path.posix.basename(child.path), child]));
+      const expectedNames = [...expectedByName.keys()].sort();
 
-    for (const child of directChildren(entries, node.path)) {
-      if (child.kind === "symlink" || ignored(child.relative, ignores)) continue;
-      if (!isEnabled("STRUCTURE-006", child.relative) && !isEnabled("STRUCTURE-004", child.relative)) continue;
-      observe(child.relative);
-      const name = path.posix.basename(child.relative);
-      const expectedNode = expectedByName.get(name);
-      if (expectedNode) {
-        const requiredKindAlreadyChecked = requiredNode(expectedNode) &&
-          !featureEntrypointRequirement(expectedNode);
-        if (child.kind !== expectedNode.kind && !requiredKindAlreadyChecked) {
-          report({
-            ruleId: "STRUCTURE-004",
-            relative: child.relative,
-            message: '"' + child.relative + '" is a ' + child.kind + ', but this path is declared as the ' +
-              expectedNode.role + " " + expectedNode.kind + ". Use the declared kind so the boundary remains predictable.",
-            evidence: { path: child.relative, role: expectedNode.role, expected: expectedNode.kind, actual: child.kind },
-          });
+      for (const child of directChildren(entries, node.path)) {
+        if (child.kind === "symlink" || ignored(child.relative, ignores)) continue;
+        if (!isEnabled("STRUCTURE-006", child.relative) && !isEnabled("STRUCTURE-004", child.relative)) continue;
+        observe(child.relative);
+        const name = path.posix.basename(child.relative);
+        const expectedNode = expectedByName.get(name);
+        if (expectedNode) {
+          const requiredKindAlreadyChecked = requiredNode(expectedNode) &&
+            !featureEntrypointRequirement(expectedNode);
+          if (child.kind !== expectedNode.kind && !requiredKindAlreadyChecked) {
+            report({
+              ruleId: "STRUCTURE-004",
+              relative: child.relative,
+              message: '"' + child.relative + '" is a ' + child.kind + ', but this path is declared as the ' +
+                expectedNode.role + " " + expectedNode.kind + ". Use the declared kind so the boundary remains predictable.",
+              evidence: { path: child.relative, role: expectedNode.role, expected: expectedNode.kind, actual: child.kind },
+            });
+          }
+          continue;
         }
-        continue;
-      }
-      if (node.allowFiles && child.kind === "file") continue;
-      if (node.role === "features" && child.kind === "directory") continue;
-      if (child.kind === "directory" && testOnlySubtree(child.relative, entries, settings, absoluteRoot)) continue;
-      if (child.kind === "file" && testFile(child.absolute, settings, absoluteRoot)) continue;
-      if (child.kind === "file" && !isCodeFile(name)) continue;
+        if (node.allowFiles && child.kind === "file") continue;
+        if (node.role === "features" && child.kind === "directory") continue;
+        if (child.kind === "directory" && testOnlySubtree(child.relative, entries, settings, absoluteRoot)) continue;
+        if (child.kind === "file" && testFile(child.absolute, settings, absoluteRoot)) continue;
+        if (child.kind === "file" && !isCodeFile(name)) continue;
 
-      report({
-        ruleId: "STRUCTURE-006",
-        relative: child.relative,
-        message: structureMessage(node, child, expectedNames, path.posix.basename(node.path),
-          extensionGuidance(child.relative, reference.architecture, features, source)),
-        evidence: {
-          path: child.relative,
-          owner: node.path,
-          ownerRole: node.role,
-          declaredChildren: expectedNames,
-          kind: child.kind,
-          ...(node.provenance ? { provenance: node.provenance } : {}),
-          ...(node.module ? { module: node.module } : {}),
-          ...(node.policyIds ? { policyIds: node.policyIds } : {}),
-        },
-      });
+        report({
+          ruleId: "STRUCTURE-006",
+          relative: child.relative,
+          message: structureMessage(node, child, expectedNames, path.posix.basename(node.path),
+            extensionGuidance(child.relative, reference.architecture, features, source)),
+          evidence: {
+            path: child.relative,
+            owner: node.path,
+            ownerRole: node.role,
+            declaredChildren: expectedNames,
+            kind: child.kind,
+            ...(node.provenance ? { provenance: node.provenance } : {}),
+            ...(node.module ? { module: node.module } : {}),
+            ...(node.policyIds ? { policyIds: node.policyIds } : {}),
+          },
+        });
+      }
     }
   }
+  checkClosedBoundaries(source, features);
 
 }

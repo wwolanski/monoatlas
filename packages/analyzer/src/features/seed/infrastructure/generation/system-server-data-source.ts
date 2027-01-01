@@ -264,16 +264,8 @@ export function renderMemoryRepositorySource({ layerRoot, ports }: { layerRoot: 
 }
 
 
-export function renderPostgresRepositorySource({ layerRoot, ports }: { layerRoot: string; ports: string }): string {
-  return source([
-    "import { randomUUID } from \"node:crypto\";",
-    "import { Client, Pool, Query, type PoolClient, type QueryResult, type QueryResultRow } from \"pg\";",
-    "",
-    `import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from "${layerRoot}/domain/note.ts";`,
-    `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
-    `import { PersistenceUnavailableError } from "${layerRoot}/application/${ports}notes-repository-port.ts";`,
-    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository-port.types.ts";`,
-    "",
+function postgresQuerySupportSource(): string[] {
+  return [
     "const SCHEMA_VERSION = 1;",
     "const ABORTED = Symbol(\"request-aborted\");",
     "const ABORT_CLEANUP_TIMEOUT_MS = 1500;",
@@ -417,6 +409,20 @@ export function renderPostgresRepositorySource({ layerRoot, ports }: { layerRoot
     "  }",
     "}",
     "",
+  ];
+}
+
+export function renderPostgresRepositorySource({ layerRoot, ports }: { layerRoot: string; ports: string }): string {
+  return source([
+    "import { randomUUID } from \"node:crypto\";",
+    "import { Client, Pool, Query, type PoolClient, type QueryResult, type QueryResultRow } from \"pg\";",
+    "",
+    `import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from "${layerRoot}/domain/note.ts";`,
+    `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
+    `import { PersistenceUnavailableError } from "${layerRoot}/application/${ports}notes-repository-port.ts";`,
+    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository-port.types.ts";`,
+    "",
+    ...postgresQuerySupportSource(),
     "export function createPostgresNotesRepository(options: PostgresNotesRepositoryOptions): NotesRepository {",
     "  if (typeof options.connectionString !== \"string\" || options.connectionString.length === 0) {",
     "    throw new TypeError(\"DATABASE_URL is required for PostgreSQL persistence.\");",

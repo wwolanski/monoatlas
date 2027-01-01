@@ -183,6 +183,77 @@ function reportVersionProblems({ root, manifestDirectory, manifest, dependencies
   return installedPackages;
 }
 
+function inspectPlanTooling({ absoluteRoot, plan, kind, controls, rules, ignores, toolingFiles, enabled, diagnostics, observed, symlink, options }: {
+  absoluteRoot: string;
+  plan: TestPlan;
+  kind: string;
+  controls: Record<string, ReturnType<typeof getRuleControl>>;
+  rules: NonNullable<Config["rules"]>;
+  ignores: readonly string[];
+  toolingFiles: string[];
+  enabled: Record<string, boolean>;
+  diagnostics: Diagnostic[];
+  observed: { layout: Set<string>; tooling: Set<string> };
+  symlink: (name: Scope) => (file: string) => void;
+  options: PlanOptions;
+}): void {
+  const toolingEnabled = enabled[CLIENT_TEST_FILES_RULE_ID] || TEST_DEPENDENCY_RULE_IDS.some((ruleId) => enabled[ruleId]) || enabled[CLIENT_TEST_SYMLINK_RULE_ID];
+  if (!toolingEnabled) return;
+      const manifestPath = path.resolve(absoluteRoot, plan.manifest);
+      const setup = plan.setupFile;
+      const manifestRelative = relativePath(absoluteRoot, manifestPath);
+      const dependencyPlan = { ...plan.dependencies };
+      if (dependencyPlan["@testing-library/user-event"] && !toolingFiles.some((candidate) => TEST_FILE.test(candidate) &&
+          importsPackage(absoluteRoot, candidate, "@testing-library/user-event"))) {
+        delete dependencyPlan["@testing-library/user-event"];
+      }
+      const dependencies: TestPlan["dependencies"] = Object.keys(dependencyPlan).length && !isIgnoredPath(manifestRelative, ignores) &&
+        inspectToolingPath(absoluteRoot, manifestRelative, symlink("tooling")) !== "symlink" ? dependencyPlan : {};
+      let manifest: Record<string, unknown> = {};
+      if (Object.keys(dependencies).length) {
+        try {
+          observed.tooling.add(manifestRelative);
+          manifest = parseJsonObject(fs.readFileSync(manifestPath, "utf8"));
+        } catch (error) {
+          if (!missingManifest(error)) throw new Error(`Invalid package manifest at "${manifestRelative}": ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+        }
+      }
+      const requiredFiles = [
+        ...(plan.configFile ? [[plan.configFile, "Vitest configuration"]] : []),
+        ...(setup ? [[setup, "test setup file"]] : []),
+        ...(plan.requiredFiles ?? []).map((file) => [file, "Declared test plan file"]),
+      ];
+      for (const [file, description] of enabled[CLIENT_TEST_FILES_RULE_ID] || enabled[CLIENT_TEST_SYMLINK_RULE_ID] ? requiredFiles : []) {
+        if (isIgnoredPath(file, ignores)) continue;
+        const kind = inspectToolingPath(absoluteRoot, file, symlink("tooling"));
+        if (kind === "symlink") continue;
+        observed.tooling.add(file);
+        if (kind !== "file" && enabled[CLIENT_TEST_FILES_RULE_ID]) {
+          const finding = diagnostic({
+            ruleId: CLIENT_TEST_FILES_RULE_ID, control: controls[CLIENT_TEST_FILES_RULE_ID], root: absoluteRoot, rules, ignores, file,
+            message: `${description} "${file}" is missing or is not a regular file. Create it at the declared path before running the tests.`,
+            evidence: { path: file, kind: "missing-required-file" },
+          });
+          if (finding) diagnostics.push(finding);
+        }
+      }
+      const installed = reportVersionProblems({ root: absoluteRoot, manifestDirectory: path.dirname(manifestPath), manifest, dependencies,
+        file: manifestRelative, controls, rules, ignores, diagnostics,
+        observed: observed.tooling, owner: kind });
+      if (dependencies.vitest && dependencies["@vitest/coverage-v8"] && installed.vitest?.version && installed["@vitest/coverage-v8"]?.version &&
+          semver.valid(installed.vitest.version) && semver.valid(installed["@vitest/coverage-v8"].version)) {
+        options.onInstalledPair?.();
+        if (!semver.eq(installed.vitest.version, installed["@vitest/coverage-v8"].version)) {
+          const finding = diagnostic({
+            ruleId: "DEPS-014", control: controls["DEPS-014"], root: absoluteRoot, rules, ignores, file: manifestRelative,
+            message: `The test plan for "${kind}" resolves Vitest ${installed.vitest.version} and @vitest/coverage-v8 ${installed["@vitest/coverage-v8"].version}. Keep the installed Vitest and coverage provider on the same exact version so coverage uses the matching runtime.`,
+            evidence: { kind: "incompatible-installed-pair", vitest: installed.vitest, coverage: installed["@vitest/coverage-v8"] },
+          });
+          if (finding) diagnostics.push(finding);
+        }
+      }
+ }
+
 export function inspectTestingPlan(config: Config, options: PlanOptions): Diagnostic[] {
   const { onEvidence } = options;
   const { root = process.cwd(), ignores = [], rules = {} } = config;
@@ -293,60 +364,7 @@ export function inspectTestingPlan(config: Config, options: PlanOptions): Diagno
   }
   // E2E files are kept in their dedicated subtree; they are not mirrored with component sources.
 
-  if (toolingEnabled) {
-    const manifestPath = path.resolve(absoluteRoot, plan.manifest);
-    const manifestRelative = relativePath(absoluteRoot, manifestPath);
-    const dependencyPlan = { ...plan.dependencies };
-    if (dependencyPlan["@testing-library/user-event"] && !toolingFiles.some((candidate) => TEST_FILE.test(candidate) &&
-        importsPackage(absoluteRoot, candidate, "@testing-library/user-event"))) {
-      delete dependencyPlan["@testing-library/user-event"];
-    }
-    const dependencies: TestPlan["dependencies"] = Object.keys(dependencyPlan).length && !isIgnoredPath(manifestRelative, ignores) &&
-      inspectToolingPath(absoluteRoot, manifestRelative, symlink("tooling")) !== "symlink" ? dependencyPlan : {};
-    let manifest: Record<string, unknown> = {};
-    if (Object.keys(dependencies).length) {
-      try {
-        observed.tooling.add(manifestRelative);
-        manifest = parseJsonObject(fs.readFileSync(manifestPath, "utf8"));
-      } catch (error) {
-        if (!missingManifest(error)) throw new Error(`Invalid package manifest at "${manifestRelative}": ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-      }
-    }
-    const requiredFiles = [
-      ...(plan.configFile ? [[plan.configFile, "Vitest configuration"]] : []),
-      ...(setup ? [[setup, "test setup file"]] : []),
-      ...(plan.requiredFiles ?? []).map((file) => [file, "Declared test plan file"]),
-    ];
-    for (const [file, description] of enabled[CLIENT_TEST_FILES_RULE_ID] || enabled[CLIENT_TEST_SYMLINK_RULE_ID] ? requiredFiles : []) {
-      if (isIgnoredPath(file, ignores)) continue;
-      const kind = inspectToolingPath(absoluteRoot, file, symlink("tooling"));
-      if (kind === "symlink") continue;
-      observed.tooling.add(file);
-      if (kind !== "file" && enabled[CLIENT_TEST_FILES_RULE_ID]) {
-        const finding = diagnostic({
-          ruleId: CLIENT_TEST_FILES_RULE_ID, control: controls[CLIENT_TEST_FILES_RULE_ID], root: absoluteRoot, rules, ignores, file,
-          message: `${description} "${file}" is missing or is not a regular file. Create it at the declared path before running the tests.`,
-          evidence: { path: file, kind: "missing-required-file" },
-        });
-        if (finding) diagnostics.push(finding);
-      }
-    }
-    const installed = reportVersionProblems({ root: absoluteRoot, manifestDirectory: path.dirname(manifestPath), manifest, dependencies,
-      file: manifestRelative, controls, rules, ignores, diagnostics,
-      observed: observed.tooling, owner: kind });
-    if (dependencies.vitest && dependencies["@vitest/coverage-v8"] && installed.vitest?.version && installed["@vitest/coverage-v8"]?.version &&
-        semver.valid(installed.vitest.version) && semver.valid(installed["@vitest/coverage-v8"].version)) {
-      options.onInstalledPair?.();
-      if (!semver.eq(installed.vitest.version, installed["@vitest/coverage-v8"].version)) {
-        const finding = diagnostic({
-          ruleId: "DEPS-014", control: controls["DEPS-014"], root: absoluteRoot, rules, ignores, file: manifestRelative,
-          message: `The test plan for "${kind}" resolves Vitest ${installed.vitest.version} and @vitest/coverage-v8 ${installed["@vitest/coverage-v8"].version}. Keep the installed Vitest and coverage provider on the same exact version so coverage uses the matching runtime.`,
-          evidence: { kind: "incompatible-installed-pair", vitest: installed.vitest, coverage: installed["@vitest/coverage-v8"] },
-        });
-        if (finding) diagnostics.push(finding);
-      }
-    }
-  }
+  inspectPlanTooling({ absoluteRoot, plan, kind, controls, rules, ignores, toolingFiles, enabled, diagnostics, observed, symlink, options });
 
   if (layoutScanEnabled) emit("layout");
   if (toolingEnabled) emit("tooling");

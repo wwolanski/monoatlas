@@ -859,48 +859,49 @@ export function observeBackendRealizationSources(root: string, input: BackendRea
       if (!candidates?.length) continue;
       for (const binding of imported.bindings) {
         const selected = binding.namespace ? candidates : candidates.filter(({ exportedName }) => exportedName === binding.importedName);
-        for (const definition of selected) {
-        if (definition.kind === "cache" && input.backendFiles && !definition.linkedToBackend) continue;
-        let used = false;
-        let consumer: EvidenceSite | null = null;
-        if (definition.classDefinition) {
-          const traced = classConsumer(root, file, source, knownImports, binding, definition, productionFiles, input.importEdges, parsed);
-          unresolvedUses.push(...traced.unresolvedUses);
-          if (traced.consumer) consumersByDefinition.get(definition.site.path + "#" + definition.site.symbol)?.push(traced.consumer);
-          continue;
-        }
-        const callSite = (node: ts.Node) => {
-          if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return;
-          const expression = node.expression;
-          const matches = !binding.namespace
-            ? ts.isIdentifier(expression) && expression.text === binding.localName ||
-              ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && expression.expression.text === binding.localName
-            : ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
-              expression.expression.text === binding.localName && expression.name.text === definition.exportedName ||
-              ts.isPropertyAccessExpression(expression) && ts.isPropertyAccessExpression(expression.expression) &&
-              ts.isIdentifier(expression.expression.expression) && expression.expression.expression.text === binding.localName &&
-              expression.expression.name.text === definition.exportedName;
-          if (!matches || shadowsBindingAt(node, binding.localName)) return;
-          if (definition.linkedOptions) {
-            const hook = node.parent;
-            if (!ts.isCallExpression(hook) || hook.arguments[0] !== node || !ts.isIdentifier(hook.expression) ||
-                !knownImports.some((entry) => entry.specifier === "@tanstack/react-query" && entry.bindings.some((item) =>
-                  ["useQuery", "useInfiniteQuery"].includes(item.importedName) && item.localName === (hook.expression as ts.Identifier).text)) ||
-                shadowsBindingAt(hook, hook.expression.text)) return;
+        const inspectDefinition = (definition: Definition) => {
+          if (definition.kind === "cache" && input.backendFiles && !definition.linkedToBackend) return;
+          let used = false;
+          let consumer: EvidenceSite | null = null;
+          if (definition.classDefinition) {
+            const traced = classConsumer(root, file, source, knownImports, binding, definition, productionFiles, input.importEdges, parsed);
+            unresolvedUses.push(...traced.unresolvedUses);
+            if (traced.consumer) consumersByDefinition.get(definition.site.path + "#" + definition.site.symbol)?.push(traced.consumer);
+            return;
           }
-          const enclosing = parentCallable(node);
-          if (definition.kind === "cache" && enclosing && (ts.isArrowFunction(enclosing) || ts.isFunctionExpression(enclosing))) {
-            const forwarded = forwardedCallbackConsumer(root, file, source, enclosing, knownImports, productionFiles, input.importEdges, parsed);
-            if (forwarded === null) return;
-            if (forwarded) { used = true; consumer = forwarded; return; }
-          }
-          used = true;
-          consumer = location(source, enclosing ?? node, file, enclosing ? callableName(enclosing) : "module");
+          const callSite = (node: ts.Node) => {
+            if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return;
+            const expression = node.expression;
+            const matches = !binding.namespace
+              ? ts.isIdentifier(expression) && expression.text === binding.localName ||
+                ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && expression.expression.text === binding.localName
+              : ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
+                expression.expression.text === binding.localName && expression.name.text === definition.exportedName ||
+                ts.isPropertyAccessExpression(expression) && ts.isPropertyAccessExpression(expression.expression) &&
+                ts.isIdentifier(expression.expression.expression) && expression.expression.expression.text === binding.localName &&
+                expression.expression.name.text === definition.exportedName;
+            if (!matches || shadowsBindingAt(node, binding.localName)) return;
+            if (definition.linkedOptions) {
+              const hook = node.parent;
+              if (!ts.isCallExpression(hook) || hook.arguments[0] !== node || !ts.isIdentifier(hook.expression) ||
+                  !knownImports.some((entry) => entry.specifier === "@tanstack/react-query" && entry.bindings.some((item) =>
+                    ["useQuery", "useInfiniteQuery"].includes(item.importedName) && item.localName === (hook.expression as ts.Identifier).text)) ||
+                  shadowsBindingAt(hook, hook.expression.text)) return;
+            }
+            const enclosing = parentCallable(node);
+            if (definition.kind === "cache" && enclosing && (ts.isArrowFunction(enclosing) || ts.isFunctionExpression(enclosing))) {
+              const forwarded = forwardedCallbackConsumer(root, file, source, enclosing, knownImports, productionFiles, input.importEdges, parsed);
+              if (forwarded === null) return;
+              if (forwarded) { used = true; consumer = forwarded; return; }
+            }
+            used = true;
+            consumer = location(source, enclosing ?? node, file, enclosing ? callableName(enclosing) : "module");
+          };
+          const visit = (node: ts.Node) => { callSite(node); ts.forEachChild(node, visit); };
+          visit(source);
+          if (used && consumer) consumersByDefinition.get(definition.site.path + "#" + definition.site.symbol)?.push(consumer);
         };
-        const visit = (node: ts.Node) => { callSite(node); ts.forEachChild(node, visit); };
-        visit(source);
-        if (used && consumer) consumersByDefinition.get(definition.site.path + "#" + definition.site.symbol)?.push(consumer);
-        }
+        for (const definition of selected) inspectDefinition(definition);
       }
     }
   }

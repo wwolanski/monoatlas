@@ -286,6 +286,23 @@ function packageHasDependency(manifest: Manifest, name: string | undefined) {
     .some((dependencies) => name && dependencies && Object.hasOwn(dependencies, name));
 }
 
+function sourceExports(source: ts.SourceFile) {
+  const names = new Set<string>();
+  let hasWildcardExport = false;
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
+    }
+    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+        exported(statement) && statement.name) names.add(statement.name.text);
+    if (ts.isExportDeclaration(statement)) {
+      if (!statement.exportClause) hasWildcardExport = true;
+      else if (ts.isNamedExports(statement.exportClause)) for (const element of statement.exportClause.elements) names.add(element.name.text);
+    }
+  }
+  return { names, hasWildcardExport };
+}
+
 function actualContractSchemaFacts({ root, model, contract, routeSource, operation, observedPaths }: Context & {
   contract: RepositorySystemConfig["contracts"][string]; routeSource: ReturnType<typeof readText> | null; operation: Operation;
 }) {
@@ -305,17 +322,7 @@ function actualContractSchemaFacts({ root, model, contract, routeSource, operati
     const sourceFact = readText(root, schema.source, observedPaths);
     if (sourceFact.status !== "read") return { status: "violation", reason: `The declared canonical schema source ${schema.source} is missing.` };
     const parsed = parseSource(sourceFact.text, schema.source);
-    const names = new Set();
-    for (const statement of parsed.source.statements) {
-      if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
-      }
-      if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
-          exported(statement) && statement.name) names.add(statement.name.text);
-      if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
-        for (const element of statement.exportClause.elements) names.add(element.name.text);
-      }
-    }
+    const { names } = sourceExports(parsed.source);
     if (!names.has(schema.export)) return { status: "violation", reason: `Canonical contract source ${schema.source} does not export ${schema.export}.` };
     exportedSchemaNames.add(schema.export);
   }
@@ -324,19 +331,7 @@ function actualContractSchemaFacts({ root, model, contract, routeSource, operati
   const entryFact = readText(root, entrySourcePath, observedPaths);
   if (entryFact.status !== "read") return { status: "violation", reason: `The public entry source ${entrySourcePath} is missing.` };
   const entryParsed = parseSource(entryFact.text, entrySourcePath);
-  const entryExports = new Set();
-  let hasWildcardExport = false;
-  for (const statement of entryParsed.source.statements) {
-    if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) {
-      if (ts.isIdentifier(declaration.name)) entryExports.add(declaration.name.text);
-    }
-    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
-        exported(statement) && statement.name) entryExports.add(statement.name.text);
-    if (ts.isExportDeclaration(statement)) {
-      if (!statement.exportClause) hasWildcardExport = true;
-      else if (ts.isNamedExports(statement.exportClause)) for (const element of statement.exportClause.elements) entryExports.add(element.name.text);
-    }
-  }
+  const { names: entryExports, hasWildcardExport } = sourceExports(entryParsed.source);
   const expectedNames = expectedByRole.map(([, exportedName]) => exportedName);
   const missingFromEntry = expectedNames.filter((name) => !entryExports.has(name));
   if (missingFromEntry.length && hasWildcardExport) return { status: "unknown", reason: "The public entry uses wildcard re-exports whose schema names cannot be resolved by this bounded checker." };

@@ -73,64 +73,70 @@ function planOperations(comparison: Comparison, services: PlanningServices) {
         message: "Preserve the existing application path and resolve this kind conflict before configuring repository global state." });
     }
   }
-  for (const entry of comparison.requirements) {
-    const state = observed.get(entry.path);
-    if (entry.requirement === "application-entrypoint" && seedRuntimeCatalog["react-vite"].applicationEntrypoints.some((name) =>
-      observed.get(`${services.path.dirname(entry.path)}/${name}`)?.kind === "file")) continue;
-    if (entry.reason.code === "feature-entrypoint" && observation.satisfyingPublicEntrypoints!.length) continue;
-    const entryPath = entry.reason.code === "feature-entrypoint" ? observation.publicEntrypointCandidates![0] : entry.path;
-    const actual = observed.get(entryPath) ?? state!;
-    if (actual.kind === entry.kind) continue;
-    if (actual.kind !== "missing") {
-      blockers.push({ code: "path-collision", path: entryPath, expected: entry.kind, actual: actual.kind, message: "Preserve the existing element and resolve this kind conflict before applying a plan." });
-      continue;
+  function planRequiredBoundaries() {
+    for (const entry of comparison.requirements) {
+      const state = observed.get(entry.path);
+      if (entry.requirement === "application-entrypoint" && seedRuntimeCatalog["react-vite"].applicationEntrypoints.some((name) =>
+        observed.get(`${services.path.dirname(entry.path)}/${name}`)?.kind === "file")) continue;
+      if (entry.reason.code === "feature-entrypoint" && observation.satisfyingPublicEntrypoints!.length) continue;
+      const entryPath = entry.reason.code === "feature-entrypoint" ? observation.publicEntrypointCandidates![0] : entry.path;
+      const actual = observed.get(entryPath) ?? state!;
+      if (actual.kind === entry.kind) continue;
+      if (actual.kind !== "missing") {
+        blockers.push({ code: "path-collision", path: entryPath, expected: entry.kind, actual: actual.kind, message: "Preserve the existing element and resolve this kind conflict before applying a plan." });
+        continue;
+      }
+      const activatedRepositoryRequirement = change.kind === "configure-library" &&
+        comparison.repositoryRequirements.some((node) => node.path === entryPath);
+      if (!inside(scope.path, entryPath) && !activatedRepositoryRequirement) {
+        if (entry.required) blockers.push({ code: "repository-foundation-missing", path: entryPath, message: "A required repository boundary is missing. Prepare that boundary explicitly before adding or reorganizing this feature." });
+        continue;
+      }
+      scheduled.add(entryPath);
+      operations.push({ kind: entry.kind === "directory" ? "create-directory" : "create-file", path: entryPath,
+        automatic: true, reason: activatedRepositoryRequirement
+          ? { code: "activated-repository-requirement", message: `The selected architecture activates the repository contract "${entry.nodeId}". ${entry.reason.message}` }
+          : entry.reason, ...(entry.kind === "file" ? {
+          contents: entry.content, templateId: entry.templateId, templateVersion: entry.templateVersion,
+          contentFingerprint: services.contentFingerprint(entry.content!),
+        } : {}) });
     }
-    const activatedRepositoryRequirement = change.kind === "configure-library" &&
-      comparison.repositoryRequirements.some((node) => node.path === entryPath);
-    if (!inside(scope.path, entryPath) && !activatedRepositoryRequirement) {
-      if (entry.required) blockers.push({ code: "repository-foundation-missing", path: entryPath, message: "A required repository boundary is missing. Prepare that boundary explicitly before adding or reorganizing this feature." });
-      continue;
+    // Required children of an already active optional parent are still requirements.
+    for (const boundary of comparison.boundaries) {
+      const node = boundary.after;
+      if (!node || node.presence !== "required" || scheduled.has(node.path) || !inside(scope.path, node.path)) continue;
+      if (node.requirement === "feature-entrypoint") continue;
+      const parent = node.path.slice(0, node.path.lastIndexOf("/"));
+      if (observed.get(parent)?.kind !== "directory" && !scheduled.has(parent)) continue;
+      const actual = observed.get(node.path);
+      if (actual?.kind === "missing") {
+        scheduled.add(node.path);
+        operations.push({ kind: node.kind === "directory" ? "create-directory" : "create-file", path: node.path, automatic: true,
+          reason: { code: "active-parent-requirement", message: "Required child of an active boundary." } });
+      }
     }
-    scheduled.add(entryPath);
-    operations.push({ kind: entry.kind === "directory" ? "create-directory" : "create-file", path: entryPath,
-      automatic: true, reason: activatedRepositoryRequirement
-        ? { code: "activated-repository-requirement", message: `The selected architecture activates the repository contract "${entry.nodeId}". ${entry.reason.message}` }
-        : entry.reason, ...(entry.kind === "file" ? {
-        contents: entry.content, templateId: entry.templateId, templateVersion: entry.templateVersion,
-        contentFingerprint: services.contentFingerprint(entry.content!),
-      } : {}) });
   }
-  // Required children of an already active optional parent are still requirements.
-  for (const boundary of comparison.boundaries) {
-    const node = boundary.after;
-    if (!node || node.presence !== "required" || scheduled.has(node.path) || !inside(scope.path, node.path)) continue;
-    if (node.requirement === "feature-entrypoint") continue;
-    const parent = node.path.slice(0, node.path.lastIndexOf("/"));
-    if (observed.get(parent)?.kind !== "directory" && !scheduled.has(parent)) continue;
-    const actual = observed.get(node.path);
-    if (actual?.kind === "missing") {
-      scheduled.add(node.path);
-      operations.push({ kind: node.kind === "directory" ? "create-directory" : "create-file", path: node.path, automatic: true,
-        reason: { code: "active-parent-requirement", message: "Required child of an active boundary." } });
+  planRequiredBoundaries();
+  function planApiMigration() {
+    const changed = comparison.choices.effective.some((entry) => entry.after?.module === "backend-integration" &&
+      (entry.before?.value !== entry.after.value || entry.before?.active !== entry.after.active));
+    if (change.kind === "organize-api" && changed && change.moves === undefined) {
+      const apiBoundaries = [...comparison.moduleBoundaries.before, ...comparison.moduleBoundaries.after];
+      const apiPath = apiBoundaries.map((entry) => entry.path).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
+      const destinations = comparison.moduleBoundaries.after.filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort();
+      for (const file of observation.entries.filter((entry) => entry.kind === "file" && inside(apiPath, entry.path) && !entry.path.endsWith("/.gitkeep"))) {
+        operations.push({ kind: "reorganize-file", path: file.path, automatic: false, destinations,
+          reason: { code: "semantic-assignment-required", message: "Assign operations and transport contracts to their intended roles; split mixed responsibilities explicitly. Filenames do not establish semantics." } });
+        task("classify-api-file", "Choose the destination and any required code split, preserving behavior and layer import directions.", { path: file.path, destinations });
+      }
+      for (const boundary of comparison.boundaries.filter((entry) => entry.before && !entry.after)) {
+        if (observed.get(boundary.path)?.kind !== "missing") task("retired-boundary", "Move or merge the existing contents before retiring this boundary; no deletion is planned.", { path: boundary.path });
+      }
+      for (const entrypoint of observation.publicEntrypoints!) task("review-public-entrypoint", "Preserve the feature's public contract and update resolved re-exports after assigning file destinations.", { path: entrypoint });
+      if (observation.imports.length) task("review-imports", "Update affected static imports after file destinations are known; unresolved and runtime-computed dependencies require explicit review.");
     }
   }
-  const changed = comparison.choices.effective.some((entry) => entry.after?.module === "backend-integration" &&
-    (entry.before?.value !== entry.after.value || entry.before?.active !== entry.after.active));
-  if (change.kind === "organize-api" && changed && change.moves === undefined) {
-    const apiBoundaries = [...comparison.moduleBoundaries.before, ...comparison.moduleBoundaries.after];
-    const apiPath = apiBoundaries.map((entry) => entry.path).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
-    const destinations = comparison.moduleBoundaries.after.filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort();
-    for (const file of observation.entries.filter((entry) => entry.kind === "file" && inside(apiPath, entry.path) && !entry.path.endsWith("/.gitkeep"))) {
-      operations.push({ kind: "reorganize-file", path: file.path, automatic: false, destinations,
-        reason: { code: "semantic-assignment-required", message: "Assign operations and transport contracts to their intended roles; split mixed responsibilities explicitly. Filenames do not establish semantics." } });
-      task("classify-api-file", "Choose the destination and any required code split, preserving behavior and layer import directions.", { path: file.path, destinations });
-    }
-    for (const boundary of comparison.boundaries.filter((entry) => entry.before && !entry.after)) {
-      if (observed.get(boundary.path)?.kind !== "missing") task("retired-boundary", "Move or merge the existing contents before retiring this boundary; no deletion is planned.", { path: boundary.path });
-    }
-    for (const entrypoint of observation.publicEntrypoints!) task("review-public-entrypoint", "Preserve the feature's public contract and update resolved re-exports after assigning file destinations.", { path: entrypoint });
-    if (observation.imports.length) task("review-imports", "Update affected static imports after file destinations are known; unresolved and runtime-computed dependencies require explicit review.");
-  }
+  planApiMigration();
   const parentScope = comparison.contractTransition?.id === "global-styles" ? scope.path.slice(0, -"/shared/ui/styles".length) : scope.path;
   for (const operation of [...operations]) {
     if (!["create-file", "create-directory"].includes(operation.kind)) continue;

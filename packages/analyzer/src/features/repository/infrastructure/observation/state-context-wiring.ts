@@ -152,6 +152,103 @@ function memoizedStore(memo: ts.CallExpression, declarations: readonly ts.Variab
   return null;
 }
 
+function hasUnsafeMemoReferences(root: ts.Node, names: ReadonlySet<string>, valueDeclaration: ts.VariableDeclaration,
+  storeBinding: ts.VariableDeclaration, storeElement: ts.BindingElement, storeValue: ts.Identifier): boolean {
+  let unsafe = false;
+  const visit = (node: ts.Node) => {
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && node !== valueDeclaration && node !== storeBinding && ts.isIdentifier(node.name) && names.has(node.name.text)) unsafe = true;
+    if (ts.isBindingElement(node) && node !== storeElement && ts.isIdentifier(node.name) && names.has(node.name.text)) unsafe = true;
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== root && node.name && names.has(node.name.text)) unsafe = true;
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      (ts.isIdentifier(node.left) && names.has(node.left.text) || ts.isPropertyAccessExpression(node.left) && ts.isIdentifier(node.left.expression) && node.left.expression.text === storeValue.text)) unsafe = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return unsafe;
+}
+
+function bindingShadowsName(binding: ts.BindingName, names: ReadonlySet<string | null>): boolean {
+  return ts.isIdentifier(binding) ? names.has(binding.text)
+    : binding.elements.some(item => ts.isBindingElement(item) && bindingShadowsName(item.name, names));
+}
+
+function hasShadowedProviderNames(root: ts.Node, names: ReadonlySet<string | null>): boolean {
+  let shadowed = false;
+  const visit = (node: ts.Node) => {
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && bindingShadowsName(node.name, names)) shadowed = true;
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name && names.has(node.name.text)) shadowed = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return shadowed;
+}
+
+type WiringMatch = { file: string; name: string; field?: string };
+type CandidateResult = { match: WiringMatch | null; unknown: boolean };
+type IsInScope = (file: string) => boolean;
+
+function inspectMemoizedCandidate(candidate: Candidate, parent: ts.FunctionDeclaration, expression: ts.Identifier,
+  valueDeclaration: ts.VariableDeclaration | undefined, memo: ts.CallExpression, resolver: Resolver, settings: Settings,
+  cwd: string, local: string, inScope: IsInScope): CandidateResult {
+  if (!ts.isIdentifier(memo.expression)) return { match: null, unknown: true };
+  const declarations = parent.body!.statements.flatMap(statement => ts.isVariableStatement(statement) && Boolean(statement.declarationList.flags & ts.NodeFlags.Const)
+    ? [...statement.declarationList.declarations] : []);
+  const store = memoizedStore(memo, declarations, candidate.imports);
+  if (!store) return { match: null, unknown: true };
+  const { created, storeValue, storeBinding, stateHook } = store;
+  const importedFactory = candidate.imports.get(created.text);
+  const file = importedFactory && resolver({ importerPath: candidate.file, specifier: importedFactory.from, settings, cwd, kind: "value" })?.target;
+  if (!file || !importedFactory || !inScope(file) || !valueDeclaration) return { match: null, unknown: true };
+  const names = new Set([local, memo.expression.text, stateHook, created.text, storeValue.text, expression.text]);
+  if (hasUnsafeMemoReferences(parent, names, valueDeclaration, storeBinding, store.element, expression)) return { match: null, unknown: true };
+  return { match: { file, name: importedFactory.name, field: "store" }, unknown: false };
+}
+
+function inspectHookCandidate(io: FileSystem, candidate: Candidate, parent: ts.FunctionDeclaration, expression: ts.Identifier,
+  resolver: Resolver, settings: Settings, cwd: string, local: string, inScope: IsInScope): CandidateResult {
+  const declarations = parent.body!.statements.flatMap(statement => ts.isVariableStatement(statement) && Boolean(statement.declarationList.flags & ts.NodeFlags.Const)
+    ? [...statement.declarationList.declarations] : []);
+  const binding = declarations.find(declaration => ts.isObjectBindingPattern(declaration.name) && declaration.name.elements.some(item =>
+    ts.isIdentifier(item.name) && item.name.text === expression.text && (!item.propertyName || ts.isIdentifier(item.propertyName) && item.propertyName.text === "store")));
+  const call = binding?.initializer;
+  if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) return { match: null, unknown: true };
+  const hook = candidate.imports.get(call.expression.text);
+  const hookFile = hook && resolver({ importerPath: candidate.file, specifier: hook.from, settings, cwd, kind: "value" })?.target;
+  const hookSource = hookFile && inScope(hookFile) && sourceFile(io, hookFile);
+  const parameter = hookSource && hook ? hookFactoryIndex(hookSource, hook.name) : null;
+  const factory = parameter === null ? null : call.arguments[parameter];
+  const factoryImport = factory && ts.isIdentifier(factory) ? candidate.imports.get(factory.text) : null;
+  const file = factoryImport && resolver({ importerPath: candidate.file, specifier: factoryImport.from, settings, cwd, kind: "value" })?.target;
+  if (!file || !factoryImport || !inScope(file)) return { match: null, unknown: true };
+  const names = new Set([local, call.expression.text, factory && ts.isIdentifier(factory) ? factory.text : null]);
+  if (hasShadowedProviderNames(parent, names)) return { match: null, unknown: true };
+  return { match: { file, name: factoryImport.name }, unknown: false };
+}
+
+function inspectCandidate(io: FileSystem, resolver: Resolver, settings: Settings, cwd: string,
+  candidate: Candidate, contextName: string, contextFile: string, inScope: IsInScope): CandidateResult {
+  const tag = candidate.provider.tagName;
+  const local = ts.isIdentifier(tag) ? tag.text : ts.isPropertyAccessExpression(tag) && ts.isIdentifier(tag.expression) ? tag.expression.text : null;
+  const imported = local && candidate.imports.get(local);
+  if (!imported || imported.name !== contextName || !resolves(resolver, settings, cwd, candidate.file, imported, contextFile)) return { match: null, unknown: false };
+  const values = candidate.provider.attributes.properties.filter(item => ts.isJsxAttribute(item) && item.name.getText(candidate.source) === "value");
+  const value = values[0];
+  const expression = value && ts.isJsxAttribute(value) && value.initializer && ts.isJsxExpression(value.initializer) ? value.initializer.expression : null;
+  if (values.length !== 1 || !expression || !ts.isIdentifier(expression) || candidate.provider.attributes.properties.some(ts.isJsxSpreadAttribute)) return { match: null, unknown: true };
+  let parent: ts.Node | undefined = candidate.provider.parent;
+  while (parent && !ts.isFunctionDeclaration(parent)) parent = parent.parent;
+  if (!parent || !ts.isFunctionDeclaration(parent) || !parent.body) return { match: null, unknown: true };
+  const declarations = parent.body.statements.flatMap(statement => ts.isVariableStatement(statement) && Boolean(statement.declarationList.flags & ts.NodeFlags.Const)
+    ? [...statement.declarationList.declarations] : []);
+  const valueDeclaration = declarations.find(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === expression.text);
+  const memo = valueDeclaration?.initializer;
+  if (memo && ts.isCallExpression(memo) && ts.isIdentifier(memo.expression) && candidate.imports.get(memo.expression.text)?.from === "react" &&
+    candidate.imports.get(memo.expression.text)?.name === "useMemo" && memo.arguments.length === 2) {
+    return inspectMemoizedCandidate(candidate, parent, expression, valueDeclaration, memo, resolver, settings, cwd, local, inScope);
+  }
+  return inspectHookCandidate(io, candidate, parent, expression, resolver, settings, cwd, local, inScope);
+}
+
 /** Resolve a split context provider only through an owned, bounded workspace hook. */
 export function observeStateContextWiringWith(io: FileSystem, resolver: Resolver, input: StateContextWiringInput): { file: string; name: string; field?: string } | null {
   const cache = input.settings.resolverContext?.cache("state-context-wiring-results", () => new Map<string, { file: string; name: string; field?: string } | null>());
@@ -175,69 +272,12 @@ function observeWiring(io: FileSystem, resolver: Resolver, input: StateContextWi
   let index = cache?.get(key);
   if (!index) { index = buildIndex(io, directories); cache?.set(key, index); }
   if (index.incomplete) return null;
-  const matches: { file: string; name: string; field?: string }[] = [];
+  const matches: WiringMatch[] = [];
   let unknown = false;
   for (const candidate of index.candidates) {
-    const tag = candidate.provider.tagName;
-    const local = ts.isIdentifier(tag) ? tag.text : ts.isPropertyAccessExpression(tag) && ts.isIdentifier(tag.expression) ? tag.expression.text : null;
-    const imported = local && candidate.imports.get(local);
-    if (!imported || imported.name !== contextName || !resolves(resolver, settings, cwd, candidate.file, imported, contextFile)) continue;
-    const values = candidate.provider.attributes.properties.filter((item) => ts.isJsxAttribute(item) && item.name.getText(candidate.source) === "value");
-    const value = values[0];
-    const expression = value && ts.isJsxAttribute(value) && value.initializer && ts.isJsxExpression(value.initializer) ? value.initializer.expression : null;
-    if (values.length !== 1 || !expression || !ts.isIdentifier(expression) || candidate.provider.attributes.properties.some(ts.isJsxSpreadAttribute)) { unknown = true; continue; }
-    let parent: ts.Node | undefined = candidate.provider.parent;
-    while (parent && !ts.isFunctionDeclaration(parent)) parent = parent.parent;
-    if (!parent || !ts.isFunctionDeclaration(parent) || !parent.body) { unknown = true; continue; }
-    const declarations = parent.body.statements.flatMap((statement) => ts.isVariableStatement(statement) && Boolean(statement.declarationList.flags & ts.NodeFlags.Const) ? [...statement.declarationList.declarations] : []);
-    // A provider may expose its store as a field of an immutable memoized value.
-    const valueDeclaration = declarations.find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === expression.text);
-    const memo = valueDeclaration?.initializer;
-    if (memo && ts.isCallExpression(memo) && ts.isIdentifier(memo.expression) && candidate.imports.get(memo.expression.text)?.from === "react" && candidate.imports.get(memo.expression.text)?.name === "useMemo" && memo.arguments.length === 2) {
-      const store = memoizedStore(memo, declarations, candidate.imports);
-      if (!store) { unknown = true; continue; }
-      const { created, storeValue, storeBinding, stateHook } = store;
-      const importedFactory = candidate.imports.get(created.text);
-      const file = importedFactory && resolver({ importerPath: candidate.file, specifier: importedFactory.from, settings, cwd, kind: "value" })?.target;
-      if (!file || !importedFactory || !inScope(file)) { unknown = true; continue; }
-      const names = new Set([local, memo.expression.text, stateHook, created.text, storeValue.text, expression.text]);
-      let unsafe = false;
-      const visit = (node: ts.Node) => {
-        if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && node !== valueDeclaration && node !== storeBinding && ts.isIdentifier(node.name) && names.has(node.name.text)) unsafe = true;
-        if (ts.isBindingElement(node) && node !== store.element && ts.isIdentifier(node.name) && names.has(node.name.text)) unsafe = true;
-        if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== parent && node.name && names.has(node.name.text)) unsafe = true;
-        if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-          (ts.isIdentifier(node.left) && names.has(node.left.text) || ts.isPropertyAccessExpression(node.left) && ts.isIdentifier(node.left.expression) && node.left.expression.text === expression.text)) unsafe = true;
-        ts.forEachChild(node, visit);
-      };
-      visit(parent);
-      if (unsafe) { unknown = true; continue; }
-      matches.push({ file, name: importedFactory.name, field: "store" });
-      continue;
-    }
-    const binding = declarations.find((declaration) => ts.isObjectBindingPattern(declaration.name) && declaration.name.elements.some((item) => ts.isIdentifier(item.name) && item.name.text === expression.text && (!item.propertyName || ts.isIdentifier(item.propertyName) && item.propertyName.text === "store")));
-    const call = binding?.initializer;
-    if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) { unknown = true; continue; }
-    const hook = candidate.imports.get(call.expression.text);
-    const hookFile = hook && resolver({ importerPath: candidate.file, specifier: hook.from, settings, cwd, kind: "value" })?.target;
-    const hookSource = hookFile && inScope(hookFile) && sourceFile(io, hookFile);
-    const parameter = hookSource && hook ? hookFactoryIndex(hookSource, hook.name) : null;
-    const factory = parameter === null ? null : call.arguments[parameter];
-    const factoryImport = factory && ts.isIdentifier(factory) ? candidate.imports.get(factory.text) : null;
-    const file = factoryImport && resolver({ importerPath: candidate.file, specifier: factoryImport.from, settings, cwd, kind: "value" })?.target;
-    if (!file || !factoryImport || !inScope(file)) { unknown = true; continue; }
-    const names = new Set([local, call.expression.text, factory && ts.isIdentifier(factory) ? factory.text : null]);
-    let shadowed = false;
-    const bindingShadows = (binding: ts.BindingName): boolean => ts.isIdentifier(binding) ? names.has(binding.text)
-      : binding.elements.some((item) => ts.isBindingElement(item) && bindingShadows(item.name));
-    const visit = (node: ts.Node) => {
-      if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && bindingShadows(node.name)) shadowed = true;
-      if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name && names.has(node.name.text)) shadowed = true;
-      ts.forEachChild(node, visit);
-    };
-    visit(parent);
-    if (shadowed) { unknown = true; continue; }
-    matches.push({ file, name: factoryImport.name });
+    const result = inspectCandidate(io, resolver, settings, cwd, candidate, contextName, contextFile, inScope);
+    if (result.unknown) unknown = true;
+    if (result.match) matches.push(result.match);
   }
   const unique = new Map(matches.map((item) => [JSON.stringify(item), item]));
   return !unknown && unique.size === 1 ? [...unique.values()][0] : null;

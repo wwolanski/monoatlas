@@ -1,0 +1,36 @@
+import { configured } from "#src/features/rules/domain/registry/architecture/definition-inputs.js";
+import {
+  adapterDirectionIsolation,
+  adapterPortDeclaration,
+  adapterPortDirection,
+  adapterPrivacy,
+  adapterFilename,
+  compositionPortBindings,
+  inboundAdapterPortDeclaration,
+  inboundPortApplicationDependencies,
+  inboundPortApplicationImplementation,
+  portAdapterDirectionPlacement,
+  portApplicationDependencies,
+  portDirectionIsolation,
+  portFilename,
+  providerPublicOperationSignature,
+  technicalApplicationDependencies,
+} from "#src/features/rules/domain/registry/architecture/port-adapter-rules.js";
+
+export const portAdapterMessages = {
+  portApplicationDependencies: configured(portApplicationDependencies),
+  technicalApplicationDependencies: configured(technicalApplicationDependencies),
+  adapterPrivacy: configured(adapterPrivacy),
+  adapterPortDeclaration: configured(adapterPortDeclaration),
+  compositionPortBindings: configured(compositionPortBindings),
+  adapterPortDirection: configured(adapterPortDirection),
+  adapterDirectionIsolation: configured(adapterDirectionIsolation),
+  inboundPortApplicationDependencies: configured(inboundPortApplicationDependencies),
+  portDirectionIsolation: configured(portDirectionIsolation),
+  portAdapterDirectionPlacement: configured(portAdapterDirectionPlacement),
+  inboundAdapterPortDeclaration: configured(inboundAdapterPortDeclaration),
+  inboundPortApplicationImplementation: configured(inboundPortApplicationImplementation),
+  providerPublicOperationSignature: configured(providerPublicOperationSignature),
+  portFilename: configured(portFilename),
+  adapterFilename: configured(adapterFilename),
+};

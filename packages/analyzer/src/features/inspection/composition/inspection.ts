@@ -35,7 +35,7 @@ function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling,
  */
 function inspectRepositoryPathAtTarget({ root = process.cwd(), target }: InspectionOptions): PathInspection {
   const observed = observeConfiguredInspectionTarget({ root, target });
-  return inspectResolvedPath(observed, resolveRepositoryConfig(observed.parsed, observed.directory));
+  return inspectResolvedPath(observed, observed.config);
 }
 export { inspectRepositoryPathAtTarget as inspectRepositoryPath };
 
@@ -79,7 +79,7 @@ export function inspectResolvedPath(initial: ReturnType<typeof observeConfigured
  */
 export function previewRepositoryDecision({ root = process.cwd(), target, decision, value }: InspectionOptions & { decision: string; value: string }): DecisionPreview {
   const observed = observeConfiguredInspectionTarget({ root, target });
-  const config = resolveRepositoryConfig(observed.parsed, observed.directory);
+  const { config } = observed;
   const location = resolveRepositoryOwner(config.model, observed.relativePath);
   const application = config.model.applications.find((entry) => entry.id === location.applicationId);
   if (application?.profile.id === "node-server") {

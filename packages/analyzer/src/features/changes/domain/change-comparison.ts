@@ -88,6 +88,166 @@ export function integrationPrerequisiteExtensions(integration: LibraryIntegratio
   return [...closure];
 }
 
+function validatePortsAndAdaptersRequest(change: ChangeRequest) {
+  if (change.kind !== "configure-ports-and-adapters") return;
+  if (change.scope !== undefined || change.presets !== undefined || change.policy !== undefined || change.moves !== undefined || change.testing !== undefined) {
+    throw new TypeError("configure-ports-and-adapters requires a feature and accepts only its ports-and-adapters extension and layout choices.");
+  }
+  if (change.extensions !== undefined) {
+    mapping(change.extensions, "change.extensions");
+    if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "ports-and-adapters") || typeof change.extensions["ports-and-adapters"] !== "boolean") {
+      throw new TypeError('configure-ports-and-adapters extensions must be { "ports-and-adapters": <boolean> }.');
+    }
+  }
+  if (change.decisions !== undefined) {
+    mapping(change.decisions, "change.decisions");
+    if (Object.keys(change.decisions).length !== 1 || !Object.hasOwn(change.decisions, "ports-and-adapters-layout")) {
+      throw new TypeError('configure-ports-and-adapters decisions must be { "ports-and-adapters-layout": "flat" | "directional" }.');
+    }
+    if (change.extensions?.["ports-and-adapters"] === false) throw new TypeError("A ports-and-adapters layout cannot be selected while disabling the extension.");
+  }
+  if (change.extensions === undefined && change.decisions === undefined) {
+    throw new TypeError("configure-ports-and-adapters requires an extension or layout choice.");
+  }
+}
+
+function validateRepositoryStateRequest(change: ChangeRequest, capability: ReturnType<typeof getArchitectureChangeCapability>) {
+  if (change.scope?.kind !== "repository" || capability) return;
+  if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
+    throw new TypeError("Repository configure-state accepts only repository global-state choices; feature choices, policy, and moves are separate operations.");
+  }
+  for (const key of ["decisions", "extensions"] as const) {
+    if (change[key] === undefined) continue;
+    mapping(change[key], `change.${key}`);
+    for (const [id, value] of Object.entries(change[key])) {
+      const definition = architectureDecisionCatalog[key][id];
+      if (!definition || definition.scope !== "repository" || definition.module !== "global-state") {
+        throw new TypeError(`Repository configure-state ${key} may only change repository choices owned by global-state; "${id}" is outside that module.`);
+      }
+      if (value !== null && (key === "extensions" ? typeof value !== "boolean" : typeof value !== "string" || !Object.hasOwn(architectureDecisionCatalog.decisions[id].options, value))) {
+        throw new TypeError(`change.${key}.${id} has an invalid catalog choice.`);
+      }
+    }
+  }
+  if (!change.decisions && !change.extensions) throw new TypeError("Repository configure-state requires at least one global-state choice.");
+}
+
+function validateLibraryRequest(change: ChangeRequest) {
+  if (change.kind !== "configure-library") return;
+  if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
+    throw new TypeError("configure-library accepts only a library decision and its prerequisite extension choices; policy, preset, and move changes are separate operations.");
+  }
+  mapping(change.decisions, "change.decisions");
+  const integrationDecisions = new Set(Object.values(libraryIntegrationCatalog.integrations).map((entry) => entry.decision));
+  if (Object.keys(change.decisions).length !== 1 || Object.keys(change.decisions).some((id) => !integrationDecisions.has(id))) {
+    throw new TypeError(`configure-library requires exactly one decision from the library integration catalog: ${[...integrationDecisions].join(", ")}.`);
+  }
+  const [decisionId, value] = Object.entries(change.decisions)[0];
+  const supportedValues = Object.keys(architectureDecisionCatalog.decisions[decisionId].options);
+  if (typeof value !== "string" || !supportedValues.includes(value)) {
+    throw new TypeError(`change.decisions.${decisionId} must be one of: ${supportedValues.join(", ")}.`);
+  }
+  const allowed = new Set(Object.values(libraryIntegrationCatalog.integrations).filter((entry) => entry.decision === decisionId)
+    .flatMap((entry) => integrationPrerequisiteExtensions(entry)));
+  if (change.extensions === undefined) return;
+  mapping(change.extensions, "change.extensions");
+  for (const [id, extensionValue] of Object.entries(change.extensions)) {
+    if (!allowed.has(id) || typeof extensionValue !== "boolean") {
+      throw new TypeError(`configure-library extension choices may only set catalog prerequisites (${[...allowed].join(", ")}) to booleans.`);
+    }
+  }
+}
+
+function validateMoves(change: ChangeRequest) {
+  if (change.moves === undefined) return;
+  if (change.kind !== "organize-api" || !Array.isArray(change.moves) || !change.moves.length) {
+    throw new TypeError("change.moves requires organize-api and a non-empty list of explicit { from, to } assignments.");
+  }
+  const sources = new Set<string>();
+  const targets = new Set<string>();
+  for (const move of change.moves) {
+    mapping(move, "change.moves entry", ["from", "to"]);
+    const from = move.from as string;
+    const to = move.to as string;
+    for (const field of ["from", "to"] as const) {
+      const value = move[field];
+      if (typeof value !== "string" || /[\\\\:]/.test(value) || [...value].some((char) => char.charCodeAt(0) < 32) ||
+          value.split("/").some((part) => !part || part === "." || part === "..")) {
+        throw new TypeError(`change.moves.${field} must be a normalized repository-relative file path.`);
+      }
+    }
+    if (from === to || sources.has(from) || targets.has(to)) {
+      throw new TypeError("Each move must have a distinct source and destination, with no repeated assignments.");
+    }
+    sources.add(from);
+    targets.add(to);
+  }
+}
+
+function validateChoicePatch(change: ChangeRequest, key: "decisions" | "extensions" | "presets", repositoryScope: boolean,
+  capability: ReturnType<typeof getArchitectureChangeCapability>) {
+  const patch = change[key];
+  if (patch === undefined) return;
+  mapping(patch, `change.${key}`);
+  for (const id of Object.keys(patch)) {
+    if (!Object.hasOwn(architectureDecisionCatalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
+    const definition = architectureDecisionCatalog[key][id];
+    if (definition.scope !== (repositoryScope ? "repository" : "feature")) {
+      throw new TypeError(`change.${key}.${id} is ${definition.scope}-scoped and cannot be changed in this request scope.`);
+    }
+    if (repositoryScope && !capability && definition.module !== "global-state") {
+      throw new TypeError(`Repository configure-state only changes global-state choices; "${id}" is outside that module.`);
+    }
+    if (change.kind === "organize-api" && definition.module !== "backend-integration") {
+      throw new TypeError(`organize-api only changes feature-local backend-integration choices; "${id}" is outside that module.`);
+    }
+    if (change.kind === "configure-state" && !architectureDecisionCatalog.modules[definition.module]?.state && definition.module !== "ui") {
+      throw new TypeError(`configure-state only changes state and UI organization choices; "${id}" is outside those modules.`);
+    }
+  }
+}
+
+function applyChoicePatches(feature: Choices, choices: Choices, change: ChangeRequest, repositoryScope: boolean,
+  capability: ReturnType<typeof getArchitectureChangeCapability>) {
+  for (const key of ["decisions", "extensions", "presets"] as const) {
+    if (repositoryScope && key === "presets" || change[key] === undefined) continue;
+    validateChoicePatch(change, key, repositoryScope, capability);
+    if (key === "presets" && !repositoryScope) {
+      for (const [module, value] of Object.entries(change.presets!)) {
+        if (value !== null && typeof value?.preset === "string") applyPresetDecisionDefaults(feature, module, value.preset);
+      }
+    }
+    if (key === "extensions") choices.extensions = patchMapping(choices.extensions, change.extensions!, "change.extensions");
+    else if (key === "decisions") choices.decisions = patchMapping(choices.decisions, change.decisions!, "change.decisions");
+    else choices.presets = patchMapping(choices.presets, change.presets!, "change.presets");
+  }
+  if (change.kind === "configure-state" || capability) retireDisabledChoices(choices, change);
+  const selected = Object.values(libraryIntegrationCatalog.integrations).filter((entry) =>
+    ["add-feature", "configure-library"].includes(change.kind) && change.decisions?.[entry.decision] === entry.value);
+  for (const integration of selected) {
+    const prerequisites = integrationPrerequisiteExtensions(integration);
+    if (prerequisites.length) feature.extensions ??= {};
+    for (const id of prerequisites) {
+      if (change.extensions?.[id] === false) throw new TypeError(`Selecting "${integration.value}" requires the ${id} extension to remain enabled for this feature.`);
+      feature.extensions![id] = true;
+    }
+  }
+}
+
+function applyPolicyChanges(next: Contract, policy: ChangeRequest["policy"]) {
+  if (policy === undefined) return;
+  mapping(policy, "change.policy", ["rules", "ignores", "tools"]);
+  if (policy.rules !== undefined) next.rules = patchMapping(next.rules, policy.rules, "change.policy.rules");
+  if (policy.ignores !== undefined) next.ignores = structuredClone(policy.ignores);
+  if (policy.tools === undefined) return;
+  mapping(policy.tools, "change.policy.tools", ["eslint", "typecheck", "knip"]);
+  next.tools = { ...next.tools };
+  for (const [provider, value] of Object.entries(policy.tools)) {
+    mapping(value, `change.policy.tools.${provider}`, ["enabled"]);
+    next.tools[provider] = { ...next.tools[provider], ...value };
+  }
+}
+
 /** Change requests are data; they never contain commands or executable transforms. */
 export function proposeArchitectureContract(contract: Contract, change: ChangeRequest): { supported: boolean; contract: Contract; clientTesting?: ReturnType<typeof resolveClientTesting> } {
   mapping(contract, "contract");
@@ -137,158 +297,20 @@ export function proposeArchitectureContract(contract: Contract, change: ChangeRe
   if (change.kind === "configure-state" && (change.policy !== undefined || change.moves !== undefined)) {
     throw new TypeError("configure-state changes state and UI organization choices; policy changes and semantic file moves are separate work.");
   }
-  if (change.kind === "configure-ports-and-adapters") {
-    if (change.scope !== undefined || change.presets !== undefined ||
-        change.policy !== undefined || change.moves !== undefined || change.testing !== undefined) {
-      throw new TypeError("configure-ports-and-adapters requires a feature and accepts only its ports-and-adapters extension and layout choices.");
-    }
-    if (change.extensions !== undefined) {
-      mapping(change.extensions, "change.extensions");
-      if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "ports-and-adapters") ||
-          typeof change.extensions["ports-and-adapters"] !== "boolean") {
-        throw new TypeError('configure-ports-and-adapters extensions must be { "ports-and-adapters": <boolean> }.');
-      }
-    }
-    if (change.decisions !== undefined) {
-      mapping(change.decisions, "change.decisions");
-      if (Object.keys(change.decisions).length !== 1 || !Object.hasOwn(change.decisions, "ports-and-adapters-layout")) {
-        throw new TypeError('configure-ports-and-adapters decisions must be { "ports-and-adapters-layout": "flat" | "directional" }.');
-      }
-      if (change.extensions?.["ports-and-adapters"] === false) {
-        throw new TypeError("A ports-and-adapters layout cannot be selected while disabling the extension.");
-      }
-    }
-    if (change.extensions === undefined && change.decisions === undefined) {
-      throw new TypeError("configure-ports-and-adapters requires an extension or layout choice.");
-    }
-  }
-  if (repositoryScope && !capability) {
-    if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
-      throw new TypeError("Repository configure-state accepts only repository global-state choices; feature choices, policy, and moves are separate operations.");
-    }
-    for (const key of ["decisions", "extensions"] as const) {
-      if (change[key] === undefined) continue;
-      mapping(change[key], `change.${key}`);
-      for (const [id, value] of Object.entries(change[key])) {
-        const definition = architectureDecisionCatalog[key][id];
-        if (!definition || definition.scope !== "repository" || definition.module !== "global-state") {
-          throw new TypeError(`Repository configure-state ${key} may only change repository choices owned by global-state; "${id}" is outside that module.`);
-        }
-        if (value !== null && (key === "extensions" ? typeof value !== "boolean" : typeof value !== "string" || !Object.hasOwn(architectureDecisionCatalog.decisions[id].options, value))) {
-          throw new TypeError(`change.${key}.${id} has an invalid catalog choice.`);
-        }
-      }
-    }
-    if (!change.decisions && !change.extensions) throw new TypeError("Repository configure-state requires at least one global-state choice.");
-  }
-  if (change.kind === "configure-library") {
-    if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
-      throw new TypeError("configure-library accepts only a library decision and its prerequisite extension choices; policy, preset, and move changes are separate operations.");
-    }
-    mapping(change.decisions, "change.decisions");
-    const integrationDecisions = new Set(Object.values(libraryIntegrationCatalog.integrations).map((entry) => entry.decision));
-    if (Object.keys(change.decisions).length !== 1 || Object.keys(change.decisions).some((id) => !integrationDecisions.has(id))) {
-      throw new TypeError(`configure-library requires exactly one decision from the library integration catalog: ${[...integrationDecisions].join(", ")}.`);
-    }
-    const [decisionId, value] = Object.entries(change.decisions)[0];
-    const decision = architectureDecisionCatalog.decisions[decisionId];
-    const supportedValues = Object.keys(decision.options);
-    if (typeof value !== "string" || !supportedValues.includes(value)) {
-      throw new TypeError(`change.decisions.${decisionId} must be one of: ${supportedValues.join(", ")}.`);
-    }
-    const allowedPrerequisites = new Set(Object.values(libraryIntegrationCatalog.integrations)
-      .filter((entry) => entry.decision === decisionId)
-      .flatMap((entry) => integrationPrerequisiteExtensions(entry)));
-    if (change.extensions !== undefined) {
-      mapping(change.extensions, "change.extensions");
-      for (const [id, value] of Object.entries(change.extensions)) {
-        if (!allowedPrerequisites.has(id) || typeof value !== "boolean") {
-          throw new TypeError(`configure-library extension choices may only set catalog prerequisites (${[...allowedPrerequisites].join(", ")}) to booleans.`);
-        }
-      }
-    }
-  }
-  if (change.moves !== undefined) {
-    if (change.kind !== "organize-api" || !Array.isArray(change.moves) || !change.moves.length) {
-      throw new TypeError("change.moves requires organize-api and a non-empty list of explicit { from, to } assignments.");
-    }
-    const sources = new Set();
-    const targets = new Set();
-    for (const move of change.moves) {
-      mapping(move, "change.moves entry", ["from", "to"] as const);
-      for (const field of ["from", "to"] as const) {
-        if (typeof move[field] !== "string" || /[\\\\:]/.test(move[field]) || [...move[field]].some((char) => char.charCodeAt(0) < 32) ||
-            move[field].split("/").some((part) => !part || part === "." || part === "..")) {
-          throw new TypeError(`change.moves.${field} must be a normalized repository-relative file path.`);
-        }
-      }
-      if (move.from === move.to || sources.has(move.from) || targets.has(move.to)) {
-        throw new TypeError("Each move must have a distinct source and destination, with no repeated assignments.");
-      }
-      sources.add(move.from);
-      targets.add(move.to);
-    }
-  }
+  validatePortsAndAdaptersRequest(change);
+  validateRepositoryStateRequest(change, capability);
+  validateLibraryRequest(change);
+  validateMoves(change);
   const next = structuredClone(contract);
   if (!supported) return { supported, contract: next };
   const feature: Choices = { ...next.architecture.features?.[change.feature!] };
   const choices: Choices = repositoryScope ? { ...next.architecture } : feature;
-  for (const key of ["decisions", "extensions", "presets"] as const) {
-    if (repositoryScope && key === "presets") continue;
-    if (change[key] === undefined) continue;
-    mapping(change[key], `change.${key}`);
-    // Validate patch addresses before null removes them from the target contract.
-    for (const id of Object.keys(change[key])) {
-      if (!Object.hasOwn(architectureDecisionCatalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
-      const definition = architectureDecisionCatalog[key][id];
-      if (definition.scope !== (repositoryScope ? "repository" : "feature")) throw new TypeError(`change.${key}.${id} is ${definition.scope}-scoped and cannot be changed in this request scope.`);
-      if (repositoryScope && !capability && definition.module !== "global-state") throw new TypeError(`Repository configure-state only changes global-state choices; "${id}" is outside that module.`);
-      if (change.kind === "organize-api" && definition.module !== "backend-integration") {
-        throw new TypeError(`organize-api only changes feature-local backend-integration choices; "${id}" is outside that module.`);
-      }
-      if (change.kind === "configure-state" && !architectureDecisionCatalog.modules[definition.module]?.state && definition.module !== "ui") {
-        throw new TypeError(`configure-state only changes state and UI organization choices; "${id}" is outside those modules.`);
-      }
-    }
-    if (key === "presets" && !repositoryScope) {
-      for (const [module, value] of Object.entries(change.presets!)) {
-        if (value !== null && typeof value?.preset === "string") applyPresetDecisionDefaults(feature, module, value.preset);
-      }
-    }
-    if (key === "extensions") choices.extensions = patchMapping(choices.extensions, change.extensions!, "change.extensions");
-    else if (key === "decisions") choices.decisions = patchMapping(choices.decisions, change.decisions!, "change.decisions");
-    else choices.presets = patchMapping(choices.presets, change.presets!, "change.presets");
-  }
-  if (change.kind === "configure-state" || capability) retireDisabledChoices(choices, change);
-  const selectedIntegrations = Object.values(libraryIntegrationCatalog.integrations).filter((entry) =>
-    ["add-feature", "configure-library"].includes(change.kind) && change.decisions?.[entry.decision] === entry.value);
-  for (const selectedIntegration of selectedIntegrations) {
-    const prerequisites = integrationPrerequisiteExtensions(selectedIntegration);
-    if (prerequisites.length) feature.extensions ??= {};
-    for (const id of prerequisites) {
-      if (change.extensions?.[id] === false) {
-        throw new TypeError(`Selecting "${selectedIntegration.value}" requires the ${id} extension to remain enabled for this feature.`);
-      }
-      feature.extensions![id] = true;
-    }
-  }
+  applyChoicePatches(feature, choices, change, repositoryScope, capability);
   // Adding an instance with inherited choices does not materialize default selections.
   if (repositoryScope) {
     next.architecture = choices;
   } else if (Object.keys(feature).length) next.architecture = { ...next.architecture, features: { ...next.architecture.features, [change.feature!]: feature } };
-  if (change.policy !== undefined) {
-    mapping(change.policy, "change.policy", ["rules", "ignores", "tools"]);
-    if (change.policy.rules !== undefined) next.rules = patchMapping(next.rules, change.policy.rules, "change.policy.rules");
-    if (change.policy.ignores !== undefined) next.ignores = structuredClone(change.policy.ignores);
-    if (change.policy.tools !== undefined) {
-      mapping(change.policy.tools, "change.policy.tools", ["eslint", "typecheck", "knip"]);
-      next.tools = { ...next.tools };
-      for (const [provider, value] of Object.entries(change.policy.tools)) {
-        mapping(value, `change.policy.tools.${provider}`, ["enabled"]);
-        next.tools[provider] = { ...next.tools[provider], ...value };
-      }
-    }
-  }
+  applyPolicyChanges(next, change.policy);
   const featureNames = new Set(Object.keys(next.architecture.features ?? {}));
   if (!repositoryScope && change.kind === "add-feature") featureNames.add(change.feature!);
   next.architecture = materializeArchitecture(next.architecture, { featureNames: [...featureNames] }) as Contract["architecture"];

@@ -1,6 +1,18 @@
 export {
-  observeStateContextWiring, observeContextHook, observeContextProvider, observeReactContext, observeReactContextNames, observeSelectorWrapper, observeZustandFactory, analyzeTypeLocality, collectFastifyFacts, collectModuleTypedefs, collectPackagePortFacts, collectPortAdapterFacts, collectRepositorySystemFacts, collectServerPortAdapterFacts, collectServerRuntimeFacts, collectServerStorageFacts, collectTestingInventory, createImportOrigins, declaredScaffoldNode, discoverPackageSourceEntrypoints, featureForFile, featuresRootForSettings, firstExistingFeatureEntrypoint, isConfiguredProjectFile, isDesignatedPublicApi, isFeatureEntrypoint, moduleRootForPublicApi, moduleSpecifierCandidates, observeModuleExports, observePortAdapterRelations, observeSemanticPortTypes, isIsolatedLintModule, observeProjectConsumers, packageFacadeForPublicApi, packagePortFiles, publicEntrypointsForSettings, resolveEslintModule, resolveLocalRunnerBindings, resolveModuleSpecifier, testingSuiteRunner, typeScriptPathTargets, typeScriptPathsForFile,
+  collectModuleTypedefs, collectPackagePortFacts, collectPortAdapterFacts, collectServerPortAdapterFacts,
+  createImportOrigins, declaredScaffoldNode, discoverPackageSourceEntrypoints, featureForFile,
+  featuresRootForSettings, firstExistingFeatureEntrypoint, isConfiguredProjectFile, isDesignatedPublicApi,
+  isFeatureEntrypoint, moduleRootForPublicApi, moduleSpecifierCandidates, observeModuleExports,
+  observePortAdapterRelations, packageFacadeForPublicApi, packagePortFiles, publicEntrypointsForSettings,
+  resolveEslintModule, resolveModuleSpecifier, typeScriptPathTargets, typeScriptPathsForFile,
 } from "#src/features/repository/composition/operations/typescript.js";
+export {
+  observeStateContextWiring, observeContextHook, observeContextProvider, observeReactContext,
+  observeReactContextNames, observeSelectorWrapper, observeZustandFactory, analyzeTypeLocality,
+  collectFastifyFacts, collectRepositorySystemFacts, collectServerRuntimeFacts, collectServerStorageFacts,
+  collectTestingInventory, observeSemanticPortTypes, isIsolatedLintModule, observeProjectConsumers,
+  resolveLocalRunnerBindings, testingSuiteRunner,
+} from "#src/features/repository/composition/operations/typescript-observations.js";
 export {
   isConfiguredAliasSpecifier, isRelativeSpecifier, staticModuleSpecifier, stripSpecifierQueryAndHash,
 } from "#src/features/repository/domain/module-specifier-contract.js";

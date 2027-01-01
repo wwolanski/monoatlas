@@ -7,7 +7,7 @@ import { createPortableEslintConfigs } from "#src/features/analysis/infrastructu
 import {
   hostPreferenceRule, presentationSignalRule, styleBehaviorSelectorRule,
 } from "#src/features/analysis/infrastructure/eslint/rules/architecture/ui-presentation-policy.js";
-import { type RepositoryModel, type RepositoryModelConfig, type PackageTestingOptions } from "#src/features/architecture/index.js";
+import type { RepositoryModel, RepositoryModelConfig, PackageTestingOptions } from "#src/features/architecture/index.js";
 import {
   architectureDecisionCatalog, resolvePackageTesting, resolveRepositoryModel, resolveTestingSystem,
   validateArchitectureCatalog,

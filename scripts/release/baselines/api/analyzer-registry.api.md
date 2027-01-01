@@ -97,6 +97,7 @@ export const lintMessageRegistry: {
         noControlRegex: RuleDefinition;
     };
     project: {
+        sourceDirectory: RuleDefinition;
         unusedFiles: RuleDefinition;
         unusedExports: RuleDefinition;
         unusedTypes: RuleDefinition;
@@ -109,7 +110,6 @@ export const lintMessageRegistry: {
         publishedTypesDependency: RuleDefinition;
         unresolvedImports: RuleDefinition;
         circularDependencies: RuleDefinition;
-        sourceDirectory: RuleDefinition;
         typeCheck: RuleDefinition;
         trackedArchitectureMarker: Omit<RuleDefinition, "configuration"> & {
             configuration: RuleConfiguration;
@@ -240,29 +240,29 @@ export function mergeRuleRegistries(baseInput: RegistryInput, extensionInput?: R
 //
 // @public (undocumented)
 export const projectMessages: {
-    unusedFiles: RuleDefinition;
-    unusedExports: RuleDefinition;
-    unusedTypes: RuleDefinition;
-    unusedEnumMembers: RuleDefinition;
-    duplicateExports: RuleDefinition;
-    unusedDependencies: RuleDefinition;
-    unusedDevDependencies: RuleDefinition;
-    unlistedDependencies: RuleDefinition;
-    productionDependency: RuleDefinition;
-    publishedTypesDependency: RuleDefinition;
-    unresolvedImports: RuleDefinition;
-    circularDependencies: RuleDefinition;
-    sourceDirectory: RuleDefinition;
-    typeCheck: RuleDefinition;
-    trackedArchitectureMarker: Omit<RuleDefinition, "configuration"> & {
-        configuration: RuleConfiguration;
+    sourceDirectory: RuleDefinition_2;
+    unusedFiles: RuleDefinition_2;
+    unusedExports: RuleDefinition_2;
+    unusedTypes: RuleDefinition_2;
+    unusedEnumMembers: RuleDefinition_2;
+    duplicateExports: RuleDefinition_2;
+    unusedDependencies: RuleDefinition_2;
+    unusedDevDependencies: RuleDefinition_2;
+    unlistedDependencies: RuleDefinition_2;
+    productionDependency: RuleDefinition_2;
+    publishedTypesDependency: RuleDefinition_2;
+    unresolvedImports: RuleDefinition_2;
+    circularDependencies: RuleDefinition_2;
+    typeCheck: RuleDefinition_2;
+    trackedArchitectureMarker: Omit<RuleDefinition_2, "configuration"> & {
+        configuration: RuleConfiguration_2;
     };
-    untouchedSeedTemplate: Omit<RuleDefinition, "configuration"> & {
-        configuration: RuleConfiguration;
+    untouchedSeedTemplate: Omit<RuleDefinition_2, "configuration"> & {
+        configuration: RuleConfiguration_2;
     };
-    "TOOLING-013": RuleDefinition;
-    "TOOLING-014": RuleDefinition;
-    "TOOLING-015": RuleDefinition;
+    "TOOLING-013": RuleDefinition_2;
+    "TOOLING-014": RuleDefinition_2;
+    "TOOLING-015": RuleDefinition_2;
 };
 
 // Warning: (ae-missing-release-tag) "qualityMessages" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)

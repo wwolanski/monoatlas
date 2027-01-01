@@ -216,8 +216,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     if (source.role === "presentation" && category === "transport" && !fastify(specifier)) add("BOUNDARY-047", fact, "Presentation depends on a concrete transport or persistence provider; inject an application operation.");
     if (fastify(specifier) && !["domain", "application", "presentation", "composition", "app-bootstrap", "app-assembly", "app-plugins"].includes(source.role ?? "")) add("BOUNDARY-056", fact, "Fastify is owned by presentation, module composition and declared application wiring roles.");
   };
-  for (const edge of edges) {
-    if (edge.status === "unknown") { unknown.push(edge); continue; }
+  const evaluateEdge = (edge: (typeof edges)[number]) => {
+    if (edge.status === "unknown") { unknown.push(edge); return; }
     const source = resolveServerLocation(app, edge.path);
     const targetPath = edge.sourceTarget ?? edge.target;
     const target = typeof targetPath === "string" && serverPathInside(app.root, targetPath) && edgeOwnerMatches(edge, app, "to")
@@ -225,7 +225,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     const isTest = tests.has(edge.path);
     const testOwner = isTest ? testOwners[edge.path] ?? null : null;
     const own = target?.unit && (isTest ? testOwner === target.unit.id : sameUnit(source, target));
-    if (target?.unit) {
+    const evaluateTargetUnit = (target: ServerLocation & { unit: NonNullable<ServerLocation["unit"]> }) => {
       const cross = !own;
       if (cross && !target.entryRole) {
         if (isTest && testOwner !== null) add("TEST-001", edge, "This test imports another module's private implementation; consume its public contract.");
@@ -243,12 +243,13 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
       }
       if (target.isAdapter && target.portsAndAdapters && (!own || !source.isAdapter && source.role !== "composition") &&
           !(isTest && own)) add("BOUNDARY-042", edge, "Keep concrete adapters private to their owning adapters, composition and tests.");
-    }
-    if (isTest) continue;
+    };
+    if (target?.unit) evaluateTargetUnit(target as ServerLocation & { unit: NonNullable<ServerLocation["unit"]> });
+    if (isTest) return;
     if (source.entryRole === "public" && edge.form === "re-export" && target?.entryRole === "http-registration") {
       add("BOUNDARY-057", edge, "The public module entry must not expose the HTTP registration function.");
     }
-    if (target) {
+    const evaluateLayerBoundary = (target: ServerLocation) => {
       const sourceLayer = source.unit && target.role?.startsWith("app-") ? "feature" : source.role;
       const targetLayer = target.role?.startsWith("app-") ? "app-wiring" :
         source.role === "shared" && target.unit ? "module" : target.role;
@@ -278,7 +279,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
           }
         }
       }
-    }
+    };
+    if (target) evaluateLayerBoundary(target);
     dependency(edge, source, edge.specifier ?? edge.packageName ?? "");
     if (source.entryRole === "public" && target) {
       for (const binding of forwardedBindings(edge)) {
@@ -300,7 +302,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
         }
       }
     }
-  }
+  };
+  for (const edge of edges) evaluateEdge(edge);
   for (const [unitId, file] of Object.entries(app.architecture.fastify?.modules ?? {})) {
     const unit = app.units.find((candidate) => candidate.id === unitId);
     const expected = normalizedPath(unit ? `${unit.path}/register-http.ts` : `${app.root}/${file}`);
@@ -312,8 +315,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     }
   }
   const scopedEffects = effects.filter((effect) => serverPathInside(app.root, effect.path) && edgeOwnerMatches(effect, app, "from"));
-  for (const effect of scopedEffects) {
-    if (tests.has(effect.path)) continue;
+  const evaluateEffect = (effect: ServerObservation) => {
+    if (tests.has(effect.path)) return;
     const source = resolveServerLocation(app, effect.path);
     if (effect.dependencyPackage) dependency(effect, source, effect.dependencyPackage);
     if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
@@ -338,7 +341,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     if (effect.processEnvironment && source.role === "domain") add("BOUNDARY-049", effect, "Domain reads process environment; pass a validated value explicitly.");
     if (effect.processEnvironment && source.role === "application") add("BOUNDARY-050", effect, "Application reads process environment; inject validated configuration.");
     if (effect.directIo && source.role === "presentation") add("BOUNDARY-047", effect, "Presentation performs direct storage/network I/O; inject an application operation.");
-  }
+  };
+  for (const effect of scopedEffects) evaluateEffect(effect);
   for (const point of adapterGraph.adapterPoints ?? []) {
     if (!serverPathInside(app.root, point.file)) continue;
     const source = resolveServerLocation(app, point.file);

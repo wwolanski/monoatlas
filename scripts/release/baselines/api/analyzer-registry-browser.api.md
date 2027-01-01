@@ -39,6 +39,7 @@ export const lintMessageRegistry: {
         noControlRegex: RuleDefinition;
     };
     project: {
+        sourceDirectory: RuleDefinition;
         unusedFiles: RuleDefinition;
         unusedExports: RuleDefinition;
         unusedTypes: RuleDefinition;
@@ -51,7 +52,6 @@ export const lintMessageRegistry: {
         publishedTypesDependency: RuleDefinition;
         unresolvedImports: RuleDefinition;
         circularDependencies: RuleDefinition;
-        sourceDirectory: RuleDefinition;
         typeCheck: RuleDefinition;
         trackedArchitectureMarker: Omit<RuleDefinition, "configuration"> & {
             configuration: RuleConfiguration;

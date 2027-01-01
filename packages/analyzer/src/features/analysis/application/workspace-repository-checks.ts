@@ -48,11 +48,8 @@ function ownerRules(node: WorkspaceNode, graph: WorkspaceGraph, model: Repositor
   return nativeRules.filter((id) => ids.includes(id) && (id !== "API-020" || !application || application.namedExports));
 }
 
-function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rulesForPath: RulesForPath,
-  commandSelected: boolean, scope: WorkspaceScope, configModel: RepositoryModel): WorkspaceRecord[] {
-  return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph, configModel).map((ruleId) => {
-    const selected = commandSelected && scope.selectedWorkspaceIds.includes(node.id);
-    if (ruleId === "API-015") {
+function manifestRecord(node: WorkspaceNode, graph: WorkspaceGraph, rulesForPath: RulesForPath,
+  selected: boolean, configModel: RepositoryModel, ruleId: string): WorkspaceRecord {
       const manifestPath = node.manifestPath ?? configModel.workspaces?.[node.id]?.manifest;
       const rules = rulesForPath(manifestPath ?? node.root, node.owner);
       const failed = graph.errors.some((error) => error.field === manifestPath);
@@ -66,11 +63,10 @@ function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rul
           description: !manifestPath ? "The workspace inventory did not identify a package manifest."
             : "Coverage follows the public keys of this package manifest, including statically enumerable wildcard targets." },
       };
-    }
-    const enabled = getRuleControl(rulesForPath(node.root, node.owner), ruleId).enabled;
-    const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
-    const failed = graph.errors.some((error) => errorBelongsToWorkspace(error, node, configModel, inventory, contractRule));
-    if (packageBoundaryRuleIds.includes(ruleId)) {
+}
+
+function packageBoundaryRecord(node: WorkspaceNode, ruleId: string, graph: WorkspaceGraph, inventory: WorkspaceInventory,
+  rulesForPath: RulesForPath, selected: boolean, enabled: boolean, failed: boolean): WorkspaceRecord {
       const owned = inventory.files.filter(file => file.workspaceId === node.id && !file.testOnly && !file.toolingConfig).map(file => file.path);
       const paths = !selected ? [] : node.owner?.kind === "application" && ruleId === "BOUNDARY-008" ? owned
         : node.owner?.kind === "application" && ["API-020", "API-001", "API-025"].includes(ruleId)
@@ -88,6 +84,16 @@ function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rul
           coverage: status === "completed" && !incomplete ? "observed" : "unknown",
           description: "Module boundary checks cover observed source paths, expected entries and resolved local imports." },
       };
+}
+
+function otherNativeRecord(node: WorkspaceNode, ruleId: string, graph: WorkspaceGraph,
+  inventory: WorkspaceInventory, rulesForPath: RulesForPath, selected: boolean,
+  configModel: RepositoryModel): WorkspaceRecord {
+    const enabled = getRuleControl(rulesForPath(node.root, node.owner), ruleId).enabled;
+    const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
+    const failed = graph.errors.some((error) => errorBelongsToWorkspace(error, node, configModel, inventory, contractRule));
+    if (packageBoundaryRuleIds.includes(ruleId)) {
+      return packageBoundaryRecord(node, ruleId, graph, inventory, rulesForPath, selected, enabled, failed);
     }
     const unknown = contractRule
       ? graph.unknown.some((item) => item.rule !== "API-015" && (item.workspaceId === node.id || item.fromWorkspaceId === node.id || item.rule === ruleId))
@@ -110,7 +116,17 @@ function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rul
       description: contractRule
         ? "Declared package-contract entries or production application roots activate this rule. Coverage follows resolved host-specific entries and recognized import/declaration facts; missing artifacts and unknown resolution stay outside observed coverage."
         : "Recognized workspace import facts only; runtime and type edges remain separate. This record does not cover package capabilities or server architecture." },
-  }; }));
+  };
+}
+
+function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rulesForPath: RulesForPath,
+  commandSelected: boolean, scope: WorkspaceScope, configModel: RepositoryModel): WorkspaceRecord[] {
+  return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph, configModel).map((ruleId) => {
+    const selected = commandSelected && scope.selectedWorkspaceIds.includes(node.id);
+    return ruleId === "API-015"
+      ? manifestRecord(node, graph, rulesForPath, selected, configModel, ruleId)
+      : otherNativeRecord(node, ruleId, graph, inventory, rulesForPath, selected, configModel);
+  }));
 }
 
 

@@ -298,43 +298,49 @@ export function assertJournal(root: string, plan: ChangePlan, state: JournalStat
       .map((step) => [step.path, step.before]));
     assertConfigurationBaseline(root, plan, replacements);
   }
-  for (const [index, step] of state.journal.steps.entries()) {
-    const op = operations[index];
-    if (op.path !== step.path || op.kind !== step.kind || op.logicalPath !== step.logicalPath || !["pending", "intent", "done", "reverted"].includes(step.state) ||
-        (op.kind !== "update-config" && !op.logicalPath && step.after !== op.after) || (op.moveSource && step.moveSource !== op.moveSource) ||
-        (op.sourceFingerprint && step.sourceFingerprint !== op.sourceFingerprint)) throw new Error("Journal step differs from the reviewed plan.");
-    if (step.stage && step.stage !== `.monoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
-    if (step.restoreStage && (!["update-config", "update-file"].includes(step.kind) || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
-    if (op.logicalPath) {
-      const expected = expectedConfigurationWrites?.get(step.path);
-      if (!expected || step.before !== expected.expected || step.after !== expected.contents ||
-          typeof step.before === "string" && (contentFingerprint(step.before) !== op.sourceFingerprint ||
-            step.beforeIdentity?.dev === undefined || step.beforeIdentity.ino === undefined || !Number.isInteger(step.mode))) {
-        throw new Error("Journal configuration fragment differs from the reviewed plan.");
-      }
-    } else if (op.kind === "update-config") {
-      if (typeof step.before !== "string" || typeof step.after !== "string") throw new Error("Journal configuration contents are missing.");
-      const document = parseDocument(step.before);
-      assertConfigurationBaseline(root, plan, new Map([[CONFIG_FILE_NAME, step.before]]));
-      const expected = renderTargetConfiguration(step.before, document, plan);
-      // Existing journals may contain the former whole-document rendering.
-      if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {
-        throw new Error("Journal configuration output differs from the plan.");
-      }
-    } else if (["update-file", "remove-file"].includes(op.kind)) {
-      if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
-          step.beforeIdentity?.ino === undefined || step.mode === undefined || !Number.isInteger(step.mode) || step.mode < 0 || step.mode > 0o7777) {
-        throw new Error("Journal source baseline differs from the reviewed plan.");
-      }
-    } else if (step.before !== null) throw new Error("Journal contents differ from the plan.");
-    if (op.moveSource && (step.before !== null || step.beforeIdentity?.dev === undefined || step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode))) {
-      throw new Error("Journal move destination lost its source identity or mode.");
+  const assertStepContents = (op: (typeof operations)[number], step: (typeof state.journal.steps)[number]) => {
+  if (op.logicalPath) {
+    const expected = expectedConfigurationWrites?.get(step.path);
+    if (!expected || step.before !== expected.expected || step.after !== expected.contents ||
+        typeof step.before === "string" && (contentFingerprint(step.before) !== op.sourceFingerprint ||
+          step.beforeIdentity?.dev === undefined || step.beforeIdentity.ino === undefined || !Number.isInteger(step.mode))) {
+      throw new Error("Journal configuration fragment differs from the reviewed plan.");
     }
-    if (op.kind === "remove-file" && !["pending", "reverted"].includes(step.state) &&
-        (!step.stage || step.identity?.dev !== step.beforeIdentity?.dev || step.identity?.ino !== step.beforeIdentity?.ino)) {
-      throw new Error("Journal source removal lost its recorded inode ownership.");
+  } else if (op.kind === "update-config") {
+    if (typeof step.before !== "string" || typeof step.after !== "string") throw new Error("Journal configuration contents are missing.");
+    const document = parseDocument(step.before);
+    assertConfigurationBaseline(root, plan, new Map([[CONFIG_FILE_NAME, step.before]]));
+    const expected = renderTargetConfiguration(step.before, document, plan);
+    // Existing journals may contain the former whole-document rendering.
+    if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {
+      throw new Error("Journal configuration output differs from the plan.");
     }
-  }
+  } else if (["update-file", "remove-file"].includes(op.kind)) {
+    if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
+        step.beforeIdentity?.ino === undefined || step.mode === undefined || !Number.isInteger(step.mode) || step.mode < 0 || step.mode > 0o7777) {
+      throw new Error("Journal source baseline differs from the reviewed plan.");
+    }
+  } else if (step.before !== null) throw new Error("Journal contents differ from the plan.");
+  };
+  const assertJournalSteps = () => {
+    for (const [index, step] of state.journal.steps.entries()) {
+      const op = operations[index];
+      if (op.path !== step.path || op.kind !== step.kind || op.logicalPath !== step.logicalPath || !["pending", "intent", "done", "reverted"].includes(step.state) ||
+          (op.kind !== "update-config" && !op.logicalPath && step.after !== op.after) || (op.moveSource && step.moveSource !== op.moveSource) ||
+          (op.sourceFingerprint && step.sourceFingerprint !== op.sourceFingerprint)) throw new Error("Journal step differs from the reviewed plan.");
+      if (step.stage && step.stage !== `.monoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
+      if (step.restoreStage && (!["update-config", "update-file"].includes(step.kind) || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
+      assertStepContents(op, step);
+      if (op.moveSource && (step.before !== null || step.beforeIdentity?.dev === undefined || step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode))) {
+        throw new Error("Journal move destination lost its source identity or mode.");
+      }
+      if (op.kind === "remove-file" && !["pending", "reverted"].includes(step.state) &&
+          (!step.stage || step.identity?.dev !== step.beforeIdentity?.dev || step.identity?.ino !== step.beforeIdentity?.ino)) {
+        throw new Error("Journal source removal lost its recorded inode ownership.");
+      }
+    }
+  };
+  assertJournalSteps();
   for (const [index, operation] of operations.entries()) {
     if (!operation.moveSource) continue;
     const removalIndex = operations.findIndex((candidate) => candidate.kind === "remove-file" && candidate.path === operation.moveSource);

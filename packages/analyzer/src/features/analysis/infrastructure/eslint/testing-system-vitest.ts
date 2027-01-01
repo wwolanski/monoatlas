@@ -111,6 +111,20 @@ function isTypeScriptTestFile(filename: string) {
   return /\.(?:[cm]?ts|tsx)$/iu.test(filename);
 }
 
+function classifyVitestFile(file: TestFile, declaredSystem: TestingSystemDeclaration | null, legacyMatchers: Matcher[], standalone: boolean) {
+  if (!file.owner || !file.language || !["javascript", "typescript"].includes(file.language)) return null;
+  const matching = declaredSystem ? matchingDeclaredSuites(file, declaredSystem) : [];
+  const selectedSuite = matching.length === 1 && testingSuiteRunner(matching[0]) === "vitest" ? matching[0] : null;
+  const recognized = declaredSystem
+    ? Boolean((file.executable || file.candidate) && selectedSuite)
+    : file.executable && file.runner === "vitest";
+  if (!recognized) return null;
+  return {
+    suiteIds: selectedSuite ? [selectedSuite.id] : file.assignedSuites ?? [],
+    legacy: !declaredSystem && !standalone && legacyCovers(file.path, legacyMatchers),
+  };
+}
+
 /** Run only the declared Vitest AST quality rules; this does not start Vitest. */
 export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { root, config, inventory, standalone = false, signal }: VitestQualityInput): Promise<VitestQualityResult> {
   const declaredSystem = testingSystemDeclaration(config);
@@ -128,14 +142,10 @@ export async function evaluateVitestSuites(lintOwner: typeof lintOwnerFiles, { r
   const suiteIdsByFile = new Map<string, readonly string[]>();
   for (const file of inventory?.files ?? []) {
     abortIfRequested(signal);
-    if (!file.owner || !file.language || !["javascript", "typescript"].includes(file.language)) continue;
-    const matching = declaredSystem ? matchingDeclaredSuites(file, declaredSystem) : [];
-    const selectedVitestSuite = matching.length === 1 && testingSuiteRunner(matching[0]) === "vitest" ? matching[0] : null;
-    if (declaredSystem
-      ? !(file.executable || file.candidate) || !selectedVitestSuite
-      : !file.executable || file.runner !== "vitest") continue;
-    suiteIdsByFile.set(file.path, selectedVitestSuite ? [selectedVitestSuite.id] : file.assignedSuites ?? []);
-    if (!declaredSystem && !standalone && legacyCovers(file.path, legacyMatchers)) {
+    const classification = classifyVitestFile(file, declaredSystem, legacyMatchers, standalone);
+    if (!classification || !file.owner) continue;
+    suiteIdsByFile.set(file.path, classification.suiteIds);
+    if (classification.legacy) {
       const ownerFiles = legacyFilesByOwner.get(file.owner) ?? [];
       ownerFiles.push(file.path);
       legacyFilesByOwner.set(file.owner, ownerFiles);

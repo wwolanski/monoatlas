@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { BoundOperation } from "#src/features/repository/composition/operations/operation.types.js";
-import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript.js";
+import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript-observations.js";
 import { cachedWorkspaceResolverWith } from "#src/features/repository/infrastructure/observation/cached-workspace-resolver.js";
 import { createImportFactsCache } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
 import { createRuntimeFiles, describePackageToolWith, toolchainPathWith } from "#src/features/repository/infrastructure/observation/package-toolchain.js";

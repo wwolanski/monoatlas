@@ -409,6 +409,114 @@ function unavailableChanges() {
   return { status: "unknown", ...emptyChanges() };
 }
 
+function qualificationFor(finding: Evidence, before: Report, after: Report,
+  policyChanges: Pick<Changes, "changed" | "introduced" | "resolved">,
+  beforeExecution: Evidence[], afterExecution: Evidence[], sameScope: boolean, sameCoverage: boolean,
+  selectionComparable: boolean, sameCommand: boolean, currentInputs: boolean, toolchainComparable: boolean,
+  analyzerChanged: boolean, reportsHaveErrors: boolean, executionCoverageChanged: boolean,
+  policyObserved: boolean, configurationChanged: boolean): FindingQualification {
+  const entry = diagnosticEntries(before).find((candidate) => candidate.value === finding)!;
+  const evidence = object(finding.evidence) ? finding.evidence : {};
+  const owner = evidence.repositoryOwner ?? finding.owner;
+  const applicationId = evidence.ruleApplicationId;
+  const identityAvailable = typeof finding.ruleId === "string" && !!entry.file && (ownerIdentity(owner) !== null || typeof applicationId === "string");
+  const remains = identityAvailable && diagnosticEntries(after).some((candidate) => {
+    const nextEvidence = object(candidate.value.evidence) ? candidate.value.evidence : {};
+    return candidate.value.ruleId === finding.ruleId && candidate.file === entry.file &&
+      stable([nextEvidence.repositoryOwner ?? candidate.value.owner ?? null, nextEvidence.ruleApplicationId ?? null]) ===
+      stable([owner ?? null, applicationId ?? null]);
+  });
+  const changes = policyChanges.changed.filter(({ before: previous }) => previous.ruleId === finding.ruleId);
+  const addedControls = policyChanges.introduced.filter((control) => control.ruleId === finding.ruleId);
+  const removedControls = policyChanges.resolved.filter((control) => control.ruleId === finding.ruleId);
+  const reasons: string[] = [];
+  if (!identityAvailable) reasons.push("Finding lacks a stable rule, owner or application, and file identity.");
+  if (remains) reasons.push("A finding with the same rule, subject, and file remains; its details changed.");
+  if (!sameScope) reasons.push("Analysis scope changed or is unavailable.");
+  if (!sameCoverage) reasons.push("Coverage changed or is unavailable.");
+  if (!selectionComparable) reasons.push("Repository selection changed or is unavailable.");
+  if (!sameCommand) reasons.push("Analysis command changed or is unavailable.");
+  if (!currentInputs) reasons.push("Current input freshness is unavailable.");
+  if (!toolchainComparable || analyzerChanged) reasons.push("Toolchain or analyzer evidence differs or is unavailable.");
+  if (reportsHaveErrors) reasons.push("Analysis reported errors.");
+  if (executionCoverageChanged) reasons.push("Executor status or coverage changed.");
+  if (!policyObserved) reasons.push("Rule control snapshots are unavailable.");
+  if (configurationChanged) reasons.push("Configuration changed; obligation and source changes require review.");
+  if (changes.length) reasons.push("Rule controls changed; review the recorded scopes and values.");
+  if (addedControls.length) reasons.push("Rule controls were added; review their recorded scopes.");
+  if (removedControls.length) reasons.push("Rule controls were removed; review their recorded scopes.");
+  const matchesExecution = (report: Report, entries: Evidence[]) => entries.some((record) => {
+    const scope = object(record.scope) ? record.scope : {};
+    return record.ruleId === finding.ruleId && (typeof applicationId !== "string" || record.ruleApplicationId === applicationId) && record.status === "completed" && scope.coverage === "observed" &&
+      Array.isArray(scope.paths) && scope.paths.some((path: unknown) => typeof path === "string" && reportPathForComparison(path, report.root) === entry.file) &&
+      Array.isArray(scope.exceptions) && scope.exceptions.length === 0 && ownerIdentity(record.owner) !== null && ownerIdentity(record.owner) === ownerIdentity(owner);
+  });
+  if (!matchesExecution(before, beforeExecution) || !matchesExecution(after, afterExecution)) reasons.push("Completed, unexcepted execution for the finding's owner and file is unavailable.");
+  const controlMatchesOwner = (control: Evidence) => {
+    if (!object(control.scope) || !object(owner)) return false;
+    if (owner.kind === "repository") return control.scope.kind === "repository";
+    const id = owner.kind === "application" ? owner.applicationId : owner.kind === "package" ? owner.packageId : owner.kind === "technical" ? owner.technicalId : null;
+    return typeof id === "string" && control.scope.kind === owner.kind && control.scope.id === id;
+  };
+  const controls = policyEntries(before).filter((control) => control.ruleId === finding.ruleId && controlMatchesOwner(control));
+  if (controls.length !== 1 || controls[0].enabled !== true || !Array.isArray(controls[0].exceptions) || controls[0].exceptions.length > 0 ||
+    stable(controls) !== stable(policyEntries(after).filter((control) => control.ruleId === finding.ruleId && controlMatchesOwner(control)))) reasons.push("An unchanged active, unexcepted rule control cannot be established.");
+  return { finding, status: remains ? "still-present" : changes.length || addedControls.length || removedControls.length ? "policy-or-control-changed" : reasons.length ? "insufficient-evidence" : "removed-in-observed-scope", reasons, policyChanges: changes };
+}
+
+function comparisonSections(beforeProjection: Review, afterProjection: Review, before: Report, after: Report) {
+  const policyObserved = Array.isArray(before.policy?.controls) && Array.isArray(after.policy?.controls);
+  const policyChanges = policyObserved
+    ? collectChanges(policyEntries(before), policyEntries(after), (entry) => stable([entry.scope, entry.ruleId]), (entry) => entry)
+    : { status: "unavailable", ...emptyChanges() };
+  const dependencyStatus = observedGraphStatus(beforeProjection, afterProjection, "imports");
+  const dependencies = dependencyStatus !== "unknown" ? collectChanges(graphEdges(before), graphEdges(after), (edge) => stable([
+    edge.path, edge.specifier, edge.kind, edge.fromWorkspaceId, edge.toWorkspaceId,
+  ]), comparableEdge) : emptyChanges();
+  const contractStatus = observedGraphStatus(beforeProjection, afterProjection, "api");
+  const publicContracts = contractStatus !== "unknown" ? collectChanges(contractEntries(before), contractEntries(after), (entry) => stable([
+    entry.workspaceId, entry.key, entry.host, entry.surface,
+  ]), (entry) => entry) : emptyChanges();
+  const verificationObserved = Boolean(before.execution && after.execution);
+  const beforeExecution = records(before.execution?.records);
+  const afterExecution = records(after.execution?.records);
+  const verification = verificationObserved ? collectChanges(beforeExecution, afterExecution, (record) => stable(executionCoverage(record)),
+    verificationComparable)
+    : emptyChanges();
+  return { policyObserved, policyChanges, dependencyStatus, dependencies, contractStatus, publicContracts,
+    verificationObserved, beforeExecution, afterExecution, verification };
+}
+
+function comparisonReadiness(before: Report, after: Report, beforeProjection: Review, afterProjection: Review,
+  verification: Pick<Changes, "introduced" | "resolved" | "changed">) {
+  const configurationChanged = before.configuration.fingerprint !== after.configuration.fingerprint;
+  const sameScope = object(before.scope) && object(after.scope) && stable(before.scope) === stable(after.scope);
+  const beforeCoverage = coverageComparable(before.coverage);
+  const afterCoverage = coverageComparable(after.coverage);
+  const sameCoverage = beforeCoverage !== null && afterCoverage !== null && stable(beforeCoverage) === stable(afterCoverage);
+  const beforeSelection = selectionIdentity(before);
+  const afterSelection = selectionIdentity(after);
+  const selectionComparable = beforeSelection !== null && afterSelection !== null && stable(beforeSelection) === stable(afterSelection);
+  const sameCommand = typeof before.command === "string" && before.command.length > 0 && before.command === after.command;
+  const currentInputs = before.freshness?.status === "current" && after.freshness?.status === "current" &&
+    beforeProjection.freshness.status !== "stale" && afterProjection.freshness.status !== "stale";
+  const reportsHaveErrors = before.errors.length > 0 || after.errors.length > 0;
+  const executionCoverageChanged = verification.introduced.length > 0 || verification.resolved.length > 0 ||
+    verification.changed.some(({ before: previous, after: next }) => {
+      const previousScope = object(previous.scope) ? previous.scope : {};
+      const nextScope = object(next.scope) ? next.scope : {};
+      return previous.status !== next.status || previousScope.coverage !== nextScope.coverage;
+    });
+  const analyzerChanged = ["version", "sourceFingerprint"].some((key) =>
+    typeof before.analyzer?.[key] === "string" && typeof after.analyzer?.[key] === "string" && before.analyzer[key] !== after.analyzer[key]);
+  const beforeToolchain = before.freshness?.toolchainFingerprint;
+  const afterToolchain = after.freshness?.toolchainFingerprint;
+  const toolchainComparable = typeof beforeToolchain === "string" && beforeToolchain.length > 0 &&
+    typeof afterToolchain === "string" && afterToolchain.length > 0 && beforeToolchain === afterToolchain;
+  return { configurationChanged, sameScope, sameCoverage, selectionComparable, sameCommand, currentInputs,
+    reportsHaveErrors, executionCoverageChanged, analyzerChanged, beforeToolchain, afterToolchain, toolchainComparable };
+}
+
 /** Compare two validated analysis/v2 reports and retain the evidence boundary for each section. */
 export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown,
   { beforeInputRevision, afterInputRevision }: ComparisonOptions = {}): ReportComparison {
@@ -432,96 +540,18 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const after = comparisonInput(afterProjection.report);
   const findingChanges = collectChanges(diagnosticEntries(before), diagnosticEntries(after), diagnosticIdentity, (entry) => entry.value, (left, right) =>
     stable(diagnosticComparable(left)) === stable(diagnosticComparable(right)));
-  const policyObserved = Array.isArray(before.policy?.controls) && Array.isArray(after.policy?.controls);
-  const policyChanges = policyObserved
-    ? collectChanges(policyEntries(before), policyEntries(after), (entry) => stable([entry.scope, entry.ruleId]), (entry) => entry)
-    : { status: "unavailable", ...emptyChanges() };
-  const dependencyStatus = observedGraphStatus(beforeProjection, afterProjection, "imports");
-  const dependencies = dependencyStatus !== "unknown" ? collectChanges(graphEdges(before), graphEdges(after), (edge) => stable([
-    edge.path, edge.specifier, edge.kind, edge.fromWorkspaceId, edge.toWorkspaceId,
-  ]), comparableEdge) : emptyChanges();
-  const contractStatus = observedGraphStatus(beforeProjection, afterProjection, "api");
-  const publicContracts = contractStatus !== "unknown" ? collectChanges(contractEntries(before), contractEntries(after), (entry) => stable([
-    entry.workspaceId, entry.key, entry.host, entry.surface,
-  ]), (entry) => entry) : emptyChanges();
-  const verificationObserved = Boolean(before.execution && after.execution);
-  const beforeExecution = records(before.execution?.records);
-  const afterExecution = records(after.execution?.records);
-  const verification = verificationObserved ? collectChanges(beforeExecution, afterExecution, (record) => stable(executionCoverage(record)),
-    verificationComparable)
-    : emptyChanges();
-  const configurationChanged = before.configuration.fingerprint !== after.configuration.fingerprint;
+  const sections = comparisonSections(beforeProjection, afterProjection, before, after);
+  const { policyObserved, policyChanges, dependencyStatus, dependencies, contractStatus, publicContracts, verificationObserved, beforeExecution, afterExecution, verification } = sections;
+  const readiness = comparisonReadiness(before, after, beforeProjection, afterProjection, verification);
+  const { configurationChanged, sameScope, sameCoverage, selectionComparable, sameCommand, currentInputs,
+    reportsHaveErrors, executionCoverageChanged, analyzerChanged, beforeToolchain, afterToolchain, toolchainComparable } = readiness;
   const policyStatus = policyObserved ? "observed" : configurationChanged ? "configuration-changed-details-unavailable" : "unchanged";
-  const sameScope = object(before.scope) && object(after.scope) && stable(before.scope) === stable(after.scope);
-  const beforeCoverage = coverageComparable(before.coverage);
-  const afterCoverage = coverageComparable(after.coverage);
-  const sameCoverage = beforeCoverage !== null && afterCoverage !== null && stable(beforeCoverage) === stable(afterCoverage);
-  const beforeSelection = selectionIdentity(before);
-  const afterSelection = selectionIdentity(after);
-  const selectionComparable = beforeSelection !== null && afterSelection !== null && stable(beforeSelection) === stable(afterSelection);
-  const sameCommand = typeof before.command === "string" && before.command.length > 0 && before.command === after.command;
-  const currentInputs = before.freshness?.status === "current" && after.freshness?.status === "current" &&
-    beforeProjection.freshness.status !== "stale" && afterProjection.freshness.status !== "stale";
-  const reportsHaveErrors = before.errors.length > 0 || after.errors.length > 0;
-  const executionCoverageChanged = verification.introduced.length > 0 || verification.resolved.length > 0 ||
-    verification.changed.some(({ before: previous, after: next }) => previous.status !== next.status ||
-      previous.scope?.coverage !== next.scope?.coverage);
-  const analyzerChanged = ["version", "sourceFingerprint"].some((key) =>
-    typeof before.analyzer?.[key] === "string" && typeof after.analyzer?.[key] === "string" && before.analyzer[key] !== after.analyzer[key]);
-  const beforeToolchain = before.freshness?.toolchainFingerprint;
-  const afterToolchain = after.freshness?.toolchainFingerprint;
-  const toolchainComparable = typeof beforeToolchain === "string" && beforeToolchain.length > 0 &&
-    typeof afterToolchain === "string" && afterToolchain.length > 0 && beforeToolchain === afterToolchain;
   const findingsComparable = toolchainComparable && sameScope && sameCoverage && selectionComparable && sameCommand && currentInputs && !reportsHaveErrors && !executionCoverageChanged && !analyzerChanged;
-  const qualifications: FindingQualification[] = findingChanges.resolved.map((finding) => {
-    const entry = diagnosticEntries(before).find((candidate) => candidate.value === finding)!;
-    const evidence = object(finding.evidence) ? finding.evidence : {};
-    const owner = evidence.repositoryOwner ?? finding.owner;
-    const applicationId = evidence.ruleApplicationId;
-    const identityAvailable = typeof finding.ruleId === "string" && !!entry.file && (ownerIdentity(owner) !== null || typeof applicationId === "string");
-    const remains = identityAvailable && diagnosticEntries(after).some((candidate) => {
-      const nextEvidence = object(candidate.value.evidence) ? candidate.value.evidence : {};
-      return candidate.value.ruleId === finding.ruleId && candidate.file === entry.file &&
-        stable([nextEvidence.repositoryOwner ?? candidate.value.owner ?? null, nextEvidence.ruleApplicationId ?? null]) ===
-        stable([owner ?? null, applicationId ?? null]);
-    });
-    const changes = policyChanges.changed.filter(({ before: previous }) => previous.ruleId === finding.ruleId);
-    const addedControls = policyChanges.introduced.filter((control) => control.ruleId === finding.ruleId);
-    const removedControls = policyChanges.resolved.filter((control) => control.ruleId === finding.ruleId);
-    const reasons: string[] = [];
-    if (!identityAvailable) reasons.push("Finding lacks a stable rule, owner or application, and file identity.");
-    if (remains) reasons.push("A finding with the same rule, subject, and file remains; its details changed.");
-    if (!sameScope) reasons.push("Analysis scope changed or is unavailable.");
-    if (!sameCoverage) reasons.push("Coverage changed or is unavailable.");
-    if (!selectionComparable) reasons.push("Repository selection changed or is unavailable.");
-    if (!sameCommand) reasons.push("Analysis command changed or is unavailable.");
-    if (!currentInputs) reasons.push("Current input freshness is unavailable.");
-    if (!toolchainComparable || analyzerChanged) reasons.push("Toolchain or analyzer evidence differs or is unavailable.");
-    if (reportsHaveErrors) reasons.push("Analysis reported errors.");
-    if (executionCoverageChanged) reasons.push("Executor status or coverage changed.");
-    if (!policyObserved) reasons.push("Rule control snapshots are unavailable.");
-    if (configurationChanged) reasons.push("Configuration changed; obligation and source changes require review.");
-    if (changes.length) reasons.push("Rule controls changed; review the recorded scopes and values.");
-    if (addedControls.length) reasons.push("Rule controls were added; review their recorded scopes.");
-    if (removedControls.length) reasons.push("Rule controls were removed; review their recorded scopes.");
-    const matchesExecution = (report: Report, entries: Evidence[]) => entries.some((record) => {
-      const scope = object(record.scope) ? record.scope : {};
-      return record.ruleId === finding.ruleId && (typeof applicationId !== "string" || record.ruleApplicationId === applicationId) && record.status === "completed" && scope.coverage === "observed" &&
-        Array.isArray(scope.paths) && scope.paths.some((path: unknown) => typeof path === "string" && reportPathForComparison(path, report.root) === entry.file) &&
-        Array.isArray(scope.exceptions) && scope.exceptions.length === 0 && ownerIdentity(record.owner) !== null && ownerIdentity(record.owner) === ownerIdentity(owner);
-    });
-    if (!matchesExecution(before, beforeExecution) || !matchesExecution(after, afterExecution)) reasons.push("Completed, unexcepted execution for the finding's owner and file is unavailable.");
-    const controlMatchesOwner = (control: Evidence) => {
-      if (!object(control.scope) || !object(owner)) return false;
-      if (owner.kind === "repository") return control.scope.kind === "repository";
-      const id = owner.kind === "application" ? owner.applicationId : owner.kind === "package" ? owner.packageId : owner.kind === "technical" ? owner.technicalId : null;
-      return typeof id === "string" && control.scope.kind === owner.kind && control.scope.id === id;
-    };
-    const controls = policyEntries(before).filter((control) => control.ruleId === finding.ruleId && controlMatchesOwner(control));
-    if (controls.length !== 1 || controls[0].enabled !== true || !Array.isArray(controls[0].exceptions) || controls[0].exceptions.length > 0 ||
-      stable(controls) !== stable(policyEntries(after).filter((control) => control.ruleId === finding.ruleId && controlMatchesOwner(control)))) reasons.push("An unchanged active, unexcepted rule control cannot be established.");
-    return { finding, status: remains ? "still-present" : changes.length || addedControls.length || removedControls.length ? "policy-or-control-changed" : reasons.length ? "insufficient-evidence" : "removed-in-observed-scope", reasons, policyChanges: changes };
-  });
+  const qualifications = findingChanges.resolved.map((finding) => qualificationFor(
+    finding, before, after, policyChanges, beforeExecution, afterExecution, sameScope, sameCoverage,
+    selectionComparable, sameCommand, currentInputs, toolchainComparable, analyzerChanged,
+    reportsHaveErrors, executionCoverageChanged, policyObserved, configurationChanged,
+  ));
   const findings = {
     ...findingChanges,
     qualifications,
@@ -536,22 +566,9 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
   const hasChanges = [findings, policyChanges, dependencies, publicContracts, verification]
     .some((section) => section.introduced.length || section.resolved.length || section.changed.length) || configurationChanged ||
     typeof beforeToolchain === "string" && typeof afterToolchain === "string" && beforeToolchain !== afterToolchain;
-  const limitations: string[] = [];
-  if (!policyObserved && configurationChanged) limitations.push("The configuration fingerprint changed, but one or both reports lack explicit rule-control snapshots, so the specific policy changes cannot be identified.");
-  if (!toolchainComparable) limitations.push("Toolchain fingerprint changed or is unavailable. Directional finding changes are uncertain; a different installation or location may change the fingerprint.");
-  if (analyzerChanged) limitations.push("Analyzer version or source fingerprint changed. The same rule and path may have been assessed differently.");
-  if (!sameScope) limitations.push("The reports lack matching analysis scopes. Directional finding changes may reflect selected workspace or path coverage changes, so they are marked uncertain.");
-  if (!sameCoverage) limitations.push("The reports lack matching coverage evidence. Directional finding changes may reflect checks that ran or paths observed, so they are marked uncertain.");
-  if (!selectionComparable) limitations.push("The reports lack matching repository selection evidence. A changed or unavailable ignore policy may have removed findings from observation, so directional changes are uncertain.");
-  if (!sameCommand) limitations.push("The reports lack matching analysis commands. Directional finding changes may reflect different selected checks, so they are marked uncertain.");
-  if (!currentInputs) limitations.push("One or both reports lack current input freshness evidence, so finding changes are marked uncertain.");
-  if (executionCoverageChanged) limitations.push("Executor status or coverage changed. Directional finding changes may reflect different verification coverage, so they are marked uncertain.");
-  if (reportsHaveErrors) limitations.push("At least one analysis report contains errors. Directional finding changes may reflect incomplete provider execution, so they are marked uncertain.");
-  if (dependencyStatus === "partial" || contractStatus === "partial") limitations.push("Partial graph sections compare the recorded facts. Unresolved inputs can hide other dependencies or entries.");
-  if (!before.graph || !after.graph) limitations.push("Dependency comparison requires workspace graphs in both reports.");
-  if (!before.graph?.packageContractFacts || !after.graph?.packageContractFacts) limitations.push("Public package contract comparison requires package contract facts in both reports.");
-  limitations.push("Public contract evidence covers declared package entry and declaration resolution facts. It does not describe individual TypeScript exports or signatures.");
-  if (!before.execution || !after.execution) limitations.push("Verification comparison requires execution records in both reports.");
+  const limitations = comparisonLimitations({ before, after, policyObserved, configurationChanged, toolchainComparable,
+    analyzerChanged, sameScope, sameCoverage, selectionComparable, sameCommand, currentInputs,
+    executionCoverageChanged, reportsHaveErrors, dependencyStatus, contractStatus });
   return {
     apiVersion: "monoatlas.analysis-comparison/v1",
     status: hasChanges ? "changed" : "unchanged",
@@ -570,4 +587,31 @@ export function compareAnalysisReports(beforeInput: unknown, afterInput: unknown
         ...toolchainDetails(before, after) } },
     limitations,
   };
+}
+
+function comparisonLimitations({ before, after, policyObserved, configurationChanged, toolchainComparable,
+  analyzerChanged, sameScope, sameCoverage, selectionComparable, sameCommand, currentInputs,
+  executionCoverageChanged, reportsHaveErrors, dependencyStatus, contractStatus }: {
+  before: Report; after: Report; policyObserved: boolean; configurationChanged: boolean; toolchainComparable: boolean;
+  analyzerChanged: boolean; sameScope: boolean; sameCoverage: boolean; selectionComparable: boolean; sameCommand: boolean;
+  currentInputs: boolean; executionCoverageChanged: boolean; reportsHaveErrors: boolean;
+  dependencyStatus: string; contractStatus: string;
+}): string[] {
+  const limitations: string[] = [];
+  if (!policyObserved && configurationChanged) limitations.push("The configuration fingerprint changed, but one or both reports lack explicit rule-control snapshots, so the specific policy changes cannot be identified.");
+  if (!toolchainComparable) limitations.push("Toolchain fingerprint changed or is unavailable. Directional finding changes are uncertain; a different installation or location may change the fingerprint.");
+  if (analyzerChanged) limitations.push("Analyzer version or source fingerprint changed. The same rule and path may have been assessed differently.");
+  if (!sameScope) limitations.push("The reports lack matching analysis scopes. Directional finding changes may reflect selected workspace or path coverage changes, so they are marked uncertain.");
+  if (!sameCoverage) limitations.push("The reports lack matching coverage evidence. Directional finding changes may reflect checks that ran or paths observed, so they are marked uncertain.");
+  if (!selectionComparable) limitations.push("The reports lack matching repository selection evidence. A changed or unavailable ignore policy may have removed findings from observation, so directional changes are uncertain.");
+  if (!sameCommand) limitations.push("The reports lack matching analysis commands. Directional finding changes may reflect different selected checks, so they are marked uncertain.");
+  if (!currentInputs) limitations.push("One or both reports lack current input freshness evidence, so finding changes are marked uncertain.");
+  if (executionCoverageChanged) limitations.push("Executor status or coverage changed. Directional finding changes may reflect different verification coverage, so they are marked uncertain.");
+  if (reportsHaveErrors) limitations.push("At least one analysis report contains errors. Directional finding changes may reflect incomplete provider execution, so they are marked uncertain.");
+  if (dependencyStatus === "partial" || contractStatus === "partial") limitations.push("Partial graph sections compare the recorded facts. Unresolved inputs can hide other dependencies or entries.");
+  if (!before.graph || !after.graph) limitations.push("Dependency comparison requires workspace graphs in both reports.");
+  if (!before.graph?.packageContractFacts || !after.graph?.packageContractFacts) limitations.push("Public package contract comparison requires package contract facts in both reports.");
+  limitations.push("Public contract evidence covers declared package entry and declaration resolution facts. It does not describe individual TypeScript exports or signatures.");
+  if (!before.execution || !after.execution) limitations.push("Verification comparison requires execution records in both reports.");
+  return limitations;
 }

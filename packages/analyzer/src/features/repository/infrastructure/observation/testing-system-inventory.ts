@@ -5,12 +5,13 @@ import path from "node:path";
 import { Minimatch } from "minimatch";
 import ts from "typescript";
 
-import type { testingSystemCatalog } from "#src/features/architecture/index.js";
-import { type TestingSystemModel, type TestingSuiteDeclaration } from "#src/features/architecture/index.js";
+import type { testingSystemCatalog, TestingSystemModel, TestingSuiteDeclaration } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import type { RepositorySelection } from "#src/features/repository/domain/path-selection.types.js";
 import { createFileFactsCache } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
 import { observeRepositorySelection } from "#src/features/repository/infrastructure/observation/path-selection.js";
+import { parseDiagnostics, resolveLocalRunnerBindings, resolveLocalScript, runnerForModule } from "#src/features/repository/infrastructure/observation/testing-system-runner-bindings.js";
+import type { ModuleCache, ModuleOptions, Runner } from "#src/features/repository/infrastructure/observation/testing-system-runner-bindings.types.js";
 import { emptyScenarioHeader, parseScenarioHeader, sourceLanguage } from "#src/features/repository/infrastructure/observation/testing-system-scenario.js";
 
 type Owner = Partial<Pick<TestingSystemModel["owners"][number], "sourceRoots" | "sourceRootKinds" | "sourceRootVariants" |
@@ -25,11 +26,7 @@ type Owners = readonly Owner[];
 type Suites = readonly Suite[];
 type Roots = Map<string, Owner[]>;
 type Selectors = ReturnType<typeof compileSuites>;
-type Runner = "node-test" | "vitest" | "playwright";
-type RunnerBindings = Map<string, { runner: Runner; importedName: string }>;
-type ModuleCache = Map<string, RunnerBindings>;
 type DependencyCache = Map<string, { fingerprint: string; targets: string[] }>;
-interface ModuleOptions { root?: string; filename?: string; moduleCache?: ModuleCache }
 interface WalkOptions {
   owners: Owners; suites: Suites; requiredPaths: string[]; ignorePatterns: readonly string[];
   ownerRoots: Roots; compiledSuites: Selectors;
@@ -61,13 +58,9 @@ interface SyntaxFacts {
   scenario: ReturnType<typeof parseScenarioHeader> | null;
 }
 type SyntaxCache = ReturnType<typeof createFileFactsCache<SyntaxFacts>>;
-function parseDiagnostics(source: ts.SourceFile) {
-  return (source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? [];
-}
 
 const TEST_NAME = /(?:^|\.)(?:test|spec)(?:\.[cm]?[jt]sx?)$/i;
 const LEVEL_NAME = /\.(unit|integration|e2e)\.test\.[cm]?[jt]sx?$/i;
-const TEST_RUNNER_MODULES = new Set(["vitest", "node:test", "@playwright/test", "playwright/test"]);
 const TEST_REGISTRATION_METHODS = new Set(["concurrent", "describe", "each", "fails", "for", "it", "only", "parallel", "retry", "runIf", "sequential", "serial", "skip", "skipIf", "suite", "test", "todo"]);
 const OWNER_OUTPUT_DIRECTORIES = new Set(["generated", "dist", "build", "coverage", "test-results", "playwright-report", "release", "releases"]);
 const VENDOR_DIRECTORIES = new Set([".git", ".codegraph", "node_modules", "vendor", "vendors", "third_party", "third-party", "site-packages"]);
@@ -76,7 +69,8 @@ const MARKED_VIRTUAL_ENV_DIRECTORIES = new Set(["venv", "env", "virtualenv"]);
 const GENERATED_CACHE_DIRECTORIES = new Set(["__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"]);
 const inventorySource = new URL(import.meta.url);
 const scenarioSource = new URL(`./testing-system-scenario${path.extname(inventorySource.pathname)}`, inventorySource);
-const recognizerDigest = createHash("sha256").update(fs.readFileSync(inventorySource)).update(fs.readFileSync(scenarioSource)).digest("hex");
+const runnerSource = new URL(`./testing-system-runner-bindings${path.extname(inventorySource.pathname)}`, inventorySource);
+const recognizerDigest = createHash("sha256").update(fs.readFileSync(inventorySource)).update(fs.readFileSync(scenarioSource)).update(fs.readFileSync(runnerSource)).digest("hex");
 
 function normalizePath(value: string) {
   return value.split(path.sep).join("/").replace(/^\.\//, "");
@@ -101,148 +95,6 @@ function testNameFacts(file: string, language: string) {
   return { candidate: oldName, level: match?.[1]?.toLowerCase() ?? null, namedLevel: Boolean(match) };
 }
 
-const SCRIPT_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
-
-export function resolveLocalScript(root: string, importer: string, specifier: string): string | null {
-  if (!specifier.startsWith(".")) return null;
-  const base = path.resolve(path.dirname(importer), specifier);
-  const candidates = path.extname(base)
-    ? [base, ...([".js", ".jsx", ".mjs", ".cjs"].includes(path.extname(base))
-      ? [base.slice(0, -path.extname(base).length) + ({ ".js": ".ts", ".jsx": ".tsx", ".mjs": ".mts", ".cjs": ".cts" }[path.extname(base)])]
-      : [])]
-    : [...SCRIPT_EXTENSIONS.map((extension) => `${base}${extension}`), ...SCRIPT_EXTENSIONS.map((extension) => path.join(base, `index${extension}`))];
-  const absoluteRoot = path.resolve(root);
-  return candidates.find((candidate) => {
-    if (!candidate.startsWith(`${absoluteRoot}${path.sep}`)) return false;
-    try {
-      const stat = fs.lstatSync(candidate);
-      if (!stat.isFile()) return false;
-      const realRoot = fs.realpathSync(absoluteRoot);
-      const realCandidate = fs.realpathSync(candidate);
-      const relative = path.relative(realRoot, realCandidate);
-      return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-    } catch { return false; }
-  }) ?? null;
-}
-
-function runnerForModule(module: string): Runner | null {
-  if (!TEST_RUNNER_MODULES.has(module)) return null;
-  return module === "node:test" ? "node-test" : module.includes("playwright") ? "playwright" : "vitest";
-}
-
-/** Resolve only statically named exports from local modules. No module code is evaluated. */
-function localModuleRunnerExports(root: string, filename: string, cache: ModuleCache, active: Set<string> = new Set()): RunnerBindings {
-  const absolute = path.resolve(filename);
-  if (cache.has(absolute)) return cache.get(absolute)!;
-  if (active.has(absolute)) return new Map();
-  active.add(absolute);
-  let sourceFile;
-  try {
-    const source = fs.readFileSync(absolute, "utf8");
-    sourceFile = ts.createSourceFile(absolute, source, ts.ScriptTarget.Latest, true,
-      /\.[cm]?[jt]sx?$/i.test(absolute) && /\.[cm]?(?:j|t)sx$/i.test(absolute) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  } catch {
-    active.delete(absolute);
-    return new Map();
-  }
-  if (parseDiagnostics(sourceFile).length) {
-    active.delete(absolute);
-    return new Map();
-  }
-
-  const imported: RunnerBindings = new Map();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const module = statement.moduleSpecifier.text;
-    const runner = runnerForModule(module);
-    const bindings = statement.importClause?.namedBindings;
-    if (runner && bindings && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) if (!element.isTypeOnly) {
-        imported.set(element.name.text, { runner, importedName: element.propertyName?.text ?? element.name.text });
-      }
-    }
-    if (!runner) {
-      const target = resolveLocalScript(root, absolute, module);
-      if (!target) continue;
-      const exports = localModuleRunnerExports(root, target, cache, active);
-      if (bindings && ts.isNamedImports(bindings)) {
-        for (const element of bindings.elements) {
-          if (element.isTypeOnly) continue;
-          const importedName = element.propertyName?.text ?? element.name.text;
-          const provenance = exports.get(importedName);
-          if (provenance) imported.set(element.name.text, provenance);
-        }
-      }
-    }
-  }
-
-  const localProvenance: RunnerBindings = new Map();
-  for (const [name, provenance] of imported) localProvenance.set(name, provenance);
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
-      let provenance = ts.isIdentifier(declaration.initializer) ? localProvenance.get(declaration.initializer.text) : null;
-      if (!provenance && ts.isCallExpression(declaration.initializer) && ts.isPropertyAccessExpression(declaration.initializer.expression) &&
-          declaration.initializer.expression.name.text === "extend" && ts.isIdentifier(declaration.initializer.expression.expression)) {
-        const base = localProvenance.get(declaration.initializer.expression.expression.text);
-        if (base?.runner === "playwright" && base.importedName === "test") provenance = base;
-      }
-      if (provenance) localProvenance.set(declaration.name.text, provenance);
-    }
-  }
-
-  const result: RunnerBindings = new Map();
-  const addExport = (localName: string, exportedName: string) => {
-    const provenance = localProvenance.get(localName);
-    if (provenance) result.set(exportedName, provenance);
-  };
-  for (const statement of sourceFile.statements) {
-    if (ts.isExportDeclaration(statement)) {
-      if (statement.isTypeOnly || !statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
-      const module = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) ? statement.moduleSpecifier.text : null;
-      const runner = runnerForModule(module ?? "");
-      const target = module ? resolveLocalScript(root, absolute, module) : null;
-      const exports = target ? localModuleRunnerExports(root, target, cache, active) : null;
-      for (const element of statement.exportClause.elements) {
-        if (element.isTypeOnly) continue;
-        const localName = element.propertyName?.text ?? element.name.text;
-        const exportedName = element.name.text;
-        const provenance = runner ? { runner, importedName: localName }
-          : module ? exports?.get(localName) : localProvenance.get(localName);
-        if (provenance) result.set(exportedName, provenance);
-      }
-    } else if (ts.isVariableStatement(statement) && statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) {
-      for (const declaration of statement.declarationList.declarations) if (ts.isIdentifier(declaration.name)) addExport(declaration.name.text, declaration.name.text);
-    }
-  }
-  cache.set(absolute, result);
-  active.delete(absolute);
-  return result;
-}
-
-export function resolveLocalRunnerBindingsWith(useResolveLocalScript: typeof resolveLocalScript, sourceFile: ts.SourceFile, { root, filename, moduleCache = new Map() }: ModuleOptions = {}): RunnerBindings {
-  const bindings: RunnerBindings = new Map();
-  if (!root || !filename) return bindings;
-  const importer = path.resolve(root, filename);
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const named = statement.importClause?.namedBindings;
-    if (!named || !ts.isNamedImports(named)) continue;
-    const target = useResolveLocalScript(root, importer, statement.moduleSpecifier.text);
-    if (!target) continue;
-    const exports = localModuleRunnerExports(root, target, moduleCache);
-    for (const element of named.elements) {
-      if (element.isTypeOnly) continue;
-      const importedName = element.propertyName?.text ?? element.name.text;
-      const provenance = exports.get(importedName);
-      if (provenance) bindings.set(element.name.text, provenance);
-    }
-  }
-  return bindings;
-}
-
-const resolveLocalRunnerBindings = resolveLocalRunnerBindingsWith.bind(undefined, resolveLocalScript);
 
 function recognizedTestRunner(sourceFile: ts.SourceFile, { root, filename, moduleCache }: ModuleOptions = {}): SyntaxFacts["runnerFacts"] {
   const bindings = new Map<string, Runner>();
@@ -831,6 +683,14 @@ interface TestingInventory {
   syntaxCache: SyntaxCache["stats"];
 }
 
+function isTestCandidate(recognized: boolean, role: string, discovered: boolean, named: boolean): boolean {
+  return recognized && role !== "generated" && (role !== "support" || discovered || named);
+}
+
+function recognitionForTest(discovered: boolean, astTest: boolean, runnerFacts: SyntaxFacts["runnerFacts"], named: boolean, assigned: boolean): string {
+  return discovered ? "runner-discovery" : astTest ? "recognized-api" : runnerFacts ? "deferred-registration" : named ? "legacy-name" : assigned ? "suite-selector" : "none";
+}
+
 /** Inventory the working tree, including untracked files, inside one shared test boundary. */
 export function collectTestingInventoryWith(useCreateFileFactsCache: typeof createFileFactsCache, { root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], selection: providedSelection, selectionSummary, selectionAlreadyApplied = false, cacheDirectory, observeScript, scriptDependencies }: InventoryOptions): TestingInventory {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
@@ -867,103 +727,115 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
   const requiredPaths = [...new Set([...discovered, ...assigned])];
   const selectionRequiredPaths = requiredPaths.filter(safeRepositoryRelativePath);
   const selection = providedSelection ?? (selectionAlreadyApplied ? undefined : observeRepositorySelection(absoluteRoot, { requiredPaths: selectionRequiredPaths }));
-  if (Array.isArray(filePaths)) {
-    for (const input of filePaths) {
-      const filename = normalizeInputPath(input, absoluteRoot);
-      if (filename === null) {
-        issues.push({ code: "inventory-path-invalid", path: typeof input === "string" ? input : null });
-        continue;
+  const collectRecords = () => {
+    if (Array.isArray(filePaths)) {
+      for (const input of filePaths) {
+        const filename = normalizeInputPath(input, absoluteRoot);
+        if (filename === null) {
+          issues.push({ code: "inventory-path-invalid", path: typeof input === "string" ? input : null });
+          continue;
+        }
+        const inspected = inspectRepositoryFile(absoluteRoot, filename, "file-inventory", issues);
+        if (inspected.state === "symlink") records.push({ path: filename, role: "unknown", roleOrigin: "symbolic-link",
+          symlink: true, language: sourceLanguage(filename), executable: false, candidate: false, recognition: "unavailable" });
+        if (inspected.state !== "file") continue;
+        const required = requiredPaths.includes(filename);
+        if (selection && !selectionAlreadyApplied && safeRepositoryRelativePath(filename) &&
+            !selection.classify(filename, { required }).visible && !required) continue;
+        records.push({ path: filename, stat: { size: inspected.stat!.size },
+          ...(configuredIgnoreApplies(filename, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
       }
-      const inspected = inspectRepositoryFile(absoluteRoot, filename, "file-inventory", issues);
-      if (inspected.state === "symlink") records.push({ path: filename, role: "unknown", roleOrigin: "symbolic-link",
-        symlink: true, language: sourceLanguage(filename), executable: false, candidate: false, recognition: "unavailable" });
-      if (inspected.state !== "file") continue;
-      const required = requiredPaths.includes(filename);
-      if (selection && !selectionAlreadyApplied && safeRepositoryRelativePath(filename) &&
-          !selection.classify(filename, { required }).visible && !required) continue;
-      records.push({ path: filename, stat: { size: inspected.stat!.size },
-        ...(configuredIgnoreApplies(filename, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
-    }
-  } else walk(absoluteRoot, "", records, issues, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths, selection });
+    } else walk(absoluteRoot, "", records, issues, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths, selection });
+  };
+  collectRecords();
   const suiteAssignments = new Map<string, string[]>();
-  for (const suite of suites) {
-    if (!suite?.files?.include || typeof suite.cwd !== "string") continue;
-    for (const record of records) {
-      if (!record.stat) continue;
-      const compiled = compiledBySuite.get(suite)!;
-      if (matchesAny(record.path, compiled.include) && !matchesAny(record.path, compiled.exclude)) {
-        assigned.add(record.path);
-        if (!suiteAssignments.has(record.path)) suiteAssignments.set(record.path, []);
-        suiteAssignments.get(record.path)!.push(suite.id);
+  const assignSuites = () => {
+    for (const suite of suites) {
+      if (!suite?.files?.include || typeof suite.cwd !== "string") continue;
+      for (const record of records) {
+        if (!record.stat) continue;
+        const compiled = compiledBySuite.get(suite)!;
+        if (matchesAny(record.path, compiled.include) && !matchesAny(record.path, compiled.exclude)) {
+          assigned.add(record.path);
+          if (!suiteAssignments.has(record.path)) suiteAssignments.set(record.path, []);
+          suiteAssignments.get(record.path)!.push(suite.id);
+        }
       }
     }
-  }
+  };
+  assignSuites();
   const explicitByPath = new Map([...discovered].map((file) => [file, "runner-discovery"]));
   for (const file of assigned) if (!explicitByPath.has(file)) explicitByPath.set(file, "suite-declaration");
   const explicitPaths = [...explicitByPath];
-  for (const [file, source] of explicitPaths) {
-    if (records.some((record) => record.path === file && (record.stat || record.symlink))) continue;
-    const inspected = inspectRepositoryFile(absoluteRoot, file, source, issues);
-    if (inspected.state === "file") records.push({ path: file, stat: { size: inspected.stat!.size },
-      ...(configuredIgnoreApplies(file, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
-    else if (inspected.state === "symlink") records.push({ path: file, role: "unknown", roleOrigin: "symbolic-link",
-      symlink: true, language: sourceLanguage(file), executable: false, candidate: true,
-      ...(source === "runner-discovery" ? { discovered: true, recognition: "runner-discovery" } : {}) });
-  }
+  const collectExplicitRecords = () => {
+    for (const [file, source] of explicitPaths) {
+      if (records.some((record) => record.path === file && (record.stat || record.symlink))) continue;
+      const inspected = inspectRepositoryFile(absoluteRoot, file, source, issues);
+      if (inspected.state === "file") records.push({ path: file, stat: { size: inspected.stat!.size },
+        ...(configuredIgnoreApplies(file, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
+      else if (inspected.state === "symlink") records.push({ path: file, role: "unknown", roleOrigin: "symbolic-link",
+        symlink: true, language: sourceLanguage(file), executable: false, candidate: true,
+        ...(source === "runner-discovery" ? { discovered: true, recognition: "runner-discovery" } : {}) });
+    }
+  };
+  collectExplicitRecords();
   const explicit = new Set([...discovered, ...assigned]);
   const ignoreOptions = { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths: [...explicit] };
   const selectedRecords = records.filter((record) => !record.stat || !configuredIgnoreApplies(record.path, ignoreOptions) ||
     explicit.has(record.path) || suiteAssignments.has(record.path) || record.inventorySource === "declared-test-root" ||
     ownerTestRootFor(record.path, owners, ownerRoots));
   const files: InventoryFile[] = [];
-  for (const record of selectedRecords) {
-    if (!record.stat) { files.push(record); continue; }
-    const file = record.path;
-    const language = sourceLanguage(file);
-    const { candidate: namedCandidate, level } = testNameFacts(file, language);
-    const { runnerFacts, scenario, parseError } = ["javascript", "python", "csharp"].includes(language)
-      ? testSyntaxFacts(absoluteRoot, file, language, cache, moduleCache, dependencyCache) : { runnerFacts: null, scenario: null };
-    const discoveredTest = discovered.has(file);
-    const assignedTest = assigned.has(file);
-    const inferredRunner = runnerFacts?.runner ?? null;
-    const astTest = runnerFacts?.topLevel === true;
-    const recognizedCandidate = namedCandidate || astTest || discoveredTest || assignedTest;
-    const ownerRoot = ownerRootFor(file, owners, ownerRoots);
-    const sourceRoot = sourceRootFor(file, owners);
-    const testRoot = testRootFor(file, owners, ownerRoots);
-    const [baseRole, baseRoleOrigin] = defaultRole(absoluteRoot, file, ownerRoot, sourceRoot?.root, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
-    const ignoredByConfiguration = configuredIgnoreApplies(file, ignoreOptions);
-    const selectedByDeclaration = discoveredTest || assignedTest;
-    const role = ignoredByConfiguration && selectedByDeclaration && !["fixture", "vendor", "generated", "snapshot"].includes(baseRole)
-      ? "ignored" : baseRole;
-    const roleOrigin = role === "ignored" ? "configured-ignore" : baseRoleOrigin;
-    const payload = ["fixture", "vendor", "generated", "snapshot", "ignored"].includes(role);
-    const candidate = recognizedCandidate && role !== "generated" && (role !== "support" || discoveredTest || namedCandidate);
-    const discoveryConflict = payload && (discoveredTest || assignedTest);
-    if (discoveryConflict) issues.push({ code: "payload-discovery-conflict", path: file, role,
-      source: discoveredTest ? "runner-discovery" : "suite-declaration" });
-    const activeSupportTest = role === "test" && ["discovered-support-test", "assigned-support-test", "runner-api", "runner-discovery"].includes(roleOrigin);
-    const active = candidate && !payload && (role !== "support" || activeSupportTest) && role !== "setup";
-    const ownerMatch = testRoot ?? sourceRoot;
-    const result = {
-      path: file, role, roleOrigin, owner: ownerMatch?.owner ?? null,
-      sourceRoot: sourceRoot?.root ?? null,
-      testRoot: testRoot?.root ?? null,
-      language, level: level ?? null, executable: Boolean(active), candidate: Boolean(candidate),
-      recognition: discoveredTest ? "runner-discovery" : astTest ? "recognized-api" : runnerFacts ? "deferred-registration" : namedCandidate ? "legacy-name" : assignedTest ? "suite-selector" : "none",
-      ...(suiteAssignments.has(file) ? { assignedSuites: [...suiteAssignments.get(file)!].sort() } : {}),
-      ...(testRoot ? { inventorySource: "declared-test-root" } : {}),
-      ...(candidate && !suiteAssignments.has(file) ? { suiteSelectionReason: "no-declared-suite-selector-matches" } : {}),
-      ...(inferredRunner ? { runner: inferredRunner } : {}),
-      ...(discoveredTest ? { discovered: true } : {}),
-      ...(ignoredByConfiguration ? { ignoredByConfiguration: true, ...(role !== baseRole ? { ignoredRole: baseRole } : {}) } : {}),
-      ...(scenario ? { scenario } : {}),
-      ...(parseError ? { parseError } : {}),
-      ...(discoveryConflict ? { discoveryConflict: true } : {}),
-      ...(language === "unknown" && candidate ? { limitations: ["test-language-parser-unavailable"] } : {}),
-    };
-    files.push(result);
-  }
+  const classifyRecords = () => {
+    for (const record of selectedRecords) {
+      if (!record.stat) { files.push(record); continue; }
+      const file = record.path;
+      const language = sourceLanguage(file);
+      const { candidate: namedCandidate, level } = testNameFacts(file, language);
+      const { runnerFacts, scenario, parseError } = ["javascript", "python", "csharp"].includes(language)
+        ? testSyntaxFacts(absoluteRoot, file, language, cache, moduleCache, dependencyCache) : { runnerFacts: null, scenario: null };
+      const discoveredTest = discovered.has(file);
+      const assignedTest = assigned.has(file);
+      const inferredRunner = runnerFacts?.runner ?? null;
+      const astTest = runnerFacts?.topLevel === true;
+      const recognizedCandidate = namedCandidate || astTest || discoveredTest || assignedTest;
+      const ownerRoot = ownerRootFor(file, owners, ownerRoots);
+      const sourceRoot = sourceRootFor(file, owners);
+      const testRoot = testRootFor(file, owners, ownerRoots);
+      const [baseRole, baseRoleOrigin] = defaultRole(absoluteRoot, file, ownerRoot, sourceRoot?.root, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
+      const ignoredByConfiguration = configuredIgnoreApplies(file, ignoreOptions);
+      const selectedByDeclaration = discoveredTest || assignedTest;
+      const role = ignoredByConfiguration && selectedByDeclaration && !["fixture", "vendor", "generated", "snapshot"].includes(baseRole)
+        ? "ignored" : baseRole;
+      const roleOrigin = role === "ignored" ? "configured-ignore" : baseRoleOrigin;
+      const payload = ["fixture", "vendor", "generated", "snapshot", "ignored"].includes(role);
+      const candidate = isTestCandidate(recognizedCandidate, role, discoveredTest, namedCandidate);
+      const discoveryConflict = payload && (discoveredTest || assignedTest);
+      if (discoveryConflict) issues.push({ code: "payload-discovery-conflict", path: file, role,
+        source: discoveredTest ? "runner-discovery" : "suite-declaration" });
+      const activeSupportTest = role === "test" && ["discovered-support-test", "assigned-support-test", "runner-api", "runner-discovery"].includes(roleOrigin);
+      const active = candidate && !payload && (role !== "support" || activeSupportTest) && role !== "setup";
+      const ownerMatch = testRoot ?? sourceRoot;
+      const result = {
+        path: file, role, roleOrigin, owner: ownerMatch?.owner ?? null,
+        sourceRoot: sourceRoot?.root ?? null,
+        testRoot: testRoot?.root ?? null,
+        language, level: level ?? null, executable: Boolean(active), candidate: Boolean(candidate),
+        recognition: recognitionForTest(discoveredTest, astTest, runnerFacts, namedCandidate, assignedTest),
+        ...(suiteAssignments.has(file) ? { assignedSuites: [...suiteAssignments.get(file)!].sort() } : {}),
+        ...(testRoot ? { inventorySource: "declared-test-root" } : {}),
+        ...(candidate && !suiteAssignments.has(file) ? { suiteSelectionReason: "no-declared-suite-selector-matches" } : {}),
+        ...(inferredRunner ? { runner: inferredRunner } : {}),
+        ...(discoveredTest ? { discovered: true } : {}),
+        ...(ignoredByConfiguration ? { ignoredByConfiguration: true, ...(role !== baseRole ? { ignoredRole: baseRole } : {}) } : {}),
+        ...(scenario ? { scenario } : {}),
+        ...(parseError ? { parseError } : {}),
+        ...(discoveryConflict ? { discoveryConflict: true } : {}),
+        ...(language === "unknown" && candidate ? { limitations: ["test-language-parser-unavailable"] } : {}),
+      };
+      files.push(result);
+    }
+  };
+  classifyRecords();
   const orderedFiles = files.sort((a, b) => a.path.localeCompare(b.path));
   const filesByScenarioId = new Map<string, InventoryFile[]>();
   for (const file of orderedFiles) {

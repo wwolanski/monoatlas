@@ -190,11 +190,11 @@ export function evaluateServerRuntime({ application: app, facts, graph, ignored 
     const problems = new Map(entryIncomplete.map((item) => [`${item.path}:${item.line}:${item.column}`, item.fields]));
     const unknownField = (row: Site, field: string) => (problems.get(`${row.path}:${row.line}:${row.column}`) ?? []).includes(field);
     const hasTimeZones = [...expected.values()].some((row) => "schedule" in row && "timeZone" in row.schedule);
-    for (const row of local) {
+    const evaluateRegistration = (row: Registration) => {
       if (typeof row.id !== "string") {
         uncertain(id(6), row, "The registration identifier could not be resolved.");
         uncertain(id(9), row, "The registration identifier could not be matched to the configuration.");
-        continue;
+        return;
       }
       const preceding = count.get(row.id) ?? 0;
       if (row.conditional === true) {
@@ -208,10 +208,10 @@ export function evaluateServerRuntime({ application: app, facts, graph, ignored 
       const declared = expected.get(row.id);
       if (!declared) {
         add(id(9), row, `${row.id} has no ${mechanism.name} declaration in this application.`);
-        continue;
+        return;
       }
       const unit = app.units.find(({ id }) => id === declared.handler.module);
-      if (!unit) { uncertain(id(4), row, "The configured handler module is unavailable."); continue; }
+      if (!unit) { uncertain(id(4), row, "The configured handler module is unavailable."); return; }
       const expectedHandler = { path: `${unit.path}/${app.architecture.entries.public}`, export: declared.handler.export };
       if (["missing", "not-callable"].includes(row.handlerResolution ?? "")) add(id(4), row, `${row.id} must use ${expectedHandler.export} from ${expectedHandler.path}.`);
       else if (!row.handler?.path || !row.handler.export) uncertain(id(4), row, `The handler origin for ${row.id} could not be resolved.`);
@@ -235,7 +235,8 @@ export function evaluateServerRuntime({ application: app, facts, graph, ignored 
         }
       } else if (row.queue == null) uncertain(id(5), row, `The queue for ${row.id} could not be resolved.`);
       else if (row.queue !== declared.queue) add(id(5), row, `${row.id} must receive from queue ${declared.queue}.`);
-    }
+    };
+    for (const row of local) evaluateRegistration(row);
     if (observed.startup === "verified" && (observed.startupCalls ?? 0) > 1 && count.size) add(id(6), bootstrap, `The bootstrap invokes ${config.entry.export} more than once.`);
     else if (local.length && observed.startup === "unknown") uncertain(id(6), bootstrap, "The number of startup invocations could not be established.");
     if (incompleteIds) {
@@ -255,23 +256,26 @@ export function evaluateServerRuntime({ application: app, facts, graph, ignored 
       else add(id(8), entry, `The declared ${mechanism.name} ${row.id} is missing from ${entry.path}.`);
     }
 
-    if ("adapter" in config) {
-      queueDependencyFindings(app, graph, add, uncertain);
-      if (config.adapter.kind === "custom" && observed.startup === "verified") {
-        const expectedAdapter = { path: inApp(app, config.adapter.file), export: config.adapter.export };
-        const bindings = observed.adapterBindings ?? [];
-        if (!bindings.length) uncertain(id(13), bootstrap, "The worker registry adapter origin could not be resolved.");
-        for (const binding of bindings) {
-          if (["missing", "not-callable"].includes(binding.adapterResolution ?? "")) add(id(13), binding,
-            `Start workers with ${expectedAdapter.export} from ${expectedAdapter.path}.`);
-          else if (!binding.adapter) uncertain(id(13), binding, "The worker registry adapter origin could not be resolved.");
-          else if (!sameOrigin(binding.adapter, expectedAdapter)) add(id(13), binding,
-            `Start workers with ${expectedAdapter.export} from ${expectedAdapter.path}.`);
+    const evaluateWorkerAdapter = () => {
+      if ("adapter" in config) {
+        queueDependencyFindings(app, graph, add, uncertain);
+        if (config.adapter.kind === "custom" && observed.startup === "verified") {
+          const expectedAdapter = { path: inApp(app, config.adapter.file), export: config.adapter.export };
+          const bindings = observed.adapterBindings ?? [];
+          if (!bindings.length) uncertain(id(13), bootstrap, "The worker registry adapter origin could not be resolved.");
+          for (const binding of bindings) {
+            if (["missing", "not-callable"].includes(binding.adapterResolution ?? "")) add(id(13), binding,
+              `Start workers with ${expectedAdapter.export} from ${expectedAdapter.path}.`);
+            else if (!binding.adapter) uncertain(id(13), binding, "The worker registry adapter origin could not be resolved.");
+            else if (!sameOrigin(binding.adapter, expectedAdapter)) add(id(13), binding,
+              `Start workers with ${expectedAdapter.export} from ${expectedAdapter.path}.`);
+          }
+        } else if (config.adapter.kind === "custom" && observed.startup === "unknown") {
+          uncertain(id(13), bootstrap, "The worker startup call could not be resolved.");
         }
-      } else if (config.adapter.kind === "custom" && observed.startup === "unknown") {
-        uncertain(id(13), bootstrap, "The worker startup call could not be resolved.");
       }
-    }
+    };
+    evaluateWorkerAdapter();
   }
   return { findings, unknown };
 }

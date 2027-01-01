@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { evaluateFastifyArchitecture } from "#src/features/architecture/domain/fastify-contract.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
-import { collectFastifyFacts } from "#src/features/repository/composition/operations/typescript.js";
+import { collectFastifyFacts } from "#src/features/repository/composition/operations/typescript-observations.js";
 
 const roots: string[] = [];
 

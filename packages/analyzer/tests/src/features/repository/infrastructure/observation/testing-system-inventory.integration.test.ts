@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { evaluateTestingSystemFile } from "#src/features/architecture/domain/testing-system.js";
-import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript.js";
+import { collectTestingInventory } from "#src/features/repository/composition/operations/typescript-observations.js";
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
 import { analyzeTestQuality } from "#src/features/testing/infrastructure/repository/testing-quality.js";
 import { checkTestingSystem } from "#src/features/testing/infrastructure/repository/testing-system.js";

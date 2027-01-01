@@ -12,6 +12,42 @@ const engineIds = [
   "boundary-026", "boundary-027", "boundary-028", "boundary-029", "boundary-030",
 ];
 
+type State = NonNullable<ReturnType<typeof stateContext>>;
+type Emit = (id: string, data?: Record<string, string>) => void;
+
+function emitRuntimeConflicts(state: State, origins: Origin[], responsibility: string, emit: Emit) {
+  if (!state.node || responsibility !== "runtime") return;
+  const runtimeOrigins = origins.filter((origin) => !origin.transparentReexport);
+  const runtimeDependencies = runtimeOrigins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null }));
+  if (!stateRuntimeConflicts(state.node, runtimeDependencies, state.apis)) return;
+  for (const origin of runtimeOrigins) {
+    const target = origin.file ? state.nodeFor(origin.file) : null;
+    if (target?.statePolicy && (target.owner !== state.node.owner || target.statePolicy.module !== state.policy?.module)) emit("boundary-028");
+    if (target?.statePolicy && target.owner === state.node.owner && target.statePolicy.module === state.policy?.module &&
+        !["store", "action", "runtime"].includes(target.statePolicy.responsibility)) emit("boundary-029");
+    if (origin.file && !target?.statePolicy) emit("boundary-029");
+    if (origin.package) {
+      const definitions = stateApiDefinitions(origin, state.apis);
+      if (!definitions.length || definitions.some((api) => api.engine !== "react" || !["binding", "lifecycle"].includes(api.kind))) emit("boundary-030");
+    }
+  }
+}
+
+function emitApiConflicts(state: State, responsibility: string, origin: Origin, api: ReturnType<typeof stateApiDefinitions>[number], emit: Emit) {
+  const importedApi = `${origin.package}:${origin.name}${origin.trail?.length ? `.${origin.trail.join(".")}` : ""}`;
+  const detail = { responsibility: responsibility || "unassigned", engine: state.policy?.engine ?? api.engine, api: importedApi };
+  const engineConflict = state.policy ? stateEngineApiConflicts(state.policy, api) : false;
+  if (api.kind === "remote" && ["store", "action", "binding", "workflow"].includes(responsibility)) emit("boundary-027");
+  if (["store", "action", "workflow"].includes(responsibility) && ["definition", "lifecycle"].includes(api.kind) &&
+      state.policy?.engine !== "custom" && api.engine !== state.policy?.engine) emit("state-001", detail);
+  if (api.kind === "binding" && responsibility === "binding" && engineConflict) emit("state-002", detail);
+  if (api.kind === "binding" && ["store", "action", "workflow"].includes(responsibility) && engineConflict &&
+      !(origin.package === "react" && ["useState", "useReducer", "createContext"].includes(origin.name))) emit("state-003", detail);
+  if (api.kind === "definition" && responsibility === "binding" && engineConflict) emit("state-004", detail);
+  if (api.kind === "lifecycle" && state.node?.role !== "composition" &&
+      (responsibility && responsibility !== "runtime" && engineConflict || !responsibility && api.engine === "xstate")) emit("state-005", detail);
+}
+
 function rule(ruleId: string): Rule {
   const definition = stateRequirementMessages[ruleId.toUpperCase() as keyof typeof stateRequirementMessages];
   return {
@@ -47,41 +83,8 @@ function rule(ruleId: string): Rule {
           return globalStateDependencyConflicts(source, target);
         })) emit("boundary-026");
 
-        if (state.node && responsibility === "runtime") {
-          // Skip only roots proven to transparently forward this imported name or namespace.
-          // Mixed barrels and local exports remain explicit runtime dependencies.
-          const runtimeOrigins = origins.filter((origin) => !origin.transparentReexport);
-          const runtimeDependencies = runtimeOrigins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null }));
-          const hasRuntimeConflict = stateRuntimeConflicts(state.node, runtimeDependencies, state.apis);
-          if (hasRuntimeConflict) {
-            for (const origin of runtimeOrigins) {
-              const target = origin.file ? state.nodeFor(origin.file) : null;
-              if (target?.statePolicy && (target.owner !== state.node?.owner || target.statePolicy.module !== state.policy?.module)) emit("boundary-028");
-              if (target?.statePolicy && target.owner === state.node?.owner && target.statePolicy.module === state.policy?.module &&
-                  !["store", "action", "runtime"].includes(target.statePolicy.responsibility)) emit("boundary-029");
-              if (origin.file && !target?.statePolicy) emit("boundary-029");
-              if (origin.package) {
-                const definitions = stateApiDefinitions(origin, state.apis);
-                if (!definitions.length || definitions.some((api) => api.engine !== "react" || !["binding", "lifecycle"].includes(api.kind))) emit("boundary-030");
-              }
-            }
-          }
-        }
-
-        for (const { origin, api } of apis) {
-          const importedApi = `${origin.package}:${origin.name}${origin.trail?.length ? `.${origin.trail.join(".")}` : ""}`;
-          const detail = { responsibility: responsibility || "unassigned", engine: state.policy?.engine ?? api.engine, api: importedApi };
-          const engineConflict = state.policy ? stateEngineApiConflicts(state.policy, api) : false;
-          if (api.kind === "remote" && ["store", "action", "binding", "workflow"].includes(responsibility)) emit("boundary-027");
-          if (["store", "action", "workflow"].includes(responsibility) && ["definition", "lifecycle"].includes(api.kind) &&
-              state.policy?.engine !== "custom" && api.engine !== state.policy?.engine) emit("state-001", detail);
-          if (api.kind === "binding" && responsibility === "binding" && engineConflict) emit("state-002", detail);
-          if (api.kind === "binding" && ["store", "action", "workflow"].includes(responsibility) && engineConflict &&
-              !(origin.package === "react" && ["useState", "useReducer", "createContext"].includes(origin.name))) emit("state-003", detail);
-          if (api.kind === "definition" && responsibility === "binding" && engineConflict) emit("state-004", detail);
-          if (api.kind === "lifecycle" && state.node?.role !== "composition" &&
-              (responsibility && responsibility !== "runtime" && engineConflict || !responsibility && api.engine === "xstate")) emit("state-005", detail);
-        }
+        emitRuntimeConflicts(state, origins, responsibility, emit);
+        for (const { origin, api } of apis) emitApiConflicts(state, responsibility, origin, api, emit);
       });
       return { ...listeners, "Program:exit": () => observation.complete() };
     },

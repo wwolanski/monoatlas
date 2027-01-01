@@ -43,6 +43,29 @@ function statusFor(type: string, data: TestEventData) {
 const sourceFile = (value: unknown) => typeof value === "string" && /\.(?:c|m)?(?:js|ts|tsx|jsx)$/i.test(value)
   ? path.resolve(value) : null;
 
+function buildIdentity(data: TestEventData, terminal: boolean, file: string | null, definitionFile: string | null,
+  runtimeKey: string | null, previous: Identity | null | undefined, runtimeCases: Map<string, Identity>, occurrences: Map<string, number>) {
+  const title = typeof data.name === "string" && data.name ? data.name : previous?.leafName ?? "<unnamed test>";
+  const parentRuntimeKey = file && Number.isInteger(data.parentId) ? `${file}\0${data.parentId}` : null;
+  const parent = parentRuntimeKey ? runtimeCases.get(parentRuntimeKey) : null;
+  const fullName = parent?.title ? `${parent.title} > ${title}` : previous?.title ?? title;
+  const line = Number.isInteger(data.line) ? data.line : Number.isInteger(data.location?.line) ? data.location!.line : previous?.line ?? null;
+  const column = Number.isInteger(data.column) ? data.column : Number.isInteger(data.location?.column) ? data.location!.column : previous?.column ?? null;
+  const testNumber = Number.isInteger(data.testNumber) ? data.testNumber : previous?.testNumber ?? null;
+  const resolvedDefinitionFile = definitionFile ?? previous?.definitionFile ?? null;
+  const resolvedFile = file ?? previous?.file ?? null;
+  const base = [resolvedFile ?? "unknown", resolvedDefinitionFile ?? "unknown", line ?? "", column ?? "", fullName].join("\0");
+  const baseOccurrence = occurrences.get(base) ?? 0;
+  const disambiguator = testNumber ?? baseOccurrence;
+  const named = (typeof data.name === "string" && data.name.length > 0) || (previous?.leafName && previous.leafName !== "<unnamed test>");
+  const stable = Boolean(terminal && resolvedFile && resolvedDefinitionFile && line !== null && column !== null && named &&
+    (data.parentId === undefined || data.parentId === 0 || parent?.title));
+  const id = createHash("sha256").update(`${base}\0${disambiguator}`).digest("hex").slice(0, 24);
+  const identity = { id, file: resolvedFile, definitionFile: resolvedDefinitionFile, title: fullName,
+    leafName: title, line, column, testNumber, stable, runtimeKey };
+  return { identity, base, baseOccurrence };
+}
+
 export default class MonoAtlasNodeReporter extends Transform {
   private readonly state: { transform(event: TestEvent, callback: TransformCallback): void; flush(callback: TransformCallback): Promise<void> };
   constructor() {
@@ -74,27 +97,48 @@ export default class MonoAtlasNodeReporter extends Transform {
       const previous = runtimeKey ? runtimeCases.get(runtimeKey) : null;
       if (previous?.stable || !terminal && previous) return previous;
 
-      const title = typeof data.name === "string" && data.name ? data.name : previous?.leafName ?? "<unnamed test>";
-      const parentRuntimeKey = file && Number.isInteger(data.parentId) ? `${file}\0${data.parentId}` : null;
-      const parent = parentRuntimeKey ? runtimeCases.get(parentRuntimeKey) : null;
-      const fullName = parent?.title ? `${parent.title} > ${title}` : previous?.title ?? title;
-      const line = Number.isInteger(data.line) ? data.line : Number.isInteger(data.location?.line) ? data.location!.line : previous?.line ?? null;
-      const column = Number.isInteger(data.column) ? data.column : Number.isInteger(data.location?.column) ? data.location!.column : previous?.column ?? null;
-      const testNumber = Number.isInteger(data.testNumber) ? data.testNumber : previous?.testNumber ?? null;
-      const resolvedDefinitionFile = definitionFile ?? previous?.definitionFile ?? null;
-      const resolvedFile = file ?? previous?.file ?? null;
-      const base = [resolvedFile ?? "unknown", resolvedDefinitionFile ?? "unknown", line ?? "", column ?? "", fullName].join("\0");
-      const baseOccurrence = occurrences.get(base) ?? 0;
-      const disambiguator = testNumber ?? baseOccurrence;
-      const named = (typeof data.name === "string" && data.name.length > 0) || (previous?.leafName && previous.leafName !== "<unnamed test>");
-      const stable = Boolean(terminal && resolvedFile && resolvedDefinitionFile && line !== null && column !== null && named &&
-        (data.parentId === undefined || data.parentId === 0 || parent?.title));
-      const id = createHash("sha256").update(`${base}\0${disambiguator}`).digest("hex").slice(0, 24);
-      const identity = { id, file: resolvedFile, definitionFile: resolvedDefinitionFile, title: fullName,
-        leafName: title, line, column, testNumber, stable, runtimeKey };
+      const { identity, base, baseOccurrence } = buildIdentity(data, terminal, file, definitionFile, runtimeKey, previous, runtimeCases, occurrences);
       if (terminal) occurrences.set(base, baseOccurrence + 1);
       if (runtimeKey) runtimeCases.set(runtimeKey, identity);
       return identity;
+    };
+
+    const recordTerminalCase = (data: TestEventData, file: string | null, status: string) => {
+      const detail = data.details ?? {};
+      const identity = identityFor(data, true);
+      const resolvedFile = identity.file ?? file ?? path.resolve("unknown");
+      if (/\.(?:c|m)?(?:js|ts|tsx|jsx)$/i.test(resolvedFile)) files.add(resolvedFile);
+      const expectedFailure = status === "expected-failure";
+      const item = { id: identity.id, file: resolvedFile, title: identity.title, project: null,
+        expectedStatus: expectedFailure ? "failed" : "passed", _retryIdentityStable: identity.stable };
+      const existingRuntimeId = caseRuntimeIds.get(identity.id);
+      if (existingRuntimeId && identity.runtimeKey && existingRuntimeId !== identity.runtimeKey) {
+        errors.push({ code: "TEST_NODE_CASE_ID_COLLISION", phase: "protocol",
+          message: `Node reporter could not uniquely identify ${identity.title} at ${resolvedFile}.` });
+      }
+      if (identity.runtimeKey) caseRuntimeIds.set(identity.id, identity.runtimeKey);
+      cases.set(identity.id, item);
+      const localAttempt = attempts.filter((entry) => entry.caseId === identity.id).length + 1;
+      const failureType = failureTypeOf(data);
+      const retryable = status === "failed" && failureType === "testCodeFailure";
+      const fileOutput = outputByFile.get(resolvedFile);
+      const failureDetails = status === "failed"
+        ? [detail.error?.message, detail.error?.code, fileOutput?.stderr].filter(Boolean).join("\n")
+        : "";
+      attempts.push({ ...item, caseId: identity.id, attempt: localAttempt, status, _retryable: retryable,
+        ...(Number.isFinite(detail.duration_ms) ? { durationMs: detail.duration_ms } : {}),
+        ...(failureDetails ? { error: failureDetails } : {}),
+      });
+      if (status === "failed" && failureType && !retryable) errors.push({ code: failureType === "hookFailed" ? "TEST_NODE_HOOK_ERROR" : "TEST_NODE_FAILURE_UNCLASSIFIED",
+        phase: "execution", message: detail.error?.message ?? `Node reported a non-retryable failure for ${identity.title}.` });
+    };
+
+    const recordCollectionFailure = (event: TestEvent, data: TestEventData, namedFile: string) => {
+      if (event?.type !== "test:fail" || failureTypeOf(data) !== "testCodeFailure" || registeredCaseFiles.has(namedFile)) return;
+      const output = outputByFile.get(namedFile);
+      const errorMessage = [data.details?.error?.message, data.details?.error?.code, output?.stderr].filter(Boolean).join("\n");
+      errors.push({ code: "TEST_COLLECTION_ERROR", phase: "collection", file: namedFile,
+        message: errorMessage || `Node could not collect test file ${namedFile}.` });
     };
 
     this.state = {
@@ -126,42 +170,11 @@ export default class MonoAtlasNodeReporter extends Transform {
         const status = statusFor(event?.type, data);
         if (status) {
           if (namedFile && (data.nesting ?? 0) === 0) {
-            const failureType = failureTypeOf(data);
-            if (event?.type === "test:fail" && failureType === "testCodeFailure" && !registeredCaseFiles.has(namedFile)) {
-              const output = outputByFile.get(namedFile);
-              const errorMessage = [detail.error?.message, detail.error?.code, output?.stderr].filter(Boolean).join("\n");
-              errors.push({ code: "TEST_COLLECTION_ERROR", phase: "collection", file: namedFile,
-                message: errorMessage || `Node could not collect test file ${namedFile}.` });
-            }
+            recordCollectionFailure(event, data, namedFile);
             callback();
             return;
           }
-          const identity = identityFor(data, true);
-          const resolvedFile = identity.file ?? file ?? path.resolve("unknown");
-          if (/\.(?:c|m)?(?:js|ts|tsx|jsx)$/i.test(resolvedFile)) files.add(resolvedFile);
-          const expectedFailure = status === "expected-failure";
-          const item = { id: identity.id, file: resolvedFile, title: identity.title, project: null,
-            expectedStatus: expectedFailure ? "failed" : "passed", _retryIdentityStable: identity.stable };
-          const existingRuntimeId = caseRuntimeIds.get(identity.id);
-          if (existingRuntimeId && identity.runtimeKey && existingRuntimeId !== identity.runtimeKey) {
-            errors.push({ code: "TEST_NODE_CASE_ID_COLLISION", phase: "protocol",
-              message: `Node reporter could not uniquely identify ${identity.title} at ${resolvedFile}.` });
-          }
-          if (identity.runtimeKey) caseRuntimeIds.set(identity.id, identity.runtimeKey);
-          cases.set(identity.id, item);
-          const localAttempt = attempts.filter((entry) => entry.caseId === identity.id).length + 1;
-          const failureType = failureTypeOf(data);
-          const retryable = status === "failed" && failureType === "testCodeFailure";
-          const fileOutput = outputByFile.get(resolvedFile);
-          const failureDetails = status === "failed"
-            ? [detail.error?.message, detail.error?.code, fileOutput?.stderr].filter(Boolean).join("\n")
-            : "";
-          attempts.push({ ...item, caseId: identity.id, attempt: localAttempt, status, _retryable: retryable,
-            ...(Number.isFinite(detail.duration_ms) ? { durationMs: detail.duration_ms } : {}),
-            ...(failureDetails ? { error: failureDetails } : {}),
-          });
-          if (status === "failed" && failureType && !retryable) errors.push({ code: failureType === "hookFailed" ? "TEST_NODE_HOOK_ERROR" : "TEST_NODE_FAILURE_UNCLASSIFIED",
-            phase: "execution", message: detail.error?.message ?? `Node reported a non-retryable failure for ${identity.title}.` });
+          recordTerminalCase(data, file, status);
         }
         if (event?.type === "test:fail" && data.name === undefined) errors.push({ code: "TEST_NODE_UNSCOPED_FAILURE", phase: "execution",
           message: detail.error?.message ?? "Node test runner reported an unscoped failure." });

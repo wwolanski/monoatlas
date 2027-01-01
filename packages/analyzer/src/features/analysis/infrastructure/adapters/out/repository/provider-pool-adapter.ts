@@ -2,11 +2,11 @@ import { fork, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { performance as clock } from "node:perf_hooks";
 import process from "node:process";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, types } from "node:util";
 import { serialize } from "node:v8";
 
 import type { ProviderHandle, ProviderLaunch, ProviderReply } from "#src/features/analysis/application/ports/out/types/provider-launch-port.js";
-import { identity, isProviderOutput, isProviderReply, isProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
+import { isProviderOutput, isProviderReply, isProviderRequest, version } from "#src/features/analysis/domain/provider-protocol.js";
 import type { ProviderProtocolReply, ProviderRequest } from "#src/features/analysis/domain/provider-protocol.types.js";
 import type { AnalysisOptions } from "#src/features/analysis/domain/run-options.types.js";
 
@@ -38,17 +38,18 @@ export function startWorker({
   if (clock.now() >= deadline) return earlyFailure("PROVIDER_TIMEOUT", timeoutMessage);
   let request: ProviderRequest;
   try {
-    const context = stripFunctions(providerContext(task.context ?? {})) as Record<string, unknown>;
+    const context = copyRecord(task.context ?? {}, new WeakMap(), CONTEXT_KEYS_TO_OMIT);
     if (cold) context.cold = true;
     const digest = inputDigest ?? createHash("sha256").update(serialize(context)).digest("hex");
-    request = {
-      ...identity({ id: task.id as ProviderRequest["id"], runId, workId, attempt, inputDigest: digest }),
+    const candidate = {
+      version, id: task.id, runId, workId, attempt, inputDigest: digest,
       type: "run", context, workerMemoryMb: settings.workerMemoryMb,
     };
+    if (!isProviderRequest(candidate)) return earlyFailure("PROVIDER_PROTOCOL", "Invalid provider request.");
+    request = candidate;
   } catch (error) {
     return earlyFailure("PROVIDER_SERIALIZATION", errorMessage(error));
   }
-  if (!isProviderRequest(request)) return earlyFailure("PROVIDER_PROTOCOL", "Invalid provider request.");
   if (signal?.aborted) return completedHandle(cancelledResult(task.id));
   if (clock.now() >= deadline) return earlyFailure("PROVIDER_TIMEOUT", timeoutMessage);
   let child: ChildProcess;
@@ -228,14 +229,6 @@ function cancelledResult(id: string) {
   };
 }
 
-function providerContext(context: object) {
-  const copy: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(context)) {
-    if (!CONTEXT_KEYS_TO_OMIT.has(key)) copy[key] = value;
-  }
-  return copy;
-}
-
 function captureStream(stream: NodeJS.ReadableStream | null, overflow: () => void) {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -352,7 +345,19 @@ function quoteNodeOption(token: string) {
   return `"${token.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-function stripFunctions(value: unknown, seen = new WeakMap<object, unknown>()): unknown {
+function copyRecord(value: object, seen: WeakMap<object, unknown>, omit?: ReadonlySet<string>) {
+  const copy: Record<string, unknown> = {};
+  seen.set(value, copy);
+  for (const [key, item] of Object.entries(value)) {
+    if (omit?.has(key) || typeof item === "function") continue;
+    Object.defineProperty(copy, key, {
+      value: stripFunctions(item, seen), enumerable: true, writable: true, configurable: true,
+    });
+  }
+  return copy;
+}
+
+function stripFunctions(value: unknown, seen: WeakMap<object, unknown>): unknown {
   if (typeof value === "function") return undefined;
   if (value === null || typeof value !== "object") return value;
   if (seen.has(value)) return seen.get(value);
@@ -361,11 +366,9 @@ function stripFunctions(value: unknown, seen = new WeakMap<object, unknown>()): 
   if (value instanceof Date) return new Date(value.getTime());
   if (value instanceof RegExp) return new RegExp(value.source, value.flags);
   if (value instanceof ArrayBuffer) return value.slice(0);
-  if (ArrayBuffer.isView(value)) {
-    const buffer = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
-    if (value instanceof DataView) return new DataView(buffer);
-    const View = value.constructor as new (buffer: ArrayBufferLike) => ArrayBufferView;
-    return new View(buffer);
+  if (types.isTypedArray(value)) return value.slice();
+  if (types.isDataView(value)) {
+    return new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
   }
 
   if (value instanceof Map) {
@@ -394,13 +397,7 @@ function stripFunctions(value: unknown, seen = new WeakMap<object, unknown>()): 
     for (const item of value) copy.push(stripFunctions(item, seen));
     return copy;
   }
-  const copy: Record<string, unknown> = {};
-  seen.set(value, copy);
-  for (const [key, item] of Object.entries(value)) {
-    if (typeof item === "function") continue;
-    copy[key] = stripFunctions(item, seen);
-  }
-  return copy;
+  return copyRecord(value, seen);
 }
 
 async function terminateProcessTree(child: ChildProcess, deadline: number) {

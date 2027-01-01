@@ -58,17 +58,58 @@ export function observeChangePath(root: string, relative: string): PathState {
   return { path: relative, kind: state.kind, ...(state.kind === "file" ? { fingerprint: contentFingerprint(fs.readFileSync(absolute)) } : {}) };
 }
 
+function moduleRequire(expression: ts.Expression) {
+  return (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
+      expression.expression.text === "module" && expression.name.text === "require") ||
+    (ts.isElementAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
+      expression.expression.text === "module" && expression.argumentExpression &&
+      ts.isStringLiteralLike(expression.argumentExpression) && expression.argumentExpression.text === "require");
+}
+
+function isRecognizedCall(expression: ts.Expression) {
+  if (expression.kind === ts.SyntaxKind.ImportKeyword) return true;
+  if (ts.isIdentifier(expression)) return expression.text === "require";
+  if (moduleRequire(expression)) return true;
+  if (!ts.isPropertyAccessExpression(expression)) return false;
+  const isRequireResolve = ts.isIdentifier(expression.expression) && expression.expression.text === "require" && expression.name.text === "resolve";
+  const isImportMetaResolve = ts.isMetaProperty(expression.expression) && expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+    expression.expression.name.text === "meta" && expression.name.text === "resolve";
+  return isRequireResolve || isImportMetaResolve || ["mock", "doMock", "unmock", "doUnmock"].includes(expression.name.text);
+}
+
+function callDependency(node: ts.Node, source: ts.SourceFile, unknown: Limitation[]) {
+  let expression: ts.Expression | undefined;
+  let argument: ts.Expression | undefined;
+  let sourceKind: string | undefined;
+  let referenceKind = "module";
+  if (ts.isCallExpression(node) && isRecognizedCall(node.expression)) {
+    expression = node.expression;
+    argument = node.arguments[0];
+    if (expression.kind === ts.SyntaxKind.ImportKeyword) sourceKind = "dynamic-import";
+    else if (ts.isIdentifier(expression) && expression.text === "require") sourceKind = "require";
+    else if (moduleRequire(expression)) { sourceKind = "module-require"; referenceKind = "path-sensitive"; }
+    else if (ts.isPropertyAccessExpression(expression)) {
+      sourceKind = expression.name.text === "resolve" ? "resolve-call" : "mock-call";
+      referenceKind = "path-sensitive";
+    }
+  } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL" &&
+      node.arguments?.[1] && ts.isPropertyAccessExpression(node.arguments[1]) &&
+      ts.isMetaProperty(node.arguments[1].expression) && node.arguments[1].expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[1].expression.name.text === "meta" && node.arguments[1].name.text === "url") {
+    expression = node.expression;
+    argument = node.arguments[0];
+    referenceKind = "path-sensitive";
+    sourceKind = "new-url";
+  }
+  if (!expression) return null;
+  if (!argument || !ts.isStringLiteralLike(argument)) unknown.push({ code: "dynamic-dependency", path: source.fileName, position: node.getStart(source) });
+  return argument && ts.isStringLiteralLike(argument) ? { argument, sourceKind, referenceKind } : null;
+}
+
 export function dependencyLiterals(file: string, contents: string): { dependencies: Literal[]; unknown: Limitation[]; } {
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
   const dependencies: Literal[] = [];
   const unknown: Limitation[] = [];
-  const isModuleRequire = (expression: ts.Expression) => (
-    (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
-      expression.expression.text === "module" && expression.name.text === "require") ||
-    (ts.isElementAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
-      expression.expression.text === "module" && expression.argumentExpression &&
-      ts.isStringLiteralLike(expression.argumentExpression) && expression.argumentExpression.text === "require")
-  );
   function visit(node: ts.Node) {
     let argument;
     let referenceKind = "module";
@@ -87,35 +128,9 @@ export function dependencyLiterals(file: string, contents: string): { dependenci
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       argument = node.argument.literal;
       sourceKind = "import-type";
-    } else if (ts.isCallExpression(node) && (
-      node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-      (ts.isIdentifier(node.expression) && node.expression.text === "require") ||
-      isModuleRequire(node.expression) ||
-      (ts.isPropertyAccessExpression(node.expression) &&
-        ((ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "require" && node.expression.name.text === "resolve") ||
-          (ts.isMetaProperty(node.expression.expression) && node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.expression.name.text === "meta" && node.expression.name.text === "resolve") ||
-          ["mock", "doMock", "unmock", "doUnmock"].includes(node.expression.name.text)))
-    )) {
-      argument = node.arguments[0];
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) sourceKind = "dynamic-import";
-      else if (ts.isIdentifier(node.expression) && node.expression.text === "require") sourceKind = "require";
-      else if (isModuleRequire(node.expression)) {
-        sourceKind = "module-require";
-        referenceKind = "path-sensitive";
-      }
-      else if (ts.isPropertyAccessExpression(node.expression)) {
-        sourceKind = node.expression.name.text === "resolve" ? "resolve-call" : "mock-call";
-        referenceKind = "path-sensitive";
-      }
-      if (!argument || !ts.isStringLiteralLike(argument)) unknown.push({ code: "dynamic-dependency", path: file, position: node.getStart(source) });
-    } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL" &&
-      node.arguments?.[1] && ts.isPropertyAccessExpression(node.arguments[1]) &&
-      ts.isMetaProperty(node.arguments[1].expression) && node.arguments[1].expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[1].expression.name.text === "meta" && node.arguments[1].name.text === "url") {
-      argument = node.arguments[0];
-      referenceKind = "path-sensitive";
-      sourceKind = "new-url";
-      if (!argument || !ts.isStringLiteralLike(argument)) unknown.push({ code: "dynamic-dependency", path: file, position: node.getStart(source) });
+    } else {
+      const call = callDependency(node, source, unknown);
+      if (call) ({ argument, sourceKind, referenceKind } = call);
     }
     if (argument && ts.isStringLiteralLike(argument)) {
       const position = argument.getStart(source);

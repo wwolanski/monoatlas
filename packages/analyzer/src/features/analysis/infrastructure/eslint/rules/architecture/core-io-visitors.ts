@@ -29,9 +29,8 @@ const storageApis = new Set(["localStorage", "sessionStorage", "indexedDB"]);
 const wrapperMethods = new Set(["bind", "call", "apply"]);
 
 /** Recognize statically attributable browser IO operations without applying policy. */
-export function coreIoVisitors(context: Context, report: IoReport, uncertain: Uncertain = () => {}): Listeners {
+function createBrowserOriginResolver(context: Context) {
   const { effectOrigin, bindingPath, reassigned } = createBrowserEffectOrigin(context);
-  const handled = new WeakMap<Node, Set<string>>();
 
   function candidateOrigin(node: Input, seen = new Set<Node>()): Candidate | null {
     node = unwrap(node);
@@ -108,24 +107,11 @@ export function coreIoVisitors(context: Context, report: IoReport, uncertain: Un
     return Boolean(candidate && globalRoots.has(candidate.origin.root) && candidate.origin.path.length === 0);
   }
 
-  function emit(node: Node, fact: IoFact) {
-    let keys = handled.get(node);
-    if (!keys) handled.set(node, keys = new Set());
-    const key = `fact:${fact.api}:${fact.kind}`;
-    if (keys.has(key)) return;
-    keys.add(key);
-    report(node, fact);
-  }
+  return { candidateOrigin, apiFor, isGlobalRoot, reassigned };
+}
 
-  function markUncertain(node: Node, reason: string) {
-    let keys = handled.get(node);
-    if (!keys) handled.set(node, keys = new Set());
-    const key = `uncertain:${reason}`;
-    if (keys.has(key)) return;
-    keys.add(key);
-    uncertain(node, reason);
-  }
-
+function createBrowserNodePredicates(context: Context,
+  { candidateOrigin, apiFor, isGlobalRoot }: Pick<ReturnType<typeof createBrowserOriginResolver>, "candidateOrigin" | "apiFor" | "isGlobalRoot">) {
   function isDeclaredIdentifier(node: TSESTree.Identifier) {
     const variable = variableFor(node, context);
     return Boolean(variable?.identifiers?.includes(node));
@@ -189,6 +175,11 @@ export function coreIoVisitors(context: Context, report: IoReport, uncertain: Un
       parent?.type === AST_NODE_TYPES.CallExpression && unwrap(parent.callee) === node;
   }
 
+  return { isDeclaredIdentifier, isPropertyName, parentContainer, isVariableInitializer,
+    isStorageOperationHandledByParent, isUnknownWrapperCall, isUnknownWrapperArgument, hasParentExpression };
+}
+
+function createBrowserBindingHelpers(context: Context, reassigned: ReturnType<typeof createBrowserEffectOrigin>["reassigned"]) {
   function bindingEntries(pattern: Input, trail: string[] = [], entries: BindingEntries = { values: [], dynamic: false, rest: false }) {
     if (pattern?.type === AST_NODE_TYPES.Identifier) entries.values.push({ name: pattern.name, path: trail });
     else if (pattern?.type === AST_NODE_TYPES.AssignmentPattern) bindingEntries(pattern.left, trail, entries);
@@ -219,6 +210,37 @@ export function coreIoVisitors(context: Context, report: IoReport, uncertain: Un
   function childOrigin(base: Candidate, path: string[]) {
     return { ...base, origin: { ...base.origin, path: [...base.origin.path, ...path] } };
   }
+
+  return { bindingEntries, variableBindingMutable, childOrigin };
+}
+
+export function coreIoVisitors(context: Context, report: IoReport, uncertain: Uncertain = () => {}): Listeners {
+  const { candidateOrigin, apiFor, isGlobalRoot, reassigned } = createBrowserOriginResolver(context);
+  const handled = new WeakMap<Node, Set<string>>();
+
+  function emit(node: Node, fact: IoFact) {
+    let keys = handled.get(node);
+    if (!keys) handled.set(node, keys = new Set());
+    const key = `fact:${fact.api}:${fact.kind}`;
+    if (keys.has(key)) return;
+    keys.add(key);
+    report(node, fact);
+  }
+
+  function markUncertain(node: Node, reason: string) {
+    let keys = handled.get(node);
+    if (!keys) handled.set(node, keys = new Set());
+    const key = `uncertain:${reason}`;
+    if (keys.has(key)) return;
+    keys.add(key);
+    uncertain(node, reason);
+  }
+
+  const predicates = createBrowserNodePredicates(context, { candidateOrigin, apiFor, isGlobalRoot });
+  const { isDeclaredIdentifier, isPropertyName, parentContainer, isVariableInitializer,
+    isStorageOperationHandledByParent, isUnknownWrapperCall, isUnknownWrapperArgument, hasParentExpression } = predicates;
+
+  const { bindingEntries, variableBindingMutable, childOrigin } = createBrowserBindingHelpers(context, reassigned);
 
   function declarationVisitor(node: TSESTree.VariableDeclarator) {
     if (!node.init) return;

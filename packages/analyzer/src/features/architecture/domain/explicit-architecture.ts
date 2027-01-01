@@ -53,6 +53,69 @@ function reviveActivatedNullChoices(input: ArchitectureInput | ExplicitArchitect
   return result;
 }
 
+type ExplicitIssue = ReturnType<typeof issue>;
+
+function validateFeatureDeclarations(value: Record<string, unknown>, featureNames: readonly string[], issues: ExplicitIssue[]) {
+  if (!isMapping(value.features)) {
+    issues.push(issue("architecture.features", "type", "Architecture features must be an object.", "Declare each discovered feature with its complete overridable choices."));
+    for (const name of featureNames) issues.push(issue(`architecture.features.${name}`, "required", `Architecture must declare feature ${name}.`, "Add a complete feature architecture entry, including empty presets when unused."));
+    return;
+  }
+  const expectedNames = [...new Set(featureNames)].sort();
+  for (const name of expectedNames) if (!Object.hasOwn(value.features, name)) {
+    issues.push(issue(`architecture.features.${name}`, "required", `Architecture must declare feature ${name}.`, "Add a complete feature architecture entry, including empty presets when unused."));
+  }
+  for (const name of Object.keys(value.features)) if (featureNames.length && !expectedNames.includes(name)) {
+    issues.push(issue(`architecture.features.${name}`, "unexpected", `Architecture declares feature ${name}, which is not in the discovered feature set.`, "Remove the stale feature entry or restore that feature directory."));
+  }
+  for (const [name, feature] of Object.entries(value.features)) validateFeatureDeclaration(name, feature, issues);
+}
+
+function validateFeatureDeclaration(name: string, feature: unknown, issues: ExplicitIssue[]) {
+  const field = `architecture.features.${name}`;
+  if (!isMapping(feature)) {
+    issues.push(issue(field, "type", "Feature architecture must be an object.", "Declare decisions, extensions, and presets explicitly."));
+    return;
+  }
+  for (const key of ["decisions", "extensions", "presets"]) if (!Object.hasOwn(feature, key)) {
+    issues.push(issue(`${field}.${key}`, "required", `Feature architecture must declare ${key}.`, `Add ${field}.${key} explicitly; use an empty object when there are no selections.`));
+  }
+  validateFeatureDecisionDeclarations(feature, name, field, issues);
+  validateFeatureExtensionDeclarations(feature, name, field, issues);
+  if (Object.hasOwn(feature, "presets") && !isMapping(feature.presets)) {
+    issues.push(issue(`${field}.presets`, "type", "Feature presets must be an object.", "Use an empty object when the feature has no selected presets."));
+  }
+}
+
+function validateFeatureDecisionDeclarations(feature: Record<string, unknown>, name: string, field: string, issues: ExplicitIssue[]) {
+  if (isMapping(feature.decisions)) {
+    for (const id of featureDecisionIds) if (!legacyOptionalDecisionIds.has(id) && !Object.hasOwn(feature.decisions, id)) {
+      issues.push(issue(`${field}.decisions.${id}`, "required", `Feature ${name} must declare decision ${id}.`, "Set a catalog option or null when inactive."));
+    }
+    for (const id of Object.keys(feature.decisions)) if (!featureDecisionIds.includes(id) && !Object.hasOwn(uiPresentationDecisionSchemas, id)) {
+      issues.push(issue(`${field}.decisions.${id}`, "unexpected", `Decision ${id} cannot be overridden by a feature.`, "Use only the feature decisions allowed by the selected blueprint."));
+    }
+  } else if (Object.hasOwn(feature, "decisions")) {
+    issues.push(issue(`${field}.decisions`, "type", "Feature decisions must be an object.", "Declare every blueprint-allowed feature decision."));
+  }
+}
+
+function validateFeatureExtensionDeclarations(feature: Record<string, unknown>, name: string, field: string, issues: ExplicitIssue[]) {
+  if (isMapping(feature.extensions)) {
+    if (Object.hasOwn(feature.extensions, "explicit-ports")) {
+      issues.push(issue(`${field}.extensions.explicit-ports`, "replaced", `Replace ${field}.extensions.explicit-ports with ${field}.extensions.ports-and-adapters; review this feature's choice.`, `Set ${field}.extensions.ports-and-adapters explicitly.`));
+    }
+    for (const id of featureExtensionIds) if (!Object.hasOwn(feature.extensions, id)) {
+      issues.push(issue(`${field}.extensions.${id}`, "required", `Feature ${name} must declare extension ${id}.`, "Set the extension explicitly to true or false."));
+    }
+    for (const id of Object.keys(feature.extensions)) if (!featureExtensionIds.includes(id)) {
+      issues.push(issue(`${field}.extensions.${id}`, "unexpected", `Extension ${id} cannot be overridden by a feature.`, "Use only the feature extensions allowed by the selected blueprint."));
+    }
+  } else if (Object.hasOwn(feature, "extensions")) {
+    issues.push(issue(`${field}.extensions`, "type", "Feature extensions must be an object.", "Declare every blueprint-allowed feature extension."));
+  }
+}
+
 /** Expand draft choices into the complete, effective architecture contract for persistence. */
 export function materializeArchitecture(
   input: ArchitectureInput | ExplicitArchitecture | null, { featureNames = [] }: ExplicitArchitectureOptions = {},
@@ -132,54 +195,7 @@ export function validateExplicitArchitecture(
       issues.push(issue(`architecture.extensions.${id}`, "unknown", `Unknown architecture extension ${id}.`, "Use an extension declared in MonoAtlas's architecture catalog."));
     }
   }
-  if (!isMapping(value.features)) {
-    issues.push(issue("architecture.features", "type", "Architecture features must be an object.", "Declare each discovered feature with its complete overridable choices."));
-    for (const name of featureNames) issues.push(issue(`architecture.features.${name}`, "required", `Architecture must declare feature ${name}.`, "Add a complete feature architecture entry, including empty presets when unused."));
-  } else {
-    const expectedNames = [...new Set(featureNames)].sort();
-    for (const name of expectedNames) if (!Object.hasOwn(value.features, name)) {
-      issues.push(issue(`architecture.features.${name}`, "required", `Architecture must declare feature ${name}.`, "Add a complete feature architecture entry, including empty presets when unused."));
-    }
-    for (const name of Object.keys(value.features)) if (featureNames.length && !expectedNames.includes(name)) {
-      issues.push(issue(`architecture.features.${name}`, "unexpected", `Architecture declares feature ${name}, which is not in the discovered feature set.`, "Remove the stale feature entry or restore that feature directory."));
-    }
-    for (const [name, feature] of Object.entries(value.features)) {
-      const field = `architecture.features.${name}`;
-      if (!isMapping(feature)) {
-        issues.push(issue(field, "type", "Feature architecture must be an object.", "Declare decisions, extensions, and presets explicitly."));
-        continue;
-      }
-      for (const key of ["decisions", "extensions", "presets"]) if (!Object.hasOwn(feature, key)) {
-        issues.push(issue(`${field}.${key}`, "required", `Feature architecture must declare ${key}.`, `Add ${field}.${key} explicitly; use an empty object when there are no selections.`));
-      }
-      if (isMapping(feature.decisions)) {
-        for (const id of featureDecisionIds) if (!legacyOptionalDecisionIds.has(id) && !Object.hasOwn(feature.decisions, id)) {
-          issues.push(issue(`${field}.decisions.${id}`, "required", `Feature ${name} must declare decision ${id}.`, "Set a catalog option or null when inactive."));
-        }
-        for (const id of Object.keys(feature.decisions)) if (!featureDecisionIds.includes(id) && !Object.hasOwn(uiPresentationDecisionSchemas, id)) {
-          issues.push(issue(`${field}.decisions.${id}`, "unexpected", `Decision ${id} cannot be overridden by a feature.`, "Use only the feature decisions allowed by the selected blueprint."));
-        }
-      } else if (Object.hasOwn(feature, "decisions")) {
-        issues.push(issue(`${field}.decisions`, "type", "Feature decisions must be an object.", "Declare every blueprint-allowed feature decision."));
-      }
-      if (isMapping(feature.extensions)) {
-        if (Object.hasOwn(feature.extensions, "explicit-ports")) {
-          issues.push(issue(`${field}.extensions.explicit-ports`, "replaced", `Replace ${field}.extensions.explicit-ports with ${field}.extensions.ports-and-adapters; review this feature's choice.`, `Set ${field}.extensions.ports-and-adapters explicitly.`));
-        }
-        for (const id of featureExtensionIds) if (!Object.hasOwn(feature.extensions, id)) {
-          issues.push(issue(`${field}.extensions.${id}`, "required", `Feature ${name} must declare extension ${id}.`, "Set the extension explicitly to true or false."));
-        }
-        for (const id of Object.keys(feature.extensions)) if (!featureExtensionIds.includes(id)) {
-          issues.push(issue(`${field}.extensions.${id}`, "unexpected", `Extension ${id} cannot be overridden by a feature.`, "Use only the feature extensions allowed by the selected blueprint."));
-        }
-      } else if (Object.hasOwn(feature, "extensions")) {
-        issues.push(issue(`${field}.extensions`, "type", "Feature extensions must be an object.", "Declare every blueprint-allowed feature extension."));
-      }
-      if (Object.hasOwn(feature, "presets") && !isMapping(feature.presets)) {
-        issues.push(issue(`${field}.presets`, "type", "Feature presets must be an object.", "Use an empty object when the feature has no selected presets."));
-      }
-    }
-  }
+  validateFeatureDeclarations(value, featureNames, issues);
   if (issues.length) return issues;
 
   return validateChoices(value, featureNames);

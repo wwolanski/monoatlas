@@ -147,22 +147,8 @@ export function queryAgentContext(input: AgentContextQueryInput = {}): Candidate
   return resolvedContext(input, matches[0] ?? null);
 }
 
-function resolvedContext({ inspection, target, symbol = null, declarations = [], importers = [], relatedModules = [],
-  tests = [], portsAndAdapters = null, testing = null, publicEntries = null, impact = null, sourceLimitations = [],
-  fileSelection = null, selectionLimitations = [],
-}: AgentContextQueryInput, declaration: AgentDeclaration | null) {
-  const path = declaration?.path ?? inspection?.path ?? target ?? null;
-  const owner = inspection ? {
-    status: inspection.status,
-    owner: inspection.owner ?? null,
-    scope: inspection.scope ?? null,
-    applicationId: inspection.applicationId ?? null,
-    packageId: inspection.packageId ?? null,
-    unitId: inspection.unitId ?? null,
-    role: inspection.role ?? null,
-  } : null;
-  const node = inspection?.node ?? null;
-  const graph = portsAndAdapters ?? inspection?.portsAndAdapters;
+function projectPortContext(graph: NonNullable<AgentContextQueryInput["portsAndAdapters"]>, path: string | null,
+  declaration: AgentDeclaration | null) {
   // The graph also recognizes JSDoc typedefs that the general symbol index can omit.
   const portIds = new Set((graph?.symbols ?? []).filter((entry) =>
     entry.file === path && (!declaration || entry.name === declaration.name)).map((entry) => entry.id));
@@ -192,10 +178,10 @@ function resolvedContext({ inspection, target, symbol = null, declarations = [],
     .sort((left, right) => (roleOrder.get(left.responsibilities?.[0] ?? "") ?? 9) - (roleOrder.get(right.responsibilities?.[0] ?? "") ?? 9))
     .map(({ id, owner: symbolOwner, file, name, responsibilities, location }) =>
       ({ id, owner: symbolOwner, file, name, responsibilities, location }));
-  const declaredEntries = publicEntries ?? (inspection?.package?.contract?.entries
-    ? Object.entries(inspection.package.contract.entries).map(([key, entry]) => ({ key,
-      source: entry.source, kind: entry.kind, capabilities: entry.capabilities }))
-    : []);
+  return { relatedRelations, relatedBindings, relatedIds, relatedSymbols };
+}
+
+function projectRuleContext(inspection: AgentContextQueryInput["inspection"], path: string | null) {
   const targetSpecificity = (application: AgentRuleApplication) => Math.max(0, ...(application.target?.paths ?? [])
     .filter((candidate) => candidate === "." || path === candidate || path?.startsWith(`${candidate}/`))
     .map((candidate) => candidate.length));
@@ -224,28 +210,19 @@ function resolvedContext({ inspection, target, symbol = null, declarations = [],
   for (const rule of rules) if (!inScope.has(rule.ruleId)) visibleRules?.delete(rule.ruleId);
   const policy = compactPolicy(inspection?.context);
   if (policy && visibleRules) policy.rules = policy.rules.filter((id) => visibleRules.has(id));
-  const limitations = [...selectionLimitations, ...sourceLimitations].slice(0, 8).map((entry) => typeof entry === "string" ? entry :
-    { path: entry.path ?? entry.file ?? null, reason: entry.message ?? entry.reason ?? entry.code ?? "unresolved-import" });
-  if (!sourceLimitations.some((entry) => typeof entry !== "string" && entry.code === "static-import-evidence")) {
-    limitations.unshift("Static import and relation evidence does not establish runtime calls or execution success.");
-  }
+  return { policy, scopedRuleIds, applicableRules, unresolvedRules, visibleRules };
+}
 
+function packageEntries(inspection: AgentContextQueryInput["inspection"]) {
+  return inspection?.package?.contract?.entries
+    ? Object.entries(inspection.package.contract.entries).map(([key, entry]) => ({ key,
+      source: entry.source, kind: entry.kind, capabilities: entry.capabilities }))
+    : [];
+}
+
+function renderPortContext(graph: AgentContextQueryInput["portsAndAdapters"],
+  { relatedRelations, relatedBindings, relatedIds, relatedSymbols }: ReturnType<typeof projectPortContext>) {
   return {
-    apiVersion: "monoatlas.agent-context/v1",
-    status: inspection?.status === "declared" || declaration ? "resolved" : inspection?.status ?? "unmanaged",
-    query: { target: target ?? null, symbol: symbol ?? null },
-    ...(fileSelection ? { fileSelection } : {}),
-    declaration,
-    declarations: declaration ? [declaration] : declarations,
-    owner,
-    boundary: {
-      path: inspection?.boundaryPath ?? inspection?.path ?? null,
-      module: inspection?.module ?? node?.module ?? null,
-      role: inspection?.role ?? node?.role ?? null,
-      context: policy,
-    },
-    publicEntries: declaredEntries,
-    portsAndAdapters: {
       status: graph?.status ?? "not-run",
       boundaries: (graph?.boundaries ?? []).map(({ path: boundaryPath, role, responsibility }) =>
         ({ path: boundaryPath, role, responsibility })),
@@ -266,7 +243,62 @@ function resolvedContext({ inspection, target, symbol = null, declarations = [],
         unresolvedFacts: graph?.unknown?.length ?? 0,
         reasons: unique((graph?.unknown ?? []).map((entry) => typeof entry === "string" ? entry : entry.reason ?? entry.code ?? "unresolved-fact")).slice(0, 6),
       },
+    };
+}
+
+function contextLimitations(selectionLimitations: AgentContextQueryInput["selectionLimitations"] = [],
+  sourceLimitations: AgentContextQueryInput["sourceLimitations"] = []) {
+  const limitations = [...selectionLimitations, ...sourceLimitations].slice(0, 8).map((entry) => typeof entry === "string" ? entry :
+    { path: entry.path ?? entry.file ?? null, reason: entry.message ?? entry.reason ?? entry.code ?? "unresolved-import" });
+  if (!sourceLimitations.some((entry) => typeof entry !== "string" && entry.code === "static-import-evidence")) {
+    limitations.unshift("Static import and relation evidence does not establish runtime calls or execution success.");
+  }
+  return limitations;
+}
+
+function contextOwner(inspection: AgentContextQueryInput["inspection"]) {
+  return inspection ? {
+    status: inspection.status,
+    owner: inspection.owner ?? null,
+    scope: inspection.scope ?? null,
+    applicationId: inspection.applicationId ?? null,
+    packageId: inspection.packageId ?? null,
+    unitId: inspection.unitId ?? null,
+    role: inspection.role ?? null,
+  } : null;
+}
+
+function resolvedContext({ inspection, target, symbol = null, declarations = [], importers = [], relatedModules = [],
+  tests = [], portsAndAdapters = null, testing = null, publicEntries = null, impact = null, sourceLimitations = [],
+  fileSelection = null, selectionLimitations = [],
+}: AgentContextQueryInput, declaration: AgentDeclaration | null) {
+  const path = declaration?.path ?? inspection?.path ?? target ?? null;
+  const owner = contextOwner(inspection);
+  const node = inspection?.node ?? null;
+  const graph = portsAndAdapters ?? inspection?.portsAndAdapters;
+  const portContext = graph ? projectPortContext(graph, path, declaration) : {
+    relatedRelations: [], relatedBindings: [], relatedIds: new Set<string>(), relatedSymbols: [],
+  };
+  const declaredEntries = publicEntries ?? packageEntries(inspection);
+  const { policy, visibleRules, applicableRules, unresolvedRules } = projectRuleContext(inspection, path);
+  const limitations = contextLimitations(selectionLimitations, sourceLimitations);
+
+  return {
+    apiVersion: "monoatlas.agent-context/v1",
+    status: inspection?.status === "declared" || declaration ? "resolved" : inspection?.status ?? "unmanaged",
+    query: { target: target ?? null, symbol: symbol ?? null },
+    ...(fileSelection ? { fileSelection } : {}),
+    declaration,
+    declarations: declaration ? [declaration] : declarations,
+    owner,
+    boundary: {
+      path: inspection?.boundaryPath ?? inspection?.path ?? null,
+      module: inspection?.module ?? node?.module ?? null,
+      role: inspection?.role ?? node?.role ?? null,
+      context: policy,
     },
+    publicEntries: declaredEntries,
+    portsAndAdapters: renderPortContext(graph, portContext),
     consumers: unique(importers.filter((entry) => entry.path !== path).map((entry) => entry.path)),
     consumerEvidence: importers.filter((entry) => entry.path !== path).slice(0, 30),
     relatedModules: relatedModules.slice(0, 20),

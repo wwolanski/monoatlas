@@ -44,6 +44,115 @@ function pairKey({ nodeId, owner }: Pick<ArchitectureReferenceNode, "nodeId" | "
   return `${nodeId}\0${owner}`;
 }
 
+function validateSeedNodes(nodes: readonly ArchitectureReferenceNode[]): Set<string> {
+  const declaredPaths = new Set(nodes.map((node) => node.path));
+  for (const node of nodes) {
+    if (["source", "packages", "tests"].includes(node.role)) continue;
+    const parent = node.path.slice(0, node.path.lastIndexOf("/"));
+    if (!declaredPaths.has(parent)) throw new TypeError(`Seed node "${node.nodeId}" has no declared parent "${parent}"`);
+  }
+  return declaredPaths;
+}
+
+function validateExclusions(
+  excluded: NonNullable<SeedSelection["excluded"]>, allNodes: readonly ArchitectureReferenceNode[], reference: DecisionReferenceArchitecture,
+): { keys: Set<string>; byIdentity: Map<string, ArchitectureReferenceNode> } {
+  const byIdentity = new Map(allNodes.filter((node) => node.nodeId && node.owner).map((node) => [pairKey(node), node]));
+  const excludedKeys = new Set<string>();
+  for (const item of excluded) {
+    if (!item || typeof item.nodeId !== "string" || typeof item.owner !== "string") throw new TypeError("Seed exclusions require nodeId and owner");
+    const key = pairKey(item);
+    if (excludedKeys.has(key)) throw new TypeError(`Duplicate seed exclusion "${item.nodeId}" for "${item.owner}"`);
+    excludedKeys.add(key);
+    const node = byIdentity.get(key);
+    if (!node) throw new TypeError(`Unknown seed node "${item.nodeId}" for "${item.owner}"`);
+    const reason = getSeedExclusionReason(node, reference);
+    if (reason) throw new TypeError(reason);
+  }
+  return { keys: excludedKeys, byIdentity };
+}
+
+function validateExamples(examples: NonNullable<SeedSelection["examples"]>, reference: DecisionReferenceArchitecture): void {
+  const exampleKeys = new Set<string>();
+  for (const item of examples) {
+    if (!item || typeof item.id !== "string" || typeof item.owner !== "string") throw new TypeError("Example selections require id and owner");
+    const key = `${item.id}\0${item.owner}`;
+    if (exampleKeys.has(key)) throw new TypeError(`Duplicate example selection "${item.id}" for "${item.owner}"`);
+    exampleKeys.add(key);
+    const definition = architectureDecisionCatalog.examples?.[item.id];
+    if (!definition) throw new TypeError(`Unknown seed example "${item.id}"`);
+    const availability = getSeedExampleAvailability(item.id, reference);
+    if (!availability.available) throw new TypeError(availability.reasons.join(" "));
+    if (definition.owner !== "feature" || !reference.nodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
+      throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
+    }
+  }
+}
+
+function validateStorageSelections(
+  storage: NonNullable<SeedSelection["storage"]>, allNodes: readonly ArchitectureReferenceNode[],
+): Map<string, boolean> {
+  const storageByOwner = new Map<string, boolean>();
+  for (const item of storage) {
+    if (!item || typeof item.owner !== "string" || typeof item.enabled !== "boolean") {
+      throw new TypeError("Storage selections require a feature owner and boolean enabled value");
+    }
+    if (storageByOwner.has(item.owner)) throw new TypeError(`Duplicate storage selection for "${item.owner}"`);
+    if (!allNodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
+      throw new TypeError(`Storage selection owner "${item.owner}" is not a feature in this seed plan`);
+    }
+    storageByOwner.set(item.owner, item.enabled);
+  }
+  return storageByOwner;
+}
+
+function addRequiredChildren(
+  ordered: readonly SeedPlanNode[], selected: Map<string, SeedPlanNode>,
+  isIncludedRoot: (node: SeedPlanNode) => boolean, isExcluded: (node: SeedPlanNode) => boolean,
+  addParents: (node: SeedPlanNode) => void,
+): void {
+  let addedRequiredChild = true;
+  while (addedRequiredChild) {
+    addedRequiredChild = false;
+    for (const node of ordered) {
+      if (!isIncludedRoot(node) || isExcluded(node) || selected.has(node.path) ||
+          !(node.required || node.presence === "required")) continue;
+      const parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
+      if (!selected.has(parentPath)) continue;
+      selected.set(node.path, node);
+      addParents(node);
+      addedRequiredChild = true;
+    }
+  }
+}
+
+function addSelectedExamples(
+  examples: NonNullable<SeedSelection["examples"]>, reference: DecisionReferenceArchitecture,
+  allNodes: readonly ArchitectureReferenceNode[], selected: Map<string, SeedPlanNode>,
+  isExcluded: (node: SeedPlanNode) => boolean, addParents: (node: SeedPlanNode) => void,
+): void {
+  for (const item of examples) {
+    const definition = architectureDecisionCatalog.examples[item.id];
+    for (const definitionNode of definition.nodes) {
+      const node = allNodes.find((candidate) => candidate.nodeId === definitionNode.nodeId && candidate.owner === item.owner);
+      const requiredExtensions = typeof definitionNode.requires === "string" ? [definitionNode.requires] : definitionNode.requires ?? [];
+      if (!node && requiredExtensions.some((extensionId) =>
+        !reference.extensionRecord.some((extension) => extension.id === extensionId && extension.enabled))) continue;
+      if (!node) throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
+      if (isExcluded(node)) throw new TypeError(`Example "${item.id}" conflicts with an excluded example node`);
+      selected.set(node.path, node);
+      addParents(node);
+    }
+  }
+}
+
+function pruneEmptyOptionalDirectories(selected: Map<string, SeedPlanNode>): void {
+  for (const node of [...selected.values()].sort((a, b) => b.path.length - a.path.length)) {
+    if (node.kind !== "directory" || node.required || ["feature", "packages", "tests"].includes(node.role)) continue;
+    if (![...selected.keys()].some((path) => path.startsWith(`${node.path}/`))) selected.delete(node.path);
+  }
+}
+
 function selectedReason(node: ArchitectureReferenceNode): ArchitectureSeedEntry["reason"] {
   if (node.contentKind === "example") return { code: "selected-example", message: `Explicitly selected the "${node.exampleSet}" example set for ${node.owner}.` };
   if (node.contentKind === "starter") return { code: "selected-starter", message: `Optional neutral implementation. Its filename and content can be replaced while preserving the ${node.module ?? node.role} contract. ${node.description}` };
@@ -161,52 +270,12 @@ export function getArchitectureSeedPlan(
   if (selection.starters !== undefined && typeof selection.starters !== "boolean") throw new TypeError("Seed selection starters must be a boolean");
   if (![excluded, examples, storage].every(Array.isArray)) throw new TypeError("Seed selection requires storage, excluded and examples arrays");
   const allNodes = reference.nodes;
-  const declaredPaths = new Set(allNodes.map((node) => node.path));
-  for (const node of allNodes) {
-    if (["source", "packages", "tests"].includes(node.role)) continue;
-    const parent = node.path.slice(0, node.path.lastIndexOf("/"));
-    if (!declaredPaths.has(parent)) throw new TypeError(`Seed node "${node.nodeId}" has no declared parent "${parent}"`);
-  }
+  validateSeedNodes(allNodes);
   const nodes: SeedPlanNode[] = allNodes.filter((node) => node.contentKind !== "example" && node.presence !== "illustrative");
-  const byIdentity = new Map(allNodes.filter((node) => node.nodeId && node.owner).map((node) => [pairKey(node), node]));
-  const excludedKeys = new Set<string>();
-  for (const item of excluded) {
-    if (!item || typeof item.nodeId !== "string" || typeof item.owner !== "string") throw new TypeError("Seed exclusions require nodeId and owner");
-    const key = pairKey(item);
-    if (excludedKeys.has(key)) throw new TypeError(`Duplicate seed exclusion "${item.nodeId}" for "${item.owner}"`);
-    excludedKeys.add(key);
-    const node = byIdentity.get(key);
-    if (!node) throw new TypeError(`Unknown seed node "${item.nodeId}" for "${item.owner}"`);
-    const reason = getSeedExclusionReason(node, reference);
-    if (reason) throw new TypeError(reason);
-  }
+  const { keys: excludedKeys, byIdentity } = validateExclusions(excluded, allNodes, reference);
 
-  const exampleKeys = new Set<string>();
-  for (const item of examples) {
-    if (!item || typeof item.id !== "string" || typeof item.owner !== "string") throw new TypeError("Example selections require id and owner");
-    const key = `${item.id}\0${item.owner}`;
-    if (exampleKeys.has(key)) throw new TypeError(`Duplicate example selection "${item.id}" for "${item.owner}"`);
-    exampleKeys.add(key);
-    const definition = architectureDecisionCatalog.examples?.[item.id];
-    if (!definition) throw new TypeError(`Unknown seed example "${item.id}"`);
-    const availability = getSeedExampleAvailability(item.id, reference);
-    if (!availability.available) throw new TypeError(availability.reasons.join(" "));
-    if (definition.owner !== "feature" || !allNodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
-      throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
-    }
-  }
-
-  const storageByOwner = new Map<string, boolean>();
-  for (const item of storage) {
-    if (!item || typeof item.owner !== "string" || typeof item.enabled !== "boolean") {
-      throw new TypeError("Storage selections require a feature owner and boolean enabled value");
-    }
-    if (storageByOwner.has(item.owner)) throw new TypeError(`Duplicate storage selection for "${item.owner}"`);
-    if (!allNodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
-      throw new TypeError(`Storage selection owner "${item.owner}" is not a feature in this seed plan`);
-    }
-    storageByOwner.set(item.owner, item.enabled);
-  }
+  validateExamples(examples, reference);
+  const storageByOwner = validateStorageSelections(storage, allNodes);
 
   const selected = new Map<string, SeedPlanNode>();
   const ordered = [...nodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
@@ -253,19 +322,7 @@ export function getArchitectureSeedPlan(
   // Required children are generated only below a parent already selected by
   // a file, an explicit root, or another required child. A child cannot make
   // an otherwise optional parent appear on its own.
-  let addedRequiredChild = true;
-  while (addedRequiredChild) {
-    addedRequiredChild = false;
-    for (const node of ordered) {
-      if (!isIncludedRoot(node) || isExcluded(node) || selected.has(node.path) ||
-          !(node.required || node.presence === "required")) continue;
-      const parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
-      if (!selected.has(parentPath)) continue;
-      selected.set(node.path, node);
-      addParents(node);
-      addedRequiredChild = true;
-    }
-  }
+  addRequiredChildren(ordered, selected, isIncludedRoot, isExcluded, addParents);
 
   for (const { node, message } of getSeedGenerationRequirements(reference)) {
     const parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
@@ -273,26 +330,10 @@ export function getArchitectureSeedPlan(
   }
 
   // Add selected example sets only after validating their complete feature ownership.
-  for (const item of examples) {
-    const definition = architectureDecisionCatalog.examples[item.id];
-    for (const definitionNode of definition.nodes) {
-      const node = allNodes.find((candidate) => candidate.nodeId === definitionNode.nodeId && candidate.owner === item.owner);
-      const requiredExtensions = typeof definitionNode.requires === "string" ? [definitionNode.requires] : definitionNode.requires ?? [];
-      if (!node && requiredExtensions.some((extensionId) =>
-        !reference.extensionRecord.some((extension) => extension.id === extensionId && extension.enabled))) continue;
-      if (!node) throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
-      if (isExcluded(node)) throw new TypeError(`Example "${item.id}" conflicts with an excluded example node`);
-      selected.set(node.path, node);
-      addParents(node);
-    }
-  }
+  addSelectedExamples(examples, reference, allNodes, selected, isExcluded, addParents);
 
   // Keep optional directories only when selected content gives them a purpose.
-  for (const node of [...selected.values()].sort((a, b) => b.path.length - a.path.length)) {
-    if (node.kind !== "directory" || node.required ||
-        ["feature", "packages", "tests"].includes(node.role)) continue;
-    if (![...selected.keys()].some((path) => path.startsWith(`${node.path}/`))) selected.delete(node.path);
-  }
+  pruneEmptyOptionalDirectories(selected);
   const entries = [...selected.values()].map((node) => makeEntry(renderTemplate, node, selectedReason(node), {
     templateValues: exampleTemplateValues(node, reference),
   }));

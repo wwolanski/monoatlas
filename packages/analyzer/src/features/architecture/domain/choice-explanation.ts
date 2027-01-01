@@ -24,6 +24,39 @@ export function decisionExplanationNode(id: string, values: readonly string[], f
     location: choiceLocation(definition.scope, featureName), identity: definition.identity };
 }
 
+function disabledExtensionRelationships(
+  reference: ReferenceArchitecture, records: ReferenceArchitecture, featureName: string | undefined,
+  subject: ArchitectureExplanationNode, extensionId: string,
+): ArchitectureChoiceRelationship[] {
+  const target = { ...subject, values: ["On"], state: undefined };
+  const local = featureName === undefined ? reference.architecture : reference.architecture.features[featureName];
+  const relationships: ArchitectureChoiceRelationship[] = [];
+  for (const record of records.extensionRecord) {
+    if (!record.enabled || !Object.hasOwn(local?.extensions ?? {}, record.id) || !requirementIds(architectureDecisionCatalog.extensions[record.id].requires).includes(extensionId)) continue;
+    const definition = architectureDecisionCatalog.extensions[record.id];
+    relationships.push({ source: { label: definition.label, values: ["On"], identity: definition.identity,
+      location: choiceLocation(definition.scope, featureName), state: "Selected" }, target, satisfied: false, actual: "Off", actualLabel: "With this choice",
+    action: `Disable ${definition.label} before turning off ${subject.label}.` });
+  }
+  for (const record of records.decisionRecord) {
+    if (!record.active || !Object.hasOwn(local?.decisions ?? {}, record.id)) continue;
+    const definition = architectureDecisionCatalog.decisions[record.id];
+    const required = [...requirementIds(definition.requires), ...requirementIds(definition.options[record.value].requires)];
+    if (!required.includes(extensionId)) continue;
+    relationships.push({ source: { ...decisionExplanationNode(record.id, [record.value], featureName), state: "Selected" }, target,
+      satisfied: false, actual: "Off", actualLabel: "With this choice",
+      action: `Retire the scoped ${definition.label} choice when disabling ${subject.label}. Use the supported transition if a migration is required.` });
+  }
+  for (const record of records.presetRecord) {
+    const definition = architectureDecisionCatalog.presets[record.module];
+    if (!requirementIds(definition.requires).includes(extensionId)) continue;
+    relationships.push({ source: { label: definition.label, values: [definition.options[record.preset].label],
+      location: choiceLocation("feature", featureName), identity: architectureDecisionCatalog.modules[record.module].identity, state: "Selected" }, target,
+    satisfied: false, actual: "Off", actualLabel: "With this choice", action: `Remove the ${definition.label} profile before disabling ${subject.label}.` });
+  }
+  return relationships;
+}
+
 export function extensionRelationships(
   reference: ReferenceArchitecture, source: ArchitectureExplanationNode, requirement?: ArchitectureRequirement,
   featureName?: string,
@@ -85,31 +118,7 @@ export function explainArchitectureChoice(
   }
   const relationships = extensionRelationships(records, subject, requires, featureName);
   if (request.kind === "extension" && !request.value) {
-    const target = { ...subject, values: ["On"], state: undefined };
-    const local = featureName === undefined ? reference.architecture : reference.architecture.features[featureName];
-    for (const record of records.extensionRecord) {
-      if (!record.enabled || !Object.hasOwn(local?.extensions ?? {}, record.id) || !requirementIds(architectureDecisionCatalog.extensions[record.id].requires).includes(request.id)) continue;
-      const definition = architectureDecisionCatalog.extensions[record.id];
-      relationships.push({ source: { label: definition.label, values: ["On"], identity: definition.identity,
-        location: choiceLocation(definition.scope, featureName), state: "Selected" }, target, satisfied: false, actual: "Off", actualLabel: "With this choice",
-      action: `Disable ${definition.label} before turning off ${subject.label}.` });
-    }
-    for (const record of records.decisionRecord) {
-      if (!record.active || !Object.hasOwn(local?.decisions ?? {}, record.id)) continue;
-      const definition = architectureDecisionCatalog.decisions[record.id];
-      const required = [...requirementIds(definition.requires), ...requirementIds(definition.options[record.value].requires)];
-      if (!required.includes(request.id)) continue;
-      relationships.push({ source: { ...decisionExplanationNode(record.id, [record.value], featureName), state: "Selected" }, target,
-        satisfied: false, actual: "Off", actualLabel: "With this choice",
-        action: `Retire the scoped ${definition.label} choice when disabling ${subject.label}. Use the supported transition if a migration is required.` });
-    }
-    for (const record of records.presetRecord) {
-      const definition = architectureDecisionCatalog.presets[record.module];
-      if (!requirementIds(definition.requires).includes(request.id)) continue;
-      relationships.push({ source: { label: definition.label, values: [definition.options[record.preset].label],
-        location: choiceLocation("feature", featureName), identity: architectureDecisionCatalog.modules[record.module].identity, state: "Selected" }, target,
-      satisfied: false, actual: "Off", actualLabel: "With this choice", action: `Remove the ${definition.label} profile before disabling ${subject.label}.` });
-    }
+    relationships.push(...disabledExtensionRelationships(reference, records, featureName, subject, request.id));
   }
   const active = (id: string) => {
     const definition = architectureDecisionCatalog.decisions[id];

@@ -15,7 +15,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import zodManifest from "zod/package.json" with { type: "json" };
 
 import { mergePortGraphs } from "#src/features/analysis/composition/port-adapter-checks.js";
-import { collectPortAdapterFacts, collectServerPortAdapterFacts, observeSemanticPortTypes } from "#src/features/repository/composition/operations/typescript.js";
+import { observeSemanticPortTypes } from "#src/features/repository/composition/operations/typescript-observations.js";
+import { collectPortAdapterFacts, collectServerPortAdapterFacts } from "#src/features/repository/composition/operations/typescript.js";
 
 const roots: string[] = [];
 

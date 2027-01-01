@@ -56,50 +56,56 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   if (!isObject(rawEvidence)) return { status: "insufficient", passed: false, reasons: ["missing-execution-evidence"], limitations, errors };
   const evidence = asRuntimeEvidence(rawEvidence);
 
-  if (evidence.apiVersion !== "monoatlas.test-run/v1") reasons.push("unsupported-evidence-version");
-  const runSuiteId = evidence.suiteId ?? evidence.scope?.suiteId;
-  const runVariantId = evidence.variantId ?? evidence.scope?.variantId;
   const runStatus = evidence.status ?? evidence.execution?.status;
   const runHash = evidence.fingerprint?.sha256 ?? evidence.fingerprint?.value;
-  const unavailableSelection = (fingerprint: RuntimeFingerprint | null | undefined) =>
-    fingerprint?.inputs?.some((input) => input.path === "repository:selection" && input.status === "unavailable") === true;
-  if (runSuiteId !== suite.id || runVariantId !== variant.id) reasons.push("scope-mismatch");
   const preflight = evidence.errors?.find((error) => error?.phase === "preflight");
-  if (preflight) {
-    const detail = preflight.code === "TEST_BUDGET_OVER_BUDGET" && text(preflight.message) ? ` — ${preflight.message}` : "";
-    reasons.push(`preflight:${preflight.code ?? "TEST_RUNNER_PREFLIGHT"}${detail}`);
-  }
-  if (evidence.runner?.id !== suite.runner) reasons.push("runner-mismatch");
-  const versionUnavailable = preflight && evidence.runner?.version == null;
-  if (suite.runnerVersion && !versionUnavailable && evidence.runner?.version !== suite.runnerVersion) reasons.push("runner-version-mismatch");
-  if (runStatus !== "completed") reasons.push(runStatus === "running" ? "run-incomplete" : "execution-failed");
-  if (!text(evidence.runId) || !text(evidence.startedAt ?? evidence.execution?.startedAt) || !text(evidence.finishedAt ?? evidence.execution?.finishedAt)) reasons.push("missing-run-identity-or-final-result");
-  if (!/^[a-f0-9]{64}$/i.test(runHash ?? "")) reasons.push("missing-fingerprint");
-  else if (expectedFingerprint && runHash !== (expectedFingerprint.sha256 ?? expectedFingerprint.value)) reasons.push("stale-fingerprint");
-  const observedFingerprints = evidence.observedFingerprints ?? (evidence.observedFingerprint ? [evidence.observedFingerprint] : []);
-  if (unavailableSelection(evidence.fingerprint) || unavailableSelection(expectedFingerprint) || observedFingerprints.some(unavailableSelection)) {
-    reasons.push("repository-selection-unavailable");
-  }
-  if (!observedFingerprints.length || observedFingerprints.some((entry) => !/^[a-f0-9]{64}$/i.test(entry?.value ?? "") || !Array.isArray(entry.inputs))) reasons.push("missing-runner-observed-inputs");
-  if (evidence.inputsUnchanged === false) reasons.push("inputs-changed-during-run");
-  if (!new Set<unknown>(["local", "verified-ci"]).has(evidence.trust?.status)) reasons.push("untrusted-origin");
-  const observedCapabilities = new Map((evidence.capabilities ?? []).map((capability) => [capability.id, capability.status]));
-  for (const capability of suite.requiredCapabilities ?? []) {
-    if (observedCapabilities.get(capability) !== "observed") reasons.push(`capability-unavailable:${capability}`);
-  }
-  if (!Array.isArray(evidence.shards)) reasons.push("missing-shard-results");
+  const checkRunIdentity = () => {
+    if (evidence.apiVersion !== "monoatlas.test-run/v1") reasons.push("unsupported-evidence-version");
+    const runSuiteId = evidence.suiteId ?? evidence.scope?.suiteId;
+    const runVariantId = evidence.variantId ?? evidence.scope?.variantId;
+    const unavailableSelection = (fingerprint: RuntimeFingerprint | null | undefined) =>
+      fingerprint?.inputs?.some((input) => input.path === "repository:selection" && input.status === "unavailable") === true;
+    if (runSuiteId !== suite.id || runVariantId !== variant.id) reasons.push("scope-mismatch");
+    if (preflight) {
+      const detail = preflight.code === "TEST_BUDGET_OVER_BUDGET" && text(preflight.message) ? ` — ${preflight.message}` : "";
+      reasons.push(`preflight:${preflight.code ?? "TEST_RUNNER_PREFLIGHT"}${detail}`);
+    }
+    if (evidence.runner?.id !== suite.runner) reasons.push("runner-mismatch");
+    const versionUnavailable = preflight && evidence.runner?.version == null;
+    if (suite.runnerVersion && !versionUnavailable && evidence.runner?.version !== suite.runnerVersion) reasons.push("runner-version-mismatch");
+    if (runStatus !== "completed") reasons.push(runStatus === "running" ? "run-incomplete" : "execution-failed");
+    if (!text(evidence.runId) || !text(evidence.startedAt ?? evidence.execution?.startedAt) || !text(evidence.finishedAt ?? evidence.execution?.finishedAt)) reasons.push("missing-run-identity-or-final-result");
+    if (!/^[a-f0-9]{64}$/i.test(runHash ?? "")) reasons.push("missing-fingerprint");
+    else if (expectedFingerprint && runHash !== (expectedFingerprint.sha256 ?? expectedFingerprint.value)) reasons.push("stale-fingerprint");
+    const observedFingerprints = evidence.observedFingerprints ?? (evidence.observedFingerprint ? [evidence.observedFingerprint] : []);
+    if (unavailableSelection(evidence.fingerprint) || unavailableSelection(expectedFingerprint) || observedFingerprints.some(unavailableSelection)) {
+      reasons.push("repository-selection-unavailable");
+    }
+    if (!observedFingerprints.length || observedFingerprints.some((entry) => !/^[a-f0-9]{64}$/i.test(entry?.value ?? "") || !Array.isArray(entry.inputs))) reasons.push("missing-runner-observed-inputs");
+    if (evidence.inputsUnchanged === false) reasons.push("inputs-changed-during-run");
+    if (!new Set<unknown>(["local", "verified-ci"]).has(evidence.trust?.status)) reasons.push("untrusted-origin");
+    const observedCapabilities = new Map((evidence.capabilities ?? []).map((capability) => [capability.id, capability.status]));
+    for (const capability of suite.requiredCapabilities ?? []) {
+      if (observedCapabilities.get(capability) !== "observed") reasons.push(`capability-unavailable:${capability}`);
+    }
+    if (!Array.isArray(evidence.shards)) reasons.push("missing-shard-results");
+  };
+  checkRunIdentity();
+  const checkShards = () => {
 
-  const declaredShards: readonly (string | {id: string})[] = isList(variant.shards) && variant.shards.length ? variant.shards : ["default"];
-  const shards = evidence.shards ?? [{ id: evidence.shard ?? evidence.scope?.shard ?? "default", status: runStatus }];
-  const observedShards = new Map(shards.map((shard) => [String(shard.id), shard]));
-  if (observedShards.size !== shards.length) reasons.push("duplicate-shard-result");
-  for (const shardId of declaredShards.map((shard) => typeof shard === "string" ? shard : String(shard.id))) {
-    const shard = observedShards.get(shardId);
-    if (!shard) reasons.push(`missing-shard:${shardId}`);
-    else if (shard.status !== "completed") reasons.push(`incomplete-shard:${shardId}`);
-  }
-  const declaredShardIds = new Set(declaredShards.map((shard) => typeof shard === "string" ? shard : String(shard.id)));
-  for (const shardId of observedShards.keys()) if (!declaredShardIds.has(shardId)) reasons.push(`unexpected-shard:${shardId}`);
+    const declaredShards: readonly (string | {id: string})[] = isList(variant.shards) && variant.shards.length ? variant.shards : ["default"];
+    const shards = evidence.shards ?? [{ id: evidence.shard ?? evidence.scope?.shard ?? "default", status: runStatus }];
+    const observedShards = new Map(shards.map((shard) => [String(shard.id), shard]));
+    if (observedShards.size !== shards.length) reasons.push("duplicate-shard-result");
+    for (const shardId of declaredShards.map((shard) => typeof shard === "string" ? shard : String(shard.id))) {
+      const shard = observedShards.get(shardId);
+      if (!shard) reasons.push(`missing-shard:${shardId}`);
+      else if (shard.status !== "completed") reasons.push(`incomplete-shard:${shardId}`);
+    }
+    const declaredShardIds = new Set(declaredShards.map((shard) => typeof shard === "string" ? shard : String(shard.id)));
+    for (const shardId of observedShards.keys()) if (!declaredShardIds.has(shardId)) reasons.push(`unexpected-shard:${shardId}`);
+  };
+  checkShards();
   for (const error of evidence.errors ?? []) errors.push(error);
   if (errors.length) reasons.push("runner-errors");
   if (evidence.focused === true) reasons.push("focused-tests-present");
@@ -116,41 +122,45 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
     else if (projects.some((project) => project !== variant.project)) reasons.push("project-mismatch");
   }
 
-  const quarantined = new Set();
-  for (const record of quarantine) {
-    const expiresAt = Date.parse(record.expiresAt ?? "");
-    const exactScope = (record.suiteId ?? record.suite) === suite.id && (record.variantId ?? record.variant) === variant.id && text(record.caseId);
-    if (exactScope && Number.isFinite(expiresAt) && expiresAt > Date.parse(now) && text(record.reason) && text(record.maintainer) && text(record.issue)) {
-      quarantined.add(record.caseId);
+  const evaluateCases = () => {
+    const quarantined = new Set();
+    for (const record of quarantine) {
+      const expiresAt = Date.parse(record.expiresAt ?? "");
+      const exactScope = (record.suiteId ?? record.suite) === suite.id && (record.variantId ?? record.variant) === variant.id && text(record.caseId);
+      if (exactScope && Number.isFinite(expiresAt) && expiresAt > Date.parse(now) && text(record.reason) && text(record.maintainer) && text(record.issue)) {
+        quarantined.add(record.caseId);
+      }
     }
-  }
-  const seenCases = new Set();
-  for (const rawCase of cases ?? []) {
-    const testCase = rawCase.attempt === undefined ? rawCase : {
-      id: rawCase.caseId, file: rawCase.file, status: rawCase.status,
-      attempts: (cases ?? []).filter((attempt) => attempt.caseId === rawCase.caseId),
-    };
-    if (rawCase.attempt !== undefined && seenCases.has(testCase.id)) continue;
-    if (!text(testCase.id) || !text(testCase.file) || !completed.has(testCase.status)) {
-      reasons.push("invalid-case-result");
-      continue;
+    const seenCases = new Set();
+    for (const rawCase of cases ?? []) {
+      const testCase = rawCase.attempt === undefined ? rawCase : {
+        id: rawCase.caseId, file: rawCase.file, status: rawCase.status,
+        attempts: (cases ?? []).filter((attempt) => attempt.caseId === rawCase.caseId),
+      };
+      if (rawCase.attempt !== undefined && seenCases.has(testCase.id)) continue;
+      if (!text(testCase.id) || !text(testCase.file) || !completed.has(testCase.status)) {
+        reasons.push("invalid-case-result");
+        continue;
+      }
+      if (seenCases.has(testCase.id)) reasons.push(`duplicate-case:${testCase.id}`);
+      seenCases.add(testCase.id);
+      const attempts: readonly RuntimeTestAttempt[] = Array.isArray(testCase.attempts) && testCase.attempts.length
+        ? testCase.attempts
+        : [{ status: testCase.status }];
+      if (attempts.some((attempt) => !completed.has(attempt.status))) reasons.push(`incomplete-attempt:${testCase.id}`);
+      if (attempts.some((attempt, index) => attempt.attempt !== undefined && attempt.attempt !== index + 1)) reasons.push(`invalid-attempt-sequence:${testCase.id}`);
+      if (testCase.status !== attempts.at(-1)?.status) reasons.push(`case-final-status-mismatch:${testCase.id}`);
+      if (attempts.some((attempt) => attempt.status === "failed") && attempts.some((attempt) => passing(attempt.status))) {
+        if (quarantined.has(testCase.id)) limitations.push(`quarantined-flaky-case:${testCase.id}`);
+        else if (allowFlaky) limitations.push(`flaky-case-allowed:${testCase.id}`);
+        else reasons.push(`flaky-case:${testCase.id}`);
+      }
+      if (attempts.length > (suite.retryPolicy?.retries ?? 0) + 1) reasons.push(`retry-limit-exceeded:${testCase.id}`);
+      if (!passing(testCase.status)) reasons.push(`${testCase.status}-case:${testCase.id}`);
     }
-    if (seenCases.has(testCase.id)) reasons.push(`duplicate-case:${testCase.id}`);
-    seenCases.add(testCase.id);
-    const attempts: readonly RuntimeTestAttempt[] = Array.isArray(testCase.attempts) && testCase.attempts.length
-      ? testCase.attempts
-      : [{ status: testCase.status }];
-    if (attempts.some((attempt) => !completed.has(attempt.status))) reasons.push(`incomplete-attempt:${testCase.id}`);
-    if (attempts.some((attempt, index) => attempt.attempt !== undefined && attempt.attempt !== index + 1)) reasons.push(`invalid-attempt-sequence:${testCase.id}`);
-    if (testCase.status !== attempts.at(-1)?.status) reasons.push(`case-final-status-mismatch:${testCase.id}`);
-    if (attempts.some((attempt) => attempt.status === "failed") && attempts.some((attempt) => passing(attempt.status))) {
-      if (quarantined.has(testCase.id)) limitations.push(`quarantined-flaky-case:${testCase.id}`);
-      else if (allowFlaky) limitations.push(`flaky-case-allowed:${testCase.id}`);
-      else reasons.push(`flaky-case:${testCase.id}`);
-    }
-    if (attempts.length > (suite.retryPolicy?.retries ?? 0) + 1) reasons.push(`retry-limit-exceeded:${testCase.id}`);
-    if (!passing(testCase.status)) reasons.push(`${testCase.status}-case:${testCase.id}`);
-  }
+    return seenCases.size;
+  };
+  const observedCases = evaluateCases();
   const collectionFailure = errors.some((error) => error?.code === "TEST_COLLECTION_ERROR" && error?.phase === "collection");
   // A runner that claims completion but drops a discovered result broke the protocol.
   // An absent receipt is insufficient, while a genuine empty discovery violates the suite.
@@ -158,7 +168,7 @@ export function evaluateTestExecution({ suite, variant, evidence: rawEvidence, e
   const status = reasons.length ? preflight || collectionFailure || droppedResult ? "execution-error" : reasons.some((reason) => /failed-case|skipped-case|todo-case|expected-failure-case|flaky-case|focused-tests|retry-limit|no-active-cases/.test(reason))
     ? "failed" : reasons.some((reason) => /execution-failed|run-incomplete|runner-errors|timed-out|cancelled|interrupted|scope-mismatch|runner-mismatch|runner-version-mismatch|missing-project-identity|project-mismatch|unexpected-shard|duplicate-shard/.test(reason)) ? "execution-error" : "insufficient" : "passed";
   return { status, passed: status === "passed", reasons: [...new Set(reasons)], limitations: [...new Set(limitations)], errors,
-    observedCases: seenCases.size, fingerprint: runHash ?? null };
+    observedCases, fingerprint: runHash ?? null };
 }
 
 /** An absent report cannot identify which production files the runner omitted. */
@@ -222,13 +232,16 @@ export function evaluateTestCoverage({ policy, sources, report, expectedFingerpr
   const metrics = Object.fromEntries(requestedMetrics.map((key) => [key, totals[key].total === 0 ? null : totals[key].covered / totals[key].total * 100]));
   const noOpportunityMetrics = requestedMetrics.filter((metric) => totals[metric].total === 0);
   const thresholds: Readonly<Record<string, number>> = policy.mode === "enforce" ? policy.thresholds ?? {} : {};
-  for (const [metric, threshold] of Object.entries(thresholds)) {
-    if (!Object.hasOwn(metrics, metric)) missing.push(`metric:${metric}`);
-    else if (metrics[metric] === null) missing.push(`threshold:${metric}:no-opportunities`);
-    else if (!Number.isFinite(metrics[metric])) missing.push(`metric:${metric}`);
-    else if (metrics[metric] < threshold) missing.push(`threshold:${metric}:${threshold}`);
-  }
-  if (policy.mode === "enforce" && !Object.keys(thresholds).length) missing.push("enforce-thresholds-not-declared");
+  const checkThresholds = () => {
+    for (const [metric, threshold] of Object.entries(thresholds)) {
+      if (!Object.hasOwn(metrics, metric)) missing.push(`metric:${metric}`);
+      else if (metrics[metric] === null) missing.push(`threshold:${metric}:no-opportunities`);
+      else if (!Number.isFinite(metrics[metric])) missing.push(`metric:${metric}`);
+      else if (metrics[metric] < threshold) missing.push(`threshold:${metric}:${threshold}`);
+    }
+    if (policy.mode === "enforce" && !Object.keys(thresholds).length) missing.push("enforce-thresholds-not-declared");
+  };
+  checkThresholds();
   const denominatorMissing = [...new Set(missing.filter((item) => !item.startsWith("threshold:") && !item.startsWith("metric:") && item !== "enforce-thresholds-not-declared"))];
   const thresholdMissing = [...new Set(missing.filter((item) => item.startsWith("threshold:") || item.startsWith("metric:") || item === "enforce-thresholds-not-declared"))];
   const thresholdsAvailable = denominatorMissing.length === 0 && Object.keys(thresholds).length > 0 &&
@@ -385,29 +398,32 @@ export function evaluateTestingGate({ system, gateId, runs, expectedFingerprint,
         quarantine: gate.policy?.allowQuarantine ? system.quarantine : [], allowFlaky: gate.policy?.allowFlaky === true, now }) });
     }
   }
-  const requiredCapabilities = new Set(gate.requiredCapabilities ?? []);
-  const unavailableCapabilities = new Set<string>();
-  for (const current of gate.requiredSuites ?? []) {
-    const selection: typeof current & {suiteId?: string; variantIds?: readonly string[]} = current;
-    const suiteId = selection.suite ?? selection.suiteId;
-    const suite = system.suites.find((entry) => entry.id === suiteId);
-    const variantIds = selection.variants ?? selection.variantIds ??
-      (suite?.variants ?? []).filter((variant) => variant.required).map((variant) => variant.id);
-    for (const variantId of variantIds) {
-      const expected = expectedFingerprints?.[`${suiteId}:${variantId}`] ?? expectedFingerprint;
-      const targetHash = expected?.sha256 ?? expected?.value;
-      const freshRuns = (runs ?? []).filter((run) => (run.suiteId ?? run.scope?.suiteId) === suiteId &&
-        (run.variantId ?? run.scope?.variantId) === variantId && (run.fingerprint?.sha256 ?? run.fingerprint?.value) === targetHash);
-      const currentRuns = latestTestRunGroup(freshRuns, suiteId, variantId, expected);
-      for (const capability of requiredCapabilities) {
-        const observedEverywhere = currentRuns.length > 0 && currentRuns.every((run) =>
-          new Set<unknown>(["local", "verified-ci"]).has(run.trust?.status) &&
-          (run.capabilities ?? []).some((entry) => entry.id === capability && entry.status === "observed"));
-        if (!observedEverywhere) unavailableCapabilities.add(capability);
+  const findUnavailableCapabilities = () => {
+    const requiredCapabilities = new Set(gate.requiredCapabilities ?? []);
+    const unavailableCapabilities = new Set<string>();
+    for (const current of gate.requiredSuites ?? []) {
+      const selection: typeof current & {suiteId?: string; variantIds?: readonly string[]} = current;
+      const suiteId = selection.suite ?? selection.suiteId;
+      const suite = system.suites.find((entry) => entry.id === suiteId);
+      const variantIds = selection.variants ?? selection.variantIds ??
+        (suite?.variants ?? []).filter((variant) => variant.required).map((variant) => variant.id);
+      for (const variantId of variantIds) {
+        const expected = expectedFingerprints?.[`${suiteId}:${variantId}`] ?? expectedFingerprint;
+        const targetHash = expected?.sha256 ?? expected?.value;
+        const freshRuns = (runs ?? []).filter((run) => (run.suiteId ?? run.scope?.suiteId) === suiteId &&
+          (run.variantId ?? run.scope?.variantId) === variantId && (run.fingerprint?.sha256 ?? run.fingerprint?.value) === targetHash);
+        const currentRuns = latestTestRunGroup(freshRuns, suiteId, variantId, expected);
+        for (const capability of requiredCapabilities) {
+          const observedEverywhere = currentRuns.length > 0 && currentRuns.every((run) =>
+            new Set<unknown>(["local", "verified-ci"]).has(run.trust?.status) &&
+            (run.capabilities ?? []).some((entry) => entry.id === capability && entry.status === "observed"));
+          if (!observedEverywhere) unavailableCapabilities.add(capability);
+        }
       }
     }
-  }
-  const unavailableCapabilityIds = [...unavailableCapabilities];
+    return [...unavailableCapabilities];
+  };
+  const unavailableCapabilityIds = findUnavailableCapabilities();
   const scopeOwners = (gate.scopeOwners ?? []).map((ownerId) => {
     const owner = system.owners.find((entry) => entry.owner === ownerId);
     const status = !owner ? "unknown" : owner.management === "unmanaged" ? "unmanaged" : owner.management === "no-executable" ? "not-applicable" : "managed";

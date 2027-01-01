@@ -291,36 +291,9 @@ function declares<T extends object, K extends keyof T>(source: T, key: K): sourc
   return Object.hasOwn(source, key);
 }
 
-function mergeConfig(parsed: ClientAnalysisSettings, root: string) {
-  const applications = parsed.applications == null ? parsed.applications : normalizeApplications(parsed.applications);
-  const authoredPaths = applications ? resolveApplicationPaths(applications, parsed.paths) : parsed.paths;
-  const mergedPaths = normalizeConfiguredPaths({
-    ...DEFAULT_CONFIG.paths,
-    ...authoredPaths,
-  });
-  const clientTesting = applications ? resolveClientApplication(applications).testing ?? undefined : parsed.testing?.client;
-  const architecture = normalizeArchitecture(parsed.architecture);
-  if (parsed.testing?.client !== undefined) resolveClientTesting(mergedPaths, parsed.testing.client);
-  for (const entry of parsed.testing?.packages ?? []) resolvePackageTesting(mergedPaths, entry);
-  const scaffolding = parsed.scaffolding == null ? parsed.scaffolding : normalizeScaffolding(parsed.scaffolding);
-  if (architecture) {
-    if (!mergedPaths.features) throw configError("feature-layered requires paths.features");
-    createReferenceArchitecture({ architecture, paths: mergedPaths });
-  }
-  const parsedTypecheck = parsed.tools?.typecheck ?? {};
-  const parsedKnip = parsed.tools?.knip ?? {};
-  const configuredTypeScriptProjects = parsed.typescript?.projects
-    ? normalizeConfiguredPatterns(parsed.typescript.projects)
-    : [mergedPaths.tsconfig].filter((value): value is string => Boolean(value));
-  const configuredLintProject = parsed.typescript && declares(parsed.typescript, "lintProject")
-    ? parsed.typescript.lintProject === null
-      ? null
-      : normalizePathValue(parsed.typescript.lintProject)
-    : configuredTypeScriptProjects[0] ?? null;
-  const typecheckProject = declares(parsedTypecheck, "project")
-    ? parsedTypecheck.project
-    : mergedPaths.tsconfig;
-  const mergedTools = {
+function mergeToolSettings(parsed: ClientAnalysisSettings, parsedTypecheck: Partial<Tools["typecheck"]>,
+  parsedKnip: Partial<Tools["knip"]>, configuredTypeScriptProjects: string[], mergedPaths: Paths, typecheckProject: string | null) {
+  return {
     eslint: {
       ...DEFAULT_CONFIG.tools.eslint,
       ...(parsed.tools?.eslint ?? {}),
@@ -350,6 +323,38 @@ function mergeConfig(parsed: ClientAnalysisSettings, root: string) {
       ...(parsed.tools?.output ?? {}),
     },
   };
+}
+
+function mergeConfig(parsed: ClientAnalysisSettings, root: string) {
+  const applications = parsed.applications == null ? parsed.applications : normalizeApplications(parsed.applications);
+  const authoredPaths = applications ? resolveApplicationPaths(applications, parsed.paths) : parsed.paths;
+  const mergedPaths = normalizeConfiguredPaths({
+    ...DEFAULT_CONFIG.paths,
+    ...authoredPaths,
+  });
+  const clientTesting = applications ? resolveClientApplication(applications).testing ?? undefined : parsed.testing?.client;
+  const architecture = normalizeArchitecture(parsed.architecture);
+  if (parsed.testing?.client !== undefined) resolveClientTesting(mergedPaths, parsed.testing.client);
+  for (const entry of parsed.testing?.packages ?? []) resolvePackageTesting(mergedPaths, entry);
+  const scaffolding = parsed.scaffolding == null ? parsed.scaffolding : normalizeScaffolding(parsed.scaffolding);
+  if (architecture) {
+    if (!mergedPaths.features) throw configError("feature-layered requires paths.features");
+    createReferenceArchitecture({ architecture, paths: mergedPaths });
+  }
+  const parsedTypecheck = parsed.tools?.typecheck ?? {};
+  const parsedKnip = parsed.tools?.knip ?? {};
+  const configuredTypeScriptProjects = parsed.typescript?.projects
+    ? normalizeConfiguredPatterns(parsed.typescript.projects)
+    : [mergedPaths.tsconfig].filter((value): value is string => Boolean(value));
+  const configuredLintProject = parsed.typescript && declares(parsed.typescript, "lintProject")
+    ? parsed.typescript.lintProject === null
+      ? null
+      : normalizePathValue(parsed.typescript.lintProject)
+    : configuredTypeScriptProjects[0] ?? null;
+  const typecheckProject = declares(parsedTypecheck, "project")
+    ? parsedTypecheck.project
+    : mergedPaths.tsconfig;
+  const mergedTools = mergeToolSettings(parsed, parsedTypecheck, parsedKnip, configuredTypeScriptProjects, mergedPaths, typecheckProject);
   return {
     ...cloneDefaults(root),
     ...parsed,

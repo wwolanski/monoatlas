@@ -93,14 +93,7 @@ function mergeRuntimeTooling(contributions: readonly RuntimeContribution[]) {
   return { files: entries, fileMetadata, viteImport: uniqueLines(imports), vitePlugin: uniqueLines(plugins), readme: [...new Set(readme)].join("\n") };
 }
 
-/** Browser-safe adapter: rendering never installs dependencies or executes commands. */
-export function createSeedRuntime(
-  design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
-  tooling: Record<string, string>, seedRuntimeAdapters: RuntimeAdapters, connectedInventory = false,
-): SeedProjectRuntimeProjection {
-  const startersEnabled = design.selection.starters !== false;
-  const integrations = references.flatMap((reference) => resolveLibraryIntegrations(reference));
-  const dependencies = collectLibraryIntegrationDependencies(references);
+function validateRuntimeInputs(design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[], integrations: readonly ResolvedLibraryIntegration[]): void {
   const adapter = seedRuntimeCatalog["react-vite"];
   for (const name of [...Object.values(design.paths).filter((path): path is string => !!path), ...sourceEntries.map((entry) => entry.path)]) {
     const parts = name.split("/");
@@ -128,102 +121,12 @@ export function createSeedRuntime(
       }
     }
   }
-  const contributions = collectRuntimeContributions(design, references, sourceEntries, integrations, startersEnabled, seedRuntimeAdapters);
-  const integrationEntries = contributions.flatMap((contribution) => contribution.entries ?? []);
-  const catalogViews = design.selection.examples.flatMap(({ id, owner }) =>
-    (architectureDecisionCatalog.examples[id].publicExports ?? [])
-      .filter((item) => item.runtimeView && sourceEntries.some((entry) => entry.nodeId === item.targetNodeId && entry.owner === owner))
-      .map(({ name }) => ({ owner, exportName: name })));
-  const runtimeBindings = [...catalogViews, ...contributions.flatMap((contribution) => contribution.bindings ?? [])];
-  const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
-  const repositoryStateEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-state" && entry.enabled);
-  const globalStylesEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-styles" && entry.enabled);
-  const globalStylesNode = globalStylesEnabled
-    ? references[0]?.nodes.find((entry) => entry.nodeId === "repository.global-styles")
-    : null;
-  if (globalStylesEnabled && (!globalStylesNode || !sourceEntries.some((entry) => entry.path === globalStylesNode.path))) {
-    throw new TypeError('The React application needs required seed node "repository.global-styles". Include it in the seed selection to generate global styles.');
-  }
-  const globalStyleImports = globalStylesEnabled
-    ? ["repository.global-styles-reset", "repository.global-styles-tokens"]
-      .map((nodeId) => references[0]?.nodes.find((entry) => entry.nodeId === nodeId))
-      .filter((node) => node && sourceEntries.some((entry) => entry.path === node.path))
-      .map((node) => node!.path)
-    : [];
-  const repositoryStateEngine = references[0]?.decisionRecord.find((entry) => entry.id === "global-state-engine" && entry.active)?.value ?? "react";
-  const repositoryState = startersEnabled && repositoryStateEnabled && repositoryStateEngine === "react"
-    ? createGlobalStateSeedSource(design, references, [...sourceEntries, ...integrationEntries])
-    : { entries: [], providers: [], entrypoints: [] };
-  const state = createReactStateSeedSource(design, references, [...sourceEntries, ...integrationEntries], { startersEnabled });
-  const injectedOperation = createInjectedOperationSeedSource(references, [...sourceEntries, ...integrationEntries],
-    design.selection.examples, design.selection.excluded);
-  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries];
-  const source = createReactSeedSource(design, references, allSourceEntries, {
-    startersEnabled,
-    globalStyleImports,
-    bindings: runtimeBindings, providers: [...runtimeProviders, ...repositoryState.providers],
-    repositoryExamples: [...(repositoryState.repositoryExamples ?? []), ...contributions.flatMap((contribution) => contribution.repositoryExamples ?? [])],
-    featureProviders: [...state.featureProviders, ...contributions.flatMap((contribution) => contribution.featureProviders ?? [])],
-    examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
-  });
-  const knip: unknown = JSON.parse(tooling[".monoatlas/knip.json"]);
-  if (!isMapping(knip) || !Array.isArray(knip.entry) || !knip.entry.every((entry: unknown): entry is string => typeof entry === "string")) {
-    throw new TypeError("Generated Knip configuration must list string entry paths.");
-  }
-  const clientApplication = resolveClientApplication(design.applications);
-  const clientTesting = clientApplication.testing;
-  const testing = clientTesting === null ? null : createClientTestingSeed(design, source.testSubjects, clientTesting, {
-    startersEnabled,
-    examples: design.selection.examples,
-    sourceEntries: allSourceEntries, connectedInventory,
-  });
-  const testEntries = Object.entries(testing?.owners ?? {}).map(([name, owner]) => ({
-    path: name, nodeId: `testing.${name}`, owner, module: "tests", role: "tests", kind: "file" as const, technical: false,
-    content: testing!.files[name], provenance: [], ...(testing!.testExamples[name] ? exampleSourceMetadata(testing!.testExamples[name], owner) : starterSourceMetadata()), open: false, allowFiles: false,
-    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"],
-    description: "Optional behavioral test starter owned by the mirrored feature.",
-  }));
-  for (const entry of testEntries) delete testing!.files[entry.path];
-  // The browser test consumes the running app, not private feature modules.
-  const testRoot = `${design.paths.tests}/${clientTestingCatalog.directories.e2e}`;
-  const browserTestEntry = startersEnabled ? {
-    path: `${testRoot}/application-smoke.e2e.test.ts`, nodeId: "testing.application-smoke", owner: "repository",
-    module: "tests", role: "tests", kind: "file" as const, technical: false,
-    content: `/*
- * @scenario-id client-browser-application-shell
- * @targets application:${clientApplication.id}
- * @scenario Wygenerowana aplikacja jest dostępna w prawdziwej przeglądarce.
- * @flow Wejście użytkownika → publiczny routing aplikacji → widok startowy.
- * @expect Strona pokazuje nagłówek głównego widoku.
- */
-import { expect, test } from "@playwright/test";
+}
 
-test("renders the React application", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Your MonoAtlas project" })).toBeVisible();
-});
-`,
-    ...starterSourceMetadata(), open: false, allowFiles: false,
-    templateId: "seed.testing.application-smoke", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"], provenance: [],
-    description: "Optional browser smoke test for the generated application shell.",
-  } : null;
-  const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
-  const hasUnitTests = testEntries.length > 0 || Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.[cm]?[jt]sx?$/.test(name));
-  const hasComponentTests = testEntries.some(({ path }) => /\.unit\.test\.tsx$/.test(path)) ||
-    Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.tsx$/.test(name));
-  const testDependencies = { ...(testing?.plan.dependencies ?? {}) };
-  if (!hasComponentTests) delete testDependencies["@testing-library/user-event"];
-  const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.e2e\.test\.[cm]?[jt]sx?$/.test(name));
-  knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
-  const repositoryConfig: unknown = JSON.parse(tooling[".monoatlas/config.yaml"]);
-  if (!isRuntimeConfig(repositoryConfig)) {
-    throw new TypeError("The generated repository configuration is missing its workspace or testing declarations.");
-  }
-  const exceptions = [...source.collisionFiles, ...contributions.flatMap(item => item.collisionFiles ?? [])];
-  if (exceptions.length) {
-    const app = repositoryConfig.applications[clientApplication.id];
-    Object.assign(app, { rules: { ...app.rules, "API-023": { enabled: true, severity: "error", options: {}, exceptions } } });
-  }
+function configureGeneratedTesting({ repositoryConfig, clientApplication, hasUnitTests, hasBrowserTests, testRoot, tooling }: {
+  repositoryConfig: RepositoryModelConfig & Required<Pick<RepositoryModelConfig, "testingSystem">>;
+  clientApplication: ReturnType<typeof resolveClientApplication>; hasUnitTests: boolean; hasBrowserTests: boolean; testRoot: string; tooling: Record<string, string>;
+}): void {
   const clientUnitSuiteId = `${clientApplication.id}-unit`;
   // Keep the managed suite declaration so the first focused test can be
   // added without rebuilding ownership. Only gate suites with actual files.
@@ -253,6 +156,130 @@ test("renders the React application", async ({ page }) => {
   };
   Object.assign(repositoryConfig, { testingSystem });
   tooling[".monoatlas/AGENTS.md"] = renderGeneratedTestingGuide(repositoryConfig.testingSystem);
+}
+
+function resolveGlobalStyleImports(references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[]): string[] {
+  const globalStylesEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-styles" && entry.enabled);
+  const globalStylesNode = globalStylesEnabled
+    ? references[0]?.nodes.find((entry) => entry.nodeId === "repository.global-styles")
+    : null;
+  if (globalStylesEnabled && (!globalStylesNode || !sourceEntries.some((entry) => entry.path === globalStylesNode.path))) {
+    throw new TypeError('The React application needs required seed node "repository.global-styles". Include it in the seed selection to generate global styles.');
+  }
+  const globalStyleImports = globalStylesEnabled
+    ? ["repository.global-styles-reset", "repository.global-styles-tokens"]
+      .map((nodeId) => references[0]?.nodes.find((entry) => entry.nodeId === nodeId))
+      .filter((node) => node && sourceEntries.some((entry) => entry.path === node.path))
+      .map((node) => node!.path)
+    : [];
+  return globalStyleImports;
+}
+
+function browserSmokeTestEntry(startersEnabled: boolean, testRoot: string, clientApplication: ReturnType<typeof resolveClientApplication>) {
+  const browserTestEntry = startersEnabled ? {
+    path: `${testRoot}/application-smoke.e2e.test.ts`, nodeId: "testing.application-smoke", owner: "repository",
+    module: "tests", role: "tests", kind: "file" as const, technical: false,
+    content: `/*
+ * @scenario-id client-browser-application-shell
+ * @targets application:${clientApplication.id}
+ * @scenario Wygenerowana aplikacja jest dostępna w prawdziwej przeglądarce.
+ * @flow Wejście użytkownika → publiczny routing aplikacji → widok startowy.
+ * @expect Strona pokazuje nagłówek głównego widoku.
+ */
+import { expect, test } from "@playwright/test";
+
+test("renders the React application", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your MonoAtlas project" })).toBeVisible();
+});
+`,
+    ...starterSourceMetadata(), open: false, allowFiles: false,
+    templateId: "seed.testing.application-smoke", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"], provenance: [],
+    description: "Optional browser smoke test for the generated application shell.",
+  } : null;
+  return browserTestEntry;
+}
+
+function takeOwnedTestEntries(testing: ReturnType<typeof createClientTestingSeed> | null) {
+  const testEntries = Object.entries(testing?.owners ?? {}).map(([name, owner]) => ({
+    path: name, nodeId: `testing.${name}`, owner, module: "tests", role: "tests", kind: "file" as const, technical: false,
+    content: testing!.files[name], provenance: [], ...(testing!.testExamples[name] ? exampleSourceMetadata(testing!.testExamples[name], owner) : starterSourceMetadata()), open: false, allowFiles: false,
+    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"],
+    description: "Optional behavioral test starter owned by the mirrored feature.",
+  }));
+  for (const entry of testEntries) delete testing!.files[entry.path];
+  return testEntries;
+}
+
+/** Browser-safe adapter: rendering never installs dependencies or executes commands. */
+export function createSeedRuntime(
+  design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
+  tooling: Record<string, string>, seedRuntimeAdapters: RuntimeAdapters, connectedInventory = false,
+): SeedProjectRuntimeProjection {
+  const startersEnabled = design.selection.starters !== false;
+  const integrations = references.flatMap((reference) => resolveLibraryIntegrations(reference));
+  const dependencies = collectLibraryIntegrationDependencies(references);
+  const adapter = seedRuntimeCatalog["react-vite"];
+  validateRuntimeInputs(design, references, sourceEntries, integrations);
+  const contributions = collectRuntimeContributions(design, references, sourceEntries, integrations, startersEnabled, seedRuntimeAdapters);
+  const integrationEntries = contributions.flatMap((contribution) => contribution.entries ?? []);
+  const catalogViews = design.selection.examples.flatMap(({ id, owner }) =>
+    (architectureDecisionCatalog.examples[id].publicExports ?? [])
+      .filter((item) => item.runtimeView && sourceEntries.some((entry) => entry.nodeId === item.targetNodeId && entry.owner === owner))
+      .map(({ name }) => ({ owner, exportName: name })));
+  const runtimeBindings = [...catalogViews, ...contributions.flatMap((contribution) => contribution.bindings ?? [])];
+  const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
+  const repositoryStateEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-state" && entry.enabled);
+  const globalStyleImports = resolveGlobalStyleImports(references, sourceEntries);
+  const repositoryStateEngine = references[0]?.decisionRecord.find((entry) => entry.id === "global-state-engine" && entry.active)?.value ?? "react";
+  const repositoryState = startersEnabled && repositoryStateEnabled && repositoryStateEngine === "react"
+    ? createGlobalStateSeedSource(design, references, [...sourceEntries, ...integrationEntries])
+    : { entries: [], providers: [], entrypoints: [] };
+  const state = createReactStateSeedSource(design, references, [...sourceEntries, ...integrationEntries], { startersEnabled });
+  const injectedOperation = createInjectedOperationSeedSource(references, [...sourceEntries, ...integrationEntries],
+    design.selection.examples, design.selection.excluded);
+  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries];
+  const source = createReactSeedSource(design, references, allSourceEntries, {
+    startersEnabled,
+    globalStyleImports,
+    bindings: runtimeBindings, providers: [...runtimeProviders, ...repositoryState.providers],
+    repositoryExamples: [...(repositoryState.repositoryExamples ?? []), ...contributions.flatMap((contribution) => contribution.repositoryExamples ?? [])],
+    featureProviders: [...state.featureProviders, ...contributions.flatMap((contribution) => contribution.featureProviders ?? [])],
+    examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
+  });
+  const knip: unknown = JSON.parse(tooling[".monoatlas/knip.json"]);
+  if (!isMapping(knip) || !Array.isArray(knip.entry) || !knip.entry.every((entry: unknown): entry is string => typeof entry === "string")) {
+    throw new TypeError("Generated Knip configuration must list string entry paths.");
+  }
+  const clientApplication = resolveClientApplication(design.applications);
+  const clientTesting = clientApplication.testing;
+  const testing = clientTesting === null ? null : createClientTestingSeed(design, source.testSubjects, clientTesting, {
+    startersEnabled,
+    examples: design.selection.examples,
+    sourceEntries: allSourceEntries, connectedInventory,
+  });
+  const testEntries = takeOwnedTestEntries(testing);
+  // The browser test consumes the running app, not private feature modules.
+  const testRoot = `${design.paths.tests}/${clientTestingCatalog.directories.e2e}`;
+  const browserTestEntry = browserSmokeTestEntry(startersEnabled, testRoot, clientApplication);
+  const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
+  const hasUnitTests = testEntries.length > 0 || Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.[cm]?[jt]sx?$/.test(name));
+  const hasComponentTests = testEntries.some(({ path }) => /\.unit\.test\.tsx$/.test(path)) ||
+    Object.keys(runtimeTooling.files).some((name) => /\.unit\.test\.tsx$/.test(name));
+  const testDependencies = { ...(testing?.plan.dependencies ?? {}) };
+  if (!hasComponentTests) delete testDependencies["@testing-library/user-event"];
+  const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.e2e\.test\.[cm]?[jt]sx?$/.test(name));
+  knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
+  const repositoryConfig: unknown = JSON.parse(tooling[".monoatlas/config.yaml"]);
+  if (!isRuntimeConfig(repositoryConfig)) {
+    throw new TypeError("The generated repository configuration is missing its workspace or testing declarations.");
+  }
+  const exceptions = [...source.collisionFiles, ...contributions.flatMap(item => item.collisionFiles ?? [])];
+  if (exceptions.length) {
+    const app = repositoryConfig.applications[clientApplication.id];
+    Object.assign(app, { rules: { ...app.rules, "API-023": { enabled: true, severity: "error", options: {}, exceptions } } });
+  }
+  configureGeneratedTesting({ repositoryConfig, clientApplication, hasUnitTests, hasBrowserTests, testRoot, tooling });
   const testScripts = testing && hasUnitTests ? {
     test: testing.plan.commands.test, "test:watch": testing.plan.commands.watch,
     ...(testing.plan.commands.coverage ? { "test:coverage": testing.plan.commands.coverage } : {}),

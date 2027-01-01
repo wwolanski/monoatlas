@@ -169,6 +169,40 @@ function isCommentOnlySource(root: string, file: string) {
   return "parseDiagnostics" in source && Array.isArray(source.parseDiagnostics) && source.parseDiagnostics.length === 0 && source.statements.length === 0;
 }
 
+function dependencyIsCovered(issueType: string, item: Item | Item[], file: string | null, root: string, {
+  integrationDependencies, testingDependencies,
+}: {
+  integrationDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+  testingDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+}) {
+  if (!file || Array.isArray(item) || !item.name) return false;
+  const dependencies = issueType === "dependencies" ? integrationDependencies
+    : issueType === "devDependencies" ? testingDependencies : undefined;
+  return dependencies?.get(path.resolve(root, file))?.has(item.name) ?? false;
+}
+
+function skipMappedIssue(issueType: string, item: Item | Item[], file: string | null, {
+  root, ignores, ruleControls, includeFileFinding, integrationDependencies, testingDependencies,
+}: {
+  root: string;
+  ignores: readonly string[];
+  ruleControls: unknown;
+  includeFileFinding?: (file: string) => boolean;
+  integrationDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+  testingDependencies?: ReadonlyMap<string, ReadonlySet<string>>;
+}) {
+  const fileFindingTypes = ["files", "exports", "types", "enumMembers", "duplicates"];
+  if (file && fileFindingTypes.includes(issueType) && includeFileFinding && !includeFileFinding(file)) return true;
+  if (dependencyIsCovered(issueType, item, file, root, { integrationDependencies, testingDependencies })) return true;
+  if (isIgnoredKnipFile(file, ignores)) return true;
+  return Boolean(file && !isRuleEnabled(ruleControls, KNIP_ISSUE_RULES[issueType as keyof typeof KNIP_ISSUE_RULES].ruleId, file, { root }));
+}
+
+function isAwaitingScaffoldImplementation(issueType: string, file: string | null, root: string, scaffoldSettings: ReportOptions["scaffoldSettings"]): file is string {
+  return issueType === "files" && Boolean(file && scaffoldSettings &&
+    declaredScaffoldNode(path.resolve(root, file), { root, ...scaffoldSettings }) && isCommentOnlySource(root, file));
+}
+
 export function knipFindings(report: KnipReport, {
   root = process.cwd(), ruleControls = {}, ignores = [], version = "unknown", scaffoldSettings = null,
   includeUnmappedIssues = false,
@@ -194,26 +228,8 @@ export function knipFindings(report: KnipReport, {
       for (const item of values) {
         const locationItem = Array.isArray(item) ? item[0] : item;
         const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
-        if (file && ["files", "exports", "types", "enumMembers", "duplicates"].includes(issueType) &&
-            includeFileFinding && !includeFileFinding(file)) continue;
-        if (issueType === "dependencies" && file && !Array.isArray(item) && item?.name &&
-            integrationDependencies?.get(path.resolve(root, file))?.has(item.name)) continue;
-        if (issueType === "devDependencies" && file && !Array.isArray(item) && item?.name &&
-            testingDependencies?.get(path.resolve(root, file))?.has(item.name)) continue;
-        if (isIgnoredKnipFile(file, ignores)) continue;
-        if (
-          file &&
-          !isRuleEnabled(ruleControls, metadata.ruleId, file, { root })
-        ) {
-          continue;
-        }
-        if (
-          issueType === "files" &&
-          file &&
-          scaffoldSettings &&
-          declaredScaffoldNode(path.resolve(root, file), { root, ...scaffoldSettings }) &&
-          isCommentOnlySource(root, file)
-        ) {
+        if (skipMappedIssue(issueType, item, file, { root, ignores, ruleControls, includeFileFinding, integrationDependencies, testingDependencies })) continue;
+        if (isAwaitingScaffoldImplementation(issueType, file, root, scaffoldSettings)) {
           scaffoldFiles.push({ file, status: "awaiting-implementation" });
           continue;
         }
@@ -333,7 +349,7 @@ export function collectKnipReport({
     report = parseKnipJson(result.stdout ?? "");
   } catch (error) {
     if (result.status === 1) {
-      throw new Error((result.stderr || result.stdout || "Knip failed").trim());
+      throw new Error((result.stderr || result.stdout || "Knip failed").trim(), { cause: error });
     }
     throw error;
   }

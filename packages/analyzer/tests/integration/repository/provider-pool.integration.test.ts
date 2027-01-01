@@ -245,6 +245,38 @@ describe("runWorkspaceProviderPool", () => {
     assert.equal(typeof result.performance!.maxRssKiB, "number");
   });
 
+  it("rejects malformed workspace and observation inputs before calling a provider", async () => {
+    const root = temporaryRoot();
+    const context = { root, config: { model: {} }, inventory: { files: [] } };
+    const results = await runWorkspaceProviderPool({
+      workerURL: compositionWorker,
+      tasks: [
+        { id: "system", context: { ...context, config: [] } },
+        { id: "system", context: { ...context, expectedRecordIds: [null] } },
+        { id: "system", context: { ...context, inventory: { files: [false] } } },
+      ],
+    });
+    for (const result of results) {
+      assert.equal(result.error?.code, "PROVIDER_ERROR");
+      assert.match(result.error.message, /Invalid .*context/);
+      assert.equal(result.output, undefined);
+    }
+  });
+
+  it("serializes the visible range of typed arrays and data views", async () => {
+    const values = new Uint16Array([1, 2000, 3]);
+    const [result] = await runWorkspaceProviderPool({
+      tasks: [{ id: "system", context: { lookup: new Map<string, ArrayBufferView>([
+        ["array", values.subarray(1, 2)],
+        ["view", new DataView(values.buffer, 2, 2)],
+      ]) } }],
+    });
+    assert.deepEqual(outputOf(result).mapEntries, [
+      ["array", new Uint16Array([2000])],
+      ["view", new DataView(values.buffer.slice(2, 4))],
+    ]);
+  });
+
   it("accepts empty, undeclared and unselected work from each remaining composition provider", async () => {
     const context = {
       root: temporaryRoot(), config: { model: { applications: [], packages: [] },

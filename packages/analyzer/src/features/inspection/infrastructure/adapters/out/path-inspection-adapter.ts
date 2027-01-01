@@ -1,13 +1,12 @@
 import path from "node:path";
 
 import { hasAuthoredArchitecture, isArchitectureDefaultsConfig } from "#src/features/architecture/index.js";
-import type { RepositoryModelConfig } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { readRepositoryConfig } from "#src/features/configuration/node.js";
 import type {
   InspectPathPort, InspectTargetPort, PackageDirectoriesPort, PackageDirectoryConfig,
   InspectConfigurationPort, InspectionConfigurationObservation, InspectionConfigurationRequest,
-  InspectionRequest, InspectionTargetRequest, PathObservation, InspectionTargetObservation
+  InspectionRequest, InspectionTargetRequest, PathObservation, SelectedPathObservation,
 } from "#src/features/inspection/application/ports/out/types/inspection-port.js";
 import { normalizeRepositoryTarget, observeRepositoryPath, resolveRepositoryRoot } from "#src/features/repository/index.js";
 import { observeRepositorySelection } from "#src/features/repository/selection.js";
@@ -46,13 +45,12 @@ export const observeInspectionConfiguration: InspectConfigurationPort = ({ root 
     throw new TypeError(`Configuration path "${configPath}" must be a regular file.`);
   }
   const { directory, parsed, authored, configurationMounts } = readRepositoryConfig(repositoryRoot);
-  return { directory, parsed: parsed as RepositoryModelConfig, configurationMounts, authoredConfiguration: authored,
+  return { directory, parsed, configurationMounts, authoredConfiguration: authored,
     ...((hasAuthoredArchitecture(authored) || isArchitectureDefaultsConfig(authored)) ? { ownerConfigurationVersion: authored.architectureVersion } : {}) };
 };
 
-export const observeInspectionTarget: InspectTargetPort = (input: InspectionTargetRequest): InspectionTargetObservation => {
+export const observeInspectionTarget: InspectTargetPort = (input: InspectionTargetRequest): SelectedPathObservation => {
   const repositoryRoot = resolveRepositoryRoot(input.root);
-  const configuration = input.configuration ?? observeInspectionConfiguration({ root: repositoryRoot });
   const absoluteTarget = normalizeRepositoryTarget(repositoryRoot, path.resolve(input.root, input.target));
   // Preserve inspection's path-safety refusal before focused selector queries
   // validate or touch any paths derived from the target.
@@ -65,9 +63,7 @@ export const observeInspectionTarget: InspectTargetPort = (input: InspectionTarg
     requiredPaths: input.requiredPaths,
     ...(!input.fullSelection ? { queryPaths: [targetPath, ...(input.roleDirectoryPaths ?? [])] } : {}) });
   const observed = observeInspectionPath({ ...input, selectionOptions, selection });
-  return { ...observed, selection, directory: configuration.directory, parsed: configuration.parsed,
-    configurationMounts: configuration.configurationMounts, authoredConfiguration: configuration.authoredConfiguration,
-    ownerConfigurationVersion: configuration.ownerConfigurationVersion };
+  return { ...observed, selection };
 };
 
 /**

@@ -3,9 +3,10 @@ import process from "node:process";
 
 import type { RunProviderPort } from "#src/features/analysis/application/ports/in/types/run-provider-port.js";
 import { identity, isProviderRequest } from "#src/features/analysis/domain/provider-protocol.js";
+import type { Data } from "#src/features/analysis/domain/provider-protocol.types.js";
 
 /** A worker cannot dispatch before registration or survive a lost parent while idle. */
-export function listenForProviderTasks<Context extends object>(runProvider: RunProviderPort<Context, unknown>): void {
+export function listenForProviderTasks(runProvider: RunProviderPort<Data, unknown>): void {
   process.once("disconnect", () => process.exit(1));
   process.once("message", (message) => { void dispatch(message); });
   async function dispatch(message: unknown) {
@@ -27,7 +28,7 @@ export function listenForProviderTasks<Context extends object>(runProvider: RunP
     process.channel?.ref();
     let code = "PROVIDER_ERROR";
     try {
-      const output = await runProvider(message.id, message.context as Context);
+      const output = await runProvider(message.id, message.context);
       code = "PROVIDER_SERIALIZATION";
       respond({ ok: true, output });
     } catch (error) {

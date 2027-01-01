@@ -297,9 +297,7 @@ function ownerIdentifier(owner: RepositoryOwner): string {
   return "applicationId" in owner ? owner.applicationId : "packageId" in owner ? owner.packageId : owner.kind;
 }
 
-function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, model: RepositoryModel) {
-  const authored = authorRepositoryConfiguration(config);
-  const result = new Map<string, OwnerEntry>();
+function addApplicationOwners(result: Map<string, OwnerEntry>, authored: AuthoredRepositoryConfig, model: RepositoryModel) {
   for (const [id, app] of Object.entries(authored.applications)) {
     const resolved = model.applications.find((entry) => entry.id === id);
     const owner = resolved?.owner ?? null;
@@ -317,6 +315,9 @@ function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, m
         owner, value: directory });
     }
   }
+ }
+
+function addPackageOwners(result: Map<string, OwnerEntry>, authored: AuthoredRepositoryConfig, model: RepositoryModel) {
   for (const [id, pkg] of Object.entries(authored.packages)) {
     const resolved = model.packages.find((entry) => entry.id === id);
     result.set(`package:${id}`, { kind: "package", id, workspaceId: pkg.workspaceId, owner: resolved?.owner ?? null, value: pkg });
@@ -325,9 +326,26 @@ function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, m
         owner: resolved?.owner ?? null, value: directory });
     }
   }
+ }
+
+function addUnmanagedOwners(result: Map<string, OwnerEntry>, config: RepositoryModelConfig | AuthoredRepositoryConfig) {
   for (const [id, entry] of Object.entries(config.unmanaged ?? {})) {
     result.set(`unmanaged:${id}`, { kind: "unmanaged", id, workspaceId: entry.workspaceId, owner: null, value: entry });
   }
+ }
+
+function addEnvironmentOwners(result: Map<string, OwnerEntry>, config: RepositoryModelConfig | AuthoredRepositoryConfig, model: RepositoryModel) {
+  for (const [id, key] of Object.entries(config.system?.environment?.keys ?? {})) {
+    const relatedApplications = [...new Set([...(key.browserExports ?? []), ...(key.browserUses ?? [])])]
+      .map((applicationId) => model.applications.find((app) => app.id === applicationId)?.owner).filter((owner): owner is RepositoryOwner => Boolean(owner));
+    const relatedWorkspaceIds = [...new Set(relatedApplications.map((owner) =>
+      model.applications.find((app) => app.owner === owner)?.workspaceId).filter((id): id is string => Boolean(id)))];
+    result.set(`system:environment:${id}`, { kind: "environment", id, workspaceId: null,
+      owner: null, relatedOwners: relatedApplications, relatedWorkspaceIds, value: key });
+  }
+ }
+
+function addSystemOwners(result: Map<string, OwnerEntry>, config: RepositoryModelConfig | AuthoredRepositoryConfig, model: RepositoryModel) {
   for (const [id, contract] of Object.entries(config.system?.contracts ?? {})) {
     const pkg = model.packages.find(({ id: packageId }) => packageId === contract.owner);
     result.set(`system:contract:${id}`, { kind: "contract", id, workspaceId: pkg?.workspaceId ?? null,
@@ -352,14 +370,7 @@ function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, m
     result.set(`system:artifact:${id}`, { kind: "artifact", id, workspaceId: resolved?.workspaceId ?? null,
       owner: resolved?.owner ?? null, value: artifact });
   }
-  for (const [id, key] of Object.entries(config.system?.environment?.keys ?? {})) {
-    const relatedApplications = [...new Set([...(key.browserExports ?? []), ...(key.browserUses ?? [])])]
-      .map((applicationId) => model.applications.find((app) => app.id === applicationId)?.owner).filter((owner): owner is RepositoryOwner => Boolean(owner));
-    const relatedWorkspaceIds = [...new Set(relatedApplications.map((owner) =>
-      model.applications.find((app) => app.owner === owner)?.workspaceId).filter((id): id is string => Boolean(id)))];
-    result.set(`system:environment:${id}`, { kind: "environment", id, workspaceId: null,
-      owner: null, relatedOwners: relatedApplications, relatedWorkspaceIds, value: key });
-  }
+  addEnvironmentOwners(result, config, model);
   for (const [id, integration] of Object.entries(config.system?.authentication?.applications ?? {})) {
     const app = model.applications.find(({ id: appId }) => appId === id);
     result.set(`system:authentication-application:${id}`, { kind: "authentication", id, workspaceId: app?.workspaceId ?? null,
@@ -371,6 +382,15 @@ function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, m
     result.set(`system:authentication-route:${id}`, { kind: "authentication-route", id, workspaceId: app?.workspaceId ?? null,
       owner: app?.owner ?? null, value: access });
   }
+ }
+
+function keyedOwners(config: RepositoryModelConfig | AuthoredRepositoryConfig, model: RepositoryModel) {
+  const authored = authorRepositoryConfiguration(config);
+  const result = new Map<string, OwnerEntry>();
+  addApplicationOwners(result, authored, model);
+  addPackageOwners(result, authored, model);
+  addUnmanagedOwners(result, config);
+  addSystemOwners(result, config, model);
   return result;
 }
 
@@ -394,16 +414,7 @@ function observedConsumers(report: unknown, model: RepositoryModel, changedWorks
   return { status, edges };
 }
 
-/** Compare two validated repository designs using declared ownership and optional observed import graphs. */
-export function compareRepositoryDesigns(beforeInput: DesignInput, afterInput: DesignInput, {
-  beforeReport = null, afterReport = null, beforeInputRevision, afterInputRevision,
-}: ComparisonOptions = {}): DesignComparison {
-  const before = unwrapDesign(beforeInput);
-  const after = unwrapDesign(afterInput);
-  const beforeModel = resolveRepositoryModel(before);
-  const afterModel = resolveRepositoryModel(after);
-  const beforeOwners = keyedOwners(before, beforeModel);
-  const afterOwners = keyedOwners(after, afterModel);
+function collectOwnerChanges(beforeOwners: Map<string, OwnerEntry>, afterOwners: Map<string, OwnerEntry>) {
   const changes: DesignChange[] = [];
   const affectedOwners = new Map<string, AffectedOwner>();
   for (const key of new Set([...beforeOwners.keys(), ...afterOwners.keys()])) {
@@ -420,6 +431,12 @@ export function compareRepositoryDesigns(beforeInput: DesignInput, afterInput: D
         owner, before: previous?.owner ?? null, after: next?.owner ?? null });
     }
   }
+  return { changes, affectedOwners };
+}
+
+function collectRepositoryChanges(before: RepositoryModelConfig | AuthoredRepositoryConfig,
+  after: RepositoryModelConfig | AuthoredRepositoryConfig, beforeOwners: Map<string, OwnerEntry>, afterOwners: Map<string, OwnerEntry>,
+  changes: DesignChange[], affectedOwners: Map<string, AffectedOwner>) {
   const workspacesChanged = stable(before.workspaces) !== stable(after.workspaces);
   const toolingChanged = stable(before.tooling) !== stable(after.tooling);
   const repositoryChanged = workspacesChanged || toolingChanged;
@@ -437,6 +454,20 @@ export function compareRepositoryDesigns(beforeInput: DesignInput, afterInput: D
       owner: owner.owner, before: beforeOwners.get(`${owner.kind}:${owner.id}`)?.owner ?? null, after: owner.owner,
     });
   }
+}
+
+/** Compare two validated repository designs using declared ownership and optional observed import graphs. */
+export function compareRepositoryDesigns(beforeInput: DesignInput, afterInput: DesignInput, {
+  beforeReport = null, afterReport = null, beforeInputRevision, afterInputRevision,
+}: ComparisonOptions = {}): DesignComparison {
+  const before = unwrapDesign(beforeInput);
+  const after = unwrapDesign(afterInput);
+  const beforeModel = resolveRepositoryModel(before);
+  const afterModel = resolveRepositoryModel(after);
+  const beforeOwners = keyedOwners(before, beforeModel);
+  const afterOwners = keyedOwners(after, afterModel);
+  const { changes, affectedOwners } = collectOwnerChanges(beforeOwners, afterOwners);
+  collectRepositoryChanges(before, after, beforeOwners, afterOwners, changes, affectedOwners);
   const changedContracts = new Set(changes.filter(({ id }) => id.startsWith("system:contract:")).map(({ id }) => id.slice("system:contract:".length)));
   for (const change of changes.filter(({ id }) => id.startsWith("system:operation:"))) {
     for (const operation of [change.before, change.after]) {

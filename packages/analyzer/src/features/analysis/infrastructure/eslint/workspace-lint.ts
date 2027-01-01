@@ -221,6 +221,63 @@ function controlsForOwner(ruleControls: Rules, importPolicy: Alias, sourcePaths:
   return controls;
 }
 
+function importAliasExecutionRecord(root: string, scope: Scope, result: ScopeResult): WorkspaceRecord {
+  const ruleControl = getRuleControl(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID);
+  const candidates = scope.files.filter((file) => scope.sourceRoot && inside(scope.sourceRoot, file))
+    .map((file) => relativeWorkspacePath(root, file))
+    .filter((file) => !Array.isArray(ruleControl.options.files) || ruleControl.options.files.some((pattern: string) => minimatch(file, pattern, { dot: true })));
+  const policyPaths = candidates.filter((file) => !isRuleExcepted(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID, file));
+  const observed = new Set(result.execution?.flatMap((record) =>
+    record.ruleId === IMPORT_ALIAS_RULE_ID && record.status === "completed" ? record.scope.paths : []) ?? []);
+  const observedPaths = policyPaths.filter((file) => observed.has(file));
+  const policyStatus = !scope.importPolicy.enabled ? "disabled"
+    : !candidates.length || scope.importPolicy.inactive ? "not-applicable"
+      : !policyPaths.length ? "excepted" : !scope.importPolicy.alias ? "unknown"
+        : result.errors.length ? "failed" : observedPaths.length ? "completed" : "unknown";
+  const policyError = result.errors.map(({ message }) => message).filter(Boolean).join("\n");
+  return {
+    ...workspaceToolStatusRecord({ executor: IMPORT_ALIAS_EXECUTOR, owner: scope.owner, status: policyStatus,
+      kind: "paths", paths: policyStatus === "completed" ? observedPaths : [], coverage: policyStatus === "completed" ? "observed" : "unknown",
+      description: scope.importPolicy.alias
+        ? `IMPORT-002 uses the owner’s source alias ${scope.importPolicy.alias}: ${scope.importPolicy.reason}`
+        : `IMPORT-002 has no resolved owner alias: ${scope.importPolicy.reason}`,
+      ...(policyStatus === "unknown" ? { error: { kind: "scope", message: scope.importPolicy.alias
+        ? "No eligible file attested the alias rule." : scope.importPolicy.reason } }
+        : policyStatus === "failed" ? { error: { kind: "execution", message: policyError || "Owner lint did not complete." } } : {}) }),
+    ruleId: IMPORT_ALIAS_RULE_ID,
+  };
+}
+
+function eligibleOwnerFiles(files: string[], { root, node, app, ownerProjects, projectFiles, manifestPatterns, sourceLint, eslintOnly, syntaxOnlyFiles, unownedTs }: {
+  root: string;
+  node: Node;
+  app: Application | undefined;
+  ownerProjects: ReturnType<typeof lintProjectIndex>;
+  projectFiles: Set<string>;
+  manifestPatterns: string[];
+  sourceLint?: SourceLintInput;
+  eslintOnly: boolean;
+  syntaxOnlyFiles: Set<string>;
+  unownedTs: { file: string; node: Node; reason: string }[];
+}) {
+  return files.filter((file) => {
+    if (!TS_EXTENSIONS.has(path.extname(file).toLowerCase())) return true;
+    const inManifest = manifestPatterns.some((pattern) => minimatch(relativeWorkspacePath(root, file), pattern, { dot: true }));
+    const project = ownerProjects.get(file);
+    if (inManifest && (app ? Boolean(project) : projectFiles.has(file))) return true;
+    const reason = !inManifest && !projectFiles.has(file) ? "outside typescript.manifest and outside all configured TypeScript projects"
+      : !inManifest ? "outside typescript.manifest"
+      : app && project === null ? "in multiple explicit application-owned TypeScript projects"
+        : app ? "outside every explicit application-owned TypeScript project" : "outside all configured TypeScript projects";
+    unownedTs.push({ file, node, reason });
+    if (app && !eslintOnly && sourceLint?.byFile[relativeWorkspacePath(root, file)]) {
+      syntaxOnlyFiles.add(file);
+      return true;
+    }
+    return false;
+  });
+}
+
 function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs,
   ruleControls, ownerRuleControls, importPolicy, fix, eslintOnly, respectGitignore,
   application, uiPolicyApplications, sourceLint, syntaxOnly, workspacePackages, typescriptProject, sourceRoot, modulesRoot }: Options & Scope): ScopeResult {
@@ -372,9 +429,9 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], so
   const unownedTs: { file: string; node: Node; reason: string }[] = [];
   const fileRowsByPath = new Map((inventory.files ?? []).map((entry) => [path.resolve(root, entry.path), entry]));
   const scopesByEnvironment = new Map<string, Scope[]>();
-  const orderedScopes = [];
+  const orderedScopes: (Scope | { record: WorkspaceRecord })[] = [];
   const selection = inventory.files ? undefined : { root, policy: observeRepositorySelection(root, { respectGitignore: tooling.respectGitignore, ignores: tooling.ignores }) };
-  for (const node of owners) {
+  function planOwnerScopes(node: Node) {
     const owner = normalizeWorkspaceOwner(node);
     const inventoryFiles = Array.isArray(inventory.files) ? inventory.files
       .filter((entry) => entry.workspaceId === node.workspaceId)
@@ -385,26 +442,11 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], so
     const ownerProjects = lintProjectIndex(root, projects.filter((project) =>
       !project.aggregate && project.workspaceId === (node.workspaceId ?? node.id)), tooling);
     const syntaxOnlyFiles = new Set<string>();
-    const candidates = files.filter((file) => {
-      if (!TS_EXTENSIONS.has(path.extname(file).toLowerCase())) return true;
-      const inManifest = manifestPatterns.some((pattern) => minimatch(relativeWorkspacePath(root, file), pattern, { dot: true }));
-      const project = ownerProjects.get(file);
-      if (inManifest && (app ? Boolean(project) : projectFiles.has(file))) return true;
-      const reason = !inManifest && !projectFiles.has(file) ? "outside typescript.manifest and outside all configured TypeScript projects"
-        : !inManifest ? "outside typescript.manifest"
-        : app && project === null ? "in multiple explicit application-owned TypeScript projects"
-          : app ? "outside every explicit application-owned TypeScript project" : "outside all configured TypeScript projects";
-      unownedTs.push({ file, node, reason });
-      if (app && !eslintOnly && sourceLint?.byFile[relativeWorkspacePath(root, file)]) {
-        syntaxOnlyFiles.add(file);
-        return true;
-      }
-      return false;
-    });
+    const candidates = eligibleOwnerFiles(files, { root, node, app, ownerProjects, projectFiles, manifestPatterns, sourceLint, eslintOnly, syntaxOnlyFiles, unownedTs });
     if (!candidates.length) {
       orderedScopes.push({ record: workspaceToolStatusRecord({ executor: { provider: "eslint", integration: "command", rule: "eslint" }, owner,
         status: files.length ? "unknown" : "not-applicable", kind: "paths", description: "No eligible JavaScript or project-owned TypeScript files were found." }) });
-      continue;
+      return;
     }
     const sourcePaths = ownerSourcePaths(root, node, app, tooling);
     const ownerRuleControls = { ...(tooling.rules ?? {}), ...(app?.rules ?? {}) };
@@ -418,17 +460,21 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], so
       sourceFiles: sourcePaths ? sourceFilesPattern(sourcePaths.sourceRelative) : null,
       reason: importAlias.reason,
     };
-    const groups = new Map<string, Pick<Scope, "owner" | "environment" | "files" | "typescriptProject">>();
-    for (const file of candidates) {
-      const fileRow = fileRowsByPath.get(file);
-      const browserOnly = fileRow?.host === "browser" || Array.isArray(fileRow?.hosts) && fileRow.hosts.includes("browser") && !fileRow.hosts.includes("node");
-      const environment = browserOnly || !fileRow?.host && !fileRow?.hosts && node.profile?.id === "react-client" || !fileRow?.host && !fileRow?.hosts && !node.profile && app?.profile?.id === "react-client" ? "client" : "node";
-      const effectiveOwner = fileRow?.owner && typeof fileRow.owner === "object" ? fileRow.owner : owner;
-      const typescriptProject = app && !syntaxOnlyFiles.has(file) && TS_EXTENSIONS.has(path.extname(file).toLowerCase()) ? ownerProjects.get(file)?.path ?? null : null;
-      const groupKey = JSON.stringify([environment, effectiveOwner, typescriptProject, syntaxOnlyFiles.has(file)]);
-      if (!groups.has(groupKey)) groups.set(groupKey, { environment, owner: effectiveOwner, files: [], typescriptProject });
-      groups.get(groupKey)!.files.push(file);
+    function groupOwnerFiles() {
+      const groups = new Map<string, Pick<Scope, "owner" | "environment" | "files" | "typescriptProject">>();
+      for (const file of candidates) {
+        const fileRow = fileRowsByPath.get(file);
+        const browserOnly = fileRow?.host === "browser" || Array.isArray(fileRow?.hosts) && fileRow.hosts.includes("browser") && !fileRow.hosts.includes("node");
+        const environment = browserOnly || !fileRow?.host && !fileRow?.hosts && node.profile?.id === "react-client" || !fileRow?.host && !fileRow?.hosts && !node.profile && app?.profile?.id === "react-client" ? "client" : "node";
+        const effectiveOwner = fileRow?.owner && typeof fileRow.owner === "object" ? fileRow.owner : owner;
+        const typescriptProject = app && !syntaxOnlyFiles.has(file) && TS_EXTENSIONS.has(path.extname(file).toLowerCase()) ? ownerProjects.get(file)?.path ?? null : null;
+        const groupKey = JSON.stringify([environment, effectiveOwner, typescriptProject, syntaxOnlyFiles.has(file)]);
+        if (!groups.has(groupKey)) groups.set(groupKey, { environment, owner: effectiveOwner, files: [], typescriptProject });
+        groups.get(groupKey)!.files.push(file);
+      }
+      return groups;
     }
+    const groups = groupOwnerFiles();
     for (const { environment, owner: effectiveOwner, files: scopedFiles, typescriptProject } of groups.values()) {
       const ownerScopedFiles = sourcePaths
         ? scopedFiles.filter((file) => inside(sourcePaths.sourceRoot, file))
@@ -447,6 +493,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], so
       orderedScopes.push(scope);
     }
   }
+  for (const node of owners) planOwnerScopes(node);
   const resultsByScope = new Map<Scope, ScopeResult>();
   const execute = (scopes: Scope[]) => executeEslintScopes({ root, scopes, projectFiles,
     ignored: tooling.ignores ?? [], timeoutMs, ruleControls: tooling.rules ?? {}, fix, eslintOnly, respectGitignore: tooling.respectGitignore });
@@ -465,30 +512,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], so
       continue;
     }
     records.push(result.record, ...execution.filter(({ ruleId }) => ruleId !== IMPORT_ALIAS_RULE_ID));
-    const ruleControl = getRuleControl(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID);
-    const candidates = scope.files.filter((file) => scope.sourceRoot && inside(scope.sourceRoot, file))
-      .map((file) => relativeWorkspacePath(root, file))
-      .filter((file) => !Array.isArray(ruleControl.options.files) || ruleControl.options.files.some((pattern: string) => minimatch(file, pattern, { dot: true })));
-    const policyPaths = candidates.filter((file) => !isRuleExcepted(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID, file));
-    const observed = new Set(execution.flatMap((record) =>
-      record.ruleId === IMPORT_ALIAS_RULE_ID && record.status === "completed" ? record.scope.paths : []));
-    const observedPaths = policyPaths.filter((file) => observed.has(file));
-    const policyStatus = !scope.importPolicy.enabled ? "disabled"
-      : !candidates.length || scope.importPolicy.inactive ? "not-applicable"
-        : !policyPaths.length ? "excepted" : !scope.importPolicy.alias ? "unknown"
-          : result.errors.length ? "failed" : observedPaths.length ? "completed" : "unknown";
-    const policyError = result.errors.map(({ message }) => message).filter(Boolean).join("\n");
-    records.push({
-      ...workspaceToolStatusRecord({ executor: IMPORT_ALIAS_EXECUTOR, owner: scope.owner, status: policyStatus,
-        kind: "paths", paths: policyStatus === "completed" ? observedPaths : [], coverage: policyStatus === "completed" ? "observed" : "unknown",
-        description: scope.importPolicy.alias
-          ? `IMPORT-002 uses the owner’s source alias ${scope.importPolicy.alias}: ${scope.importPolicy.reason}`
-          : `IMPORT-002 has no resolved owner alias: ${scope.importPolicy.reason}`,
-        ...(policyStatus === "unknown" ? { error: { kind: "scope", message: scope.importPolicy.alias
-          ? "No eligible file attested the alias rule." : scope.importPolicy.reason } }
-          : policyStatus === "failed" ? { error: { kind: "execution", message: policyError || "Owner lint did not complete." } } : {}) }),
-      ruleId: IMPORT_ALIAS_RULE_ID,
-    });
+    records.push(importAliasExecutionRecord(root, scope, result));
   }
   for (const { file, node, reason } of unownedTs) {
     const owner = normalizeWorkspaceOwner(node);

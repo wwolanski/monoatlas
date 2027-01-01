@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeTypeLocality } from "#src/features/repository/composition/operations/typescript.js";
+import { analyzeTypeLocality } from "#src/features/repository/composition/operations/typescript-observations.js";
 
 const roots: string[] = [];
 type LocalityOptions = Omit<Parameters<typeof analyzeTypeLocality>[0], "root">;

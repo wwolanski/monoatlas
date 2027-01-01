@@ -89,6 +89,21 @@ export function combineWorkspaceToolOutputs(parts: ToolOutput[]): ToolOutput {
     performance: { stages: parts.flatMap(({ performance }) => performance.stages) } };
 }
 
+function recordUnselectedTools(selected: Set<string>, selectionFlags: ReturnType<typeof workspaceCommandFlags>, command: string, execution: WorkspaceRecord[], limitations: string[]) {
+  for (const [tool, executor] of Object.entries({
+    eslint: { provider: "eslint", integration: "command", rule: "eslint" },
+    typecheck: { provider: "typescript", integration: "cli", rule: "tsc" },
+    knip: { provider: "knip", integration: "cli", rule: "knip" },
+  })) {
+    if (selected.has(tool)) continue;
+    const flagSelection = selectionFlags.checksOnly || selectionFlags.eslintOnly;
+    execution.push(workspaceToolStatusRecord({ executor, owner: { kind: "repository" }, status: "not-selected", kind: "repository",
+      description: `Tool was not selected for command "${command}"${flagSelection ? " by lint selection flags" : ""}.`,
+      error: { kind: flagSelection ? "flag-selection" : "command-selection", message: `Not selected for ${command}.` } }));
+  }
+  if (!selected.size) limitations.push(`No workspace tools are selected for command "${command}".`);
+}
+
 /** Compose the repository tool adapters for a workspace analysis command.
  */
 export async function runWorkspaceTools({
@@ -107,9 +122,9 @@ export async function runWorkspaceTools({
   const selectionFlags = workspaceCommandFlags(eslintArgs);
   const diagnostics = [];
   const errors = [];
-  const execution = [];
+  const execution: WorkspaceRecord[] = [];
   let projectGraph = null;
-  const limitations = [];
+  const limitations: string[] = [];
   const performance: ToolOutput["performance"] = { stages: [] };
   const measure = <T>(name: string, run: () => T) => measureAnalysisStage(`tools:${name}`, run, performance.stages);
   const selectedIds = analysisScope && !analysisScope.full ? new Set(analysisScope.selectedWorkspaceIds) : null;
@@ -119,18 +134,7 @@ export async function runWorkspaceTools({
     packages: config.model.packages.filter((pkg) => selectedIds.has(pkg.workspaceId)) } } : config;
   const discovered = projects ? { projects, errors: [] } : discoverWorkspaceProjects({ root: absoluteRoot, config, inventory });
   const runs = (part: string) => toolPart === "all" || toolPart === part;
-  if (runs("lint")) for (const [tool, executor] of Object.entries({
-    eslint: { provider: "eslint", integration: "command", rule: "eslint" },
-    typecheck: { provider: "typescript", integration: "cli", rule: "tsc" },
-    knip: { provider: "knip", integration: "cli", rule: "knip" },
-  })) {
-    if (selected.has(tool)) continue;
-    const flagSelection = selectionFlags.checksOnly || selectionFlags.eslintOnly;
-    execution.push(workspaceToolStatusRecord({ executor, owner: { kind: "repository" }, status: "not-selected", kind: "repository",
-      description: `Tool was not selected for command "${command}"${flagSelection ? " by lint selection flags" : ""}.`,
-      error: { kind: flagSelection ? "flag-selection" : "command-selection", message: `Not selected for ${command}.` } }));
-  }
-  if (runs("lint") && !selected.size) limitations.push(`No workspace tools are selected for command "${command}".`);
+  if (runs("lint")) recordUnselectedTools(selected, selectionFlags, command, execution, limitations);
   if (runs("typecheck") && selected.has("typecheck")) {
     const result = typecheckToolOutput(measure("typecheck", () => runWorkspaceTypecheck(absoluteRoot, config, inventory, effectiveTimeoutMs, selectedIds, toolchain)));
     diagnostics.push(...result.diagnostics); errors.push(...result.errors);

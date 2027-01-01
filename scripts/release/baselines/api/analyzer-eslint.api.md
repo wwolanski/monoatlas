@@ -86,6 +86,7 @@ export function inspectEslintRule(ruleId: string, input?: {
             noControlRegex: RuleDefinition;
         };
         project: {
+            sourceDirectory: RuleDefinition;
             unusedFiles: RuleDefinition;
             unusedExports: RuleDefinition;
             unusedTypes: RuleDefinition;
@@ -98,7 +99,6 @@ export function inspectEslintRule(ruleId: string, input?: {
             publishedTypesDependency: RuleDefinition;
             unresolvedImports: RuleDefinition;
             circularDependencies: RuleDefinition;
-            sourceDirectory: RuleDefinition;
             typeCheck: RuleDefinition;
             trackedArchitectureMarker: Omit<RuleDefinition, "configuration"> & {
                 configuration: RuleConfiguration;

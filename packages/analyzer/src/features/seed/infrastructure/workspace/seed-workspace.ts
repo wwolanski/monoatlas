@@ -31,7 +31,7 @@ function ensureRealDirectoryAncestors(root: string) {
     let stat;
     try { stat = fs.lstatSync(current); }
     catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new Error(`Seed root does not exist: ${absolute}`);
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new Error(`Seed root does not exist: ${absolute}`, { cause: error });
       throw error;
     }
     if (stat.isSymbolicLink()) throw new Error(`Seed root contains a symbolic link: ${current}`);

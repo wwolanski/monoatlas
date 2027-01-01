@@ -78,15 +78,7 @@ export function publicSurface(edges: readonly ExportEdge[], origins: ReturnType<
           }
           if (relation === "factory") {
             if (!member && declaration?.parameter !== undefined) {
-              for (const argument of group) {
-                if (argument.fact.relation !== "argument" || argument.fact.call !== fact.call ||
-                    argument.fact.parameter !== declaration.parameter) continue;
-                for (const ref of origins(argument.edge, argument.fact.imported, uncertain)) {
-                  if (scope.infrastructure(ref.path)) report("API-001",
-                    `Factory exposes a private argument through ${[...via, source, ref.path + " (" + ref.symbol + ")"].join(" -> ")}.`);
-                  else trace(ref.path, ref.symbol, [...via, source]);
-                }
-              }
+              traceFactoryArguments(group, fact, declaration.parameter, via, source, origins, scope, uncertain, report, trace);
             }
             if (member || scope.infrastructure(origin.path) && !declaration?.creates) continue;
           }
@@ -108,4 +100,20 @@ export function publicSurface(edges: readonly ExportEdge[], origins: ReturnType<
     }
   }
   return [...findings.values()];
+}
+
+function traceFactoryArguments(
+  group: readonly Link[], fact: SurfaceBinding, parameter: number, via: readonly string[], source: string,
+  origins: ReturnType<typeof exportOrigins>, scope: Scope, uncertain: (reason: string) => void,
+  report: (ruleId: string, reason: string) => void,
+  trace: (file: string, symbol: string, chain: string[], typesOnly?: boolean) => void,
+) {
+  for (const argument of group) {
+    if (argument.fact.relation !== "argument" || argument.fact.call !== fact.call || argument.fact.parameter !== parameter) continue;
+    for (const ref of origins(argument.edge, argument.fact.imported, uncertain)) {
+      if (scope.infrastructure(ref.path)) report("API-001",
+        `Factory exposes a private argument through ${[...via, source, ref.path + " (" + ref.symbol + ")"].join(" -> ")}.`);
+      else trace(ref.path, ref.symbol, [...via, source]);
+    }
+  }
 }

@@ -263,6 +263,33 @@ function triggerReason(filename: string) {
   return null;
 }
 
+function inspectResolution(edge: Edge, resolution: Resolution, graphIds: Set<unknown>, packageOwners: Map<string, string>,
+  safeFactKeys: Set<string>, unsafeFactKeys: Set<string>, fallbackFacts: ScopeFact[], ruledOutFacts: ScopeFact[]): boolean {
+  const uncertain = ["unknown", "unresolved", "blocked", "missing-artifact"].includes(resolution.status ?? "") ||
+    (resolution === edge && edge.runtime === "unknown");
+  if (!uncertain) return false;
+  const packageName = resolution.packageName ?? edge.packageName;
+  const targetId = resolution.toWorkspaceId ?? (packageName == null ? undefined : packageOwners.get(packageName));
+  const knownTarget = resolution.status !== "missing-artifact" && typeof targetId === "string" && graphIds.has(targetId);
+  const packageSpecifier = edge.specifier;
+  const matchesPackageSpecifier = typeof packageName === "string" && typeof packageSpecifier === "string" &&
+    (packageSpecifier === packageName || packageSpecifier.startsWith(`${packageName}/`));
+  const hasExternalPackageName = matchesPackageSpecifier && !packageOwners.has(packageName);
+  const fact = {
+    path: edge.path ?? null, workspaceId: edge.fromWorkspaceId ?? null, host: edge.host ?? null,
+    specifier: edge.specifier ?? null, status: resolution.status ?? null,
+    reason: resolution.reason ?? (resolution === edge ? edge.runtimeReason : null) ?? "Dependency target is unresolved.",
+  };
+  if (knownTarget || hasExternalPackageName) {
+    ruledOutFacts.push({ ...fact, conclusion: knownTarget ? "known-workspace-target" : "external-package" });
+    if (typeof fact.specifier === "string") safeFactKeys.add(`${fact.path ?? ""}\0${fact.specifier}`);
+    return false;
+  }
+  fallbackFacts.push(fact);
+  if (typeof fact.specifier === "string") unsafeFactKeys.add(`${fact.path ?? ""}\0${fact.specifier}`);
+  return true;
+}
+
 function graphSafety(graph: Graph | undefined, managedIds: string[]) {
   const reasons: string[] = [];
   const fallbackFacts: ScopeFact[] = [];
@@ -303,32 +330,9 @@ function graphSafety(graph: Graph | undefined, managedIds: string[]) {
     }
     const resolutions = [edge, ...(isRecord(edge.typeResolution) ? [edge.typeResolution] : [])];
     for (const resolution of resolutions) {
-      const uncertain = ["unknown", "unresolved", "blocked", "missing-artifact"].includes(resolution.status ?? "") ||
-        (resolution === edge && edge.runtime === "unknown");
-      if (!uncertain) continue;
-      const packageName = resolution.packageName ?? edge.packageName;
-      const targetId = resolution.toWorkspaceId ?? (packageName == null ? undefined : packageOwners.get(packageName));
-      const knownTarget = resolution.status !== "missing-artifact" && typeof targetId === "string" && graphIds.has(targetId);
-      const packageSpecifier = edge.specifier;
-      const matchesPackageSpecifier = typeof packageName === "string" && typeof packageSpecifier === "string" &&
-        (packageSpecifier === packageName || packageSpecifier.startsWith(`${packageName}/`));
-      const hasExternalPackageName = matchesPackageSpecifier && !packageOwners.has(packageName);
-      const fact = {
-        path: edge.path ?? null,
-        workspaceId: edge.fromWorkspaceId ?? null,
-        host: edge.host ?? null,
-        specifier: edge.specifier ?? null,
-        status: resolution.status ?? null,
-        reason: resolution.reason ?? (resolution === edge ? edge.runtimeReason : null) ?? "Dependency target is unresolved.",
-      };
-      if (knownTarget || hasExternalPackageName) {
-        ruledOutFacts.push({ ...fact, conclusion: knownTarget ? "known-workspace-target" : "external-package" });
-        if (typeof fact.specifier === "string") safeFactKeys.add(`${fact.path ?? ""}\0${fact.specifier}`);
-      } else {
+      if (inspectResolution(edge, resolution, graphIds, packageOwners, safeFactKeys, unsafeFactKeys, fallbackFacts, ruledOutFacts)) {
         reasons.push("workspace-graph-has-unknown-target");
-        fallbackFacts.push(fact);
         unsafeEdges.add(index);
-        if (typeof fact.specifier === "string") unsafeFactKeys.add(`${fact.path ?? ""}\0${fact.specifier}`);
       }
     }
   }

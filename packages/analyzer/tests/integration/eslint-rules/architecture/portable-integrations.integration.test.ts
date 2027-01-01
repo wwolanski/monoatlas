@@ -16,7 +16,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { drainRuleObservations, ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE } from "#src/features/analysis/infrastructure/eslint/execution-observation.js";
 import { localArchitectureRules } from "#src/features/analysis/infrastructure/eslint/local-architecture-plugin.js";
 import { createPortableEslintConfigs } from "#src/features/analysis/infrastructure/eslint/portable-eslint-config.js";
-import { getRepositoryModelReference, inspectRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
+import { getRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
+import { inspectRepositoryModelReference } from "#src/features/architecture/composition/repository-path-inspection.js";
 import { createPortableArchitecture, packageLayerDefaults, portableArchitectureIssue, portableScopes, resolvePortableIntegrations, resolveRepositoryModel } from "#src/features/architecture/index.js";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";

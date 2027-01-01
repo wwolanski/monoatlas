@@ -133,55 +133,11 @@ export function notesStorageBehaviorRequirement(storage: string): BehaviorRequir
   };
 }
 
-export function renderNotesTestsSource(selection: SystemSelection, adapters: string): string {
-  const { cors, jwt, multipart, rateLimit, openapiPublication } = selection.httpOptions;
-  const covered = notesHttpBehaviorRequirements(selection.httpOptions).map(({ id }) => id);
-  if (selection.persistence === "memory") covered.push(notesStorageBehaviorRequirement("memory").id);
+function notesHttpIntegrationTests(selection: SystemSelection): string[][] {
+  const { cors, multipart, rateLimit, openapiPublication } = selection.httpOptions;
   const corsOrigin = cors && "value" in cors.origin ? cors.origin.value : "https://client.example.test";
   const rejectedOrigin = corsOrigin === "https://unknown.example.test" ? "https://unlisted.example.test" : "https://unknown.example.test";
   const publicationRoute = JSON.stringify(openapiPublication?.route);
-  const secret = "0123456789abcdef0123456789abcdef";
-  const authSetup = selection.integrations.auth
-    ? [
-      `const testSecret = ${JSON.stringify(secret)};`,
-      "function tokenFor(tenantId: string): string {",
-      "  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString(\"base64url\");",
-      "  const unsigned = `${encode({ alg: \"HS256\", typ: \"JWT\" })}.${encode({ sub: \"test-user\", tenantId })}`;",
-      "  const signature = createHmac(\"sha256\", testSecret).update(unsigned).digest(\"base64url\");",
-      "  return `${unsigned}.${signature}`;",
-      "}",
-    ]
-    : [];
-  const imports = [
-    "/*",
-    " * @scenario-id system-server-notes-api",
-    " * @targets application:api#unit:notes#responsibility:src/modules/notes",
-    ...(covered.length ? [` * @covers ${covered.join(", ")}`] : []),
-    " * @scenario API serwera zapisuje, odczytuje i izoluje notatki dla dzierżawców.",
-    " * @flow Żądanie HTTP → trasy Fastify → repozytorium pamięciowe → odpowiedź API.",
-    " * @expect Poprawne operacje zachowują kontrakt, a błędne żądania nie zmieniają danych.",
-    " */",
-    "import assert from \"node:assert/strict\";",
-    "import { request as httpRequest } from \"node:http\";",
-    ...(selection.integrations.auth ? ["import { createHmac } from \"node:crypto\";"] : []),
-    "import test from \"node:test\";",
-    `import type { FastifyInstance${rateLimit ? ", InjectOptions" : ""} } from "fastify";`,
-    "import type { ErrorDto, NoteDto } from \"@example/contracts/v1\";",
-    "",
-    "import { buildApp } from \"../../../../src/app/assembly/build-app.ts\";",
-    `import { createMemoryNotesRepository } from "../../../../src/modules/notes/infrastructure/${adapters}in-memory-notes-repository-adapter.ts";`,
-    "import { registerNotesRepositoryContract } from \"../../../support/notes-repository-contract.ts\";",
-  ];
-  const environment = [
-    "const environment: NodeJS.ProcessEnv = {",
-    "  ...process.env,",
-    ...(jwt ? [`  [${JSON.stringify(jwt.secretEnv)}]: ${JSON.stringify(secret)},`] : []),
-    ...(cors && "env" in cors.origin && cors.origin.env ? [`  [${JSON.stringify(cors.origin.env)}]: ${JSON.stringify(corsOrigin)},`] : []),
-    "};",
-  ];
-  const authHeaders = selection.integrations.auth
-    ? "return { authorization: `Bearer ${tokenFor(tenantId)}` };"
-    : "return { \"x-tenant-id\": tenantId };";
   const authNoToken = selection.integrations.auth
     ? [
       "  void test(\"rejects notes access without a bearer identity\", async () => {",
@@ -307,6 +263,57 @@ export function renderNotesTestsSource(selection: SystemSelection, adapters: str
   const rateLimitTests = rateLimit ? rateLimitBehaviorTest(rateLimit, {
     setup: ["const app = await createApp();"], requestPath: "/health", errorCode: "RATE_LIMITED",
   }) : [];
+  return [authNoToken, corsTests, headerTests, openapiTests, multipartTests, rateLimitTests];
+}
+
+export function renderNotesTestsSource(selection: SystemSelection, adapters: string): string {
+  const { cors, jwt, rateLimit } = selection.httpOptions;
+  const covered = notesHttpBehaviorRequirements(selection.httpOptions).map(({ id }) => id);
+  if (selection.persistence === "memory") covered.push(notesStorageBehaviorRequirement("memory").id);
+  const corsOrigin = cors && "value" in cors.origin ? cors.origin.value : "https://client.example.test";
+  const secret = "0123456789abcdef0123456789abcdef";
+  const authSetup = selection.integrations.auth
+    ? [
+      `const testSecret = ${JSON.stringify(secret)};`,
+      "function tokenFor(tenantId: string): string {",
+      "  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString(\"base64url\");",
+      "  const unsigned = `${encode({ alg: \"HS256\", typ: \"JWT\" })}.${encode({ sub: \"test-user\", tenantId })}`;",
+      "  const signature = createHmac(\"sha256\", testSecret).update(unsigned).digest(\"base64url\");",
+      "  return `${unsigned}.${signature}`;",
+      "}",
+    ]
+    : [];
+  const imports = [
+    "/*",
+    " * @scenario-id system-server-notes-api",
+    " * @targets application:api#unit:notes#responsibility:src/modules/notes",
+    ...(covered.length ? [` * @covers ${covered.join(", ")}`] : []),
+    " * @scenario API serwera zapisuje, odczytuje i izoluje notatki dla dzierżawców.",
+    " * @flow Żądanie HTTP → trasy Fastify → repozytorium pamięciowe → odpowiedź API.",
+    " * @expect Poprawne operacje zachowują kontrakt, a błędne żądania nie zmieniają danych.",
+    " */",
+    "import assert from \"node:assert/strict\";",
+    "import { request as httpRequest } from \"node:http\";",
+    ...(selection.integrations.auth ? ["import { createHmac } from \"node:crypto\";"] : []),
+    "import test from \"node:test\";",
+    `import type { FastifyInstance${rateLimit ? ", InjectOptions" : ""} } from "fastify";`,
+    "import type { ErrorDto, NoteDto } from \"@example/contracts/v1\";",
+    "",
+    "import { buildApp } from \"../../../../src/app/assembly/build-app.ts\";",
+    `import { createMemoryNotesRepository } from "../../../../src/modules/notes/infrastructure/${adapters}in-memory-notes-repository-adapter.ts";`,
+    "import { registerNotesRepositoryContract } from \"../../../support/notes-repository-contract.ts\";",
+  ];
+  const environment = [
+    "const environment: NodeJS.ProcessEnv = {",
+    "  ...process.env,",
+    ...(jwt ? [`  [${JSON.stringify(jwt.secretEnv)}]: ${JSON.stringify(secret)},`] : []),
+    ...(cors && "env" in cors.origin && cors.origin.env ? [`  [${JSON.stringify(cors.origin.env)}]: ${JSON.stringify(corsOrigin)},`] : []),
+    "};",
+  ];
+  const authHeaders = selection.integrations.auth
+    ? "return { authorization: `Bearer ${tokenFor(tenantId)}` };"
+    : "return { \"x-tenant-id\": tenantId };";
+  const integrationTests = notesHttpIntegrationTests(selection);
   const lines = [
     ...imports,
     "",
@@ -402,12 +409,7 @@ export function renderNotesTestsSource(selection: SystemSelection, adapters: str
     "  }",
     "});",
     "",
-    ...authNoToken,
-    ...corsTests,
-    ...headerTests,
-    ...openapiTests,
-    ...multipartTests,
-    ...rateLimitTests,
+    ...integrationTests.flat(),
   ];
   return rateLimit ? isolateHttpTestRequests(source(lines)) : source(lines);
 }

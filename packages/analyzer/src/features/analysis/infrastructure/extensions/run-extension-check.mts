@@ -54,7 +54,7 @@ async function runDirect() {
   }
 }
 
-runDirect().catch((error) => {
+runDirect().catch((error: unknown) => {
   const message = `Extension check runner failed: ${error instanceof Error ? error.message : String(error)}`;
   if (json) console.log(JSON.stringify({ diagnostics: [], errors: [{ message }] }));
   else console.error(message);

@@ -35,12 +35,7 @@ function createNamedImportResolver(aliasPrefix: string, reserved: readonly strin
   return { local, statement, hasAliases: () => aliasIndex > 0 };
 }
 
-/** Runtime code stays in resolved architectural roles; no path names are assumed. */
-export function createReactSeedSource(
-  design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
-  runtime: RuntimeContribution & { startersEnabled?: boolean; globalStyleImports?: readonly string[] } = {},
-): { entries: SourceEntry[]; main: string; testSubjects: TestSubject[]; collisionFiles: string[] } {
-  const startersEnabled = runtime.startersEnabled !== false;
+function createReactSeedContext(design: ClientDesign, sourceEntries: readonly SourceEntry[], runtime: RuntimeContribution & { startersEnabled?: boolean; globalStyleImports?: readonly string[] }) {
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const bindingsByOwner = new Map<string, Binding[]>();
   for (const binding of runtime.bindings ?? []) {
@@ -137,7 +132,13 @@ export function createReactSeedSource(
       return { path, exportName, exampleSet: exampleId };
     });
   };
-  if (!startersEnabled) {
+  return { entries, bindingsByOwner, providers, featureProviders, examplesByOwner, output, testSubjects, alias,
+    collisionFiles, mainImportsByName, namedImport, add, getNode, createFeatureScopes };
+}
+type ReactSeedContext = ReturnType<typeof createReactSeedContext>;
+
+function renderWithoutStarters(references: readonly ReferenceArchitecture[], runtime: RuntimeContribution, context: ReactSeedContext) {
+  const { entries, providers, mainImportsByName, alias, namedImport, examplesByOwner, bindingsByOwner, featureProviders, getNode, createFeatureScopes, add, collisionFiles, output, testSubjects } = context;
     const main = references[0]?.nodes.find((node) => node.nodeId === "repository.app-main");
     if (!main || !entries.has(main.path)) throw new TypeError('The React application needs required seed node "repository.app-main".');
     const imports = [];
@@ -207,19 +208,10 @@ createRoot(container).render(createElement(StrictMode, null, ${app}));
 `);
     if (mainImportsByName.hasAliases()) collisionFiles.push(main.path);
     return { entries: output, main: main.path, testSubjects, collisionFiles };
-  }
-  const imports = [];
-  const children = [];
-  const repositoryExamples = runtime.repositoryExamples ?? [];
-  const repositoryChildren = repositoryExamples.map((example) => {
-    imports.push(namedImport(example.exportName, example.path));
-    return `    createElement(${mainImportsByName.local(example.exportName, example.path)}, null)`;
-  });
-  const providerNames = providers.map((provider) => mainImportsByName.local(provider.exportName, provider.path));
-  providers.forEach((provider) => {
-    imports.push(namedImport(provider.exportName, provider.path));
-  });
-  for (const reference of references) {
+}
+
+function renderStarterFeature(reference: ReferenceArchitecture, context: ReactSeedContext, imports: string[], children: string[]) {
+  const { getNode, featureProviders, entries, add, alias, examplesByOwner, bindingsByOwner, createFeatureScopes, testSubjects, mainImportsByName } = context;
     const feature = getNode(reference, "feature.boundary");
     const domain = getNode(reference, "feature.domain");
     const ui = getNode(reference, "feature.ui-components");
@@ -329,7 +321,28 @@ export function GreetingFeature(): ReactElement {
     });
     children.push(`  ${wrappedFeature}`);
     imports.push(`import { ${[...featureExports].join(", ")} } from ${quote(alias(entry.path))};`);
-  }
+}
+
+/** Runtime code stays in resolved architectural roles; no path names are assumed. */
+export function createReactSeedSource(
+  design: ClientDesign, references: readonly ReferenceArchitecture[], sourceEntries: readonly SourceEntry[],
+  runtime: RuntimeContribution & { startersEnabled?: boolean; globalStyleImports?: readonly string[] } = {},
+): { entries: SourceEntry[]; main: string; testSubjects: TestSubject[]; collisionFiles: string[] } {
+  const context = createReactSeedContext(design, sourceEntries, runtime);
+  const { entries, providers, alias, collisionFiles, mainImportsByName, namedImport, add, getNode, output, testSubjects } = context;
+  if (runtime.startersEnabled === false) return renderWithoutStarters(references, runtime, context);
+  const imports: string[] = [];
+  const children: string[] = [];
+  const repositoryExamples = runtime.repositoryExamples ?? [];
+  const repositoryChildren = repositoryExamples.map((example) => {
+    imports.push(namedImport(example.exportName, example.path));
+    return `    createElement(${mainImportsByName.local(example.exportName, example.path)}, null)`;
+  });
+  const providerNames = providers.map((provider) => mainImportsByName.local(provider.exportName, provider.path));
+  providers.forEach((provider) => {
+    imports.push(namedImport(provider.exportName, provider.path));
+  });
+  for (const reference of references) renderStarterFeature(reference, context, imports, children);
   const main = getNode(references[0], "repository.app-main");
   const styles = references[0].nodes.find((node) => node.nodeId === "repository.global-styles");
   const hasStyles = styles && entries.has(styles.path);

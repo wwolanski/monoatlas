@@ -150,52 +150,49 @@ function propertyName(name: ts.PropertyName | undefined): string | null {
   return null;
 }
 
-export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyRecognition {
-  const { root, cwd, file, source, sourceRoots } = input;
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, parseKind(file));
-  const diagnostics = (sourceFile as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? [];
-  if (diagnostics.length) {
-    const first = diagnostics[0];
-    const position = first.start === undefined ? { line: 1, column: 1 } : (() => {
-      const location = sourceFile.getLineAndCharacterOfPosition(first.start);
-      return { line: location.line + 1, column: location.character + 1 };
-    })();
-    const reason = `The file could not be parsed, so the static test policy facts are unavailable: ${ts.flattenDiagnosticMessageText(first.messageText, " ")}`;
-    return { facts: STATIC_RULE_IDS.map((ruleId) => ({ kind: "recognition-unknown", ruleId, file, line: position.line, column: position.column, reason })) };
+function readBuiltinImport(sourceFile: ts.SourceFile, identifier: string): Value | null {
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteralLike(statement.moduleSpecifier) || !statement.importClause) continue;
+    const module = builtinModule(statement.moduleSpecifier.text);
+    if (!module) continue;
+    const clause = statement.importClause;
+    if (clause.name?.text === identifier) return { kind: "module", name: module };
+    const bindings = clause.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings) && bindings.name.text === identifier) return { kind: "module", name: module };
+    if (ts.isNamedImports(bindings)) {
+      const element = bindings.elements.find((entry) => entry.name.text === identifier);
+      if (element && !element.isTypeOnly) return importedValue(module, element.propertyName?.text ?? element.name.text);
+    }
   }
+  return null;
+}
 
+function declarationInScope(scope: ts.Node, name: string): ts.VariableDeclaration | ts.ParameterDeclaration | ts.FunctionDeclaration | null | undefined {
+  for (const statement of directStatements(scope)) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) if (bindingContains(declaration.name, name)) return declaration;
+  }
+  if (ts.isFunctionLike(scope)) {
+    const parameter = scope.parameters.find(({ name: binding }) => bindingContains(binding, name));
+    if (parameter) return parameter;
+  }
+  if ((ts.isFunctionDeclaration(scope) || ts.isClassDeclaration(scope)) && scope.name?.text === name) return null;
+  return undefined;
+}
+
+function hasLocalBinding(sourceFile: ts.SourceFile, node: ts.Identifier, name: string): boolean {
+  for (let scope: ts.Node | undefined = node.parent; scope; scope = scope.parent) {
+    if (declarationInScope(scope, name) !== undefined) return true;
+    if (ts.isSourceFile(scope)) break;
+  }
+  return Boolean(readBuiltinImport(sourceFile, name));
+}
+
+interface StaticValueContext { sourceFile: ts.SourceFile; root: string; file: string; cwd: string }
+function createStaticValueResolver({ sourceFile, root, file, cwd }: StaticValueContext) {
   const activeDeclarations = new Set<ts.Node>();
-  const readImport = (identifier: string): Value | null => {
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteralLike(statement.moduleSpecifier) || !statement.importClause) continue;
-      const module = builtinModule(statement.moduleSpecifier.text);
-      if (!module) continue;
-      const clause = statement.importClause;
-      if (clause.name?.text === identifier) return { kind: "module", name: module };
-      const bindings = clause.namedBindings;
-      if (!bindings) continue;
-      if (ts.isNamespaceImport(bindings) && bindings.name.text === identifier) return { kind: "module", name: module };
-      if (ts.isNamedImports(bindings)) {
-        const element = bindings.elements.find((entry) => entry.name.text === identifier);
-        if (element && !element.isTypeOnly) return importedValue(module, element.propertyName?.text ?? element.name.text);
-      }
-    }
-    return null;
-  };
-
-  function declarationInScope(scope: ts.Node, name: string): ts.VariableDeclaration | ts.ParameterDeclaration | ts.FunctionDeclaration | null | undefined {
-    for (const statement of directStatements(scope)) {
-      if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
-      if (!ts.isVariableStatement(statement)) continue;
-      for (const declaration of statement.declarationList.declarations) if (bindingContains(declaration.name, name)) return declaration;
-    }
-    if (ts.isFunctionLike(scope)) {
-      const parameter = scope.parameters.find(({ name: binding }) => bindingContains(binding, name));
-      if (parameter) return parameter;
-    }
-    if ((ts.isFunctionDeclaration(scope) || ts.isClassDeclaration(scope)) && scope.name?.text === name) return null;
-    return undefined;
-  }
 
   function resolveIdentifier(node: ts.Identifier): Value {
     for (let scope: ts.Node | undefined = node.parent; scope; scope = scope.parent) {
@@ -215,7 +212,7 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
         return value;
       }
     }
-    const imported = readImport(node.text);
+    const imported = readBuiltinImport(sourceFile, node.text);
     if (imported) return imported;
     if (node.text === "process") return { kind: "process" };
     if (["globalThis", "global", "window", "self"].includes(node.text)) return { kind: "global" };
@@ -330,7 +327,7 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
   }
 
   function callValue(node: ts.CallExpression): Value {
-    if (ts.isIdentifier(node.expression) && node.expression.text === "require" && !hasLocalBinding(node.expression, "require")) {
+    if (ts.isIdentifier(node.expression) && node.expression.text === "require" && !hasLocalBinding(sourceFile, node.expression, "require")) {
       const moduleName = builtinModule(literalString(node.arguments[0]) ?? "");
       return moduleName ? { kind: "module", name: moduleName } : UNKNOWN;
     }
@@ -374,64 +371,22 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     return UNKNOWN;
   }
 
-  function hasLocalBinding(node: ts.Identifier, name: string): boolean {
-    for (let scope: ts.Node | undefined = node.parent; scope; scope = scope.parent) {
-      if (declarationInScope(scope, name) !== undefined) return true;
-      if (ts.isSourceFile(scope)) break;
-    }
-    return Boolean(readImport(name));
-  }
 
   function importedModuleProperty(expression: ts.Expression): Extract<Value, {kind:"member"}> | null {
     const value = evaluate(expression);
     return value.kind === "member" ? value : null;
   }
 
-  const facts: TestExecutionPolicyFact[] = [];
-  const sourceRootPaths = sourceRoots.map((sourceRoot) => physicalPath(path.resolve(root, sourceRoot)));
+  return { evaluate, importedModuleProperty };
+}
 
-  const writeTargetKind = (value: Value): { target: "source-root" | "shared" | "private" | "unknown"; path?: string; reason?: string } => {
-    if (value.kind === "path" && value.privateBase !== undefined) {
-      const privateBase = value.privateBase ? physicalPath(value.privateBase) : null;
-      if (!privateBase) return { target: "unknown", reason: "The mkdtemp directory base could not be resolved physically." };
-      const sourceRoot = sourceRootPaths.find((candidate): candidate is string => candidate !== null && inside(candidate, privateBase));
-      return sourceRoot ? { target: "source-root", path: privateBase } : { target: "private", path: privateBase };
-    }
-    const raw = value.kind === "string" ? value.value : value.kind === "path" ? value.value : null;
-    if (raw === null) return { target: "unknown", reason: "The recognized write has a dynamic or incomplete target." };
-    const absolute = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(cwd, raw);
-    const resolved = physicalPath(absolute);
-    if (!resolved) return { target: "unknown", reason: `The static target ${JSON.stringify(absolute)} could not be resolved through its existing path parents.` };
-    const sourceRoot = sourceRootPaths.find((candidate): candidate is string => candidate !== null && inside(candidate, resolved));
-    return sourceRoot ? { target: "source-root", path: resolved } : { target: "shared", path: resolved };
-  };
-
-  const listenPort = (node: ts.CallExpression): Extract<TestExecutionPolicyFact, {kind:"listen"}>["port"] | null => {
-    const first = node.arguments[0];
-    if (!first) return { status: "ephemeral" };
-    const value = evaluate(first);
-    if (value.kind === "object") {
-      let port: ts.Expression | null = null;
-      let uncertain = false;
-      for (const property of value.expression.properties) {
-        if (ts.isSpreadAssignment(property)) { uncertain = true; continue; }
-        const key = ts.isPropertyAssignment(property) || ts.isMethodDeclaration(property) ? propertyName(property.name) : null;
-        if (key === "port" && ts.isPropertyAssignment(property)) { port = property.initializer; uncertain = false; }
-        else if (key === null) uncertain = true;
-      }
-      if (uncertain) return { status: "unknown", reason: "The listen options may set port through a spread or computed property." };
-      if (!port) return { status: "ephemeral" };
-      const portValue = evaluate(port);
-      if (portValue.kind === "number" && portValue.value === 0) return { status: "ephemeral" };
-      if (portValue.kind === "number" && portValue.value > 0) return { status: "fixed", value: portValue.value };
-      if (portValue.kind === "undefined") return { status: "ephemeral" };
-      return { status: "unknown", reason: "The listen options port is not a statically recognized number." };
-    }
-    if (value.kind === "number") return value.value === 0 ? { status: "ephemeral" } : value.value > 0 ? { status: "fixed", value: value.value } : null;
-    if (value.kind === "string") return null;
-    return { status: "unknown", reason: "The Node server listen port is dynamic or unsupported." };
-  };
-
+function collectConcurrentMutationFacts({ sourceFile, file, evaluate, importedModuleProperty, facts }: {
+  sourceFile: ts.SourceFile;
+  file: string;
+  evaluate: (node: ts.Expression | undefined) => Value;
+  importedModuleProperty: (expression: ts.Expression) => Extract<Value, {kind:"member"}> | null;
+  facts: TestExecutionPolicyFact[];
+}): void {
   const isEnvironmentTarget = (node: ts.Expression): boolean => {
     const value = evaluate(node);
     return value.kind === "process-env" || value.kind === "env-target";
@@ -579,6 +534,72 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     ts.forEachChild(node, (child) => visitConcurrentTests(child, groupMode, inConcurrentCase));
   }
 
+  visitConcurrentTests(sourceFile, null, false);
+}
+
+export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyRecognition {
+  const { root, cwd, file, source, sourceRoots } = input;
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, parseKind(file));
+  const diagnostics = (sourceFile as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? [];
+  if (diagnostics.length) {
+    const first = diagnostics[0];
+    const position = first.start === undefined ? { line: 1, column: 1 } : (() => {
+      const location = sourceFile.getLineAndCharacterOfPosition(first.start);
+      return { line: location.line + 1, column: location.character + 1 };
+    })();
+    const reason = `The file could not be parsed, so the static test policy facts are unavailable: ${ts.flattenDiagnosticMessageText(first.messageText, " ")}`;
+    return { facts: STATIC_RULE_IDS.map((ruleId) => ({ kind: "recognition-unknown", ruleId, file, line: position.line, column: position.column, reason })) };
+  }
+
+  const { evaluate, importedModuleProperty } = createStaticValueResolver({ sourceFile, root, file, cwd });
+
+  const facts: TestExecutionPolicyFact[] = [];
+  const sourceRootPaths = sourceRoots.map((sourceRoot) => physicalPath(path.resolve(root, sourceRoot)));
+
+  const writeTargetKind = (value: Value): { target: "source-root" | "shared" | "private" | "unknown"; path?: string; reason?: string } => {
+    if (value.kind === "path" && value.privateBase !== undefined) {
+      const privateBase = value.privateBase ? physicalPath(value.privateBase) : null;
+      if (!privateBase) return { target: "unknown", reason: "The mkdtemp directory base could not be resolved physically." };
+      const sourceRoot = sourceRootPaths.find((candidate): candidate is string => candidate !== null && inside(candidate, privateBase));
+      return sourceRoot ? { target: "source-root", path: privateBase } : { target: "private", path: privateBase };
+    }
+    const raw = value.kind === "string" ? value.value : value.kind === "path" ? value.value : null;
+    if (raw === null) return { target: "unknown", reason: "The recognized write has a dynamic or incomplete target." };
+    const absolute = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(cwd, raw);
+    const resolved = physicalPath(absolute);
+    if (!resolved) return { target: "unknown", reason: `The static target ${JSON.stringify(absolute)} could not be resolved through its existing path parents.` };
+    const sourceRoot = sourceRootPaths.find((candidate): candidate is string => candidate !== null && inside(candidate, resolved));
+    return sourceRoot ? { target: "source-root", path: resolved } : { target: "shared", path: resolved };
+  };
+
+  const listenPort = (node: ts.CallExpression): Extract<TestExecutionPolicyFact, {kind:"listen"}>["port"] | null => {
+    const first = node.arguments[0];
+    if (!first) return { status: "ephemeral" };
+    const value = evaluate(first);
+    if (value.kind === "object") {
+      let port: ts.Expression | null = null;
+      let uncertain = false;
+      for (const property of value.expression.properties) {
+        if (ts.isSpreadAssignment(property)) { uncertain = true; continue; }
+        const key = ts.isPropertyAssignment(property) || ts.isMethodDeclaration(property) ? propertyName(property.name) : null;
+        if (key === "port" && ts.isPropertyAssignment(property)) { port = property.initializer; uncertain = false; }
+        else if (key === null) uncertain = true;
+      }
+      if (uncertain) return { status: "unknown", reason: "The listen options may set port through a spread or computed property." };
+      if (!port) return { status: "ephemeral" };
+      const portValue = evaluate(port);
+      if (portValue.kind === "number" && portValue.value === 0) return { status: "ephemeral" };
+      if (portValue.kind === "number" && portValue.value > 0) return { status: "fixed", value: portValue.value };
+      if (portValue.kind === "undefined") return { status: "ephemeral" };
+      return { status: "unknown", reason: "The listen options port is not a statically recognized number." };
+    }
+    if (value.kind === "number") return value.value === 0 ? { status: "ephemeral" } : value.value > 0 ? { status: "fixed", value: value.value } : null;
+    if (value.kind === "string") return null;
+    return { status: "unknown", reason: "The Node server listen port is dynamic or unsupported." };
+  };
+
+  collectConcurrentMutationFacts({ sourceFile, file, evaluate, importedModuleProperty, facts });
+
   function isNodeWrite(callee: ts.Expression): boolean {
     const value = evaluate(callee);
     return value.kind === "member" && ["fs", "fs-promises"].includes(value.module) && WRITE_NAMES.has(value.name);
@@ -640,7 +661,6 @@ export function recognizeTestExecutionPolicy(input: Input): TestExecutionPolicyR
     ts.forEachChild(node, visitCalls);
   }
 
-  visitConcurrentTests(sourceFile, null, false);
   visitCalls(sourceFile);
 
   return { facts };

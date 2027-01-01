@@ -32,7 +32,7 @@ function manifestAt(root: string, pathName: string, operations: PlanningServices
   try {
     value = JSON.parse(source) as DependencyManifest;
   } catch (error) {
-    throw new TypeError(`Package manifest "${pathName}" contains invalid JSON: ${(error instanceof Error ? error.message : String(error))}`);
+    throw new TypeError(`Package manifest "${pathName}" contains invalid JSON: ${(error instanceof Error ? error.message : String(error))}`, { cause: error });
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError(`Package manifest "${pathName}" must contain a JSON object.`);
@@ -250,6 +250,92 @@ export function authorApplicationExternalPackageContracts(context: PlanContext, 
 }
 
 /** Plan package declarations and import evidence for the selected architectural scope. */
+function planManifests(manifests: Map<string, ManifestPlan>, work: ChangeWork, operations: PlanningServices,
+libraryBlocker: (code: string, pathName: string | null | undefined, message: string, fields?: object) => unknown) {
+  const manifestPlans = [];
+  for (const item of [...manifests.values()].sort((left, right) => left.path.localeCompare(right.path))) {
+    const next = structuredClone(item.manifest);
+    const packagePlans: LibraryIntegrationPlan["manifests"][number]["packages"] = [];
+    let changed = false;
+    for (const requirement of [...item.packages.values()].sort((left, right) => left.name.localeCompare(right.name))) {
+      const declarations = declarationRanges(item.manifest, requirement);
+      const invalid = declarations.filter((entry) => entry.unsupportedField || entry.malformed || !supportsMajor(entry.range, requirement.supportedMajor));
+      if (invalid.length || declarations.length > 1) {
+        const detail = invalid.length
+          ? invalid.map((entry) => `${entry.field} has ${JSON.stringify(entry.range)}`).join(", ")
+          : declarations.map((entry) => `${entry.field} has ${JSON.stringify(entry.range)}`).join(", ");
+        libraryBlocker("dependency-declaration-conflict", item.path,
+          `Resolve the existing ${requirement.name} declarations (${detail}) to one runtime declaration restricted to v${requirement.supportedMajor}; the planner will not replace or merge them.`, { package: requirement.name });
+        packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "blocked", declarations });
+        continue;
+      }
+      if (declarations.length === 1) {
+        packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "preserve", declarations });
+        continue;
+      }
+      const field = requirement.fields.includes("dependencies") ? "dependencies" : requirement.fields[0];
+      if (next[field] === undefined) next[field] = {};
+      if (!next[field] || typeof next[field] !== "object" || Array.isArray(next[field])) {
+        libraryBlocker("dependency-field-conflict", item.path,
+          `Set package.json.${field} to an object before adding ${requirement.name}; existing manifest fields are preserved.`, { package: requirement.name });
+        packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "blocked", declarations: [] });
+        continue;
+      }
+      next[field][requirement.name] = requirement.version;
+      changed = true;
+      packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "add",
+        declaration: { field, range: requirement.version } });
+    }
+    if (changed) {
+      const contents = `${JSON.stringify(next, null, 2)}\n`;
+      work.operations.push({ kind: "update-file", path: item.path, contents, automatic: true,
+        sourceFingerprint: operations.contentFingerprint(item.source), contentFingerprint: operations.contentFingerprint(contents),
+        reason: { code: "library-package-declarations", message: "Add only missing, catalog-supported runtime package declarations; preserve compatible ranges and all other manifest fields." } });
+    }
+    manifestPlans.push({ path: item.path, packages: packagePlans, update: changed });
+  }
+  return manifestPlans;
+}
+
+function ensureManifest(root: string, observation: Comparison["observation"], operations: PlanningServices, manifests: Map<string, ManifestPlan>,
+  libraryBlocker: (code: string, pathName: string | null | undefined, message: string, fields?: object) => unknown,
+  feature: string | null, packageDefinition: LibraryIntegrationPackage, fromDirectory: string, action: string) {
+    let located;
+    try {
+      located = operations.findNearestPackageManifest(root, fromDirectory);
+    } catch (error) {
+      libraryBlocker("unsafe-package-manifest", fromDirectory, (error instanceof Error ? error.message : String(error)));
+      return null;
+    }
+    for (const candidate of located.candidates) observation.entries.push(candidate as Comparison["observation"]["entries"][number]);
+    if (!located.path) {
+      libraryBlocker("package-manifest-missing", fromDirectory,
+        `Create a valid package.json in the integration scope before adding ${packageDefinition.name}; planning will preserve the remaining application fields.`);
+      return null;
+    }
+    let current;
+    try {
+      current = manifestAt(root, located.path, operations);
+    } catch (error) {
+      libraryBlocker("package-manifest-invalid", located.path, (error instanceof Error ? error.message : String(error)));
+      return null;
+    }
+    const item = manifests.get(located.path) ?? { path: located.path, source: current.source, manifest: current.value, packages: new Map<string, Requirement>() };
+    const requirement = item.packages.get(packageDefinition.name) ?? {
+      name: packageDefinition.name,
+      version: packageDefinition.version,
+      supportedMajor: packageDefinition.supportedMajor,
+      requiredBy: new Set<string>(),
+      fields: packageDefinition.manifestFields,
+      action,
+      declarations: [],
+    };
+    requirement.requiredBy.add(feature ?? "repository");
+    item.packages.set(packageDefinition.name, requirement);
+    manifests.set(located.path, item);
+    return { item, requirement };
+  }
+
 export function planLibraryIntegration({ root, config, proposed, comparison, work, operations }: { root: string; config: LibraryContext; proposed: LibraryContext; comparison: Comparison; work: ChangeWork; operations: PlanningServices }): LibraryIntegrationPlan | null {
   const { change, observation } = comparison;
   // Library lifecycle work belongs to an explicit library selection or a new
@@ -307,42 +393,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
 
   const manifests = new Map<string, ManifestPlan>();
   const libraryBlocker = (code: string, pathName: string | null | undefined, message: string, fields: object = {}) => work.blockers.push({ code, path: pathName!, message, ...fields });
-  const ensureManifest = (feature: string | null, integration: Integration, packageDefinition: LibraryIntegrationPackage, fromDirectory: string, action: string) => {
-    let located;
-    try {
-      located = operations.findNearestPackageManifest(root, fromDirectory);
-    } catch (error) {
-      libraryBlocker("unsafe-package-manifest", fromDirectory, (error instanceof Error ? error.message : String(error)));
-      return null;
-    }
-    for (const candidate of located.candidates) observation.entries.push(candidate as Comparison["observation"]["entries"][number]);
-    if (!located.path) {
-      libraryBlocker("package-manifest-missing", fromDirectory,
-        `Create a valid package.json in the integration scope before adding ${packageDefinition.name}; planning will preserve the remaining application fields.`);
-      return null;
-    }
-    let current;
-    try {
-      current = manifestAt(root, located.path, operations);
-    } catch (error) {
-      libraryBlocker("package-manifest-invalid", located.path, (error instanceof Error ? error.message : String(error)));
-      return null;
-    }
-    const item = manifests.get(located.path) ?? { path: located.path, source: current.source, manifest: current.value, packages: new Map<string, Requirement>() };
-    const requirement = item.packages.get(packageDefinition.name) ?? {
-      name: packageDefinition.name,
-      version: packageDefinition.version,
-      supportedMajor: packageDefinition.supportedMajor,
-      requiredBy: new Set<string>(),
-      fields: packageDefinition.manifestFields,
-      action,
-      declarations: [],
-    };
-    requirement.requiredBy.add(feature ?? "repository");
-    item.packages.set(packageDefinition.name, requirement);
-    manifests.set(located.path, item);
-    return { item, requirement };
-  };
+
 
   for (const [integrationId, active] of activeById) {
     const definition = libraryIntegrationCatalog.integrations[integrationId];
@@ -355,54 +406,13 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
             { package: packageDefinition.name, nodes: packageDefinition.repositoryNodes });
         }
         for (const fromDirectory of packageManifestDirectories(packageDefinition, reference.nodes, proposed.paths.features, feature, operations)) {
-          ensureManifest(feature, integration, packageDefinition, fromDirectory, "required");
+          ensureManifest(root, observation, operations, manifests, libraryBlocker, feature, packageDefinition, fromDirectory, "required");
         }
       }
     }
   }
 
-  const manifestPlans = [];
-  for (const item of [...manifests.values()].sort((left, right) => left.path.localeCompare(right.path))) {
-    const next = structuredClone(item.manifest);
-    const packagePlans: LibraryIntegrationPlan["manifests"][number]["packages"] = [];
-    let changed = false;
-    for (const requirement of [...item.packages.values()].sort((left, right) => left.name.localeCompare(right.name))) {
-      const declarations = declarationRanges(item.manifest, requirement);
-      const invalid = declarations.filter((entry) => entry.unsupportedField || entry.malformed || !supportsMajor(entry.range, requirement.supportedMajor));
-      if (invalid.length || declarations.length > 1) {
-        const detail = invalid.length
-          ? invalid.map((entry) => `${entry.field} has ${JSON.stringify(entry.range)}`).join(", ")
-          : declarations.map((entry) => `${entry.field} has ${JSON.stringify(entry.range)}`).join(", ");
-        libraryBlocker("dependency-declaration-conflict", item.path,
-          `Resolve the existing ${requirement.name} declarations (${detail}) to one runtime declaration restricted to v${requirement.supportedMajor}; the planner will not replace or merge them.`, { package: requirement.name });
-        packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "blocked", declarations });
-        continue;
-      }
-      if (declarations.length === 1) {
-        packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "preserve", declarations });
-        continue;
-      }
-      const field = requirement.fields.includes("dependencies") ? "dependencies" : requirement.fields[0];
-      if (next[field] === undefined) next[field] = {};
-      if (!next[field] || typeof next[field] !== "object" || Array.isArray(next[field])) {
-        libraryBlocker("dependency-field-conflict", item.path,
-          `Set package.json.${field} to an object before adding ${requirement.name}; existing manifest fields are preserved.`, { package: requirement.name });
-        packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "blocked", declarations: [] });
-        continue;
-      }
-      next[field][requirement.name] = requirement.version;
-      changed = true;
-      packagePlans.push({ name: requirement.name, requiredBy: [...requirement.requiredBy].sort(), action: "add",
-        declaration: { field, range: requirement.version } });
-    }
-    if (changed) {
-      const contents = `${JSON.stringify(next, null, 2)}\n`;
-      work.operations.push({ kind: "update-file", path: item.path, contents, automatic: true,
-        sourceFingerprint: operations.contentFingerprint(item.source), contentFingerprint: operations.contentFingerprint(contents),
-        reason: { code: "library-package-declarations", message: "Add only missing, catalog-supported runtime package declarations; preserve compatible ranges and all other manifest fields." } });
-    }
-    manifestPlans.push({ path: item.path, packages: packagePlans, update: changed });
-  }
+  const manifestPlans = planManifests(manifests, work, operations, libraryBlocker);
 
   const imports = [];
   const addTask = <T extends ChangeTask>(task: T) => {

@@ -82,6 +82,41 @@ export function observeContextHookWith(readFile: typeof fs.readFileSync, file: s
 type ImportedValue = { specifier: string; name: string };
 type SelectorWrapperSummary = { parameter: number; source: ImportedValue; kind: "store" | "context" | "wrapper"; field?: string };
 
+function shadowedContextNames(root: ts.Node, callable: ts.FunctionDeclaration, local: ts.FunctionDeclaration, names: ReadonlySet<string>): boolean {
+  let shadowed = false;
+  const visit = (node: ts.Node) => {
+    if ((ts.isParameter(node) || ts.isVariableDeclaration(node)) && ts.isIdentifier(node.name) && names.has(node.name.text)) shadowed = true;
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== callable && node !== local && node.name && names.has(node.name.text)) shadowed = true;
+    if (ts.isBinaryExpression(node) && ts.isIdentifier(node.left) && names.has(node.left.text) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) shadowed = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return shadowed;
+}
+
+function contextStoreSummary(source: ts.SourceFile, store: ts.PropertyAccessExpression, callable: ts.FunctionDeclaration,
+  index: number, imports: ReadonlyMap<string, ImportedValue>): SelectorWrapperSummary | null {
+  const factoryCall = store.expression;
+  if (!ts.isCallExpression(factoryCall) || !ts.isIdentifier(factoryCall.expression) || factoryCall.arguments.length) return null;
+  const localName = factoryCall.expression.text;
+  const local = source.statements.find((item): item is ts.FunctionDeclaration => ts.isFunctionDeclaration(item) && item.name?.text === localName);
+  const statements = local?.body?.statements;
+  if (!local || local.parameters.length || !statements || statements.length < 2) return null;
+  const first = statements[0]; const last = statements.at(-1);
+  if (!ts.isVariableStatement(first) || !(first.declarationList.flags & ts.NodeFlags.Const) || first.declarationList.declarations.length !== 1 ||
+    !last || !ts.isReturnStatement(last) || !last.expression || !ts.isIdentifier(last.expression)) return null;
+  const declaration = first.declarationList.declarations[0]; const value = declaration.initializer;
+  if (!ts.isIdentifier(declaration.name) || declaration.name.text !== last.expression.text || !value || !ts.isCallExpression(value) ||
+    !ts.isIdentifier(value.expression) || imports.get(value.expression.text)?.specifier !== "react" ||
+    imports.get(value.expression.text)?.name !== "useContext" || value.arguments.length !== 1 || !ts.isIdentifier(value.arguments[0]) ||
+    !statements.slice(1, -1).every(isThrowGuard)) return null;
+  const imported = imports.get(value.arguments[0].text);
+  const names = new Set([localName, value.expression.text, value.arguments[0].text]);
+  return imported && !shadowedContextNames(callable, callable, local, names) && !shadowedContextNames(local, callable, local, names)
+    ? { parameter: index, source: imported, kind: "context", field: store.name.text } : null;
+}
+
 /** Describe only an exported function that directly forwards a selector parameter. */
 export function observeSelectorWrapperWith(readFile: typeof fs.readFileSync, file: string, name: string): SelectorWrapperSummary | null {
   let source: ts.SourceFile;
@@ -111,28 +146,7 @@ export function observeSelectorWrapperWith(readFile: typeof fs.readFileSync, fil
   if (!direct) return { parameter: index, source: callee, kind: "wrapper" };
   const store = call.arguments[0];
   if (store && ts.isPropertyAccessExpression(store) && ts.isCallExpression(store.expression) && ts.isIdentifier(store.expression.expression) && !store.expression.arguments.length) {
-    const localName = store.expression.expression.text;
-    const local = source.statements.find((item): item is ts.FunctionDeclaration => ts.isFunctionDeclaration(item) && item.name?.text === localName);
-    const statements = local?.body?.statements;
-    if (!local || local.parameters.length || !statements || statements.length < 2) return null;
-    const first = statements[0];
-    const last = statements.at(-1);
-    if (!ts.isVariableStatement(first) || !(first.declarationList.flags & ts.NodeFlags.Const) || first.declarationList.declarations.length !== 1 || !last || !ts.isReturnStatement(last) || !last.expression || !ts.isIdentifier(last.expression)) return null;
-    const declaration = first.declarationList.declarations[0];
-    const value = declaration.initializer;
-    if (!ts.isIdentifier(declaration.name) || declaration.name.text !== last.expression.text || !value || !ts.isCallExpression(value) || !ts.isIdentifier(value.expression) || imports.get(value.expression.text)?.specifier !== "react" || imports.get(value.expression.text)?.name !== "useContext" || value.arguments.length !== 1 || !ts.isIdentifier(value.arguments[0]) || !statements.slice(1, -1).every(isThrowGuard)) return null;
-    const imported = imports.get(value.arguments[0].text);
-    const names = new Set([localName, value.expression.text, value.arguments[0].text]);
-    let shadowed = false;
-    const visit = (node: ts.Node) => {
-      if ((ts.isParameter(node) || ts.isVariableDeclaration(node)) && ts.isIdentifier(node.name) && names.has(node.name.text)) shadowed = true;
-      if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node !== callable && node !== local && node.name && names.has(node.name.text)) shadowed = true;
-      if (ts.isBinaryExpression(node) && ts.isIdentifier(node.left) && names.has(node.left.text) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) shadowed = true;
-      ts.forEachChild(node, visit);
-    };
-    visit(callable);
-    visit(local);
-    return imported && !shadowed ? { parameter: index, source: imported, kind: "context", field: store.name.text } : null;
+    return contextStoreSummary(source, store, callable, index, imports);
   }
   if (store && ts.isIdentifier(store)) {
     const imported = imports.get(store.text);
