@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
@@ -43,6 +44,46 @@ describe("repository test tooling", () => {
     view.rerender(<TestingTooling config={config} onEdit={onEdit} />);
     expect(screen.getByRole("combobox", { name: "Test environment" })).toHaveValue("jsdom");
     expect(screen.getByRole("combobox", { name: "Coverage" })).toHaveValue("none");
+  });
+
+  it("keeps package draft rows mounted while editing and removing neighbors", () => {
+    const seedConfig = createSeedDesignStore().getState().repository.config;
+    const tooling = seedConfig.tooling as TestTooling;
+    const config = { ...seedConfig, tooling: { ...tooling, paths: { ...tooling.paths, packages: "packages" } } };
+    render(<StrictMode><TestingTooling config={config} onEdit={() => null} /></StrictMode>);
+    fireEvent.click(screen.getByRole("button", { name: "Package test settings" }));
+    const newPath = screen.getByRole("textbox", { name: /New package path/ });
+    for (const path of ["packages/one", "packages/two"]) {
+      fireEvent.change(newPath, { target: { value: path } });
+      fireEvent.click(screen.getByRole("button", { name: "Add package" }));
+    }
+    const second = screen.getByDisplayValue("packages/two");
+    second.focus();
+    fireEvent.change(second, { target: { value: "packages/second" } });
+    expect(screen.getByDisplayValue("packages/second")).toBe(second);
+    expect(second).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Remove package test settings for packages/one" }));
+    expect(screen.getByDisplayValue("packages/second")).toBe(second);
+  });
+
+  it("preserves root rows across repeated additions and removals", () => {
+    const config = createSeedDesignStore().getState().repository.config;
+    render(<StrictMode><TestingTooling config={config} onEdit={() => null} /></StrictMode>);
+    fireEvent.click(screen.getByRole("button", { name: "Additional test roots" }));
+    const path = screen.getByPlaceholderText("checks/browser");
+    for (const value of ["checks/one", "checks/two", "checks/three"]) {
+      fireEvent.change(path, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Add root" }));
+    }
+    const last = screen.getByDisplayValue("checks/three");
+    fireEvent.click(screen.getByRole("button", { name: "Remove test root checks/one" }));
+    fireEvent.change(last, { target: { value: "checks/third" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove test root checks/two" }));
+    expect(screen.getByDisplayValue("checks/third")).toBe(last);
+    fireEvent.change(path, { target: { value: "checks/four" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add root" }));
+    expect(screen.getByDisplayValue("checks/third")).toBe(last);
+    expect(screen.getByDisplayValue("checks/four")).toBeInTheDocument();
   });
 
   it("keeps invalid package paths in the editor without throwing", () => {

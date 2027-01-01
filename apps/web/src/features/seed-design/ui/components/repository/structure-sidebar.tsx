@@ -31,6 +31,12 @@ const titles = {
 type Page = keyof typeof titles;
 type Panel = { page: Page } | { page: "runtime"; target: RuntimeTarget } | { page: "module"; id: string };
 
+function dependencySummary(value: RepositoryPackage): string {
+  const dependencies = value.policy.allowedDependencies;
+  if (dependencies === null) return "Any dependency";
+  return dependencies.length + (dependencies.length === 1 ? " dependency allowed" : " dependencies allowed");
+}
+
 export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, owner, disabled, unitControl, hasChoices, serverRuntime, packageSettings, onSelect, configurationTarget, children }: {
   initialCategory: "project" | "seed";
   configurationTarget?: ConfigurationProps["configurationTarget"];
@@ -140,8 +146,7 @@ export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, 
           (packageSettings.value.contract.distribution === "source" ? "Private source" : "Built package") : "Choose a responsibility"}
         open={active?.page === "contract"} onConfigure={(button) => select("contract", button)} />
       <ConfigurationItem id="dependencies" label={titles.dependencies} hint="Choose where this code can run and which npm packages it may import."
-        summary={packageSettings.value.policy.allowedDependencies === null ? "Any dependency" :
-          packageSettings.value.policy.allowedDependencies.length + (packageSettings.value.policy.allowedDependencies.length === 1 ? " dependency allowed" : " dependencies allowed")}
+        summary={dependencySummary(packageSettings.value)}
         open={active?.page === "dependencies"} onConfigure={(button) => select("dependencies", button)} />
       {hasChoices && <ConfigurationItem id="packageArchitecture" label={titles.packageArchitecture} hint="Configure package architecture choices and preview their available options."
         summary={packageSettings.value.policy.layout === "feature-layered" ? "Feature layered" : packageSettings.value.policy.portsAndAdapters ? `Ports and adapters · ${packageSettings.value.policy.portsAndAdaptersLayout ?? "flat"}` : packageSettings.value.policy.layout}

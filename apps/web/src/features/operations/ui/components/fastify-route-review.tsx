@@ -1,3 +1,5 @@
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
+
 import styles from "@web/features/operations/ui/components/operations-page.module.css";
 import { ownerSummary, responseSummary } from "@web/features/operations/ui/model/fastify-route-review.model.js";
 
@@ -29,7 +31,7 @@ export function FastifyRouteReview({ data, selected, onToggle, planPath, onPlanP
   return <section className={styles.templatePanel} aria-labelledby="fastify-route-review-title">
     <h2 id="fastify-route-review-title" className={styles.sectionTitle}>Fastify route contract</h2>
     <p className={styles.fieldHelp}>Application {data.applicationId} · inventory {data.fingerprint}</p>
-    {data.errors.map((error, index) => <p role="alert" key={`error-${index}`}>{error.message ?? "Route analysis failed."}</p>)}
+    {keyedEntries(data.errors).map(({ item: error, key }) => <p role="alert" key={key}>{error.message ?? "Route analysis failed."}</p>)}
     {adoptable.length === 0
       ? <p className={styles.fieldHelp}>No complete new or changed route proposals are available.</p>
       : <fieldset className={styles.fields}>
@@ -44,7 +46,7 @@ export function FastifyRouteReview({ data, selected, onToggle, planPath, onPlanP
             <div>
               <strong>{key}</strong>
               <p className={styles.fieldHelp}>{route.status} · {route.source ?? "manual ownership"}{locations ? ` · ${locations}` : ""}</p>
-              {(route.observed ?? []).map((observation, index) => <p className={styles.fieldHelp} key={`${observation.path}:${index}`}>
+              {keyedEntries(route.observed ?? []).map(({ item: observation, key }) => <p className={styles.fieldHelp} key={key}>
                 Owner: {ownerSummary(observation.owner)} · observed schemas body {observation.schema.body}, params {observation.schema.params}, query {observation.schema.query}
               </p>)}
               {route.weakens && <p role="note"><strong>This proposal weakens an existing requirement.</strong> Selecting it explicitly accepts that change.</p>}
@@ -52,7 +54,7 @@ export function FastifyRouteReview({ data, selected, onToggle, planPath, onPlanP
                 <ContractSummary title="Before" contract={route.declaration} />
                 <ContractSummary title="After" contract={route.proposal} />
               </div>
-              {route.issues.map((issue, index) => <p className={styles.fieldHelp} key={`issue-${index}`}><strong>Review issue:</strong> {issue}</p>)}
+              {keyedEntries(route.issues).map(({ item: issue, key }) => <p className={styles.fieldHelp} key={key}><strong>Review issue:</strong> {issue}</p>)}
             </div>
           </label>;
         })}
@@ -61,10 +63,10 @@ export function FastifyRouteReview({ data, selected, onToggle, planPath, onPlanP
       <summary>Other routes ({data.routes.length - adoptable.length})</summary>
       <ul>{data.routes.filter((route) => !adoptable.includes(route)).map((route) => <li key={`${route.method} ${route.url}`}>
         <code>{route.method} {route.url}</code> · {route.status} · {route.source ?? "unclassified"}
-        {route.issues.map((issue) => <p className={styles.fieldHelp} key={issue}>{issue}</p>)}
+        {keyedEntries(route.issues).map(({ item: issue, key }) => <p className={styles.fieldHelp} key={key}>{issue}</p>)}
       </li>)}</ul>
     </details>}
-    {data.unknown.map((item, index) => <p className={styles.fieldHelp} key={`unknown-${index}`}>{item.path ? `${item.path}${item.line ? `:${item.line}` : ""} · ` : ""}{item.reason}</p>)}
+    {keyedEntries(data.unknown).map(({ item, key }) => <p className={styles.fieldHelp} key={key}>{item.path ? `${item.path}${item.line ? `:${item.line}` : ""} · ` : ""}{item.reason}</p>)}
     <label className={styles.field}>
       <span className={styles.fieldLabel}>Plan file</span>
       <input className={styles.textInput} aria-label="Plan file" value={planPath} disabled={disabled}

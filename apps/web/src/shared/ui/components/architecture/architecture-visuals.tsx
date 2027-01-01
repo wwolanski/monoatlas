@@ -1,10 +1,11 @@
 import { Package } from "lucide-react";
-import { type ReactElement } from "react";
+
 
 import { catalog, semanticIcons } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import styles from "@web/shared/ui/components/architecture/architecture-visuals.module.css";
 
 import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
+import type { ReactElement } from "react";
 
 export function SemanticMark({ identity, className = "", testId }: { identity: SemanticIdentity; className?: string; testId?: string }): ReactElement {
   const Icon = semanticIcons[identity.icon] ?? Package;

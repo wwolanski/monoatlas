@@ -25,7 +25,7 @@ export function IconButton({ label, children, onClick, disabled }: {
 export function SearchBox({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }): ReactElement {
   return <label className="search-box"><Search /><input aria-label={label} placeholder={label} value={value}
     onChange={(event) => onChange(event.target.value)} />
-    {value && <button aria-label="Clear search" onClick={() => onChange("")}><X /></button>}</label>;
+    {value && <button type="button" aria-label="Clear search" onClick={() => onChange("")}><X /></button>}</label>;
 }
 
 export function Sections({ sections }: { sections: { title: string; content: ReactNode }[] }): ReactElement {
@@ -44,5 +44,5 @@ export function TabPanel({ value, onChange, items }: {
 }
 
 export function Row({ children, onClick, selected }: { children: ReactNode; onClick: () => void; selected?: boolean }): ReactElement {
-  return <button className="row" aria-pressed={selected} onClick={onClick}>{children}<ChevronRight /></button>;
+  return <button type="button" className="row" aria-pressed={selected} onClick={onClick}>{children}<ChevronRight /></button>;
 }

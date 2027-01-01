@@ -31,11 +31,11 @@ export function Relationships({ imports, importing, onImports, nodes, renderRule
       const open = expanded === node.path;
       const tone = target.status === "allowed" ? "emerald" : target.status === "forbidden" ? "red" : "amber";
       return <div key={node.path} className={styles.permission}>
-        <button aria-expanded={open} aria-label={name + " · " + target.status} onClick={() => setExpanded(open ? "" : node.path)}>
+        <button type="button" aria-expanded={open} aria-label={name + " · " + target.status} onClick={() => setExpanded(open ? "" : node.path)}>
           <ArrowRight size={14} /><code>{name}</code><Badge tone={tone} variant="dot">{target.status}</Badge><ChevronDown size={14} /></button>
         {open && <div>{target.reasons.map((reason) => <p key={reason}>{reason}</p>)}
           {target.ruleIds.map((id) => <div key={id}>{renderRuleReference(id)}</div>)}
-          {visit && <button className={styles.link} onClick={() => visit(node)}>Inspect folder<ArrowRight size={13} /></button>}</div>}
+          {visit && <button type="button" className={styles.link} onClick={() => visit(node)}>Inspect folder<ArrowRight size={13} /></button>}</div>}
       </div>;
     })}
     <Button size="2" variant="soft" mt="3" onClick={onImports}><GitFork size={15} />{importing ? "Hide permissions" : "Show permissions in tree"}</Button>

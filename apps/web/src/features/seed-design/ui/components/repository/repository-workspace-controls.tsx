@@ -48,6 +48,38 @@ const dialogs = {
   example: { title: "Replace this design?", description: "The POS/WMS example will replace the repository design saved in this project. To keep both designs, load the example in a new project.", width: "450px" },
 };
 
+function selectEntryByKeyboard(event: KeyboardEvent<HTMLElement>): void {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-navigation-entry]"));
+    const current = buttons.indexOf(event.target as HTMLButtonElement);
+    if (current < 0 || buttons.length === 0) return;
+    event.preventDefault();
+    const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, current + (event.key === "ArrowDown" ? 1 : -1)));
+    buttons[index]?.focus();
+  };
+
+
+function PersistenceNotice({ persistence }: { persistence: WorkspaceDraftPersistence }): ReactElement | null {
+  return <>{(persistence?.conflict || persistence?.issue) && <div className={styles.persistence} aria-live="polite">
+      {persistence.conflict ? <>
+        <p className={styles.persistenceWarning}>This design changed in another tab.</p>
+        <div className={styles.persistenceActions}>
+          <Button size="1" variant="soft" onClick={() => persistence.resolveConflict("reload")}>Use the other tab’s draft</Button>
+          <Button size="1" variant="ghost" onClick={() => persistence.resolveConflict("keep")}>Keep this tab</Button>
+        </div>
+      </> : persistence.issue === "invalid" ? <>
+        <p className={styles.persistenceWarning}>A saved draft could not be restored. Your current design is new.</p>
+        {persistence.message && <p className={styles.persistenceDetail}>{persistence.message}</p>}
+        <Button size="1" variant="ghost" onClick={persistence.exportUnreadableDraft}>Download unreadable data</Button>
+        <Button size="1" variant="soft" onClick={persistence.removeInvalidDraft}>Discard unreadable saved draft</Button>
+      </> : persistence.issue ? <>
+        <p className={styles.persistenceWarning}>{persistence.issue === "write-failed" ? "This draft could not be saved in this browser." : "Browser storage is unavailable. This draft is open in this tab only."}</p>
+        {persistence.message && <p className={styles.persistenceDetail}>{persistence.message}</p>}
+        <Button size="1" variant="soft" onClick={persistence.exportBackup}>Download workspace backup</Button>
+      </> : null}
+    </div>}</>;
+}
+
 export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, onSelectRepository, onSeedSettings, config, authoredConfig, onEditChoice, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
   const [dialog, setDialog] = useState<keyof typeof dialogs | null>(null);
   const [search, setSearch] = useState("");
@@ -62,15 +94,6 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
   const filtered = useMemo(() => navigation.filter((entry) => `${entry.label} ${entry.path} ${entry.kind}`.toLowerCase().includes(search.toLowerCase())), [navigation, search]);
   const visibleEntries = filtered.slice(0, 200);
 
-  const selectEntryByKeyboard = (event: KeyboardEvent<HTMLElement>): void => {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-navigation-entry]"));
-    const current = buttons.indexOf(event.target as HTMLButtonElement);
-    if (current < 0 || buttons.length === 0) return;
-    event.preventDefault();
-    const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, current + (event.key === "ArrowDown" ? 1 : -1)));
-    buttons[index]?.focus();
-  };
 
   const restoreDialogFocus = (event: Event): void => {
     event.preventDefault();
@@ -143,24 +166,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     </div>
     {message && <p role={noticeIsError ? "alert" : "status"} className={noticeIsError ? styles.error : styles.notice}>{message}</p>}
     {error && <p role="alert" className={styles.error}>Design needs attention: {error}</p>}
-    {(persistence?.conflict || persistence?.issue) && <div className={styles.persistence} aria-live="polite">
-      {persistence.conflict ? <>
-        <p className={styles.persistenceWarning}>This design changed in another tab.</p>
-        <div className={styles.persistenceActions}>
-          <Button size="1" variant="soft" onClick={() => persistence.resolveConflict("reload")}>Use the other tab’s draft</Button>
-          <Button size="1" variant="ghost" onClick={() => persistence.resolveConflict("keep")}>Keep this tab</Button>
-        </div>
-      </> : persistence.issue === "invalid" ? <>
-        <p className={styles.persistenceWarning}>A saved draft could not be restored. Your current design is new.</p>
-        {persistence.message && <p className={styles.persistenceDetail}>{persistence.message}</p>}
-        <Button size="1" variant="ghost" onClick={persistence.exportUnreadableDraft}>Download unreadable data</Button>
-        <Button size="1" variant="soft" onClick={persistence.removeInvalidDraft}>Discard unreadable saved draft</Button>
-      </> : persistence.issue ? <>
-        <p className={styles.persistenceWarning}>{persistence.issue === "write-failed" ? "This draft could not be saved in this browser." : "Browser storage is unavailable. This draft is open in this tab only."}</p>
-        {persistence.message && <p className={styles.persistenceDetail}>{persistence.message}</p>}
-        <Button size="1" variant="soft" onClick={persistence.exportBackup}>Download workspace backup</Button>
-      </> : null}
-    </div>}
+    <PersistenceNotice persistence={persistence} />
   </section>;
   const repositoryActions = <>
     <DropdownMenu.Root>

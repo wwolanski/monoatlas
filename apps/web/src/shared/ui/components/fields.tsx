@@ -3,6 +3,7 @@ import { Button, Dialog, IconButton, Select, TextField, Tooltip } from "@radix-u
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/shared/ui/components/fields.module.css";
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
 
 interface SearchFieldProps { type?: "search" | "text"; label: string; placeholder: string; value: string; onChange: (value: string) => void; }
 interface FieldSelectOption<Value extends string> { value: Value; label: string; }
@@ -12,9 +13,9 @@ interface StatusBadgeProps<Tone extends string = string> { children: ReactNode; 
 interface EmptyStateProps { title: string; children?: ReactNode; }
 
 export function PathCode({ path, className }: { path: string; className?: string }): ReactElement {
-  return <code className={className}>{path.split(/(?<=\/)/).map((part, index) => <Fragment key={index}>
-    {index > 0 && <wbr />}{part}
-  </Fragment>)}</code>;
+  return <code className={className}>{keyedEntries(path.split(/(?<=\/)/)).map(({ item, key }, index) =>
+    <Fragment key={key}>{index > 0 && <wbr />}{item}</Fragment>
+  )}</code>;
 }
 
 export function SearchField({ label, placeholder, value, onChange, type = "text" }: SearchFieldProps): ReactElement {

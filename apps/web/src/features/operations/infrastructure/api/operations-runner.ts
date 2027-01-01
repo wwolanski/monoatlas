@@ -100,7 +100,7 @@ export class OperationsRunner implements OperationsRunnerPort {
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof HttpError && error.status === 404) this.forget();
-      throw new Error(`Could not recover run history. ${uncertain}`);
+      throw new Error(`Could not recover run history. ${uncertain}`, { cause: error });
     }
   }
 
@@ -125,9 +125,9 @@ export class OperationsRunner implements OperationsRunnerPort {
         this.forget();
         throw error;
       }
-      if (!requestId) throw new Error(uncertain);
+      if (!requestId) throw new Error(uncertain, { cause: error });
       try { queued = await this.lookup(requestId, signal); }
-      catch { throw new Error(uncertain); }
+      catch (cause) { throw new Error(uncertain, { cause }); }
     }
     signal?.throwIfAborted();
     remember({ instanceId, requestId, id: queued.id });

@@ -40,7 +40,7 @@ export function LocationInspector({ title, subtitle, icon, layer, tone, path, ch
         </Tabs.List>
         <div key={activeTab} data-inspector-content="" className={styles.tabContent}>
           {activeTab === "overview" && <div aria-hidden="true" className={styles.diagram} data-layer={layer ?? tone}><LayersDiagram /></div>}
-          {activeTab === "rule" && <button className={styles.back} onClick={() => onTabChange("checks")}><ArrowLeft size={14} />All rules here</button>}
+          {activeTab === "rule" && <button type="button" className={styles.back} onClick={() => onTabChange("checks")}><ArrowLeft size={14} />All rules here</button>}
           {children}
         </div>
       </Tabs.Root>

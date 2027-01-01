@@ -52,6 +52,45 @@ function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet
   return rows;
 }
 
+function TreeSelectionContents({ node, iconTarget, iconOverrides, ownerLabel, removed, feedback, example }: {
+  node: ReferenceTreeNode; iconTarget: ReturnType<typeof structureIconTarget>; iconOverrides?: StructureIconOverrides;
+  ownerLabel?: string; removed: boolean; feedback: TreeFeedback; example?: typeof catalog.examples[string];
+}): ReactElement {
+  return <>
+    <StructureIcon className={cx("tree-node-icon")} target={iconTarget} name={structureIconName(iconTarget, iconOverrides)} />
+    <TreeFileName node={node} exampleColor={example?.identity.color} />
+    {ownerLabel && <span className={cx("workspace-type")}>{ownerLabel}</span>}
+    {node.kind === "directory" && node.responsibility && <span className={cx("file-responsibility")} title={node.responsibility}>{node.responsibility}</span>}
+    {!removed && feedback.unread.has(node.path) && <span className={cx("file-new-marker")} data-testid="file-new-marker">NEW</span>}
+    {node.kind === "file" && node.contentKind === "base" && <span className={cx("template-marker base-marker")} title="Required by the architecture contract" aria-label="Required base file">base</span>}
+    {node.contentKind === "starter" && <span className={cx("template-marker")} title="Optional neutral starter file">starter</span>}
+    {node.contentKind === "example" && <span className={cx("template-marker example-marker")} data-testid="example-marker" data-color={example?.identity.color} title={example ? `Optional example from ${example.label}` : "Optional example content"} aria-label={example ? `Example from ${example.label}` : "Example content"}>
+      {example && <SemanticMark identity={example.identity} className={cx("example-origin-icon")} />}
+      <span>{example ? `example · ${example.label}` : "example"}</span>
+    </span>}
+    {!node.contentKind && node.template && <span className={cx("template-marker")}>template</span>}
+    {!node.contentKind && node.presence === "illustrative" && <span className={cx("template-marker")}>example</span>}
+    <span className={cx(`file-role role-${ROLES[node.role]?.color ?? "gray"}`)}>{ROLES[node.role]?.label ?? node.role}</span>
+    <span className={cx(`coverage-marker ${node.coverage}`)} title={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} aria-label={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} />
+  </>;
+}
+
+function RowDecorations({ node, importingFrom, removed, importSources, toggleImportSource, showRules, policyTarget, importTarget,
+  policyPermission, policyStatusId, policyEffects, importDetails, defaultOwner, onShowRules }: {
+  node: ReferenceTreeNode; importingFrom: boolean; removed: boolean; importSources: ReadonlySet<string>;
+  toggleImportSource: (path: string) => void; showRules?: (path: string, owner: string) => void;
+  policyTarget?: ArchitecturePolicyProjection["nodes"][number]; importTarget?: ArchitectureImportProjection["targets"][number];
+  policyPermission?: ReturnType<typeof policyTargetStatus>; policyStatusId?: string; policyEffects: ArchitecturePolicyProjection["effects"];
+  importDetails?: string; defaultOwner: string; onShowRules: (path: string, owner: string) => void;
+}): ReactElement {
+  return <>
+    {node.kind === "directory" ? <Tooltip content={importingFrom ? "Clear the import overlay" : "Highlight the locations this folder can import"}><button type="button" className={cx(`import-source-toggle${importingFrom ? " is-active" : ""}`)} aria-label={`Show allowed imports from ${node.path}`} aria-pressed={importingFrom} disabled={removed || !importSources.has(node.path)} onClick={() => toggleImportSource(node.path)}><GitFork size={13} strokeWidth={1.7} aria-hidden="true" /></button></Tooltip> : <span className={cx("import-source-placeholder")} aria-hidden="true" />}
+    {showRules && !policyTarget && !importTarget && node.rules.length > 0 && <button type="button" className={cx("ruleCount")} aria-label={`Show rules for ${node.path}`} disabled={removed} onClick={() => onShowRules(node.path, node.owner ?? defaultOwner)}><ShieldCheck size={14} />{node.rules.length}</button>}
+    {policyTarget && policyPermission && <span className={cx("policy-row-status")}><ProjectionStatusBadge id={policyStatusId} status={policyPermission} target={policyTarget} effects={policyEffects} /></span>}
+    {importTarget && <span className={cx("policy-row-status")}><ProjectionStatusBadge status={importTarget.status} importDetails={importDetails ?? ""} /></span>}
+  </>;
+}
+
 const ReferenceRow = memo(function ReferenceRow({ showRules, node, declaredIconKinds, iconOverrides, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection" | "selected"> & { node: ReferenceTreeNode; depth: number; selected: boolean; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
   const present = useIsPresent();
   const workspace = ownersByRoot?.get(node.path);
@@ -85,29 +124,14 @@ const ReferenceRow = memo(function ReferenceRow({ showRules, node, declaredIconK
   const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
   return <div className={cx(`file-row${selected ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`)} data-file-row data-tone={workspace && workspacePresentation[workspace.kind].tone} data-workspace-kind={workspace?.kind ?? (group || repositorySettings ? "group" : undefined)} data-active-root={workspace && node.path === activeOwnerRoot || undefined} data-outside-owner={outsideOwner || undefined} data-policy-permission={policyPermission} data-policy-presence={policyTarget ? presences.length > 1 ? "mixed" : presences[0] ?? "out-of-scope" : undefined} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
     {flash && <span key={flash.revision} className={cx(`file-change-highlight is-${flash.kind}`)} data-testid="file-change-highlight" data-change-kind={flash.kind} aria-hidden="true" />}
-    {node.children.length > 0 ? <button {...middleMouseHandlers} className={cx("tree-toggle")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className={cx("tree-toggle-placeholder")} />}
-    <button {...middleMouseHandlers} className={cx("file-select")} data-testid="file-select" data-tree-path={node.path} aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
-      <StructureIcon className={cx("tree-node-icon")} target={iconTarget} name={structureIconName(iconTarget, iconOverrides)} />
-      <TreeFileName node={node} exampleColor={example?.identity.color} />
-      {ownerLabel && <span className={cx("workspace-type")}>{ownerLabel}</span>}
-      {node.kind === "directory" && node.responsibility && <span className={cx("file-responsibility")} title={node.responsibility}>{node.responsibility}</span>}
-      {!removed && feedback.unread.has(node.path) && <span className={cx("file-new-marker")} data-testid="file-new-marker">NEW</span>}
-      {node.kind === "file" && node.contentKind === "base" && <span className={cx("template-marker base-marker")} title="Required by the architecture contract" aria-label="Required base file">base</span>}
-      {node.contentKind === "starter" && <span className={cx("template-marker")} title="Optional neutral starter file">starter</span>}
-      {node.contentKind === "example" && <span className={cx("template-marker example-marker")} data-testid="example-marker" data-color={example?.identity.color} title={example ? `Optional example from ${example.label}` : "Optional example content"} aria-label={example ? `Example from ${example.label}` : "Example content"}>
-        {example && <SemanticMark identity={example.identity} className={cx("example-origin-icon")} />}
-        <span>{example ? `example · ${example.label}` : "example"}</span>
-      </span>}
-      {!node.contentKind && node.template && <span className={cx("template-marker")}>template</span>}
-      {!node.contentKind && node.presence === "illustrative" && <span className={cx("template-marker")}>example</span>}
-      <span className={cx(`file-role role-${ROLES[node.role]?.color ?? "gray"}`)}>{ROLES[node.role]?.label ?? node.role}</span>
-      <span className={cx(`coverage-marker ${node.coverage}`)} title={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} aria-label={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} />
+    {node.children.length > 0 ? <button {...middleMouseHandlers} type="button" className={cx("tree-toggle")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className={cx("tree-toggle-placeholder")} />}
+    <button {...middleMouseHandlers} type="button" className={cx("file-select")} data-testid="file-select" data-tree-path={node.path} aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
+      <TreeSelectionContents node={node} iconTarget={iconTarget} iconOverrides={iconOverrides}
+        ownerLabel={ownerLabel} removed={removed} feedback={feedback} example={example} />
     </button>
-    {node.kind === "directory" ? <Tooltip content={importingFrom ? "Clear the import overlay" : "Highlight the locations this folder can import"}><button type="button" className={cx(`import-source-toggle${importingFrom ? " is-active" : ""}`)} aria-label={`Show allowed imports from ${node.path}`} aria-pressed={importingFrom} disabled={removed || !importSources.has(node.path)} onClick={() => toggleImportSource(node.path)}><GitFork size={13} strokeWidth={1.7} aria-hidden="true" /></button></Tooltip> : <span className={cx("import-source-placeholder")} aria-hidden="true" />}
-    {showRules && !policyTarget && !importTarget && node.rules.length > 0 && <button className={cx("ruleCount")} aria-label={"Show rules for " + node.path}
-      disabled={removed} onClick={() => showRules(node.path, node.owner ?? defaultOwner)}><ShieldCheck size={14} />{node.rules.length}</button>}
-    {policyTarget && policyPermission && <span className={cx("policy-row-status")}><ProjectionStatusBadge id={policyStatusId} status={policyPermission} target={policyTarget} effects={policyEffects} /></span>}
-    {importTarget && <span className={cx("policy-row-status")}><ProjectionStatusBadge status={importTarget.status} importDetails={importDetails ?? ""} /></span>}
+    <RowDecorations node={node} importingFrom={importingFrom} removed={removed} importSources={importSources} toggleImportSource={toggleImportSource}
+      showRules={showRules} policyTarget={policyTarget} importTarget={importTarget} policyPermission={policyPermission}
+      policyStatusId={policyStatusId} policyEffects={policyEffects} importDetails={importDetails} defaultOwner={defaultOwner} onShowRules={showRules ?? (() => undefined)} />
   </div>;
 });
 

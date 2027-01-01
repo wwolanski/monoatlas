@@ -1,5 +1,5 @@
 import { BookOpen, FolderTree, SquareTerminal } from "lucide-react";
-import { createContext, useContext, useLayoutEffect, useState, type MouseEvent } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import styles from "@web/shared/ui/components/navigation.module.css";
@@ -31,6 +31,7 @@ function followLink(event: MouseEvent): void {
 export function NavigationFrame({ page, children }: { page: Page; children: ReactNode }): ReactElement {
   const [project, setProject] = useState<HTMLDivElement | null>(null);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  const slots = useMemo(() => project && actions ? { project, actions } : null, [project, actions]);
   useLayoutEffect(() => {
     document.title = "MonoAtlas · " + destinations.find(({ id }) => id === page)?.label;
   }, [page]);
@@ -45,7 +46,7 @@ export function NavigationFrame({ page, children }: { page: Page; children: Reac
       <div className={styles.project} ref={setProject} />
       <div className={styles.actions} ref={setActions} />
     </header>
-    {project && actions && <Slots value={{ project, actions }}>{children}</Slots>}
+    {slots && <Slots value={slots}>{children}</Slots>}
   </div>;
 }
 

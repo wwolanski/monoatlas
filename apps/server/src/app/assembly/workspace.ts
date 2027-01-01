@@ -122,6 +122,52 @@ function sendRunOutput(response: ServerResponse, run: RunRecord, stream: "stdout
   source.pipe(response);
 }
 
+function createRun(request: IncomingMessage, response: ServerResponse, runs: WorkspaceRunManager): void {
+  void readJsonBody(request).then(async (body) => {
+    const requestBody = typeof body === "object" && body !== null && !Array.isArray(body)
+      ? body as Record<string, unknown> : {};
+    if (Object.keys(requestBody).some((key) => !["args", "stdin", "requestId"].includes(key))) {
+      sendJson(response, 400, { error: "Unexpected command parameter." });
+      return;
+    }
+    const args = requestBody.args;
+    if (!validArgs(args)) {
+      sendJson(response, 400, { error: "args must contain 1–128 strings of at most 16384 characters." });
+      return;
+    }
+    const stdin = requestBody.stdin;
+    const requestId = requestBody.requestId;
+    if (requestId !== undefined && !validRequestId(requestId)) {
+      sendJson(response, 400, { error: "requestId must be a UUID v4." });
+      return;
+    }
+    const designFlag = args.indexOf("--design");
+    const readsDesign = args[0] === "seed" && designFlag !== -1 && args[designFlag + 1] === "-";
+    if (readsDesign && (typeof stdin !== "string" || !stdin.trim())) {
+      sendJson(response, 400, { error: "Choose or paste a design for seed --design -." });
+      return;
+    }
+    if (stdin !== undefined && (!readsDesign || typeof stdin !== "string")) {
+      sendJson(response, 400, { error: "Standard input is supported for seed --design -." });
+      return;
+    }
+    if (typeof stdin === "string" && Buffer.byteLength(stdin) > MAX_DESIGN_BYTES) {
+      sendJson(response, 413, { error: "The seed design exceeds the 4 MiB limit." });
+      return;
+    }
+    try {
+      const run = await runs.create(args, stdin, requestId?.toLowerCase());
+      sendJson(response, 202, { id: run.id, state: run.state, startedAt: run.startedAt });
+    } catch (error) {
+      const full = error instanceof Error ? error.message : String(error);
+      sendJson(response, error instanceof RequestConflictError ? 409 : full.includes("queue is full") ? 429 : 503, { error: full });
+    }
+  }).catch((error: unknown) => {
+    const status = error instanceof RangeError ? 413 : 400;
+    sendJson(response, status, { error: error instanceof Error ? error.message : "Invalid request body." });
+  });
+}
+
 export async function createWorkspaceServer(options: WorkspaceServerOptions): Promise<WorkspaceServerHandle> {
   const repositoryRoot = await fs.realpath(options.repositoryRoot);
   if (!(await fs.stat(repositoryRoot)).isDirectory()) throw new Error("The workspace root must be a directory.");
@@ -195,49 +241,7 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
       return;
     }
     if (url.pathname === "/api/runs" && request.method === "POST") {
-      void readJsonBody(request).then(async (body) => {
-        const requestBody = typeof body === "object" && body !== null && !Array.isArray(body)
-          ? body as Record<string, unknown> : {};
-        if (Object.keys(requestBody).some((key) => !["args", "stdin", "requestId"].includes(key))) {
-          sendJson(response, 400, { error: "Unexpected command parameter." });
-          return;
-        }
-        const args = requestBody.args;
-        if (!validArgs(args)) {
-          sendJson(response, 400, { error: "args must contain 1–128 strings of at most 16384 characters." });
-          return;
-        }
-        const stdin = requestBody.stdin;
-        const requestId = requestBody.requestId;
-        if (requestId !== undefined && !validRequestId(requestId)) {
-          sendJson(response, 400, { error: "requestId must be a UUID v4." });
-          return;
-        }
-        const designFlag = args.indexOf("--design");
-        const readsDesign = args[0] === "seed" && designFlag !== -1 && args[designFlag + 1] === "-";
-        if (readsDesign && (typeof stdin !== "string" || !stdin.trim())) {
-          sendJson(response, 400, { error: "Choose or paste a design for seed --design -." });
-          return;
-        }
-        if (stdin !== undefined && (!readsDesign || typeof stdin !== "string")) {
-          sendJson(response, 400, { error: "Standard input is supported for seed --design -." });
-          return;
-        }
-        if (typeof stdin === "string" && Buffer.byteLength(stdin) > MAX_DESIGN_BYTES) {
-          sendJson(response, 413, { error: "The seed design exceeds the 4 MiB limit." });
-          return;
-        }
-        try {
-          const run = await runs.create(args, stdin, requestId?.toLowerCase());
-          sendJson(response, 202, { id: run.id, state: run.state, startedAt: run.startedAt });
-        } catch (error) {
-          const full = error instanceof Error ? error.message : String(error);
-          sendJson(response, error instanceof RequestConflictError ? 409 : full.includes("queue is full") ? 429 : 503, { error: full });
-        }
-      }).catch((error: unknown) => {
-        const status = error instanceof RangeError ? 413 : 400;
-        sendJson(response, status, { error: error instanceof Error ? error.message : "Invalid request body." });
-      });
+      createRun(request, response, runs);
       return;
     }
 

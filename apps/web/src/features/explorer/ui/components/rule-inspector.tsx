@@ -7,6 +7,7 @@ import { Badge } from "@web/shared/ui/components/badge.js";
 import { IconButton, Row, Sections, TabPanel } from "@web/shared/ui/components/controls.js";
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { StructureIcon } from "@web/shared/ui/components/structure-icon.js";
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
 import { navigate } from "@web/shared/ui/navigation.js";
 import { webRoutes } from "@web/shared/ui/routes.js";
 
@@ -15,8 +16,9 @@ import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture
 type Inspection = ReturnType<typeof getRuleInspection>;
 
 function Template({ text }: { text: string }) {
-  return <p>{text.split(/({{[^}]+}})/g).map((part, index) =>
-    part.startsWith("{{") ? <code className="placeholder" key={index}>{part}</code> : part)}</p>;
+  return <p>{keyedEntries(text.split(/({{[^}]+}})/g)).map(({ item, key }) =>
+    item.startsWith("{{") ? <code className="placeholder" key={key}>{item}</code> : item
+  )}</p>;
 }
 
 const profileLabels = { client: "Client", server: "Server", package: "Packages", repository: "Repository" } as const;
@@ -30,7 +32,7 @@ function CatalogCoverage({ code }: { code: string }) {
       ? <p>{profiles.map((profile) => profileLabels[profile]).join(", ")}</p>
       : <p>No implementation profile is currently qualified.</p> },
     { title: "Required checks and recognition limits", content: entry.targets.length
-      ? entry.targets.map((target, index) => <div key={`${target.provider}:${target.integration}:${target.rule}:${index}`}>
+      ? entry.targets.map((target) => <div key={`${target.provider}:${target.integration}:${target.rule}:${target.element}`}>
         <p><code>{target.element}</code> · {target.profiles.map((profile) => profileLabels[profile]).join(", ")}</p>
         <p>{target.provider}/{target.integration} · <code>{target.rule}</code></p>
         <p>{target.recognition}</p>
@@ -100,8 +102,8 @@ function Technical({ rule }: { rule: Inspection["rule"] }) {
     <Sections sections={[
       { title: "Architecture mapping · " + metadata.status, content: <><p>{metadata.reason}</p>
         {metadata.effects.map((effect) => <div key={effect.id}><strong>{effect.label}</strong><p>{effect.description}</p></div>)}</> },
-      { title: "Executors (" + rule.executors.length + ")", content: rule.executors.map((executor, index) =>
-        <div key={index} className="rule-option"><strong>{executor.provider} · {executor.integration}</strong>
+      { title: "Executors (" + rule.executors.length + ")", content: rule.executors.map((executor) =>
+        <div key={`${executor.provider}:${executor.integration}:${executor.rule}:${executor.file}`} className="rule-option"><strong>{executor.provider} · {executor.integration}</strong>
           <p>{executor.rule}</p><code>{executor.file}</code></div>) },
       { title: "Parameter schema", content: <pre>{JSON.stringify(rule.parametersSchema, null, 2)}</pre> },
     ]} />

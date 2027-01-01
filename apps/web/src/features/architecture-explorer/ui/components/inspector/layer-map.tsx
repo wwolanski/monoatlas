@@ -17,7 +17,7 @@ export function LayerMap({ node, nodes, onVisit }: LayerMapProps): ReactElement 
   const parentPath = node.path.slice(0, node.path.lastIndexOf("/"));
   const feature = node.role === "feature" ? node : nodes.find((other) => other.role === "feature" && other.path === parentPath);
   if (!feature) return null;
-  if (node !== feature) return <button className={styles.up} onClick={() => onVisit(feature)}>
+  if (node !== feature) return <button type="button" className={styles.up} onClick={() => onVisit(feature)}>
     <ArrowUpLeft size={15} />Back to {feature.path.split("/").at(-1)} layers
   </button>;
   const layers = nodes.filter(({ path, kind }) => kind === "directory" && path.startsWith(feature.path + "/")
@@ -29,7 +29,7 @@ export function LayerMap({ node, nodes, onVisit }: LayerMapProps): ReactElement 
       const guide = getRoleGuide(layer.role);
       const label = guide.label === "Other" ? layer.path.split("/").at(-1) : guide.label;
       return <Tooltip key={layer.path} side="left" content={guide.label === "Other" ? layer.description : guide.purpose}>
-        <button data-layer={layer.role} onClick={() => onVisit(layer)} aria-label={`Explore ${label} layer`}>
+        <button type="button" data-layer={layer.role} onClick={() => onVisit(layer)} aria-label={`Explore ${label} layer`}>
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path d="M2 14v5q0 1.5 2 2.5l10 5q2 1 4 0l10-5q2-1 2-2.5v-5" fill="currentColor" />
             <path d="M3 16q-2-1.5 0-3L14 7q2-1 4 0l11 6q2 1.5 0 3l-11 5.5q-2 1-4 0Z" fill="currentColor" />

@@ -7,6 +7,7 @@ import { FileImportField } from "@web/shared/ui/components/file-import-field.js"
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
 import { webRoutes } from "@web/shared/ui/routes.js";
 
 import styles from "@web/features/test-system/ui/components/testing-evidence-panel.module.css";
@@ -59,7 +60,7 @@ function renderDetail(value: unknown): string {
 function SuitePlans({ plans }: { plans: TestingReportView["suitePlans"] }): ReactElement | null {
   if (!plans.length) return null;
   return <section aria-labelledby="testing-suite-plans"><h3 id="testing-suite-plans">Execution plan and budget</h3>
-    {plans.map((plan, index) => <article className={styles.plan} key={`${plan.suiteId}:${plan.owner}:${index}`}>
+    {keyedEntries(plans, (plan) => JSON.stringify([plan.owner, plan.suiteId])).map(({ item: plan, key }) => <article className={styles.plan} key={key}>
       <h4>{plan.suiteId} · {plan.owner}</h4>
       <p>{plan.runner} {plan.runnerVersion !== "unspecified" ? plan.runnerVersion : ""} · Environment proof: <code>{plan.environment}</code></p>
       {(plan.matchedPatterns.length > 0 || plan.excludedPatterns.length > 0) && <p>File selection: {plan.matchedPatterns.length ? plan.matchedPatterns.map((pattern) => <code key={pattern}>{pattern} </code>) : "no matching patterns"}
@@ -73,9 +74,9 @@ function SuitePlans({ plans }: { plans: TestingReportView["suitePlans"] }): Reac
       {plan.recordedBudgets.length > 0 && <div><h5>Recorded execution budgets</h5><pre>{renderDetail(plan.recordedBudgets)}</pre></div>}
       {plan.variants.length > 0 && <div><h5>Variants</h5><pre>{renderDetail(plan.variants)}</pre></div>}
       {plan.gates.length > 0 && <div><h5>Gates</h5><pre>{renderDetail(plan.gates)}</pre></div>}
-      {plan.prerequisites.length > 0 && <div><h5>Prerequisites</h5><ul>{plan.prerequisites.map((entry, itemIndex) => <li key={itemIndex}>{renderDetail(entry)}</li>)}</ul></div>}
-      {plan.missingEvidence.length > 0 && <div role="status"><h5>Missing evidence</h5><ul>{plan.missingEvidence.map((entry, itemIndex) => <li key={itemIndex}>{renderDetail(entry)}</li>)}</ul></div>}
-      {plan.slowestModules.length > 0 && <div><h5>Slowest modules</h5><ul>{plan.slowestModules.map((entry, itemIndex) => <li key={itemIndex}>{renderDetail(entry)}</li>)}</ul></div>}
+      {plan.prerequisites.length > 0 && <div><h5>Prerequisites</h5><ul>{keyedEntries(plan.prerequisites).map(({ item: entry, key }) => <li key={key}>{renderDetail(entry)}</li>)}</ul></div>}
+      {plan.missingEvidence.length > 0 && <div role="status"><h5>Missing evidence</h5><ul>{keyedEntries(plan.missingEvidence).map(({ item: entry, key }) => <li key={key}>{renderDetail(entry)}</li>)}</ul></div>}
+      {plan.slowestModules.length > 0 && <div><h5>Slowest modules</h5><ul>{keyedEntries(plan.slowestModules).map(({ item: entry, key }) => <li key={key}>{renderDetail(entry)}</li>)}</ul></div>}
       {plan.repairCommands.length > 0 && <div><h5>Repair commands</h5><ul>{plan.repairCommands.map((command) => <li key={command}><code>{command}</code></li>)}</ul></div>}
     </article>)}
   </section>;
@@ -84,7 +85,7 @@ function SuitePlans({ plans }: { plans: TestingReportView["suitePlans"] }): Reac
 function FindingDetails({ findings }: { findings: TestingReportView["findings"] }): ReactElement | null {
   if (!findings.length) return null;
   return <section aria-labelledby="testing-report-findings"><h3 id="testing-report-findings">Findings and repairs</h3>
-    <ul className={styles.findingList}>{findings.map((item, index) => <li key={`${item.ruleId}:${index}`}>
+    <ul className={styles.findingList}>{keyedEntries(findings).map(({ item, key }) => <li key={key}>
       <div><RuleBadge code={item.ruleId} /> <strong>{item.status}</strong>{item.message && <p>{item.message}</p>}</div>
       <dl>{item.location && <><dt>Location</dt><dd><code>{item.location}</code></dd></>}
         {item.scope && <><dt>Scope</dt><dd>{item.scope}</dd></>}
@@ -113,9 +114,9 @@ export function TestingReportDetails({ report }: { report: TestingReportView }):
       {report.fingerprint && <p>Fingerprint: <code>{report.fingerprint}</code></p>}
       {report.selectedFiles.length > 0 && <><p>Selected test files: {report.selectedFiles.length}</p>
         <ul aria-label="Selected test files">{report.selectedFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul></>}
-      {report.errors.length > 0 && <div role="alert"><h4>Errors</h4><ul>{report.errors.map((error, index) =>
-        <li key={`${error.code}:${index}`}>{error.stage} · {error.code}: {error.message}</li>)}</ul></div>}
-      {report.reasons.length > 0 && <><h4>Reasons</h4><ul>{report.reasons.map((reason, index) => <li key={`${index}:${reason}`}>{reason}</li>)}</ul></>}
+      {report.errors.length > 0 && <div role="alert"><h4>Errors</h4><ul>{keyedEntries(report.errors).map(({ item: error, key }) =>
+        <li key={key}>{error.stage} · {error.code}: {error.message}</li>)}</ul></div>}
+      {report.reasons.length > 0 && <><h4>Reasons</h4><ul>{keyedEntries(report.reasons).map(({ item: reason, key }) => <li key={key}>{reason}</li>)}</ul></>}
       <a className={styles.operationLink} href={operationsHref(report)}>Open this operation in the testing workspace</a>
     </section>
     <section aria-labelledby="testing-report-suites"><h3 id="testing-report-suites">Suites</h3><SuiteTable suites={report.suites} />
@@ -130,7 +131,7 @@ export function TestingReportDetails({ report }: { report: TestingReportView }):
       <ul>{report.capabilities.map((entry) => <li key={entry.name}>{entry.name}: {entry.status}</li>)}</ul>
     </section>}
     {report.coverage.length > 0 && <section aria-labelledby="testing-report-coverage"><h3 id="testing-report-coverage">Code coverage</h3>
-      <ul>{report.coverage.map((coverage, index) => <li key={`${coverage.owner}:${coverage.suiteId}:${coverage.variantId}:${index}`}>
+      <ul>{keyedEntries(report.coverage, (entry) => JSON.stringify([entry.owner, entry.suiteId, entry.variantId])).map(({ item: coverage, key }) => <li key={key}>
         {coverage.owner} · {coverage.suiteId}/{coverage.variantId}: {coverage.status}
         {Object.entries(coverage.metrics).map(([name, metric]) => <span key={name}> · {name}: {metric === null ? "no metric" : `${metric}%`}</span>)}
         {coverage.missing.length > 0 && <> · Missing: {coverage.missing.join(", ")}</>}
@@ -141,7 +142,7 @@ export function TestingReportDetails({ report }: { report: TestingReportView }):
     </section>}
     <FindingDetails findings={report.findings} />
     {report.limitations.length > 0 && <section aria-labelledby="testing-report-limitations"><h3 id="testing-report-limitations">Limitations</h3>
-      <ul>{report.limitations.map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul>
+      <ul>{keyedEntries(report.limitations).map(({ item, key }) => <li key={key}>{item}</li>)}</ul>
     </section>}
   </div>;
 }

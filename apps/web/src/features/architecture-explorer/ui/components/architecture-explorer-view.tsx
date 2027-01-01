@@ -3,9 +3,7 @@ import { IconButton, TextField, Tooltip } from "@radix-ui/themes";
 import { ChevronsDownUp, ChevronsUpDown, FileCode2, FolderTree, GitFork, Search, Workflow } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 
-import { fileIconKind } from "@web/shared/ui/architecture/model/file-icon-registry.js";
 import { declaredFolderIconKinds } from "@web/shared/ui/architecture/model/folder-icon-registry.js";
-import { structureIconName, structureIconTarget } from "@web/shared/ui/architecture/model/structure-icon-registry.js";
 import { StructureIcon } from "@web/shared/ui/components/architecture/structure-icon.js";
 import { EmptyState } from "@web/shared/ui/components/fields.js";
 
@@ -13,15 +11,14 @@ import type { ArchitectureExplorerProps } from "@web/features/architecture-explo
 import { NodeInspector } from "@web/features/architecture-explorer/ui/components/inspector/node-inspector.js";
 import { RepositoryPathInspector } from "@web/features/architecture-explorer/ui/components/inspector/repository-path-inspector.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
-import { ImportProjectionBanner } from "@web/features/architecture-explorer/ui/components/tree/import-projection-banner.js";
-import { InspectionHeading } from "@web/features/architecture-explorer/ui/components/tree/inspection-heading.js";
-import { PolicyProjectionBanner } from "@web/features/architecture-explorer/ui/components/tree/policy-projection-banner.js";
+import { ExplorerFooter, ExplorerMessages, InspectionBand } from "@web/features/architecture-explorer/ui/components/tree/explorer-chrome.js";
 import { ReferenceRows } from "@web/features/architecture-explorer/ui/components/tree/reference-rows.js";
 import { StructureIconPicker } from "@web/features/architecture-explorer/ui/components/tree/structure-icon-picker.js";
 import { TreeGuide } from "@web/features/architecture-explorer/ui/components/tree/tree-guide.js";
 import { useExplorerState } from "@web/features/architecture-explorer/ui/hooks/ui-state/use-explorer-state.js";
 import { useStructureIconOverrides } from "@web/features/architecture-explorer/ui/hooks/use-structure-icon-overrides.js";
 import { useTreeFeedback } from "@web/features/architecture-explorer/ui/hooks/use-tree-feedback.js";
+import { getExplorerIconPresentation } from "@web/features/architecture-explorer/ui/model/explorer-icon-presentation.js";
 import { buildReferenceTree, filterReferenceTree } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
 import {
   selectActiveReference,
@@ -106,14 +103,13 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
   const tree = useMemo(() => filterReferenceTree(sourceTree, state.search), [sourceTree, state.search]);
   const selection = selectArchitectureExplorerSelection({ ...state, selectedPath: selectedPath ?? state.selectedPath }, project, activeFeatureName, activeReference, treeSource);
   const { selectedEntry, selectedReference, referenceNode, selected } = selection;
-  const selectedIconTarget = selected
-    ? structureIconTarget(selected, workspaceOwners?.get(selected.path)?.kind, declaredIconKinds.get(selected.path))
+  const { target: selectedIconTarget, iconName: selectedIconName, fileTypes } = useMemo(() => getExplorerIconPresentation(
+    selected, selected ? workspaceOwners?.get(selected.path) : undefined,
+    selected ? declaredIconKinds.get(selected.path) : undefined, overrides, treeSource),
+  [selected, workspaceOwners, declaredIconKinds, overrides, treeSource]);
+  const selectedIcon = selectedIconTarget && selectedIconName
+    ? <StructureIcon target={selectedIconTarget} name={selectedIconName} size={26} />
     : undefined;
-  const selectedIcon = selectedIconTarget
-    ? <StructureIcon target={selectedIconTarget} name={structureIconName(selectedIconTarget, overrides)} size={26} />
-    : undefined;
-  const fileTypes = useMemo(() => [...new Set(treeSource.flatMap((node) =>
-    node.kind === "file" ? [fileIconKind(node.path)] : []))], [treeSource]);
   const useRepositoryInspector = Boolean(repositoryInspection && repositoryConfig && (selectedPath === "." || (contractNodes && state.treeView === "reference") ||
     selectedEntry?.technical || !referenceNode || repositoryInspection.path !== referenceNode.path));
   const needsPolicyModel = Boolean(policySelection || (!useRepositoryInspector && referenceNode && selectedReference));
@@ -184,9 +180,7 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
   const unitCount = repositoryReference
     ? repositoryReference.applications.reduce((sum, app) => sum + app.units.filter((unit) => paths.has(unit.path)).length, 0)
     : featureCount;
-  const footer = <><span><span className={cx("local-indicator")} />{state.treeView === "project" ? (showingUnavailableSeed ? "Seed unavailable" : "Live preview") : "Architecture contract"}</span>
-    {!showingUnavailableSeed && <span>{folders} folders <span className={cx("footer-dot")}>·</span> {files} files
-      {unitCount > 0 && <> <span className={cx("footer-dot")}>·</span> {unitCount} business {unitCount === 1 ? "unit" : "units"}</>}</span>}</>;
+  const footer = <ExplorerFooter treeView={state.treeView} showingUnavailableSeed={showingUnavailableSeed} folders={folders} files={files} unitCount={unitCount} />;
   return renderWorkspace({
     sidebar,
     toolbar,
@@ -212,7 +206,7 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
               <button type="button" aria-pressed={state.treeView === "reference"} onClick={() => selectView("reference")}><Workflow size={14} />Architecture contract</button>
             </div>
             <Tooltip content={source && importSources.has(source) ? "Show where this location can import code from" : "Choose a folder with an import boundary"}>
-              <span><button className={cx("imports")} aria-label="Imports" aria-pressed={Boolean(importProjection)}
+              <span><button type="button" className={cx("imports")} aria-label="Imports" aria-pressed={Boolean(importProjection)}
                 disabled={!importProjection && !relatedImports?.available}
                 onClick={() => importProjection ? actions.clearImportSource() : source && toggleImportSource(source)}><GitFork size={15} />Imports</button></span>
             </Tooltip>
@@ -223,24 +217,18 @@ export function ArchitectureExplorerView({ project, projectTreeEntries, projectM
               <TreeGuide />
             </div>
           </div>
-          {(policyProjection || importProjection) && <div className={cx("inspection-band")}>
-            {policyProjection && <InspectionHeading label={policyProjection.effects.map((effect) => effect.label).join(", ")} owner={policyProjection.subject.owner} onClear={() => onPolicySelectionChange?.(null)} />}
-            {importProjection && <InspectionHeading imports label={`Imports from ${importProjection.sourcePath}`} onClear={actions.clearImportSource} />}
-            {policyProjection && <PolicyProjectionBanner projection={policyProjection} />}
-            {importProjection && <ImportProjectionBanner projection={importProjection} />}
-          </div>}
+          <InspectionBand policyProjection={policyProjection} importProjection={importProjection}
+            onClearPolicy={() => onPolicySelectionChange?.(null)} onClearImports={actions.clearImportSource} />
           <TextField.Root size="2" type="search" aria-label="Search structure" placeholder="Filter tree…" value={state.search} onChange={(event) => actions.setSearch(event.target.value)}>
             <TextField.Slot><Search size={14} /></TextField.Slot>
           </TextField.Root>
         </div>
       </div>
-      {showingUnavailableSeed && <div className={cx("seed-unavailable")} data-testid="projection-error" role="status">
-        <h3>Seed output unavailable</h3><p>{projectionError}</p>
-        <button type="button" onClick={() => selectView("reference")}>Inspect architecture contract</button>
-      </div>}
-      {projectionError && !seedUnavailable && <p className={cx("projection-error")} data-testid="projection-error" role="alert">{projectionError} {project.entries.length && state.treeView === "project" ? "Showing the last valid seed." : ""}</p>}
-      {policyProjectionNotice && <p className={cx("projection-notice")} role="status">{policyProjectionNotice} <button type="button" onClick={onDismissPolicyProjectionNotice}>Dismiss</button></p>}
-      {policySelection && !policyProjection && <p className={cx("projection-notice")} role="status">Policy projection closed: {ownerAvailable ? "its subject is no longer available." : "the active feature changed."} <button type="button" onClick={() => onPolicySelectionChange?.(null)}>Dismiss</button></p>}
+      <ExplorerMessages seedUnavailable={seedUnavailable} showingUnavailableSeed={showingUnavailableSeed}
+        projectionError={projectionError} hasEntries={Boolean(project.entries.length)} treeView={state.treeView}
+        policyProjectionNotice={policyProjectionNotice} policySelectionAvailable={Boolean(policySelection && !policyProjection)}
+        policySelectionOwnerAvailable={ownerAvailable} onInspectContract={() => selectView("reference")}
+        onDismissPolicyNotice={onDismissPolicyProjectionNotice} onDismissPolicySelection={() => onPolicySelectionChange?.(null)} />
       <ReferenceRows showRules={showRules} nodes={tree} declaredIconKinds={declaredIconKinds} iconOverrides={overrides} ownersByRoot={workspaceOwners} ownerGroups={ownerGroups} activeOwnerRoot={searching || policyProjection || importProjection ? undefined : activeOwnerRoot} collapsed={state.collapsed} toggle={actions.toggleCollapsed} expandChildren={actions.expandChildren} selected={selected?.path ?? state.selectedPath ?? ""} select={select} searching={searching} defaultOwner={state.treeView === "reference" ? activeFeatureName : "repository"} feedback={feedback} importProjection={importProjection} importSourcePath={importProjection ? activeImportSource : null} importSources={importSources} toggleImportSource={toggleImportSource} policyProjection={policyProjection} />
       {!tree.length && !showingUnavailableSeed && (state.search.trim()
         ? <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>

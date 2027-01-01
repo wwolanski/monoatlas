@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEv
 
 import styles from "@web/features/operations/ui/components/run-trace-inspector.module.css";
 
+const emptyEvents: readonly RunEvent[] = [];
+const emptyGaps: readonly { from: number; to: number }[] = [];
 const maxTraceBytes = 10 * 1024 * 1024;
 
 function filterEvents(source: readonly RunEvent[], seq: string, rule: string, owner: string, applicationId: string, workId: string): RunEvent[] {
@@ -58,7 +60,7 @@ function EventList({ events, emptyMessage, filterPrefix }: {
           item.scope ? `Observed scope ${item.scope}` : undefined,
           item.reason, item.reason ? runReasons[item.reason]?.action : undefined, item.from, item.to]
           .filter((value): value is string => typeof value === "string" && value.length > 0)
-          .map((value, detailIndex) => <span key={detailIndex}> · {value}</span>)}
+          .map((value) => ` · ${value}`).join("")}
         {item.bindingIds?.length ? <span> · Bindings: {item.bindingIds.join(", ")}</span> : null}
         {item.originIds?.length ? <span> · Activation origins: {item.originIds.join(", ")}</span> : null}
         {item.evidenceIds?.length ? <span> · Evidence references: {item.evidenceIds.join(", ")}</span> : null}
@@ -71,7 +73,7 @@ function EventList({ events, emptyMessage, filterPrefix }: {
   </>;
 }
 
-export function RunTraceInspector({ liveEvents = [], liveGaps = [], liveError = "", liveDrained = false, channel, protocolFault }: {
+export function RunTraceInspector({ liveEvents = emptyEvents, liveGaps = emptyGaps, liveError = "", liveDrained = false, channel, protocolFault }: {
   liveEvents?: readonly RunEvent[]; liveGaps?: readonly { from: number; to: number }[]; liveError?: string;
   liveDrained?: boolean; channel?: string; protocolFault?: boolean;
 }): ReactElement {

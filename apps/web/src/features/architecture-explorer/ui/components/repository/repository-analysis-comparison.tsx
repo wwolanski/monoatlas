@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "re
 
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
 
 import styles from "@web/features/architecture-explorer/ui/components/repository/repository-review.module.css";
 import { downloadJson, isRecord, list, pretty, text } from "@web/features/architecture-explorer/ui/model/repository-review-model.js";
@@ -142,7 +143,7 @@ function ComparisonSection({ title, status, changes: input }: { title: string; s
     {available ? <p className={styles.legend}>{list(changes.introduced).length} introduced · {list(changes.resolved).length} resolved · {list(changes.changed).length} changed{unchanged === null ? "" : ` · ${unchanged} unchanged`}</p>
       : <p className={styles.legend}>This comparison is unavailable from the evidence in these reports.</p>}
     {available && total > 0 && <>
-      <ol className={styles.differenceList}>{rows.map((difference, index) => <DifferenceRow key={`${difference.kind}-${index}`} difference={difference} />)}</ol>
+      <ol className={styles.differenceList}>{keyedEntries(rows, (difference) => `${difference.kind}:${JSON.stringify(difference.value)}`).map(({ item: difference, key }) => <DifferenceRow key={key} difference={difference} />)}</ol>
       {total > limit && <button type="button" className={styles.showDifferences} onClick={() => setLimit((current) => current + 20)}>Show next {Math.min(20, total - limit)} differences</button>}
     </>}
     {available && rows.length === 0 && <p className={styles.empty}>No recorded changes.</p>}

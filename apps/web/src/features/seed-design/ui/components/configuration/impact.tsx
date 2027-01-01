@@ -105,14 +105,14 @@ export function EditHistory({ history, repository, project, undo, lastChange, re
   const stepBack = () => { setOpen(false); setAll(false); undo(); };
   return <div className={styles.history}>
     <Dialog.Root open={open} onOpenChange={(next) => { setOpen(next); if (!next) setAll(false); }}>
-      <Dialog.Trigger><button aria-label={`Review changes (${history.length})`}><GitCompareArrows size={16} />
+      <Dialog.Trigger><button type="button" aria-label={`Review changes (${history.length})`}><GitCompareArrows size={16} />
         <span role="status">{edit ? edit.label + " · " + edit.summary : latest && !all ? latest.owner + " · " + latest.label + " → " + latest.to : "Review project changes"}</span><strong>{history.length}</strong></button></Dialog.Trigger>
       {open && <Dialog.Content maxWidth="550px" data-expandable="">
         <div className={styles.title}><Entity kind="effect" size={34} /><Dialog.Title>Review changes</Dialog.Title>
           <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close"><X size={17} /></IconButton></Dialog.Close></div>
         <Dialog.Description size="2" color="gray">Review server and package settings and file changes across the repository. Rule impact compares the selected client when both versions include it.</Dialog.Description>
         <div className={styles.period}>{["Last edit", history.length < 30 ? "Since opening" : "Last 30 edits"].map((label, index) =>
-          <button key={label} aria-pressed={all === Boolean(index)} onClick={() => setAll(Boolean(index))}>{label}</button>)}</div>
+          <button type="button" key={label} aria-pressed={all === Boolean(index)} onClick={() => setAll(Boolean(index))}>{label}</button>)}</div>
         {!all && <h3>{edit?.label ?? "Repository settings"}</h3>}
         {changes.map(({ key, id, label, owner, from, to }) => <div key={key} className={styles.diff}>
           <Entity kind={id} size={26} />

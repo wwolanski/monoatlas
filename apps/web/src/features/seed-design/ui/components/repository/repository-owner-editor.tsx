@@ -71,6 +71,31 @@ function ClientTransportForm({ config, application, apis, onEdit }: {
   </section>;
 }
 
+function testingOwnerFor(id: string, app: boolean, pkg: boolean, technical: boolean) {
+  return app ? `application:${id}` as const : pkg ? `package:${id}` as const : technical ? `technical:${id}` as const : null;
+}
+
+function WorkspacePurposeForm({ technical, unmanaged, id, onEdit, language, setLanguage, reason, setReason }: {
+  config: RepositoryModelConfig;
+  technical: NonNullable<RepositoryModelConfig["technical"]>[string] | undefined;
+  unmanaged: RepositoryModelConfig["unmanaged"][string] | undefined;
+  id: string;
+  onEdit: RepositoryOwnerEditorProps["onEdit"];
+  language: string; setLanguage: (value: string) => void;
+  reason: string; setReason: (value: string) => void;
+}): ReactElement {
+  return <form className={styles.section} onSubmit={(event) => {
+      event.preventDefault();
+      onEdit((current) => technical ? { ...current, technical: { ...current.technical, [id]: { ...technical, reason: reason.trim(), language: language.trim() } } }
+        : { ...current, unmanaged: { ...current.unmanaged, [id]: { ...current.unmanaged[id], reason: reason.trim() } } });
+    }}>
+      {technical && <label className={styles.field}>Language<input placeholder="typescript" value={language} required onChange={(event) => setLanguage(event.target.value)} /></label>}
+      <label className={styles.field}>{technical ? "Workspace purpose" : "Reason for exclusion"}<textarea rows={2} required placeholder={technical ? "Builds internal tools" : "Managed in a separate repository"} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <p className={styles.note}>{technical ? "Tracked in the architecture contract. Seeding this workspace is unavailable." : "MonoAtlas skips architecture checks here. A design containing this directory cannot be seeded."}</p>
+      {(language !== (technical?.language ?? "") || reason !== (technical?.reason ?? unmanaged?.reason)) && <Button type="submit" size="1" variant="soft">Save changes</Button>}
+    </form>;
+}
+
 export function RepositoryOwnerEditor({ config, application: app, owner, section = "project", inspection, onEdit, onSelect }: RepositoryOwnerEditorProps): ReactElement {
   const { unitId } = inspection;
   const id = owner.id;
@@ -97,22 +122,13 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
     </div></header>
     {app?.profile.id === "react-client" && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
     {app && section === "project" && <ClientTransportEditor config={config} application={app} onEdit={onEdit} />}
-    {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
-      event.preventDefault();
-      onEdit((current) => technical ? { ...current, technical: { ...current.technical, [id]: { ...technical, reason: reason.trim(), language: language.trim() } } }
-        : { ...current, unmanaged: { ...current.unmanaged, [id]: { ...current.unmanaged[id], reason: reason.trim() } } });
-    }}>
-      {technical && <label className={styles.field}>Language<input placeholder="typescript" value={language} required onChange={(event) => setLanguage(event.target.value)} /></label>}
-      <label className={styles.field}>{technical ? "Workspace purpose" : "Reason for exclusion"}<textarea rows={2} required placeholder={technical ? "Builds internal tools" : "Managed in a separate repository"} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-      <p className={styles.note}>{technical ? "Tracked in the architecture contract. Seeding this workspace is unavailable." : "MonoAtlas skips architecture checks here. A design containing this directory cannot be seeded."}</p>
-      {(language !== (technical?.language ?? "") || reason !== (technical?.reason ?? unmanaged?.reason)) && <Button type="submit" size="1" variant="soft">Save changes</Button>}
-    </form>}
+    {(technical || unmanaged) && section === "project" && <WorkspacePurposeForm config={config} technical={technical} unmanaged={unmanaged} id={id} onEdit={onEdit} language={language} setLanguage={setLanguage} reason={reason} setReason={setReason} /> }
     {workspace && workspaceId && section === "project" && <details open className={styles.disclosure}><summary><Folder size={15} />Workspace location</summary>
       <form className={styles.section} onSubmit={(event) => {
         event.preventDefault();
         onEdit((current) => {
           const moved = relocateWorkspace(current, workspaceId, root);
-          const testingOwner = app ? `application:${id}` as const : pkg ? `package:${id}` as const : technical ? `technical:${id}` as const : null;
+          const testingOwner = testingOwnerFor(id, Boolean(app), Boolean(pkg), Boolean(technical));
           return testingOwner ? updateRepositoryTestingOwner(moved, { previousOwner: testingOwner, owner: testingOwner, previousRoot: workspace.root, root }) : moved;
         });
 

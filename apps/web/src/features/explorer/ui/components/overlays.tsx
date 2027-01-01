@@ -41,10 +41,10 @@ function SearchResults({ feature }: { feature: string }): ReactElement {
       else buttons[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
     }}>
       {choices.length > 0 && <h3>Configuration · {repository.inspection.packageId ?? repository.inspection.applicationId ?? "Project"}</h3>}
-      {choices.map(({ id, label, owner, kind }) => <button key={id} aria-label={label} onClick={() => actions.configure(id, owner)}>
+      {choices.map(({ id, label, owner, kind }) => <button type="button" key={id} aria-label={label} onClick={() => actions.configure(id, owner)}>
         <Entity kind={kind === "decision" ? kind : id} />{label}<small>{kind}</small></button>)}
       {nodes.length > 0 && <h3>Locations</h3>}
-      {nodes.map((node) => <button key={node.path} onClick={() => actions.inspect(node.path)}><StructureIcon node={node} /><code>{node.path}</code></button>)}
+      {nodes.map((node) => <button type="button" key={node.path} onClick={() => actions.inspect(node.path)}><StructureIcon node={node} /><code>{node.path}</code></button>)}
       {matches.length > 0 && <h3>Rules</h3>}
       {matches.map(({ code }) => <RuleReference key={code} code={code} />)}
       {!count && <p>No matches in this project or the library. Try a shorter search.</p>}
@@ -82,7 +82,7 @@ function Guide({ feature }: { feature: string }): ReactElement {
   return <>
     <div className={styles.guide}>{steps.map(([kind, title, copy]) => <section key={kind}>
       <Entity kind={kind} size={36} /><div><h3>{title}</h3><p>{copy}</p></div></section>)}</div>
-    {example && <Button onClick={() => actions.configure(example.id, example.owner)}>Explore {example.id === "fastify" ? "HTTP" : example.label.toLowerCase()}<ArrowRight size={15} /></Button>}
+    {example && <Button type="button" onClick={() => actions.configure(example.id, example.owner)}>Explore {example.id === "fastify" ? "HTTP" : example.label.toLowerCase()}<ArrowRight size={15} /></Button>}
   </>;
 }
 
@@ -97,7 +97,7 @@ export function Overlays({ feature }: { feature: string }): ReactElement {
       event.target.querySelector("input")?.focus();
     }}>
       <header><Dialog.Title>{search ? "Find in MonoAtlas" : "How the pieces fit together"}</Dialog.Title>
-        <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close"><X size={18} /></IconButton></Dialog.Close></header>
+        <Dialog.Close><IconButton type="button" variant="ghost" color="gray" aria-label="Close"><X size={18} /></IconButton></Dialog.Close></header>
       <Dialog.Description>{search ? "Jump to a location, open a setting or read a rule." : "Your edits stay in this browser. Preview the seed to see the files you can download."}</Dialog.Description>
       {search ? <SearchResults feature={feature} /> : <Guide feature={feature} />}
     </Dialog.Content>

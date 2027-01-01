@@ -9,8 +9,9 @@ import styles from "@web/features/seed-design/ui/components/configuration/learn.
 
 const shortcutLabels = { project: "Project", tests: "Tests", seed: "Seed" };
 type Shortcut = keyof typeof shortcutLabels;
+const defaultShortcuts: Shortcut[] = ["project", "tests"];
 
-export function ConfigurationShell({ status, scope, disabled, controls, selected, shortcuts = ["project", "tests"], onSelect, onDismiss, children, detail }: {
+export function ConfigurationShell({ status, scope, disabled, controls, selected, shortcuts = defaultShortcuts, onSelect, onDismiss, children, detail }: {
   status?: ReactNode;
   scope?: ReactNode;
   disabled?: boolean;

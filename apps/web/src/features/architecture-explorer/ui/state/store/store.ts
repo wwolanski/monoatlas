@@ -35,6 +35,29 @@ export function createArchitectureExplorerUIState(scope: string, nodes: readonly
   };
 }
 
+function synchronizeContext(state: ArchitectureExplorerUIState, action: Extract<ArchitectureExplorerUIAction, { type: "context/synchronized" }>): ArchitectureExplorerUIState {
+  const sourceIsValid = state.importSource !== null && state.importSource.scope === action.scope &&
+    action.importSources.includes(state.importSource.path);
+  const directories = action.nodes
+    ? new Set(action.nodes.filter((node) => node.kind === "directory").map((node) => node.path))
+    : state.directories;
+  const directoriesChanged = directories.size !== state.directories.size || [...directories].some((path) => !state.directories.has(path));
+  if (state.scope === action.scope && (state.importSource === null || sourceIsValid) && !directoriesChanged) return state;
+  const collapsed = directoriesChanged
+    ? new Set([...directories].filter((path) => !state.directories.has(path) || state.collapsed.has(path)))
+    : state.collapsed;
+  if (directoriesChanged && state.scope === action.scope) {
+    const expanded = new Set(collapsed);
+    for (const path of directories) {
+      if (state.directories.has(path)) continue;
+      const segments = path.split("/");
+      for (let depth = 1; depth < segments.length; depth++) expanded.delete(segments.slice(0, depth).join("/"));
+    }
+    return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed: expanded };
+  }
+  return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed };
+}
+
 export function architectureExplorerUIReducer(
   state: ArchitectureExplorerUIState,
   action: ArchitectureExplorerUIAction,
@@ -87,24 +110,6 @@ export function architectureExplorerUIReducer(
       return state.collapsed.size === 0 ? state : { ...state, collapsed: new Set() };
     case "collapse/collapsed-all":
       return { ...state, collapsed: new Set(action.paths) };
-    case "context/synchronized": {
-      const sourceIsValid = state.importSource !== null && state.importSource.scope === action.scope &&
-        action.importSources.includes(state.importSource.path);
-      const directories = action.nodes ? new Set(action.nodes.filter((node) => node.kind === "directory").map((node) => node.path)) : state.directories;
-      const directoriesChanged = directories.size !== state.directories.size || [...directories].some((path) => !state.directories.has(path));
-      if (state.scope === action.scope && (state.importSource === null || sourceIsValid) && !directoriesChanged) return state;
-      const collapsed = directoriesChanged ? new Set([...directories].filter((path) =>
-        !state.directories.has(path) || state.collapsed.has(path))) : state.collapsed;
-      if (directoriesChanged && state.scope === action.scope) {
-        const expanded = new Set(collapsed);
-        for (const path of directories) {
-          if (state.directories.has(path)) continue;
-          const segments = path.split("/");
-          for (let depth = 1; depth < segments.length; depth++) expanded.delete(segments.slice(0, depth).join("/"));
-        }
-        return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed: expanded };
-      }
-      return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed };
-    }
+    case "context/synchronized": return synchronizeContext(state, action);
   }
 }

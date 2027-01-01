@@ -3,6 +3,9 @@ import { AlertDialog, Button, Dialog } from "@radix-ui/themes";
 import { ArrowLeft, ClipboardCheck, FileClock, ListChecks, PauseCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
+
+
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { TestingListField } from "@web/features/seed-design/ui/components/repository/testing-list-field.js";
 import styles from "@web/features/seed-design/ui/components/repository/testing-policies.module.css";
@@ -334,7 +337,7 @@ function VitestProfileChoice({ config, onEdit }: { config: RepositoryModelConfig
             <p><strong>Schema:</strong> {preview.sourceApiVersion} → {preview.target.apiVersion}</p>
             <p><strong>Choice:</strong> {preview.choice === "preserve" ? "Preserve current behavior" : "Recommended profile"} · {preview.status}</p>
             <h4>Declaration changes ({preview.changes.length})</h4>
-            {preview.changes.length ? <ul>{preview.changes.map((change, index) => <li key={`${change.path}:${index}`}>
+            {preview.changes.length ? <ul>{keyedEntries(preview.changes).map(({ item: change, key }) => <li key={key}>
               <strong><code>{change.path}</code></strong>: <code>{JSON.stringify(change.before)}</code> → <code>{JSON.stringify(change.after)}</code><p>{change.reason}</p>
             </li>)}</ul> : <p>No declaration changes are required.</p>}
             <h4>Activation impact</h4>
@@ -396,7 +399,7 @@ export function TestingPolicies({ config, onEdit }: { config: RepositoryModelCon
     </button>; })}</nav></> : <>
       <header className={styles.policyHeader}><button type="button" className={styles.policyBack} onClick={() => { setActive(null); setActionError(null); }}><ArrowLeft size={14} />Policies</button><div><h3>{area?.title}</h3><p>{area?.description}</p></div><button type="button" className={styles.policyAdd} disabled={!canAdd} onClick={() => setDialog({ area: active, value: createDraft(active, config) })}><Plus size={15} />Add</button></header>
       {actionError && <p className={styles.policyError} role="alert">{actionError}</p>}
-      {list.length ? <div className={styles.policyList}>{list.map((item, index) => <article className={styles.policyRow} key={`${rowTitle(active, item)}-${index}`}>
+      {list.length ? <div className={styles.policyList}>{keyedEntries(list).map(({ item, key }) => <article className={styles.policyRow} key={key}>
         <div className={styles.policyRowMain}><strong className={styles.policyRowTitle} title={rowTitle(active, item)}>{rowTitle(active, item)}</strong><span className={styles.policyRowSummary} title={rowSummary(active, item)}>{rowSummary(active, item)}</span>{rowDescription(active, item) && <span className={styles.policyRowDescription} title={rowDescription(active, item)}>{rowDescription(active, item)}</span>}</div>
         <div className={styles.policyRowActions}><button type="button" className={styles.policyIconButton} aria-label={`Edit ${rowTitle(active, item)}`} onClick={() => setDialog({ area: active, value: item })}><Pencil size={15} /></button><button type="button" className={styles.policyIconButton} data-danger="true" aria-label={`Remove ${rowTitle(active, item)}`} onClick={() => setRemoving(item)}><Trash2 size={15} /></button></div>
       </article>)}</div> : <div className={styles.policyEmpty}><h4>No {area?.title.toLowerCase()} yet</h4><p>{["gates", "quarantine"].includes(active) && system.suites.length === 0 ? `Create at least one test suite before defining ${active === "gates" ? "a gate" : "a quarantine entry"}.` : `Add a ${area?.title.toLowerCase().replace(/s$/, "")} to make the policy explicit.`}</p></div>}

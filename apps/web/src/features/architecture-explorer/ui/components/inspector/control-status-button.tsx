@@ -1,12 +1,13 @@
 import { IconButton, Tooltip } from "@radix-ui/themes";
-import { CircleCheck, CircleHelp, CircleX, ClipboardCheck, Clock3, EyeOff, PlugZap, PowerOff, ShieldOff, SkipForward, TriangleAlert, Unplug, type LucideIcon } from "lucide-react";
-import { type ReactElement } from "react";
+import { CircleCheck, CircleHelp, CircleX, ClipboardCheck, Clock3, EyeOff, PlugZap, PowerOff, ShieldOff, SkipForward, TriangleAlert, Unplug } from "lucide-react";
 
 import { RuleBadge } from "@web/shared/ui/components/rule-badge.js";
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
 import type { ControlCoverage, ControlStatus } from "@monoatlas/analyzer/architecture";
+import type { LucideIcon } from "lucide-react";
+import type { ReactElement } from "react";
 
 type RuleControl = ControlCoverage["rules"][number];
 

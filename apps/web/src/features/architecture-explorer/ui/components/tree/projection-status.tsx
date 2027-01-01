@@ -16,6 +16,8 @@ interface ProjectionStatusProps {
   id?: string;
 }
 
+const emptyEffects: ArchitecturePolicyProjection["effects"] = [];
+
 const importDescriptions: Partial<Record<ProjectionStatus, string>> = {
   allowed: "Imports from the selected source may target this location under the architecture's import rules.",
   forbidden: "Dimmed destinations cannot be imported from the selected source.",
@@ -24,7 +26,7 @@ const importDescriptions: Partial<Record<ProjectionStatus, string>> = {
   unavailable: "The analyzer cannot determine imports from the selected source to this location.",
 };
 
-export function ProjectionStatusBadge({ status, label, target, effects = [], importDetails, id }: ProjectionStatusProps): ReactElement {
+export function ProjectionStatusBadge({ status, label, target, effects = emptyEffects, importDetails, id }: ProjectionStatusProps): ReactElement {
   const info = projectionStatuses[status];
   const explanation = target ? policyTargetExplanation(target, effects) : null;
   const title = importDetails !== undefined ? "Import destinations" : effects.map((effect) => effect.label).join(", ");

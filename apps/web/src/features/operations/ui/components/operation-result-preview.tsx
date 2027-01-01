@@ -81,7 +81,7 @@ function ResultFields({ result }: { result: JsonContainer }): ReactElement {
   return <section className={styles.result} aria-label="Structured result">
     <div className={styles.tools}>
       <nav className={styles.path} aria-label="Result path">
-        {["Result", ...path].map((part, depth) => <span key={depth}>
+        {["Result", ...path].map((part, depth) => <span key={JSON.stringify(path.slice(0, depth))}>
           {depth > 0 && <ChevronRightIcon aria-hidden="true" />}
           {depth === path.length ? <strong>{part}</strong> : <button type="button" onClick={() => open(path.slice(0, depth))}>{part}</button>}
         </span>)}

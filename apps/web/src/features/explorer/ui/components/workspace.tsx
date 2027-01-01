@@ -18,8 +18,8 @@ export function Workspace({ inspectorVisible, onInspectorVisibilityChange, sideb
     inspector={inspector} inspectorVisible={inspectorVisible} onInspectorVisibilityChange={onInspectorVisibilityChange}
     footer={footer} historyControl={historyControl} overlays={<Overlays feature={activeFeatureName} />}
     actions={<>
-      <button className={styles.search} onClick={() => actions.update({ overlay: "search" })}><Search size={16} />Search…<kbd>Ctrl K</kbd></button>
-      <Button color="gray" variant="ghost" onClick={() => actions.update({ overlay: "guide" })}><CircleHelp size={16} />Guide</Button>
+      <button type="button" className={styles.search} onClick={() => actions.update({ overlay: "search" })}><Search size={16} />Search…<kbd>Ctrl K</kbd></button>
+      <Button type="button" color="gray" variant="ghost" onClick={() => actions.update({ overlay: "guide" })}><CircleHelp size={16} />Guide</Button>
       <div className={styles.tools}>{tools}</div>
     </>}>
     {children}

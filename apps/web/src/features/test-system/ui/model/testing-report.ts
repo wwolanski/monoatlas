@@ -76,6 +76,27 @@ function freshnessLabel({
   return "hash reported; freshness unknown";
 }
 
+function attemptFacts(run: JsonRecord, evaluation: JsonRecord, declaration: JsonRecord): Pick<TestingSuiteReport, "cases" | "skipped" | "flaky" | "quarantine"> {
+  const attempts = attemptGroups(run.attempts);
+  const attemptValues = [...attempts.values()];
+  const hasAttempts = Array.isArray(run.attempts);
+  const attemptsHaveCaseIds = hasAttempts && array(run.attempts).every((entry) => Boolean(text(record(entry).caseId ?? record(entry).id, "")));
+  const finalStatuses = attemptValues.map((group) => text(finalAttempt(group).status, ""));
+  return {
+    cases: hasAttempts ? attemptsHaveCaseIds ? attempts.size : null : optionalCount(evaluation.observedCases ?? declaration.observedCases),
+    skipped: hasAttempts && attemptsHaveCaseIds
+      ? finalStatuses.filter((status) => ["skipped", "todo", "expected-failure"].includes(status)).length
+      : hasAttempts ? null : countFact(record(evaluation.outcomes).skipped ?? evaluation.skipped),
+    flaky: hasAttempts && attemptsHaveCaseIds ? attemptValues.filter((group) => {
+      const statuses = group.map((entry) => text(entry.status, ""));
+      return statuses.includes("failed") && finalAttempt(group).status === "passed";
+    }).length : hasAttempts ? null : countFact(record(evaluation.outcomes).flaky ?? evaluation.flaky),
+    quarantine: hasAttempts && attemptsHaveCaseIds && attemptValues.some((group) => group.some((attempt) => attempt.quarantined === true))
+      ? attemptValues.filter((group) => group.some((attempt) => attempt.quarantined === true)).length
+      : hasAttempts && !attemptsHaveCaseIds ? null : countFact(evaluation.quarantined ?? evaluation.quarantine ?? declaration.quarantined ?? declaration.quarantine),
+  };
+}
+
 function projectSuite({
   declaration, evaluation, run, variantId, shard, reportFreshness, variantDiscoveryFacts,
 }: {
@@ -91,11 +112,6 @@ function projectSuite({
   const suiteId = text(scope.suiteId ?? run.suiteId ?? evaluation.suiteId ?? evaluation.id ?? declaration.id);
   const selectedVariant = variantId ?? text(scope.variantId ?? run.variantId ?? evaluation.variantId, "unknown");
   const selectedShard = shard ?? text(scope.shard ?? run.shard, "all");
-  const attempts = attemptGroups(run.attempts);
-  const attemptValues = [...attempts.values()];
-  const hasAttempts = Array.isArray(run.attempts);
-  const attemptsHaveCaseIds = hasAttempts && array(run.attempts).every((entry) => Boolean(text(record(entry).caseId ?? record(entry).id, "")));
-  const finalStatuses = attemptValues.map((group) => text(finalAttempt(group).status, ""));
   const discovery = record(run.discovery ?? evaluation.discovery ?? declaration.discovery);
   const expectedFiles = variantDiscoveryFacts ? variantDiscoveryFacts.expectedFiles : discovery.expectedFiles;
   const selectedFiles = variantDiscoveryFacts ? variantDiscoveryFacts.selectedFiles : discovery.selectedFiles;
@@ -134,19 +150,9 @@ function projectSuite({
     status: suiteStatus,
     expectedLocation,
     participants,
-    cases: hasAttempts ? attemptsHaveCaseIds ? attempts.size : null : optionalCount(evaluation.observedCases ?? declaration.observedCases),
+    ...attemptFacts(run, evaluation, declaration),
     unassigned: countFact(evaluation.unassigned ?? declaration.unassigned ?? suiteDiscovery.unassigned),
     undiscovered,
-    skipped: hasAttempts && attemptsHaveCaseIds
-      ? finalStatuses.filter((status) => ["skipped", "todo", "expected-failure"].includes(status)).length
-      : hasAttempts ? null : countFact(record(evaluation.outcomes).skipped ?? evaluation.skipped),
-    flaky: hasAttempts && attemptsHaveCaseIds ? attemptValues.filter((group) => {
-      const statuses = group.map((entry) => text(entry.status, ""));
-      return statuses.includes("failed") && finalAttempt(group).status === "passed";
-    }).length : hasAttempts ? null : countFact(record(evaluation.outcomes).flaky ?? evaluation.flaky),
-    quarantine: hasAttempts && attemptsHaveCaseIds && attemptValues.some((group) => group.some((attempt) => attempt.quarantined === true))
-      ? attemptValues.filter((group) => group.some((attempt) => attempt.quarantined === true)).length
-      : hasAttempts && !attemptsHaveCaseIds ? null : countFact(evaluation.quarantined ?? evaluation.quarantine ?? declaration.quarantined ?? declaration.quarantine),
     fingerprint,
     freshness: freshnessLabel({ reportFreshness, run, suite: evaluation, fingerprint }),
     reasons,

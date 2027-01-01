@@ -38,7 +38,7 @@ function ApplicationDetails({ application }: { application: RuleApplication }): 
       }
       const activates = input.purposes.includes("establishment");
       return <Dialog.Close key={name}>
-        <button className={styles.decision} onClick={() => actions.configure(input.id, application.owner)}>
+        <button type="button" className={styles.decision} onClick={() => actions.configure(input.id, application.owner)}>
           <Entity kind="decision" size={25} /><span><small>{activates ? "Required by" : input.purposes.includes("target") ? "Scope set by" : "Configured by"} {parameterLabel(name, input.id)}</small>
             {readableValue(name, value, input.id)}</span><ChevronRight size={14} />
         </button>
@@ -46,7 +46,7 @@ function ApplicationDetails({ application }: { application: RuleApplication }): 
     })}
     {application.target.paths.length > 0 && <span className={styles.pathLabel}>Where MonoAtlas looks</span>}
     {application.target.paths.map((path) => project.entries.some((node) => node.path === path)
-      ? <Dialog.Close key={path}><button className={styles.location} onClick={() => actions.inspect(path)}>{path}<ChevronRight size={14} /></button></Dialog.Close>
+      ? <Dialog.Close key={path}><button type="button" className={styles.location} onClick={() => actions.inspect(path)}>{path}<ChevronRight size={14} /></button></Dialog.Close>
       : <code key={path}>{path}</code>)}
     <details><summary>Check settings<ChevronDown size={14} /></summary>
       <p>{application.controls.enabled ? "Enabled" : "Disabled"} · {application.controls.severity}</p>
@@ -55,7 +55,7 @@ function ApplicationDetails({ application }: { application: RuleApplication }): 
       {Object.entries(application.controls.options).map(([name, value]) => <p key={name}>{parameterLabel(name)} · {JSON.stringify(value)}</p>)}
     </details>
     {application.conditions.length > 0 && <details><summary>When this applies<ChevronDown size={14} /></summary>
-      {application.conditions.map((condition, index) => <p key={index}>{condition && typeof condition === "object" && "description" in condition
+      {application.conditions.map((condition) => <p key={JSON.stringify(condition)}>{condition && typeof condition === "object" && "description" in condition
         ? String(condition.description) : "This condition depends on the code at this location."}</p>)}
     </details>}
   </section>;
@@ -100,7 +100,7 @@ function RuleReader({ code }: { code: string }): ReactElement {
     </details>}
     <details><summary>Locations in this project ({locations.length})<ChevronDown size={15} /></summary>
       {locations.length ? locations.map((node) => <Dialog.Close key={node.path}>
-        <button className={styles.location} onClick={() => runtime.actions.inspect(node.path)}><StructureIcon node={node} />{node.path}<ChevronRight size={14} /></button>
+        <button type="button" className={styles.location} onClick={() => runtime.actions.inspect(node.path)}><StructureIcon node={node} />{node.path}<ChevronRight size={14} /></button>
       </Dialog.Close>) : <p>No generated path links directly to this rule. Some checks apply to a whole project or another architecture.</p>}
     </details>
     <details><summary>Technical details<ChevronDown size={15} /></summary>

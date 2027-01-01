@@ -1,9 +1,11 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 import { Entity } from "@web/shared/ui/components/entity.js";
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { applicationParameterChanges, boundaryPaths, policyValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
+
 
 import type { RuleApplication } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
@@ -38,7 +40,7 @@ export function ConfigurationRuleApplication({ application, before, comparing = 
           const decisionId = input?.source === "decision" ? input.id : undefined;
           return <div key={key}><dt>{parameterLabel(key, decisionId)}</dt><dd>{typeof value === "string" || value === null ? readableValue(key, value, decisionId) : policyValue(value)}</dd></div>;
         })}</dl>
-        {application.conditions.length > 0 && <ul>{application.conditions.map((condition, index) => <li key={index}>{condition && typeof condition === "object" && "description" in condition ? String(condition.description) : "Evaluated against source code at this location."}</li>)}</ul>}
+        {application.conditions.length > 0 && <ul>{keyedEntries(application.conditions).map(({ item: condition, key }) => <li key={key}>{condition && typeof condition === "object" && "description" in condition ? String(condition.description) : "Evaluated against source code at this location."}</li>)}</ul>}
         {application.controls.severity !== "error" && <p>Reports as {application.controls.severity}.</p>}
         {application.controls.exceptions.length > 0 && <p>Excluded paths: {application.controls.exceptions.join(", ")}</p>}
       </div>

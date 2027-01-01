@@ -106,7 +106,7 @@ export function Library({ nodes, locations }: { locations?: ReadonlyMap<string, 
     catch { setCopied({ link: url, message: "Copy the address from your browser" }); }
   }
 
-  const categoryButton = (item: typeof allRules) => <button key={item.id} aria-pressed={category.id === item.id}
+  const categoryButton = (item: typeof allRules) => <button type="button" key={item.id} aria-pressed={category.id === item.id}
     onClick={() => {
       if ("groups" in item) setExpanded(item.id);
       filter({ category: item });

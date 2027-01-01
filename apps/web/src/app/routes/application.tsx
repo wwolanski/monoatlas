@@ -37,7 +37,7 @@ function WorkspaceContent({ page }: { page: Page }): ReactElement {
     {Project && <Project page={page} />}
     {operations && Operations && <Operations />}
     {!(operations ? Operations : Project) && (failed === page
-      ? <p role="alert">Could not load this page. <button onClick={() => location.reload()}>Reload</button></p>
+      ? <p role="alert">Could not load this page. <button type="button" onClick={() => location.reload()}>Reload</button></p>
       : <WorkspaceLoading page={page} />)}
   </>;
 }

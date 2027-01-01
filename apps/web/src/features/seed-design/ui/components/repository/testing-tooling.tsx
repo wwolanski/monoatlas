@@ -1,12 +1,14 @@
 import { normalizePackageTesting, resolvePackageTesting } from "@monoatlas/analyzer/architecture";
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useState } from "react";
 
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 import { TestingListField } from "@web/features/seed-design/ui/components/repository/testing-list-field.js";
 import listStyles from "@web/features/seed-design/ui/components/repository/testing-tooling.module.css";
+import { useDraftRows } from "@web/features/seed-design/ui/hooks/ui-state/use-draft-rows.js";
 
 import type { PackageTestingOptions, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import type { FormEvent, ReactElement } from "react";
 
 type TestingRoot = { path: string; ownership: "mirrored" | "external" };
 type PackageTesting = Required<PackageTestingOptions>;
@@ -166,32 +168,33 @@ function PatternSettings({ testing, save }: { testing: RepositoryTestingSettings
 }
 
 function AdditionalRoots({ testing, save }: { testing: RepositoryTestingSettings; save: SaveTooling }): ReactElement {
-  const [roots, setRoots] = useState(testing.roots.map((root) => ({ ...root })));
+  const roots = useDraftRows(testing.roots);
   const [rootPath, setRootPath] = useState("");
   const [rootOwnership, setRootOwnership] = useState<TestingRoot["ownership"]>("external");
 
   const saveRoots = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const next = rootPath.trim() ? [...roots, { path: rootPath.trim(), ownership: rootOwnership }] : roots;
+    const values = roots.rows.map(({ value }) => value);
+    const next = rootPath.trim() ? [...values, { path: rootPath.trim(), ownership: rootOwnership }] : values;
     save((current) => ({ ...current, roots: next }));
   };
 
   const addRoot = (): void => {
     if (!rootPath.trim()) return;
-    setRoots((current) => [...current, { path: rootPath.trim(), ownership: rootOwnership }]);
+    roots.add({ path: rootPath.trim(), ownership: rootOwnership });
     setRootPath("");
   };
 
   return <section className={listStyles.section} aria-label="Additional test roots">
     <header className={listStyles.sectionHeader}><h2>Additional test roots</h2>
       <p>Add a folder outside the usual test locations. Choose Mirrored if it follows the source layout, or External for a separate test area.</p></header>
-    {roots.length > 0 && <ul className={listStyles.rootList}>{roots.map((root, index) => <li className={listStyles.rootRow} key={index}>
+    {roots.rows.length > 0 && <ul className={listStyles.rootList}>{roots.rows.map(({ id, value: root }, index) => <li className={listStyles.rootRow} key={id}>
       <label className={listStyles.rootPath}>Root path<input aria-label={`Test root path ${index + 1}`} value={root.path}
-        onChange={(event) => setRoots((current) => current.map((item, position) => position === index ? { ...item, path: event.target.value } : item))} /></label>
+        onChange={(event) => { const path = event.target.value; roots.change(id, (value) => ({ ...value, path })); }} /></label>
       <label className={listStyles.rootOwnership}>Placement<select aria-label={`Test root placement ${index + 1}`} value={root.ownership}
-        onChange={(event) => setRoots((current) => current.map((item, position) => position === index ? { ...item, ownership: event.target.value as TestingRoot["ownership"] } : item))}>
+        onChange={(event) => { const ownership = event.target.value as TestingRoot["ownership"]; roots.change(id, (value) => ({ ...value, ownership })); }}>
         <option value="mirrored">Mirrored</option><option value="external">External</option></select></label>
-      <button type="button" aria-label={`Remove test root ${root.path}`} onClick={() => setRoots((current) => current.filter((_, position) => position !== index))}>Remove</button>
+      <button type="button" aria-label={`Remove test root ${root.path}`} onClick={() => roots.remove(id)}>Remove</button>
     </li>)}</ul>}
     <form className={listStyles.form} onSubmit={saveRoots}>
       <div className={listStyles.addRoot}>
@@ -207,12 +210,12 @@ function AdditionalRoots({ testing, save }: { testing: RepositoryTestingSettings
 }
 
 function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testing: RepositoryTestingSettings; save: SaveTooling; packageRoot: string | null; setNotice: (notice: string | null) => void }): ReactElement {
-  const [packages, setPackages] = useState(testing.packages?.map((entry) => ({ ...entry })) ?? []);
+  const packages = useDraftRows(testing.packages ?? []);
   const [packagePath, setPackagePath] = useState("");
 
   const addPackage = (): void => {
     if (!packagePath.trim()) return;
-    if (packages.some((item) => item.path === packagePath.trim())) {
+    if (packages.rows.some((item) => item.value.path === packagePath.trim())) {
       setNotice("This package already has test settings. Edit its existing entry above.");
       return;
     }
@@ -222,7 +225,7 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
     }
     try {
       const normalized = normalizePackageTesting({ path: packagePath.trim() });
-      setPackages((current) => [...current, normalized]);
+      packages.add(normalized);
       setPackagePath("");
       setNotice(null);
     } catch (error) {
@@ -237,8 +240,9 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
       return;
     }
     save((current) => {
-      for (const entry of packages) resolvePackageTesting({ packages: packageRoot }, entry);
-      return { ...current, packages: packages.length ? packages : null };
+      const entries = packages.rows.map(({ value }) => value);
+      for (const entry of entries) resolvePackageTesting({ packages: packageRoot }, entry);
+      return { ...current, packages: entries.length ? entries : null };
     });
   };
 
@@ -246,11 +250,11 @@ function PackageSettingsList({ testing, save, packageRoot, setNotice }: { testin
     <header className={listStyles.sectionHeader}><h2>Package test settings</h2>
       <p>Set up Vitest for packages that need their own folders, environment or coverage. Package paths start at <code>{packageRoot ?? "paths.packages"}</code>.</p></header>
     <form className={listStyles.form} onSubmit={savePackages}>
-      {packages.map((entry, index) => <article className={listStyles.packageCard} key={index}>
+      {packages.rows.map(({ id, value: entry }) => <article className={listStyles.packageCard} key={id}>
         <div className={listStyles.packageCardHeader}><div><strong>{entry.path}</strong><span>{entry.environment === "node" ? "Node.js" : "jsdom"} · {entry.coverage === "none" ? "Coverage off" : "V8 coverage"}</span></div>
-          <button type="button" aria-label={`Remove package test settings for ${entry.path}`} onClick={() => setPackages((current) => current.filter((_, position) => position !== index))}>Remove</button></div>
-        <label className={listStyles.packagePath}>Package path<input value={entry.path} onChange={(event) => setPackages((current) => current.map((item, position) => position === index ? { ...item, path: event.target.value } : item))} /></label>
-        <PackageTestingFields value={entry} onChange={(value) => setPackages((current) => current.map((item, position) => position === index ? value : item))} />
+          <button type="button" aria-label={`Remove package test settings for ${entry.path}`} onClick={() => packages.remove(id)}>Remove</button></div>
+        <label className={listStyles.packagePath}>Package path<input value={entry.path} onChange={(event) => { const path = event.target.value; packages.change(id, (value) => ({ ...value, path })); }} /></label>
+        <PackageTestingFields value={entry} onChange={(value) => packages.change(id, () => value)} />
       </article>)}
       <div className={listStyles.addRoot}>
         <label className={listStyles.packagePath}>New package path<input placeholder={packageRoot + "/core"} value={packagePath} disabled={!packageRoot} onChange={(event) => setPackagePath(event.target.value)} /><small>{packageRoot ? `Under ${packageRoot}` : "Set paths.packages before adding package tests."}</small></label>

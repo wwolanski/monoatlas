@@ -40,11 +40,11 @@ export function ExtensionGuide({ reference, id, preview, featureName, updateExte
       const required = needs.includes(key);
       const hint = required ? count === project.references.length ? "Required · Already enabled" : "Required · Turns on with this extension"
         : count && enabled ? "Turns off if you disable " + definition.label : "Needs " + definition.label + " to work";
-      return <button key={key} className={styles.relation} onClick={() => open(key)}>
+      return <button type="button" key={key} className={styles.relation} onClick={() => open(key)}>
         <Entity kind={key} /><span>{field.label}<small>{hint}</small></span><ChevronRight size={15} /></button>;
     })}
     {reference.flows.some(({ from, to }) => from === definition.module && to === "transport") &&
-      <button className={styles.relation} onClick={() => open("transport")}>
+      <button type="button" className={styles.relation} onClick={() => open("transport")}>
         <Entity kind="transport" /><span>HTTP transport<small>{transport && getChoiceOptionGuide(transport.id, transport.value)}</small></span><ChevronRight size={15} /></button>}
     {!enabled && owned.length > 0 && <div className={styles.unlock}>
       <strong>Decisions this unlocks</strong>
@@ -85,11 +85,11 @@ export function DecisionPreview({ reference, id, preview, project, renderRuleRef
   const fixed = Object.keys(field.options).length === 1;
   return <section className={styles.decision}>
     <p className={styles.lead}>{getChoiceGuide(id) ?? field.description}</p>
-    {missing.map((key) => <button key={key} className={styles.relation} onClick={() => open(key)}><Entity kind={key} />Requires {catalog.extensions[key].label}<ChevronRight size={15} /></button>)}
+    {missing.map((key) => <button type="button" key={key} className={styles.relation} onClick={() => open(key)}><Entity kind={key} />Requires {catalog.extensions[key].label}<ChevronRight size={15} /></button>)}
     {fixed && <div className={styles.fixed}><strong>Set by this architecture</strong>
       <p>{option?.label}</p><small>{selected && getChoiceOptionGuide(id, selected)}</small></div>}
     {!fixed && Object.entries(field.options).map(([key, item]) =>
-      <button key={key} className={styles.choice} aria-pressed={key === selected} onClick={() => setPending(key === record?.value ? undefined : key)}>
+      <button type="button" key={key} className={styles.choice} aria-pressed={key === selected} onClick={() => setPending(key === record?.value ? undefined : key)}>
         <span><strong>{item.label}</strong>{key === record?.value && <Badge variant="dot" tone="emerald">Current</Badge>}
           <small>{getChoiceOptionGuide(id, key) ?? item.description}</small></span>
         {selected === key && <Check size={16} />}</button>)}
@@ -98,12 +98,12 @@ export function DecisionPreview({ reference, id, preview, project, renderRuleRef
       const current = reference.decisionRecord.find((entry) => entry.id === key);
       const valid = current?.active && values.includes(current.value);
       const adjusted = !valid && next?.project;
-      return <button key={key} className={styles.relation} data-blocked={!valid && !adjusted} onClick={() => open(key)}>
+      return <button type="button" key={key} className={styles.relation} data-blocked={!valid && !adjusted} onClick={() => open(key)}>
         {valid ? <Check size={17} /> : adjusted ? <ArrowRight size={17} /> : <CircleAlert size={17} />}<span>{dependency.label}
           <small>{adjusted ? "Will switch to" : "Requires"} {values.map((value) => dependency.options[value].label).join(" or ")}</small></span><ChevronRight size={15} /></button>;
     })}
     {dependents.map(({ key, label, current, permitted, alternatives }) =>
-      <button key={key} className={styles.relation} data-blocked={Boolean(next?.error)} onClick={() => open(key)}>
+      <button type="button" key={key} className={styles.relation} data-blocked={Boolean(next?.error)} onClick={() => open(key)}>
         <CircleAlert size={17} /><span>{label}
           <small>{current} requires {permitted.map((value) => field.options[value].label).join(" or ")}.</small>
           {next?.error && alternatives.length > 0 && <small>Choose {alternatives.map((item) => item.label).join(" or ")} first.</small>}
@@ -112,7 +112,7 @@ export function DecisionPreview({ reference, id, preview, project, renderRuleRef
       <p>Change the related settings before applying this option.</p>
       <details><summary>Why is this blocked?</summary>{next.error}</details></div>}
     {next?.project && <><h3>What would change</h3><Impact before={project} after={next.project} renderRuleReference={renderRuleReference} /></>}
-    {record?.active && <button className={styles.relation} onClick={effects}><Entity kind="effect" />Current policy &amp; linked checks<ArrowRight size={15} /></button>}
+    {record?.active && <button type="button" className={styles.relation} onClick={effects}><Entity kind="effect" />Current policy &amp; linked checks<ArrowRight size={15} /></button>}
     {!fixed && <div className={styles.apply}><Button disabled={!dirty || Boolean(next?.error) || missing.length > 0} onClick={() => { if (selected) updateDecision(id, selected); setPending(undefined); }}>Apply decision</Button></div>}
   </section>;
 }

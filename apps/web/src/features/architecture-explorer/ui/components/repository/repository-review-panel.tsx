@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
+import { keyedEntries } from "@web/shared/ui/keyed-entries.js";
 
 import { RepositoryAnalysisComparison } from "@web/features/architecture-explorer/ui/components/repository/repository-analysis-comparison.js";
 import styles from "@web/features/architecture-explorer/ui/components/repository/repository-review.module.css";
@@ -85,7 +86,7 @@ function AnalysisProblems({ projection }: { projection: AnalysisReviewProjection
   const execution = isRecord(analysis?.execution) ? analysis.execution : {};
   add("Execution record", "analysis.execution.records", list(execution.records).filter((record) => isRecord(record) && ["disabled", "excepted", "unknown", "error", "not-run"].includes(text(record.status))));
   return <section className={styles.section} aria-label="Analysis errors and unknown evidence"><div className={styles.sectionHeading}><h3>Errors and unknown evidence</h3><small>{problems.length}</small></div>
-    {problems.slice(0, PAGE_SIZE).map((problem, index) => <article className={styles.finding} key={`${problem.source}-${index}`}><div className={styles.findingHeading}><strong>{problem.category}</strong><span>{problem.source}</span></div><pre>{pretty(problem.value)}</pre></article>)}
+    {keyedEntries(problems.slice(0, PAGE_SIZE)).map(({ item: problem, key }) => <article className={styles.finding} key={key}><div className={styles.findingHeading}><strong>{problem.category}</strong><span>{problem.source}</span></div><pre>{pretty(problem.value)}</pre></article>)}
     {problems.length > PAGE_SIZE && <p className={styles.legend}>Showing the first {PAGE_SIZE} records. Narrow the report or export the full JSON to inspect all records.</p>}
     {problems.length === 0 && <p className={styles.empty}>No provider errors or unknown evidence were reported.</p>}
   </section>;
@@ -102,8 +103,8 @@ function SelectionObservations({ projection }: { projection: AnalysisReviewProje
   return <section className={styles.section} aria-label="Repository file selection">
     <div className={styles.sectionHeading}><h3>Repository file selection</h3><span className={styles.badge}>{selection ? text(selection.status) || "observed" : "partial"}</span></div>
     <p className={styles.legend}>{selection ? `Selection digest: ${text(selection.digest) || "unavailable"}.` : "This report predates repository selection evidence; coverage may be incomplete."}</p>
-    {selection && list(selection.limitations).length > 0 && <ul className={styles.limitations}>{list(selection.limitations).map((limitation, index) => <li key={index}>{text(limitation) || pretty(limitation)}</li>)}</ul>}
-    {excluded.length > 0 ? <ul className={styles.limitations}>{excluded.map((entry, index) => <li key={`${text(entry.path)}-${index}`}>
+    {selection && list(selection.limitations).length > 0 && <ul className={styles.limitations}>{keyedEntries(list(selection.limitations)).map(({ item: limitation, key }) => <li key={key}>{text(limitation) || pretty(limitation)}</li>)}</ul>}
+    {excluded.length > 0 ? <ul className={styles.limitations}>{keyedEntries(excluded).map(({ item: entry, key }) => <li key={key}>
       <code>{text(entry.path) || "unknown path"}</code> — {text(entry.reason) || "excluded"}{text(entry.owner) ? ` · ${text(entry.owner)}` : ""}
     </li>)}</ul> : <p className={styles.empty}>No excluded discovery paths were recorded.</p>}
   </section>;
@@ -116,7 +117,7 @@ function StyleObservations({ projection }: { projection: AnalysisReviewProjectio
   return <section className={styles.section} aria-label="Style inventory observations">
     <div className={styles.sectionHeading}><h3>Style inventory observations</h3><small>{observations.length} observations · {evidence.length} evidence records</small></div>
     <p className={styles.legend}>These inventory observations are informational. Coverage and unknown reasons describe what the analyzer could recognize; they are not rule results.</p>
-    {observations.map((observation, index) => <article className={styles.finding} key={`style-${index}`}>
+    {keyedEntries(observations).map(({ item: observation, key }) => <article className={styles.finding} key={key}>
       <div className={styles.findingHeading}><strong>{isRecord(observation) ? text(observation.kind) || "Style observation" : "Style observation"}</strong>
         {isRecord(observation) && <span>{text(observation.coverage) || "unknown"}</span>}</div>
       <pre>{pretty(observation)}</pre>
@@ -154,7 +155,7 @@ function EvidenceCard({ view, projection, designGraphs, model, filters, onFilter
       <label className={styles.check}><input type="checkbox" checked={filters.runtime} onChange={(event) => onFilterChange({ ...filters, runtime: event.target.checked })} />Runtime</label>
       <label className={styles.check}><input type="checkbox" checked={filters.typeOnly} onChange={(event) => onFilterChange({ ...filters, typeOnly: event.target.checked })} />Type-only</label>
     </div>}
-    <ul className={styles.evidenceList}>{filtered.slice(0, PAGE_SIZE).map((edge, index) => <li key={`${ownerOf(edge)}-${index}`}><code>{pretty(edge)}</code></li>)}</ul>
+    <ul className={styles.evidenceList}>{keyedEntries(filtered.slice(0, PAGE_SIZE)).map(({ item: edge, key }) => <li key={key}><code>{pretty(edge)}</code></li>)}</ul>
     {filtered.length > PAGE_SIZE && <p className={styles.legend}>Showing the first {PAGE_SIZE} entries. Narrow the filters to inspect more; export the full report for complete evidence.</p>}
     {filtered.length === 0 && <p className={styles.empty}>{values.length ? "No entries match these filters." : view === "imports" && !projection ? "Import a report to see observed dependencies." : "No entries in this evidence."}</p>}
   </section>;
@@ -259,7 +260,7 @@ export function RepositoryReviewPanel({ config, baseline, onAnalysisProjectionCh
       <StyleObservations projection={projection} />
       <section className={styles.section} aria-label="Findings"><div className={styles.sectionHeading}><h3>Findings</h3><small>{visibleFindings.length} / {allFindings.length}</small></div>
         <label className={styles.diagnosticSearch}>Search diagnostics<input aria-label="Search diagnostics" value={diagnosticQuery} onChange={(event) => { setDiagnosticQuery(event.target.value); setFindingsLimit(PAGE_SIZE); }} /></label>
-        {visibleFindings.slice(0, findingsLimit).map((item, index) => <Finding key={index} value={item} />)}
+        {keyedEntries(visibleFindings.slice(0, findingsLimit)).map(({ item, key }) => <Finding key={key} value={item} />)}
         {visibleFindings.length > findingsLimit && <div><p className={styles.legend}>Showing {findingsLimit} of {visibleFindings.length} matching findings. Narrow the search or load more.</p><button type="button" onClick={() => setFindingsLimit((limit) => limit + PAGE_SIZE)}>Load next {PAGE_SIZE}</button></div>}
         {visibleFindings.length === 0 && <p className={styles.empty}>{diagnosticQuery ? "No findings match this search." : "This report contains no findings."}</p>}
         <p className={styles.legend}>Analysis execution by this panel: {projection.execution.status}.</p></section>

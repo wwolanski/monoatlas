@@ -24,6 +24,13 @@ const pages = {
 type TestPage = keyof typeof pages;
 const scopeStates = { managed: "Managed", unmanaged: "Unmanaged", "no-executable": "No executable tests" };
 
+function scopeDescription(management: string, suiteCount: number): string {
+  if (management === "managed") return "MonoAtlas checks test placement here. Configure suites below to define which files run together.";
+  if (management === "no-executable") return "This workspace has no runnable tests. Change its scope to Unmanaged before adding a suite.";
+  return suiteCount ? "Suites are defined. Edit the scope and select Managed to check file placement."
+    : "Start by adding a suite. Then select Managed in the scope settings to check file placement.";
+}
+
 export function RepositoryTests({ config, reference, owner, onEdit, children }: {
   config: RepositoryModelConfig; reference: RepositoryModelReference; owner: TestingOwnerReference; onEdit: RepositoryEditorActions["edit"]; children?: ReactNode;
 }): ReactElement {
@@ -87,10 +94,7 @@ export function RepositoryTests({ config, reference, owner, onEdit, children }: 
       </div>
       {scope ? <div className={styles.facts}>
         <strong data-state={scope.management}><CircleDot size={13} />{scopeStates[scope.management]}</strong>
-        <p>{scope.management === "managed" ? "MonoAtlas checks test placement here. Configure suites below to define which files run together."
-          : scope.management === "no-executable" ? "This workspace has no runnable tests. Change its scope to Unmanaged before adding a suite."
-          : suites.length ? "Suites are defined. Edit the scope and select Managed to check file placement."
-          : "Start by adding a suite. Then select Managed in the scope settings to check file placement."}</p>
+        <p>{scopeDescription(scope.management, suites.length)}</p>
         <span><Folder size={14} />Test folder <code>{testPath}</code></span>
       </div> : <div className={styles.unconfigured}>
         <p>{system ? "Add a shared test folder for scenarios that involve multiple workspaces." : "Set up folders and groups of tests for each workspace. You can then choose how they run."}</p>
