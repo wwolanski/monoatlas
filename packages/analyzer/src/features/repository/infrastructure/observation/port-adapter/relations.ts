@@ -1,13 +1,13 @@
 import ts from "typescript";
 
-import { staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
+import { returnedExpressions, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
 import type { PortAdapterFactCollector } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
 import type { BoundaryNode, CollectedSymbol } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { moduleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
 import type { ModuleRecords, ResolvedExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 import {
   explicitPort, dependencyPortFields, unwrap,
-  callableDeclaration, matchesPort, localPortTargets, enclosingFunction,
+  callableDeclaration, hasShadowedTypeReference, matchesPort, localPortTargets, enclosingFunction,
 } from "#src/features/repository/infrastructure/observation/port-adapter/port-resolution.js";
 import type { Field, Origin, Slot } from "#src/features/repository/infrastructure/observation/port-adapter/port-resolution.types.js";
 import { bindingWritten, immutableInitializer, lexicalBinding } from "#src/features/repository/infrastructure/observation/port-adapter/value-bindings.js";
@@ -92,6 +92,23 @@ function localFieldsForParameter(parameter: ts.ParameterDeclaration, fields: Fie
   return localFields;
 }
 
+function destructuredPort(collector: PortAdapterFactCollector, module: ModuleRecords,
+  declaration: ts.VariableDeclaration, reference: ts.Identifier, owner: string): Slot | null {
+  if (!ts.isObjectBindingPattern(declaration.name) || !declaration.initializer ||
+      !ts.isVariableDeclarationList(declaration.parent) || !(declaration.parent.flags & ts.NodeFlags.Const) ||
+      declaration.end > reference.getStart(module.sourceFile)) return null;
+  const element = declaration.name.elements.find(({ name }) => ts.isIdentifier(name) && name.text === reference.text);
+  const key = element && !element.initializer && !element.dotDotDotToken && staticName(element.propertyName ?? element.name);
+  const source = unwrap(declaration.initializer);
+  if (!key || !ts.isIdentifier(source)) return null;
+  const parameter = lexicalBinding(module, source);
+  if (!parameter || !ts.isParameter(parameter) || !ts.isIdentifier(parameter.name) || !parameter.type ||
+      parameter.questionToken || parameter.initializer || bindingWritten(module, module.sourceFile, parameter, source.text) ||
+      hasShadowedTypeReference(module, parameter.type)) return null;
+  return dependencyPortFields(collector, module, [parameter.type], owner)
+    .find((field) => field.name === key && !field.optional) ?? null;
+}
+
 // A component may call source.clear() or source[action](). Both forms need
 // the same owned port on every branch and a statically callable operation.
 function collectPortMemberUses(collector: PortAdapterFactCollector, module: ModuleRecords, owner: string, ui: boolean): void {
@@ -100,7 +117,7 @@ function collectPortMemberUses(collector: PortAdapterFactCollector, module: Modu
   if (!contracts.size) return;
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node) && (ts.isElementAccessExpression(node.expression) ||
-        ui && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression))) {
+        ui && ts.isPropertyAccessExpression(node.expression))) {
       const access = node.expression;
       const portOf = (value: ts.Expression, seen: Set<ts.Node>): Slot | null => {
         const current = unwrap(value);
@@ -114,13 +131,24 @@ function collectPortMemberUses(collector: PortAdapterFactCollector, module: Modu
           const right = portOf(current.right, new Set(seen));
           return left && right && matchesPort(left, right) ? left : null;
         }
+        if (ts.isCallExpression(current) && !current.questionDotToken) {
+          const origin = callableOrigin(collector, module, current.expression);
+          if (origin.status !== "resolved" || collector.nodeForFile(origin.file)?.owner !== owner ||
+              /(?:^|\/)(?:tests?|__tests__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(origin.file)) return null;
+          const accessor = callableDeclaration(origin.declaration);
+          if (!accessor?.type || !accessor.body || accessor.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword) ||
+              !returnedExpressions(accessor.body).some(Boolean)) return null;
+          const targetModule = collector.resolvedModule(origin.file);
+          if (hasShadowedTypeReference(targetModule, accessor.type)) return null;
+          return explicitPort(collector, targetModule, accessor.type, owner);
+        }
         if (!ts.isIdentifier(current)) return null;
         const binding = lexicalBinding(module, current);
         if (!binding || seen.has(binding) || bindingWritten(module, module.sourceFile, binding, current.text)) return null;
         const next = new Set(seen).add(binding);
         if (ts.isVariableDeclaration(binding)) {
           const initializer = immutableInitializer(binding, current, module.sourceFile);
-          return initializer ? portOf(initializer, next) : null;
+          return initializer ? portOf(initializer, next) : destructuredPort(collector, module, binding, current, owner);
         }
         if (!ts.isParameter(binding) || !binding.type) return null;
         if (ts.isIdentifier(binding.name)) return explicitPort(collector, module, binding.type, owner);
@@ -166,15 +194,7 @@ function portMemberStatus(collector: PortAdapterFactCollector, contract: PortAda
   const module = collector.loadFile(contract.file);
   const origin = collector.resolveExport(module, contract.name);
   if (origin.status !== "resolved") return null;
-  let declaration = origin.declaration;
-  if (ts.isTypeAliasDeclaration(declaration)) declaration = declaration.type;
-  if (!ts.isInterfaceDeclaration(declaration) && !ts.isTypeLiteralNode(declaration)) return null;
-  const members = declaration.members.filter((member) => member.name && staticName(member.name) === name);
-  if (members.length !== 1) return members.length === 0 ? false : null;
-  const member = members[0];
-  if (ts.isMethodSignature(member)) return true;
-  if (ts.isPropertySignature(member) && member.type) return collector.callableTypeStatus(origin.file, member.type);
-  return false;
+  return collector.portMemberStatus(origin.file, origin.declaration, name);
 }
 
 // Follow explicit JSX properties through statically resolved components. The

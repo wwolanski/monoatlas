@@ -18,12 +18,14 @@ import { createWorkspaceResolver } from "#src/features/repository/composition/op
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
-function observed(body: string) {
+function observed(body: string, port = "export interface Source { clear(): void; openFolder(): void }", accessor?: string) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "port-indexed-use-"));
   roots.push(root);
   const base = "src/features/log";
   const files = [`${base}/application/ports/source.ts`, `${base}/ui/view.tsx`];
-  for (const [file, text] of [[files[0], "export interface Source { clear(): void; openFolder(): void }"], [files[1], body]]) {
+  const sources = [[files[0], port], [files[1], body]];
+  if (accessor) sources.push([`${base}/ui/use-source.ts`, accessor]);
+  for (const [file, text] of sources) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), text);
   }
@@ -32,7 +34,7 @@ function observed(body: string) {
     { owner: "log", nodeId: "feature.ports-dir", path: `${base}/application/ports`, role: "application" },
     { owner: "log", nodeId: "feature.ui", path: `${base}/ui`, role: "ui" },
   ];
-  const graph = collectPortAdapterFacts({ root, references: { nodes }, files });
+  const graph = collectPortAdapterFacts({ root, references: { nodes }, files: sources.map(([file]) => file) });
   return graph.uses.filter((use) => use.kind === "invocation" && use.status === "observed");
 }
 
@@ -50,6 +52,51 @@ it("recognizes bounded calls on conditional aliases of the same owned port", () 
   expect(observed(body.replace('"openFolder" | "clear"', 'string'))).toHaveLength(0);
   expect(observed(body.replace('source[action]()', 'source[action]'))).toHaveLength(0);
   expect(observed(body.replace('function run(action:', 'function run(source: { clear(): void }, action:'))).toHaveLength(0);
+});
+
+it("recognizes selected callable members of a named port declared with Pick", () => {
+  const port = `interface Bridge { clear(): void; openFolder(): void; label: string }
+    export type Source = Pick<Bridge, "clear" | "label"> & { state: string }`;
+  const view = `import type { Source } from "../application/ports/source.js";
+    export function View(source: Source) { source.clear(); }`;
+  expect(observed(view, port)).toHaveLength(1);
+  expect(observed(view.replace("clear()", "openFolder()"), port)).toHaveLength(0);
+  expect(observed(view.replace("clear()", "label()"), port)).toHaveLength(0);
+  expect(observed(view.replace("clear()", "clear"), port)).toHaveLength(0);
+  expect(observed(view, `type Pick<T, K> = { label: string }; ${port}`)).toHaveLength(0);
+});
+
+it("follows a same-owner accessor's declared result to a port invocation", () => {
+  const port = `interface Bridge { clear(): void; openFolder(): void }
+    export type Source = Pick<Bridge, "clear">`;
+  const accessor = `import type { Source } from "../application/ports/source.js";
+    declare const state: { source: Source };
+    export function useSource(): Source { return state.source; }`;
+  const view = `import { useSource } from "./use-source.js";
+    export function View() { const source = useSource(); source.clear(); }`;
+  expect(observed(view, port, accessor)).toHaveLength(1);
+  expect(observed(view.replace("const source = useSource(); source.clear()", "useSource().clear()"), port, accessor)).toHaveLength(1);
+  expect(observed(view.replace("source.clear()", "source.clear"), port, accessor)).toHaveLength(0);
+  expect(observed(view.replace("View()", "View(useSource: () => { clear(): void })"), port, accessor)).toHaveLength(0);
+  expect(observed(view, port, accessor.replace("(): Source", "(): { clear(): void }"))).toHaveLength(0);
+  expect(observed(view, port, accessor.replace("useSource(): Source", "useSource<Source>(): Source"))).toHaveLength(0);
+});
+
+it("follows a port destructured from a parameter with an explicit field", () => {
+  const port = `interface Bridge { clear(): void }
+    export type Source = Pick<Bridge, "clear">`;
+  const view = `import type { Source } from "../application/ports/source.js";
+    type Resources = { source: Source };
+    export function View(resources: Resources) {
+      const { source: selected } = resources;
+      selected.clear();
+    }`;
+  expect(observed(view, port)).toHaveLength(1);
+  expect(observed(view.replace("selected.clear()", "selected.clear"), port)).toHaveLength(0);
+  expect(observed(view.replace("{ source: Source }", "{ source: { clear(): void } }"), port)).toHaveLength(0);
+  expect(observed(view.replace("= resources;", "= { source: { clear() {} } };"), port)).toHaveLength(0);
+  expect(observed(view.replace("const { source: selected }", "let { source: selected }"), port)).toHaveLength(0);
+  expect(observed(view.replace("const { source: selected }", "const { source: selected = { clear() {} } }"), port)).toHaveLength(0);
 });
 
 it("follows a typed port through resolved JSX props and spread into a consumer", () => {

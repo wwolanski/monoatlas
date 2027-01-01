@@ -70,11 +70,18 @@ function hasInboundParameterForm(declaration: ts.Node) {
   return Boolean(initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)));
 }
 
-function operationNames(declaration: ts.Node): string[] {
+function operationNames(collector: PortAdapterFactCollector, file: string, declaration: ts.Node): string[] {
   const names: string[] = [];
   const visitType = (type: ts.TypeNode) => {
     if (ts.isFunctionTypeNode(type)) { names.push("<call>"); return; }
     if (ts.isIntersectionTypeNode(type)) { type.types.forEach(visitType); return; }
+    if (ts.isParenthesizedTypeNode(type)) { visitType(type.type); return; }
+    if (ts.isTypeReferenceNode(type)) {
+      for (const [name, callable] of collector.pickedMembers(file, type)) {
+        if (callable) names.push(name);
+      }
+      return;
+    }
     if (!ts.isTypeLiteralNode(type)) return;
     for (const member of type.members) {
       if (ts.isCallSignatureDeclaration(member)) { names.push("<call>"); continue; }
@@ -115,7 +122,7 @@ export function collectPortDeclarations(collector: PortAdapterFactCollector): vo
         collector.portContracts.push({ id: symbolId, owner: boundary.owner, file: origin.file,
           name: origin.name, ...(checked.direction ? { direction: checked.direction } : {}),
           location: collector.locationForDeclaration(origin.file, origin.declaration), status,
-          operations: operationNames(origin.declaration),
+          operations: operationNames(collector, origin.file, origin.declaration),
           ...(status === "unknown" ? { reason: "The declared type could not be resolved as an operational port." } : {}) });
       }
       const checked = collector.isPortTarget(origin.file, origin.declaration, boundary.owner);
@@ -133,7 +140,7 @@ export function collectPortDeclarations(collector: PortAdapterFactCollector): vo
         const status = checked.unresolved ? "unknown" : checked.isPort && checked.expected ? "operational" : "type-only";
         collector.portContracts.push({ id: contractId, owner: boundary.owner, file, name,
           ...(checked.direction ? { direction: checked.direction } : {}), location: collector.locationForDeclaration(file, declaration),
-          status, operations: operationNames(declaration),
+          status, operations: operationNames(collector, file, declaration),
           ...(status === "unknown" ? { reason: "The declared JSDoc type could not be resolved as an operational port." } : {}) });
       }
       if (!checked.isPort) continue;

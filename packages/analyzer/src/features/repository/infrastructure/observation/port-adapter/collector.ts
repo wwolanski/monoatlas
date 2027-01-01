@@ -7,7 +7,7 @@ import type { SemanticTypeFact } from "#src/features/repository/application/port
 import { isConfiguredAliasSpecifier } from "#src/features/repository/domain/module-specifier-contract.js";
 import { normalizeRepositoryTarget } from "#src/features/repository/infrastructure/observation/inspect-path.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { createSourceLoader, sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
+import { createSourceLoader, sourceLocation, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
 import type { SourceModule } from "#src/features/repository/infrastructure/observation/port-adapter/ast.types.js";
 import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, PortContract, Reference, References, TypeTarget, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { moduleRecords, resolveExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
@@ -130,7 +130,8 @@ export function declarationTypeNodes(declaration: ts.Node & { name?: ts.Node }, 
   return found;
 }
 
-function portDeclaration(declaration: ts.Node, indexedAccessOperation: (type: ts.IndexedAccessTypeNode) => boolean | null) {
+function portDeclaration(declaration: ts.Node, indexedAccessOperation: (type: ts.IndexedAccessTypeNode) => boolean | null,
+  pickedOperations: (type: ts.TypeNode) => readonly (boolean | null)[]) {
   if (!declaration) return false;
   let unresolved = false;
   const operation = (member: ts.TypeElement) => {
@@ -147,9 +148,15 @@ function portDeclaration(declaration: ts.Node, indexedAccessOperation: (type: ts
     }
     return false;
   };
-  const operationBearingType = (type: ts.TypeNode): boolean => ts.isFunctionTypeNode(type) ||
-    ts.isTypeLiteralNode(type) && type.members.some(operation) ||
-    ts.isIntersectionTypeNode(type) && type.types.some(operationBearingType);
+  const operationBearingType = (type: ts.TypeNode): boolean => {
+    if (ts.isParenthesizedTypeNode(type)) return operationBearingType(type.type);
+    if (ts.isFunctionTypeNode(type)) return true;
+    if (ts.isTypeLiteralNode(type)) return type.members.some(operation);
+    if (ts.isIntersectionTypeNode(type)) return type.types.some(operationBearingType);
+    const statuses = pickedOperations(type);
+    if (statuses.includes(null)) unresolved = true;
+    return statuses.includes(true);
+  };
   if (ts.isJSDocTypeLiteral(declaration)) {
     return !declaration.isArrayType && (declaration.jsDocPropertyTags ?? []).some((property) => {
       const type = property.typeExpression?.type;
@@ -161,13 +168,8 @@ function portDeclaration(declaration: ts.Node, indexedAccessOperation: (type: ts
   if (ts.isFunctionTypeNode(declaration)) return true;
   if (!ts.isTypeAliasDeclaration(declaration)) return false;
   const type = declaration.type;
-  if (ts.isFunctionTypeNode(type)) return true;
-  if (ts.isTypeLiteralNode(type)) return type.members.some(operation) || (unresolved ? null : false);
-  if (ts.isIntersectionTypeNode(type)) {
-    return (declaration.typeParameters?.length ?? 0) === 0 &&
-      (operationBearingType(type) || (unresolved ? null : false));
-  }
-  return false;
+  if (ts.isIntersectionTypeNode(type) && declaration.typeParameters?.length) return false;
+  return operationBearingType(type) || (unresolved ? null : false);
 }
 
 function declarationName(declaration: ts.Node & { name?: ts.Node }) {
@@ -444,7 +446,8 @@ export class PortAdapterFactCollector {
     if (!node || !boundary || !within(relative, boundary.path)) {
       return { isPort: false, owner: node?.owner ?? null };
     }
-    const status = portDeclaration(declaration, (indexedAccess) => this.indexedAccessOperation(file, indexedAccess));
+    const status = portDeclaration(declaration, (indexedAccess) => this.indexedAccessOperation(file, indexedAccess),
+      (type) => [...this.pickedMembers(file, type).values()]);
     if (status !== true) return { isPort: false, owner: node.owner, unresolved: status === null };
     return { isPort: true, owner: boundary.owner, expected: boundary.owner === expectedOwner,
       direction: this.portDirection(file) };
@@ -477,13 +480,61 @@ export class PortAdapterFactCollector {
     return this.indexedAccessObjectMember(file, indexedAccess.objectType, indexedAccess.indexType.literal.text, seen, substitutions, seenParameters);
   }
 
+  pickSelection(file: string, type: ts.TypeNode): { base: ts.TypeNode; keys: readonly string[] | null } | null {
+    if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName) || type.typeName.text !== "Pick" ||
+        type.typeArguments?.length !== 2 || lexicalTypeParameter(type, "Pick") || lexicalTypeAlias(type, "Pick")) return null;
+    const records = this.loadFile(file);
+    if (!records || records.declarations.has("Pick") || records.imports.has("Pick")) return null;
+    const [base, keys] = type.typeArguments;
+    const candidates = ts.isUnionTypeNode(keys) ? keys.types : [keys];
+    const names = candidates.map((key) => ts.isLiteralTypeNode(key) && ts.isStringLiteral(key.literal) ? key.literal.text : null);
+    return { base, keys: names.every((name) => name !== null) ? names : null };
+  }
+
+  pickedMembers(file: string, type: ts.TypeNode): ReadonlyMap<string, boolean | null> {
+    const selection = this.pickSelection(file, type);
+    return new Map(selection?.keys?.map((key) =>
+      [key, this.indexedAccessObjectMember(file, selection.base, key, new Set())]));
+  }
+
+  portMemberStatus(file: string, declaration: ts.Node, name: string): boolean | null {
+    if (ts.isTypeAliasDeclaration(declaration) || ts.isParenthesizedTypeNode(declaration)) {
+      return this.portMemberStatus(file, declaration.type, name);
+    }
+    if (ts.isIntersectionTypeNode(declaration)) {
+      const statuses = declaration.types.map((part) => this.portMemberStatus(file, part, name));
+      return statuses.includes(true) ? true : statuses.includes(null) ? null : false;
+    }
+    const selection = ts.isTypeNode(declaration) && this.pickSelection(file, declaration);
+    if (selection) {
+      if (!selection.keys) return null;
+      return selection.keys.includes(name) && this.indexedAccessObjectMember(file, selection.base, name, new Set());
+    }
+    if (!ts.isInterfaceDeclaration(declaration) && !ts.isTypeLiteralNode(declaration)) return null;
+    const members = declaration.members.filter((member) => member.name && staticName(member.name) === name);
+    if (members.length !== 1) return members.length === 0 ? false : null;
+    const member = members[0];
+    if (ts.isMethodSignature(member)) return true;
+    if (ts.isPropertySignature(member) && member.type) return this.callableTypeStatus(file, member.type);
+    return false;
+  }
+
   indexedAccessObjectMember(file: string, objectType: ts.TypeNode, selectedName: string, seen: Set<string>, substitutions: Substitutions = new Map(), seenParameters = new Set<ts.TypeParameterDeclaration>()): boolean | null {
+    if (ts.isParenthesizedTypeNode(objectType)) {
+      return this.indexedAccessObjectMember(file, objectType.type, selectedName, seen, substitutions, seenParameters);
+    }
     if (ts.isTypeLiteralNode(objectType)) return this.indexedAccessMember(file, objectType, selectedName, seen, substitutions, seenParameters);
     if (ts.isIntersectionTypeNode(objectType)) {
       const statuses = objectType.types.map((part) => this.indexedAccessObjectMember(file, part, selectedName, seen, substitutions, seenParameters));
       return statuses.some((status) => status === true) ? true : statuses.every((status) => status === false) ? false : null;
     }
     if (!ts.isTypeReferenceNode(objectType)) return null;
+    const selection = this.pickSelection(file, objectType);
+    if (selection) {
+      if (!selection.keys) return null;
+      if (!selection.keys.includes(selectedName)) return false;
+      return this.indexedAccessObjectMember(file, selection.base, selectedName, seen, substitutions, seenParameters);
+    }
     if (ts.isIdentifier(objectType.typeName)) {
       const parameter = lexicalTypeParameter(objectType, objectType.typeName.text);
       if (parameter) {
@@ -514,10 +565,7 @@ export class PortAdapterFactCollector {
     const next = new Set(seen).add(marker);
     if (ts.isTypeAliasDeclaration(declaration)) {
       const type = declaration.type;
-      if (ts.isTypeLiteralNode(type) || ts.isTypeReferenceNode(type) || ts.isIntersectionTypeNode(type)) {
-        return this.indexedAccessObjectMember(file, type, selectedName, next, substitutions, seenParameters);
-      }
-      return null;
+      return this.indexedAccessObjectMember(file, type, selectedName, next, substitutions, seenParameters);
     }
     if (ts.isInterfaceDeclaration(declaration) || ts.isTypeLiteralNode(declaration)) {
       return this.indexedAccessMember(file, declaration, selectedName, next, substitutions, seenParameters);

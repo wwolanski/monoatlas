@@ -116,6 +116,39 @@ export async function verifyRealizedPorts({ installer }) {
       target.tooling.rules["API-028"] = { enabled: true, severity: "error", options: {}, exceptions: [] };
     });
 
+    const accessor = `${feature}/ui/hooks/use-store.ts`;
+    const consumerFile = `${feature}/ui/hooks/use-save.ts`;
+    write(port, `interface HostStore { save(): void; reset(): void }
+export type StorePort = Pick<HostStore, "save"> & { label: string };
+`);
+    write(accessor, `import type { StorePort } from "../../application/ports/store-port.js";
+const store: StorePort = { save() {}, label: "orders" };
+export function useStore(): StorePort { return store; }
+`);
+    const consume = (body) => write(consumerFile, `import type { StorePort } from "../../application/ports/store-port.js";
+import { useStore } from "./use-store.js";
+export function useSave() { const store = useStore(); ${body} }
+export function useSaveFrom(resources: { port: StorePort }) { const { port: store } = resources; ${body} }
+`);
+    consume("store.save();");
+    const picked = check();
+    assert.equal(findings(picked, "API-027").length, 0);
+    assert.equal(findings(picked, "API-028").length, 0);
+    const calls = records(picked, "API-028").flatMap(({ status, evidence }) => status === "completed"
+      ? evidence.assessment.evidence.filter(({ site, relation }) =>
+        site?.file === consumerFile && relation === "production-port-invocation")
+      : []);
+    assert.equal(calls.length, 2);
+    const inspected = run(["inspect", port]);
+    assert.ok(inspected.ruleApplications.some(({ ruleId, applicability }) =>
+      ruleId === "API-028" && applicability === "applicable"));
+    consume("void store.save;");
+    const disconnected = check();
+    assert.equal(findings(disconnected, "API-028").length, 1);
+    fs.rmSync(path.join(consumer, accessor));
+    fs.rmSync(path.join(consumer, consumerFile));
+    write(port, "export interface StorePort { save(): void }\n");
+
     write(useCase, `import type { StorePort } from "../ports/store-port.js";\nexport function saveOrder(store: StorePort) { store.save(); }\n`);
     write(adapter, `import type { StorePort } from "../../application/ports/store-port.js";\nexport const store: StorePort = { save() {} };\n`);
     write(composition, `import { saveOrder } from "../application/use-cases/save-order.js";\nimport { store } from "../infrastructure/adapters/store-adapter.js";\nexport function wire() { saveOrder(store); }\n`);
@@ -161,7 +194,7 @@ export async function verifyRealizedPorts({ installer }) {
     assert.ok(records(overlap, "BOUNDARY-077").some(({ status, evidence }) => status === "completed" &&
       evidence.assessment.evidence.some(({ relation }) => relation === "required-port-binding-missing")));
 
-    return { scenarios: 4, rules: ["API-027", "API-028", "BOUNDARY-077"],
+    return { scenarios: 5, rules: ["API-027", "API-028", "BOUNDARY-077"],
       overlap: "BOUNDARY-063 suppresses duplicate BOUNDARY-077 finding",
       g07: { repeatedFullRunMatched: true, changedHostTypePath: port, affectedMatchedFresh: true,
         affectedPortConsumers: records(affectedAfterTypeChange, "API-028").length + records(affectedAfterTypeChange, "BOUNDARY-077").length } };
